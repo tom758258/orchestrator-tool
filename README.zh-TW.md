@@ -160,8 +160,10 @@ dist/windows-x64/
   licenses/
 ```
 
-授權目錄包含 ECharts 上游聲明、蒐集的相依套件授權文件，以及套件與來源索引
-（`licenses/DEPENDENCIES.txt`）。請將這些文件與 EXE 一併保留，散布前應審查索引。
+授權目錄獨立保留 ECharts、Rolldown modulepreload polyfill 與 MPL-2.0 的上游原文。
+其餘蒐集的套件授權聲明及套件與來源索引集中於
+`licenses/THIRD_PARTY_LICENSES.txt`，位元組完全相同的原文只收錄一次。
+請將這些文件與 EXE 一併保留，散布前應審查索引。
 
 現有 GitHub Actions **Build Windows CLI and Desktop** 可手動觸發，並上傳
 發行套件，Artifact 名稱包含 Git Commit 短 SHA。不會建立 Release 或 Tag。
