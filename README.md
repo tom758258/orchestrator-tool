@@ -171,8 +171,10 @@ dist/windows-x64/
   licenses/
 ```
 
-The notice directory includes upstream ECharts notices and collected package
-notice files with a dependency/source index (`licenses/DEPENDENCIES.txt`).
+The notice directory retains the ECharts, Rolldown modulepreload polyfill
+and MPL-2.0 upstream texts separately. Other collected package notices and
+their dependency/source index are consolidated in
+`licenses/THIRD_PARTY_LICENSES.txt`; byte-identical texts are stored once.
 Keep these accompanying files with the EXEs and review the index before
 distribution.
 

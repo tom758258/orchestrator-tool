@@ -54,7 +54,7 @@ try {
     Copy-Item -LiteralPath $cliExe -Destination (Join-Path $outputDir "orchestrator-tool.exe")
     Copy-Item -LiteralPath $desktopExe -Destination (Join-Path $outputDir "Orchestrator Tool.exe")
 
-    foreach ($name in @("orchestrator-tool.exe", "Orchestrator Tool.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt", "licenses/DEPENDENCIES.txt")) {
+    foreach ($name in @("orchestrator-tool.exe", "Orchestrator Tool.exe", "LICENSE", "THIRD_PARTY_NOTICES.txt", "licenses/THIRD_PARTY_LICENSES.txt", "licenses/MPL-2.0.txt", "licenses/echarts-6.1.0/LICENSE", "licenses/echarts-6.1.0/NOTICE", "licenses/echarts-6.1.0/licenses/LICENSE-d3", "licenses/rolldown-1.2.5/LICENSE-modulepreload-polyfill")) {
         $outputExe = Join-Path $outputDir $name
         if (-not (Test-Path -LiteralPath $outputExe -PathType Leaf)) {
             throw "Distribution file not found: $outputExe"
