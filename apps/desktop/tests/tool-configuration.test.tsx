@@ -422,10 +422,16 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   await readFirst('8')
 
   const runButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' })
-  tab('Workflow')
-  await waitFor(() => expect(runButton().disabled).toBe(false))
+  const startLiveRun = async () => {
+    tab('Workflow')
+    // Manual device operations restart Live Preflight; wait for the actual Run gate.
+    await waitFor(() => expect(runButton().disabled).toBe(false))
+    fireEvent.click(runButton())
+  }
+  const confirmationsBeforeCancel = vi.mocked(confirm).mock.calls.length
   vi.mocked(confirm).mockResolvedValueOnce(false)
-  click('Run Live')
+  await startLiveRun()
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(confirmationsBeforeCancel + 1))
   await waitFor(() => expect(runButton().disabled).toBe(false))
   expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(0)
   tab('Setup')
@@ -433,8 +439,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(auxiliary().getByText('2.50 V')).toBeTruthy()
   expect(first.getByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
 
-  tab('Workflow')
-  click('Run Live')
+  await startLiveRun()
   await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(1))
   await waitFor(() => expect(runButton().disabled).toBe(false))
   tab('Setup')
@@ -443,9 +448,9 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
 
   // A lost response is not proof that the device remained unchanged.
   failRun = true
-  tab('Workflow')
-  click('Run Live')
+  await startLiveRun()
   await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(2))
+  expect(await screen.findByText(/Run response lost after setup/)).toBeTruthy()
   await waitFor(() => expect(runButton().disabled).toBe(false))
   tab('Setup')
   expectExpired('4')
