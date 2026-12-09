@@ -15,6 +15,26 @@ export type ElectronicLoadSetup = {
 export const protectionLimits = ['software_current_limit', 'software_current_delay', 'software_power_limit',
   'software_power_delay', 'hardware_power_limit'] as const
 type ProtectionLimit = typeof protectionLimits[number]
+// Cache identity only: recognize the same explicit ASRL/USB INSTR spellings
+// as Core's ownership check. Never change the VISA address or safety gate.
+function loadReadbackResourceKey(resource: string): string {
+  const value = resource.trim()
+  const asrl = /^ASRL([0-9]+)::INSTR$/i.exec(value)
+  if (asrl && Number(asrl[1]) <= 0xffffffff) return `ASRL${Number(asrl[1])}::INSTR`
+  const usb = /^USB([0-9]*)::(0[xX][0-9a-fA-F]{1,4}|[0-9]{1,5})::(0[xX][0-9a-fA-F]{1,4}|[0-9]{1,5})::([a-zA-Z0-9_.-]+)::(?:([0-9]+)::)?INSTR$/i.exec(value)
+  if (usb && Number(usb[2]) <= 65535 && Number(usb[3]) <= 65535) {
+    const index = (digits: string) => digits.replace(/^0+/, '') || '0'
+    return `USB${index(usb[1])}::${Number(usb[2])}::${Number(usb[3])}::${usb[4]}::${index(usb[5] ?? '0')}::INSTR`
+  }
+  return value
+}
+
+export function loadReadbackPeers(resources: Record<string, string>, targets: readonly (string | null | undefined)[]): string[] {
+  const keys = new Set(targets.filter((target): target is string => Boolean(target?.trim())).map(loadReadbackResourceKey))
+  return Object.entries(resources).filter(([, resource]) => resource.trim() && keys.has(loadReadbackResourceKey(resource))).map(([id]) => id)
+}
+
+export type LoadReadbackRevision = { all: number; protection: number }
 export type LoadSettingOperation = 'protection-status' | 'protection-clear' | 'average-status' | 'von-status'
 
 type ProtectionReadback = {

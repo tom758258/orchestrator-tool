@@ -28,7 +28,7 @@ import WorkflowRunSummary from './WorkflowRunSummary'
 import { InteractionSettingsEditor, type InteractionCommandDrafts } from './InteractionEditor'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from './templateDraft'
 import ToolSetupEditor from './ToolSetupEditor'
-import type { LoadSettingOperation } from './electronicload'
+import { loadReadbackPeers, type LoadReadbackRevision, type LoadSettingOperation } from './electronicload'
 import { type ErrorQueueResult, type ErrorQueueTool } from './ErrorQueueSetup'
 import LiveDeviceSetup from './LiveDeviceSetup'
 import PowersDeviceStatus, { type PowersClearResult, type PowersProtectionStatus, type PowersStatusState } from './PowersDeviceStatus'
@@ -304,6 +304,7 @@ function App() {
   const [lastRunExecutionMode, setLastRunExecutionMode] = useState<ExecutionMode | null>(null)
   const [tools, setTools] = useState<ToolStatus[]>([])
   const [toolRefreshRevision, setToolRefreshRevision] = useState(0)
+  const [loadExecutableUnconfirmed, setLoadExecutableUnconfirmed] = useState(true)
   const [expandedToolIds, setExpandedToolIds] = useState<string[]>([])
   const [templateUiGeneration, setTemplateUiGeneration] = useState(0)
   useEffect(() => {
@@ -324,7 +325,7 @@ function App() {
   const scopesTool = tools.find(tool => tool.tool_id === 'scopes')
   const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
   const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
-  const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision])
+  const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision, loadExecutableUnconfirmed])
   const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null])
   const [resourceIdentities, setResourceIdentities] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceIdentityDrafts, setResourceIdentityDrafts] = useState<Record<string, ResourceIdentity | null>>({})
@@ -334,12 +335,17 @@ function App() {
   const [backendDrafts, setBackendDrafts] = useState<Record<string, VisaBackend>>({})
   const discoveryRequests = useRef<Record<string, number>>({})
   const [powersStatuses, setPowersStatuses] = useState<Record<string, PowersStatusState>>({})
-  const [loadReadbackRevisions, setLoadReadbackRevisions] = useState<Record<string, number>>({})
-  const invalidateLoadReadbacks = useCallback((ids: readonly string[]) => {
+  const [loadReadbackRevisions, setLoadReadbackRevisions] = useState<Record<string, LoadReadbackRevision>>({})
+  const invalidateLoadReadbacks = useCallback((ids: readonly string[], protectionOnly = false) => {
     if (!ids.length) return
     setLoadReadbackRevisions(current => {
       const next = { ...current }
-      for (const id of ids) next[id] = (next[id] ?? 0) + 1
+      for (const id of new Set(ids)) {
+        const previous = next[id] ?? { all: 0, protection: 0 }
+        next[id] = protectionOnly
+          ? { ...previous, protection: previous.protection + 1 }
+          : { ...previous, all: previous.all + 1 }
+      }
       return next
     })
   }, [])
@@ -689,6 +695,8 @@ function App() {
 
   const refresh = useCallback(async () => {
     setLoading(true)
+    // A failed refresh must not leave old Electronic Load evidence usable.
+    setLoadExecutableUnconfirmed(true)
     try {
       const statuses = await invoke<ToolStatus[]>('get_tool_status')
       setTools(statuses)
@@ -707,6 +715,8 @@ function App() {
       setSavedResources(resources)
       setResourceIdentities(identities)
       setResourceIdentityDrafts(identities)
+      setLoadExecutableUnconfirmed(false)
+      setToolConfigError(null)
       setError(null)
     } catch (message) {
       setError(String(message))
@@ -1211,6 +1221,8 @@ function App() {
         if (!selected || Array.isArray(selected)) {
           return
         }
+        // Invalidate at dispatch, even if the write or subsequent refresh loses its reply.
+        if (toolId === 'electronicload') setLoadExecutableUnconfirmed(true)
         await invoke('set_tool_executable', { toolId, path: selected })
         await refresh()
       } catch (message) {
@@ -1231,6 +1243,8 @@ function App() {
       setToolConfigBusy(toolId)
       setToolConfigError(null)
       try {
+        // Invalidate at dispatch, even if the write or subsequent refresh loses its reply.
+        if (toolId === 'electronicload') setLoadExecutableUnconfirmed(true)
         await invoke('reset_tool_executable', { toolId })
         await refresh()
       } catch (message) {
@@ -1254,10 +1268,14 @@ function App() {
       return next
     })
     try {
+      if (identifyLoad) {
+        // Clear invalidates this binding; Identify can affect every card observing
+        // the addressed device, even if the operation fails.
+        const peers = !clear && executionMode === 'live'
+          ? loadReadbackPeers(savedResources, [resourceDrafts[toolId]]) : []
+        invalidateLoadReadbacks([toolId, ...peers])
+      }
       if (identifyLoad && !clear) {
-        // Re-identification can select a different physical device at the same address/model,
-        // even if the identification fails. Previous readbacks no longer describe that target.
-        invalidateLoadReadbacks([toolId])
         await invoke('identify_and_save_electronicload_resource', {
           instanceId: toolId, resource: resourceDrafts[toolId] ?? '',
           expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
@@ -1279,11 +1297,19 @@ function App() {
       setResourceIdentityDrafts(current => ({ ...current, [toolId]: identities[toolId] ?? null }))
       setBackendDrafts(current => ({ ...current, [toolId]: backends[toolId] ?? 'system' }))
     } catch (message) {
+      if (identifyLoad) {
+        // The write may have succeeded even when its reply or configuration
+        // readback failed. Keep the editable draft, not a confirmed binding.
+        setSavedResources(current => {
+          const next = { ...current }; delete next[toolId]; return next
+        })
+        setResourceIdentities(current => ({ ...current, [toolId]: null }))
+      }
       setToolConfigError(String(message))
     } finally {
       setToolConfigBusy(null)
     }
-  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks])
+  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks, savedResources, executionMode])
   const handleBackendChange = useCallback((instanceId: string, backend: VisaBackend) => {
     if (backend === (backendDrafts[instanceId] ?? 'system')) return
     discoveryRequests.current[instanceId] = (discoveryRequests.current[instanceId] ?? 0) + 1
@@ -1426,13 +1452,14 @@ function App() {
   }, [executionMode, toolConfigBusy, t])
 
   const loadResourceReady = useCallback((instanceId: string) => {
+    if (loadExecutableUnconfirmed || loadTool?.executable_status !== 'available') return false
     if (executionMode === 'simulate') return true
     const resource = savedResources[instanceId]
     const model = resourceIdentities[instanceId]?.model_id
     return Boolean(resource?.trim() && model?.trim()) &&
       resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
       (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
-  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts])
+  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableUnconfirmed, loadTool?.executable_status])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -1449,13 +1476,19 @@ function App() {
         title: t('load.protection-clear'), kind: 'warning', okLabel: t('load.protection-clear'), cancelLabel: t('app.cancel'),
       })) return
       if (runInFlightRef.current) return
+      if (destructive && confirmedResource) {
+        // Keep this card mounted to receive its result; only peer protection
+        // evidence is superseded, not their Average/VON readings.
+        invalidateLoadReadbacks(loadReadbackPeers(savedResources, [confirmedResource])
+          .filter(id => id !== instanceId), true)
+      }
       return await invoke('electronicload_settings_operation', {
         instanceId, executionMode, command, confirm: destructive, confirmedResource, confirmedModelId,
       })
     } finally {
       setToolConfigBusy(null)
     }
-  }, [executionMode, t, toolConfigBusy, loadResourceReady, savedResources, resourceIdentities])
+  }, [executionMode, t, toolConfigBusy, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
 
   const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
     if (toolConfigBusy !== null) return
@@ -1614,8 +1647,10 @@ function App() {
       })
       progressChannelRef.current = onProgress
       // After approval, Run setup/actions may change the device even when IPC or Run fails.
-      // Invalidate only referenced load instances, not cancelled confirmations or other cards.
-      invalidateLoadReadbacks(referenced.filter(instance => instance.tool === 'electronicload').map(instance => instance.id))
+      // Include other cards observing the same device, even if they were not
+      // referenced by this Workflow. Use the confirmed addresses for dispatch.
+      const loadIds = referenced.filter(instance => instance.tool === 'electronicload').map(instance => instance.id)
+      invalidateLoadReadbacks([...loadIds, ...loadReadbackPeers(savedResources, loadIds.map(id => confirmedResources[id]))])
       const results = await invoke<RunMetadataDto>('run_workflow_live', {
         templateJson: JSON.stringify(workflowDraft),
         onProgress,
@@ -1649,7 +1684,7 @@ function App() {
       releaseRunGate(runInFlightRef)
       setLiveConfirmationPending(false)
     }
-  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks])
+  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks, savedResources])
 
   const runSimulation = useCallback(async () => {
     if (!workflowDraft || !claimRunGate(runInFlightRef)) {
@@ -1730,10 +1765,14 @@ function App() {
     }
   }, [resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, simulationSamples, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
 
+  const loadRunConfigUnconfirmed = loadExecutableUnconfirmed && Boolean(workflowDraft?.tool_instances.some(instance =>
+    instance.tool === 'electronicload' && allWorkflowSteps(workflowDraft?.workflow.steps ?? [])
+      .some(step => step.type === 'tool-action' && step.target === instance.id)))
   const runSelectedMode = useCallback(() => {
+    if (loadRunConfigUnconfirmed) return
     const command = workflowRunCommand(executionMode)
     return command === 'run_workflow_live' ? runLive() : runSimulation()
-  }, [executionMode, runLive, runSimulation])
+  }, [executionMode, runLive, runSimulation, loadRunConfigUnconfirmed])
 
   // Uses the same parser as both run paths, so the button gate and the run-time
   // rejection can never disagree.
@@ -2335,7 +2374,7 @@ function App() {
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : [])]),
-                    available: externalTool?.executable_status === 'available',
+                    available: externalTool?.executable_status === 'available' && (tool !== 'electronicload' || !loadExecutableUnconfirmed),
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
                     onRead: () => handleErrorQueue(tool, id, savedResource, savedModelId),
                   }
@@ -2377,9 +2416,11 @@ function App() {
 
           {workflowDraft && (
             <div className="workflow-summary">
+              {loadRunConfigUnconfirmed && (error || toolConfigError) && <p className="error" role="alert">
+                {t('app.failedToLoadToolStatus')}{error ?? toolConfigError}</p>}
               <WorkflowRunSummary
                 workflowDraft={workflowDraft} workflowBusy={workflowBusy}
-                toolConfigBusy={toolConfigBusy} loading={loading} chartThresholdInvalid={chartThresholdInvalid}
+                toolConfigBusy={toolConfigBusy} loading={loading || loadRunConfigUnconfirmed} chartThresholdInvalid={chartThresholdInvalid}
                 executionMode={executionMode} validationStatus={validationStatus} validationError={validationError}
                 runStatus={runStatus} runningText={runningText} runError={runError}
                 displayedRun={displayedRun} showLastRunError={showLastRunError} livePreflight={livePreflight} liveStartError={liveStartError}

@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../src/App'
+import { loadReadbackPeers } from '../src/electronicload'
 import ElectronicLoadActionEditor from '../src/ElectronicLoadActionEditor'
 import ScopesActionEditor from '../src/ScopesActionEditor'
 import { ExpressionOperandEditor } from '../src/InputValueEditor'
@@ -344,32 +345,61 @@ test('Electronic Load manual operations require the selected resource to be save
   expect(auxiliaryReadback().queryByText('7')).toBeNull()
 }, 15000)
 
-test('Electronic Load readbacks expire on re-identification and dispatched Live Runs without affecting other instances', async () => {
+test('Electronic Load readback peers recognize explicit resource spelling without conflating serials or interfaces', () => {
+  const resources = {
+    original: 'USB0::0x1234::0x5678::Unit-A::INSTR',
+    decimal: 'usb00::4660::22136::Unit-A::00::instr',
+    otherSerial: 'USB0::4660::22136::unit-a::INSTR',
+    otherInterface: 'USB0::4660::22136::Unit-A::1::INSTR',
+    otherBoard: 'USB1::4660::22136::Unit-A::INSTR',
+    asrl: 'ASRL4::INSTR',
+    asrlAlias: ' asrl04::instr ',
+    otherPort: 'ASRL5::INSTR',
+    blank: '',
+  }
+  expect(loadReadbackPeers(resources, [resources.original])).toEqual(['original', 'decimal'])
+  expect(loadReadbackPeers(resources, [resources.asrl])).toEqual(['asrl', 'asrlAlias'])
+  expect(loadReadbackPeers(resources, ['', undefined, null])).toEqual([])
+})
+
+test('Electronic Load readbacks expire on re-identification and dispatched Live Runs including shared resources but not different devices', async () => {
   state.tools.push(toolStatus('electronicload'))
   state.newDraft = { ...original, tool_instances: [
     { id: 'load-1', tool: 'electronicload', setup: { average: 4 } },
     { id: 'load-2', tool: 'electronicload', setup: {} },
+    { id: 'load-peer', tool: 'electronicload', setup: {} },
   ], workflow: { ...original.workflow, steps: [
     { type: 'tool-action', id: 'measure', target: 'load-1', action: 'measure', arguments: {} },
   ] } }
-  const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: 'A', identity: null }
-  state.resources = { 'load-1': 'ASRL4::INSTR', 'load-2': 'ASRL5::INSTR' }
-  state.identities = { 'load-1': identity, 'load-2': { ...identity, serial: 'other' } }
+  const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: null, identity: null }
+  state.resources = { 'load-1': 'ASRL4::INSTR', 'load-2': 'ASRL5::INSTR', 'load-peer': 'asrl04::instr' }
+  state.identities = { 'load-1': identity, 'load-2': identity, 'load-peer': identity }
   let currentAverage = 2
   let failRun = false
+  let failIdentify = false
+  let failClear = false
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
     if (command === 'identify_and_save_electronicload_resource') {
-      state.identities['load-1'] = { ...identity, serial: 'B' }
+      if (failIdentify) throw new Error('Identify unavailable')
+      state.identities['load-1'] = identity
       currentAverage = 8
       return undefined
     }
     if (command === 'electronicload_settings_operation') {
       const { command: operation, instanceId } = args as { command: string; instanceId: string }
-      if (operation === 'average-status') return { average_count: instanceId === 'load-1' ? currentAverage : 16 }
+      if (operation === 'average-status') return { average_count: instanceId === 'load-2' ? 16 : currentAverage }
       if (operation === 'von-status') return { threshold_v: '2.50', latch: 'off' }
-      if (operation === 'protection-clear') return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
+      if (operation === 'protection-status') return {
+        input_state: 'OFF', condition: { raw: 194, flags: ['OC'] },
+        settings: { software_current_enabled: true, software_current_limit: '5.00', software_current_delay: '0',
+          software_power_limit: '200', software_power_delay: '0', hardware_power_limit: '250' },
+      }
+      if (operation === 'protection-clear') {
+        if (failClear) throw new Error('Clear unavailable')
+        return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
+      }
     }
     if (command === 'run_workflow_live') {
       currentAverage = 4
@@ -386,8 +416,9 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   click('Live')
   const first = instance('load-1')
   const second = instance('load-2')
-  fireEvent.click(first.getByRole('button', { name: 'Expand Protection Setup' }))
-  for (const card of [first, second]) fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
+  const peer = instance('load-peer')
+  for (const card of [first, peer]) fireEvent.click(card.getByRole('button', { name: 'Expand Protection Setup' }))
+  for (const card of [first, second, peer]) fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
   const auxiliary = (card = first) => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
   const operate = async (card: typeof first, name: string) => {
     const button = card.getByRole<HTMLButtonElement>('button', { name })
@@ -403,7 +434,22 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
     await operate(first, 'Clear Protection')
     expect(await first.findByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
   }
+  const peerProtection = () => within(peer.getByRole('region', { name: 'Protection Status' }))
+  const readPeer = async (average: string) => {
+    await operate(peer, 'Average Status')
+    expect(await auxiliary(peer).findByText(average)).toBeTruthy()
+    await operate(peer, 'VON Status')
+    expect(await auxiliary(peer).findByText('2.50 V')).toBeTruthy()
+    await operate(peer, 'Protection Status')
+    expect(await peerProtection().findByText('194')).toBeTruthy()
+  }
+  const expectPeerExpired = (oldAverage: string) => {
+    expect(auxiliary(peer).queryByText(oldAverage)).toBeNull()
+    expect(auxiliary(peer).queryByText('2.50 V')).toBeNull()
+    expect(peerProtection().queryByText('194')).toBeNull()
+  }
   const expectExpired = (oldAverage: string) => {
+    expectPeerExpired(oldAverage)
     expect(auxiliary().queryByText(oldAverage)).toBeNull()
     expect(auxiliary().queryByText('2.50 V')).toBeNull()
     expect(first.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
@@ -415,11 +461,31 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   await operate(second, 'Average Status')
   expect(await auxiliary(second).findByText('16')).toBeTruthy()
 
-  // The address and canonical model are unchanged; only the physical identity changes.
+  await readPeer('2')
+  // Clear affects only the shared device's protection evidence, not its auxiliary readings.
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  await operate(first, 'Clear Protection')
+  expect(peerProtection().getByText('194')).toBeTruthy()
+  await operate(first, 'Clear Protection')
+  expect(peerProtection().queryByText('194')).toBeNull()
+  expect(auxiliary(peer).getByText('2')).toBeTruthy()
+  expect(auxiliary(peer).getByText('2.50 V')).toBeTruthy()
+  await operate(peer, 'Protection Status')
+  expect(await peerProtection().findByText('194')).toBeTruthy()
+  failClear = true
+  await operate(first, 'Clear Protection')
+  expect(await first.findByText(/Clear unavailable/)).toBeTruthy()
+  expect(peerProtection().queryByText('194')).toBeNull()
+  expect(auxiliary(peer).getByText('2')).toBeTruthy()
+  failClear = false
+  await operate(peer, 'Protection Status')
+  expect(await peerProtection().findByText('194')).toBeTruthy()
+
+  // Re-identification with the real DTO shape: unchanged address/model, no serial.
   await operate(first, 'Identify and Save Resource')
-  expect(state.identities['load-1'].serial).toBe('B')
   expectExpired('2')
   await readFirst('8')
+  await readPeer('8')
 
   const runButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' })
   const startLiveRun = async () => {
@@ -438,6 +504,8 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(auxiliary().getByText('8')).toBeTruthy()
   expect(auxiliary().getByText('2.50 V')).toBeTruthy()
   expect(first.getByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
+  expect(auxiliary(peer).getByText('8')).toBeTruthy()
+  expect(peerProtection().getByText('194')).toBeTruthy()
 
   await startLiveRun()
   await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(1))
@@ -445,6 +513,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   tab('Setup')
   expectExpired('8')
   await readFirst('4')
+  await readPeer('4')
 
   // A lost response is not proof that the device remained unchanged.
   failRun = true
@@ -456,7 +525,113 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expectExpired('4')
   await operate(first, 'Average Status')
   expect(await auxiliary().findByText('4')).toBeTruthy()
+  await readPeer('4')
+  failIdentify = true
+  await operate(first, 'Identify and Save Resource')
+  expect(await screen.findByText(/Identify unavailable/)).toBeTruthy()
+  expectPeerExpired('4')
+  expect(auxiliary().queryByText('4')).toBeNull()
+  expect(first.getByRole<HTMLButtonElement>('button', { name: 'Average Status' }).disabled).toBe(true)
+  expect(auxiliary(second).getByText('16')).toBeTruthy()
 }, 15000)
+
+test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
+  'Electronic Load does not retain confirmed readbacks after %s followed by a failed refresh',
+  async mutation => {
+    state.tools.push(toolStatus('electronicload'))
+    state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: { average: 4 } }],
+      workflow: { ...original.workflow, steps: [{ type: 'tool-action', id: 'measure', target: 'load-1', action: 'measure', arguments: {} }] } }
+    const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: null, identity: null }
+    state.resources['load-1'] = 'ASRL4::INSTR'
+    state.identities['load-1'] = identity
+    let failRefresh = false
+    const existing = vi.mocked(invoke).getMockImplementation()!
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'get_electronicload_capabilities') return loadCapabilities
+      if (command === 'electronicload_settings_operation') return { average_count: failRefresh ? 8 : 2 }
+      if (command === 'remove_live_resource') {
+        delete state.resources['load-1']
+        delete state.identities['load-1']
+        failRefresh = true
+        return undefined
+      }
+      if (command === 'identify_and_save_electronicload_resource') {
+        state.resources['load-1'] = 'ASRL4::INSTR'
+        state.identities['load-1'] = identity
+        if (mutation === 'identify') failRefresh = true
+        return undefined
+      }
+      if (command === 'set_tool_executable' || command === 'reset_tool_executable') {
+        // A reset can resolve a different installed executable.
+        state.tools = state.tools.map(tool => tool.tool_id === 'electronicload' ? { ...tool, path: 'replacement.exe' } : tool)
+        failRefresh = true
+        return undefined
+      }
+      if (failRefresh && command === (mutation === 'clear' || mutation === 'identify' ? 'get_live_resources' : 'get_tool_status')) {
+        throw new Error('Configuration refresh unavailable')
+      }
+      return existing(command, args)
+    })
+    render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+    await screen.findByRole('button', { name: 'Expand powers details' })
+    tab('Setup')
+    click('Live')
+    const card = instance('load-1')
+    fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
+    const average = () => card.getByRole<HTMLButtonElement>('button', { name: 'Average Status' })
+    const auxiliary = () => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
+    await waitFor(() => expect(average().disabled).toBe(false))
+    fireEvent.click(average())
+    expect(await auxiliary().findByText('2')).toBeTruthy()
+    await waitFor(() => expect(average().disabled).toBe(false))
+
+    if (mutation === 'clear' || mutation === 'identify') {
+      fireEvent.click(card.getByRole('button', { name: mutation === 'clear' ? 'Clear Resource' : 'Identify and Save Resource' }))
+    } else {
+      tab('Tools')
+      click('Expand electronicload details')
+      // Cancelling the path picker is not a configuration mutation.
+      vi.mocked(open).mockResolvedValueOnce(null)
+      click('Change Path...')
+      await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Change Path...' }).disabled).toBe(false))
+      tab('Setup')
+      expect(auxiliary().getByText('2')).toBeTruthy()
+      tab('Tools')
+      vi.mocked(open).mockResolvedValueOnce('replacement.exe')
+      click(mutation === 'change-path' ? 'Change Path...' : 'Remove Tool')
+    }
+    expect((await screen.findAllByText(/Configuration refresh unavailable/)).length).toBeGreaterThan(0)
+    tab('Setup')
+    expect(auxiliary().queryByText('2')).toBeNull()
+    expect(average().disabled).toBe(true)
+    expect(card.getByRole<HTMLButtonElement>('button', { name: 'Read & Drain Errors' }).disabled).toBe(true)
+    expect(card.getByRole<HTMLInputElement>('spinbutton', { name: 'Average count' }).value).toBe('4')
+    tab('Workflow')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' }).disabled).toBe(true)
+    if (mutation === 'change-path' || mutation === 'reset') {
+      click('Simulation')
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Simulation' }).disabled).toBe(true)
+      click('Live')
+    }
+
+    failRefresh = false
+    tab('Tools')
+    click('Refresh')
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Refresh' }).disabled).toBe(false))
+    tab('Setup')
+    if (mutation === 'clear') {
+      expect(average().disabled).toBe(true)
+      fireEvent.change(card.getByRole('textbox', { name: 'Live Resource' }), { target: { value: 'ASRL4::INSTR' } })
+      fireEvent.click(card.getByRole('button', { name: 'Identify and Save Resource' }))
+    }
+    await waitFor(() => expect(average().disabled).toBe(false))
+    expect(auxiliary().queryByText('2')).toBeNull()
+    fireEvent.click(average())
+    expect(await auxiliary().findByText('2')).toBeTruthy()
+    tab('Workflow')
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' }).disabled).toBe(false))
+  }, 15000,
+)
 
 test('Electronic Load USB discovery distinguishes empty results, failed probes, and partial success', async () => {
   state.tools.push(toolStatus('electronicload'))

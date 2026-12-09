@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { executionModeLabel, type ExecutionMode } from '../executionMode'
 import {
   protectionLimits, useLoadCapabilities, type ElectronicLoadSetup, type LoadCapabilities, type LoadSettingOperation,
-  type Limits, type LoadSettingReadbacks,
+  type Limits, type LoadSettingReadbacks, type LoadReadbackRevision,
 } from '../electronicload'
 
 type Props = {
@@ -12,7 +12,7 @@ type Props = {
   modelId?: string | null
   liveResource?: string
   executableKey: string
-  readbackRevision?: number
+  readbackRevision?: LoadReadbackRevision
   disabled: boolean
   resourceReady: boolean
   onChange: (setup: ElectronicLoadSetup) => void
@@ -96,12 +96,12 @@ type FieldsProps = Pick<Props, 'value' | 'executionMode' | 'disabled' | 'resourc
 }
 
 export default function ElectronicLoadSetupFields({
-  value, executionMode, modelId, liveResource, executableKey, readbackRevision = 0, disabled, resourceReady, onChange, onOperate,
+  value, executionMode, modelId, liveResource, executableKey, readbackRevision, disabled, resourceReady, onChange, onOperate,
 }: Props) {
   const { t } = useI18n()
   const query = useLoadCapabilities(executionMode, modelId, executableKey)
   const caps = query?.caps
-  const target = JSON.stringify([executionMode, modelId, liveResource, executableKey, resourceReady, readbackRevision])
+  const target = JSON.stringify([executionMode, modelId, liveResource, executableKey, resourceReady, readbackRevision?.all ?? 0])
   const fields = { value, executionMode, disabled, resourceReady, onChange, onOperate, caps }
 
   return <>
@@ -110,7 +110,7 @@ export default function ElectronicLoadSetupFields({
     {executionMode === 'simulate' && <p className="tool-setup-hint">{t('load.standaloneSimulation')}</p>}
     {caps && <p>{caps.model.canonical_model}</p>}
     <SetupSection title={t('load.protectionSetup')}>
-      <ProtectionFields key={target} {...fields} />
+      <ProtectionFields key={JSON.stringify([target, readbackRevision?.protection ?? 0])} {...fields} />
     </SetupSection>
     <SetupSection title={t('load.auxiliarySetup')}>
       <AuxiliaryFields key={target} {...fields} />

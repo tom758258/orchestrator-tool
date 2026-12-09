@@ -6,7 +6,7 @@ import { executionModeLabel, type ExecutionMode } from './executionMode'
 import BackgroundSetup from './BackgroundSetup'
 import type { BackgroundConfig, WorkflowStep } from './workflow'
 import ElectronicLoadSetupFields from './toolSetup/ElectronicLoadSetupFields'
-import type { LoadSettingOperation } from './electronicload'
+import type { LoadReadbackRevision, LoadSettingOperation } from './electronicload'
 import MetersSetupFields from './toolSetup/MetersSetupFields'
 import PowersSetupFields from './toolSetup/PowersSetupFields'
 import ScopesSetupFields from './toolSetup/ScopesSetupFields'
@@ -23,7 +23,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   powersExecutableKey: string
   scopesExecutableKey: string
   loadExecutableKey?: string
-  loadReadbackRevisions?: Record<string, number>
+  loadReadbackRevisions?: Record<string, LoadReadbackRevision>
   loadSettingsBusy?: boolean
   loadResourceReady?: (instanceId: string) => boolean
   onLoadSettingOperation?: (instanceId: string, command: LoadSettingOperation) => Promise<unknown>
@@ -186,8 +186,8 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                 ? <ElectronicLoadSetupFields value={instance.setup} executionMode={executionMode}
                     modelId={resourceIdentities[instance.id]?.model_id} liveResource={savedResources?.[instance.id]}
                     executableKey={loadExecutableKey ?? ''}
-                    readbackRevision={loadReadbackRevisions?.[instance.id] ?? 0}
-                    resourceReady={executionMode === 'simulate' || Boolean(loadResourceReady?.(instance.id))}
+                    readbackRevision={loadReadbackRevisions?.[instance.id]}
+                    resourceReady={loadResourceReady?.(instance.id) ?? (executionMode === 'simulate')}
                     disabled={disabled || Boolean(loadSettingsBusy)}
                     onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
                     onOperate={command => onLoadSettingOperation?.(instance.id, command) ?? Promise.resolve(undefined)} />
