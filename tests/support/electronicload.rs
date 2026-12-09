@@ -479,10 +479,12 @@ pub(super) fn safety_contract() {
             );
         }
     }
-    // Check the public CLI diagnostic against the same fake external Tool.
+    // Isolate CLI fixtures from Workflow fixtures that use the same scenario names.
+    let cli = root.join("cli");
+    fs::create_dir(&cli).unwrap();
     for (scenario, compatible) in [("old-manifest", false), ("cli-smoke", true)] {
-        let executable = executable_for(&root, scenario);
-        let config = root.join(format!("{scenario}.toml"));
+        let executable = executable_for(&cli, scenario);
+        let config = cli.join(format!("{scenario}.toml"));
         fs::write(
             &config,
             format!(
