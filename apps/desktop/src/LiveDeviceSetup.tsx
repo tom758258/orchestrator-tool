@@ -169,9 +169,7 @@ export default function LiveDeviceSetup({
         <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>{t("app.liveDevice2")}</h4>
     <div hidden={!expanded}>
-      {/* Reset Electronic Load queue evidence on a target change, rather than hiding
-          a cached result that could reappear when the old binding key returns. */}
-      {errorQueue ? <ErrorQueueSetup key={isLoad ? errorQueue.bindingKey : undefined} {...errorQueue}>{resourceEditor}</ErrorQueueSetup> : resourceEditor}
+      {errorQueue ? <ErrorQueueSetup {...errorQueue}>{resourceEditor}</ErrorQueueSetup> : resourceEditor}
     </div>
   </div>
 }

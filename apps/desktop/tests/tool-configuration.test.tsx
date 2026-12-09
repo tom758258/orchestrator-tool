@@ -290,7 +290,19 @@ test('Electronic Load manual operations require the selected resource to be save
     expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(count)
   }
   // Both typed and discovered unsaved targets must expire the old queue evidence.
-  fireEvent.change(card.getByRole('textbox', { name: 'Live Resource' }), { target: { value: b } })
+  // Editing must also keep keyboard focus when target readiness first changes.
+  const resourceInput = () => card.getByRole<HTMLInputElement>('textbox', { name: 'Live Resource' })
+  act(() => resourceInput().focus())
+  expect(document.activeElement).toBe(resourceInput())
+  fireEvent.change(resourceInput(), { target: { value: a.slice(0, -1) } })
+  expect(document.activeElement).toBe(resourceInput())
+  expectUnconfirmed()
+  fireEvent.change(resourceInput(), { target: { value: a.slice(0, -2) } })
+  expect(document.activeElement).toBe(resourceInput())
+  expect(resourceInput().value).toBe(a.slice(0, -2))
+  expectUnconfirmed()
+  fireEvent.change(resourceInput(), { target: { value: b } })
+  expect(resourceInput().value).toBe(b)
   expectUnconfirmed()
   fireEvent.change(card.getByRole('combobox', { name: 'Discovered Resources' }), { target: { value: a } })
   await waitFor(() => expect(drain().disabled).toBe(false))

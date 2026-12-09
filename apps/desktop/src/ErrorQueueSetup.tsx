@@ -42,8 +42,17 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   const modelId = live ? savedModelId : null
   const capabilityKey = JSON.stringify([tool, instanceId, executionMode, modelId, executableKey, toolRefreshRevision])
   const [capability, setCapability] = useState<{ key: string; supported: boolean | null; error?: string } | null>(null)
-  const [lastRead, setLastRead] = useState<{ key: string; result: ErrorQueueResult } | null>(null)
-  const result = lastRead?.key === bindingKey ? lastRead.result : null
+  const [readback, setReadback] = useState<{
+    bindingKey: string
+    generation: number
+    lastRead: { key: string; result: ErrorQueueResult } | null
+  }>({ bindingKey, generation: 0, lastRead: null })
+  // Expire Electronic Load evidence when the target changes, without
+  // remounting the resource editor (which would interrupt keyboard input).
+  if (tool === 'electronicload' && readback.bindingKey !== bindingKey) {
+    setReadback({ bindingKey, generation: readback.generation + 1, lastRead: null })
+  }
+  const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
   useEffect(() => {
     if (tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
     let cancelled = false
@@ -76,11 +85,17 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
 
   async function read() {
     if (disabled || unavailable) return
+    const generation = readback.generation
+    function record(result: ErrorQueueResult) {
+      setReadback(current => current.generation === generation
+        ? { ...current, lastRead: { key: bindingKey, result } }
+        : current)
+    }
     try {
       const reply = await onRead()
-      if (reply) setLastRead({ key: bindingKey, result: reply })
+      if (reply) record(reply)
     } catch (error) {
-      setLastRead({ key: bindingKey, result: { status: 'failed', entries: [], error: String(error) } })
+      record({ status: 'failed', entries: [], error: String(error) })
     }
   }
 
