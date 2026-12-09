@@ -14,8 +14,9 @@
 | `orchestrator-tool tools inspect <TOOL_ID>` | 檢查單一工具；EXE 可用時探測 Manifest |
 | `orchestrator-tool tools worker-check meters` | 執行有界的 Meters Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check powers` | 執行有界的 Powers Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 
-`--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。目前 `worker-check` 只接受 `meters` 與 `powers`。
+`--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。目前 `worker-check` 只接受 `meters`、`powers` 與 `electronicload`。
 
 ## 設定檔
 
@@ -31,7 +32,7 @@ powers = "C:/Example/Powers/powers-tool.exe"
 
 ## 狀態與結束結果
 
-`doctor` 與 `tools list` 會顯示 `available`、`missing`、`not-file`、`not-configured`；`doctor` 對可用項目顯示 `[OK]`。僅因外部工具不可用，不代表這兩個指令本身會回傳失敗。`tools inspect` 遇到不可用的 EXE 時顯示 `not-probed`；EXE 可用時會呼叫該工具讀取 Manifest 並檢查相容性。Manifest 探測失敗時則回傳失敗。
+`doctor` 與 `tools list` 會顯示 `available`、`missing`、`not-file`、`not-configured`；`doctor` 對可用項目顯示 `[OK]`。僅因外部工具不可用，不代表這兩個指令本身會回傳失敗。`tools inspect` 遇到不可用的 EXE 時顯示 `not-probed`；EXE 可用時會呼叫該工具讀取 Manifest 並檢查相容性。Manifest 探測失敗時則回傳失敗。Electronic Load 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible` 及原因。
 
 `worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷輸出為人類可讀文字；目前 CLI 沒有提供 JSON 輸出選項。
 

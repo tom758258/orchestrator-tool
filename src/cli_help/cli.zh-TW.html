@@ -67,7 +67,7 @@
 <tr><td>doctor</td><td>環境及外部執行檔狀態</td></tr>
 <tr><td>tools list</td><td>列出工具及設定路徑</td></tr>
 <tr><td>tools inspect</td><td>檢查工具識別資訊與相容性</td></tr>
-<tr><td>tools worker-check</td><td>支援工具的模擬診斷（Meters、Powers）</td></tr>
+<tr><td>tools worker-check</td><td>支援工具的模擬診斷（Meters、Powers、Electronic Load）</td></tr>
 </tbody>
 </table>
 <h2 id="2-指定工具-exe">2. 指定工具 EXE</h2>
@@ -80,6 +80,7 @@
 <tr><td>Powers</td><td>powers-tool.exe</td></tr>
 <tr><td>Scopes</td><td>scopes-tool.exe</td></tr>
 <tr><td>Serial</td><td>serial-tool.exe</td></tr>
+<tr><td>Electronic Load</td><td>electronicload-tool.exe</td></tr>
 </tbody>
 </table>
 <p>選擇 CLI／Worker，而不是名稱含空格的 Desktop EXE、WebUI Launcher 或私用 Host。Meters、Powers、Scopes 的 onedir 發行包請完整解壓縮並保留 EXE 旁的 <code>_internal</code> 及其他檔案。Serial 的 Windows 發行包則提供兩個獨立 EXE。Wavegen 目前未提供獨立 Windows 發行包的建置方式；請勿將它視為已完成工作流程整合。</p>
@@ -100,6 +101,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <h2 id="4-檢查支援的-worker">4. 檢查支援的 Worker</h2>
 <pre><code class="language-powershell">.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 </code></pre>
 <p>上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 <code>worker-check</code> <strong>不支援</strong> Scopes、Serial 或 Wavegen。Simulation 通過不可視為已完成實體設備驗證。</p>
 <h2 id="5-常見問題與限制">5. 常見問題與限制</h2>
@@ -112,7 +114,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <tr><td><code>missing</code> 或 <code>not-file</code></td><td>修正 EXE 路徑，確認指向一般檔案</td></tr>
 <tr><td>Manifest <code>not-probed</code></td><td>EXE 不可用，先處理其狀態再檢查 Manifest</td></tr>
 <tr><td>Manifest 或 Worker 檢查失敗</td><td>確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract</td></tr>
-<tr><td><code>worker check is not supported</code></td><td>僅接受 <code>meters</code> 與 <code>powers</code></td></tr>
+<tr><td><code>worker check is not supported</code></td><td>僅接受 <code>meters</code>、<code>powers</code> 與 <code>electronicload</code></td></tr>
 <tr><td>設定或 Tool ID 錯誤</td><td>檢查 TOML 語法、已註冊 ID 與指令拼字</td></tr>
 </tbody>
 </table>

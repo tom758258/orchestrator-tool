@@ -81,18 +81,14 @@ pub fn inspect_built_in_tool_statuses(
                     && probe.manifest().worker_compatibility()
                         == crate::manifest::WorkerCompatibility::Compatible =>
             {
-                crate::adapters::validate_existing_worker_integration(&tool_id, probe.manifest())
-                    .and_then(|()| {
-                        crate::adapters::electronicload::probe_capabilities(
-                            inspection
-                                .resolved()
-                                .path()
-                                .expect("probed executable has a path"),
-                            crate::adapters::electronicload::SIMULATION_MODEL,
-                        )
-                        .map(|_| ())
-                    })
-                    .err()
+                crate::adapters::electronicload::validate_integration(
+                    inspection
+                        .resolved()
+                        .path()
+                        .expect("probed executable has a path"),
+                    probe.manifest(),
+                )
+                .err()
             }
             _ => None,
         };

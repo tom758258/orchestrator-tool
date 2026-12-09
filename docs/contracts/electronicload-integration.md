@@ -9,6 +9,9 @@ requires Manifest schema 2, Worker protocol v3, multi-job per-command context,
 Common async jobs, and all required command kinds. The separate offline
 Capability command supplies the supported model, ranges, limits and command
 support. Worker runtime checks still determine when a supported command may run.
+CLI `tools inspect electronicload` also checks adapter requirements and offline
+Capability; `tools worker-check electronicload` runs a bounded read-only
+Worker Simulation (Identify, Measure, Stop).
 
 ## Template and actions
 
@@ -91,8 +94,14 @@ Simulation summaries may omit it. Fixed CV requires boolean `range_auto`;
 Fixed CR requires boolean `led_enabled` and, when enabled, decimal-string
 `vdrop_v`. Missing or invalid required evidence is not a successful Readback
 result. The external Tool retains ownership of model limits and tolerances.
+Set Load accepts the verified Fixed/function aliases returned by the Tool,
+requires nonnegative numeric range evidence for ranged modes, and requires
+`range_auto: false` for LIVE CV. LIVE VON setting requires confirmed OFF;
+Simulation and read-only VON status retain their separate result shapes.
 
-The manual Error Queue operation is separate from Workflow execution. One
+The manual Error Queue operation is separate from Workflow execution. For LIVE,
+the application rechecks the confirmed saved resource, model and System VISA
+against the same configuration snapshot used to drain the queue. One
 `error --all --json` request reads at most 20 entries including any final
 zero. Parse the completion flags and retain available partial evidence on
 read or close failure. The standalone simulator owns an independent queue.

@@ -65,6 +65,12 @@ pub(crate) fn validate_manifest(manifest: &ToolManifest) -> Result<(), String> {
     Ok(())
 }
 
+/// Check the adapter contract and offline capability before reporting compatibility.
+pub fn validate_integration(executable: &Path, manifest: &ToolManifest) -> Result<(), String> {
+    super::validate_existing_worker_integration(&ToolId::electronicload(), manifest)?;
+    probe_capabilities(executable, SIMULATION_MODEL).map(|_| ())
+}
+
 pub fn capabilities(config: &Config, model: &str) -> Result<Value, String> {
     probe_capabilities(configured_executable(config)?, model)
 }
@@ -499,7 +505,12 @@ fn state(value: &Value) -> bool {
     matches!(value.as_str(), Some("OFF" | "ON"))
 }
 
-fn confirmed_fixed(command: &str, args: &Value, result: &Value) -> bool {
+fn confirmed_fixed(
+    command: &str,
+    args: &Value,
+    result: &Value,
+    execution_mode: ExecutionMode,
+) -> bool {
     let Some((mode, _, _, setpoint, function)) = FIXED.into_iter().find(|mode| mode.1 == command)
     else {
         return false;
@@ -509,13 +520,23 @@ fn confirmed_fixed(command: &str, args: &Value, result: &Value) -> bool {
         "CV" => "range_readback_v",
         _ => "range_readback_ohm",
     };
+    let alias = match function {
+        "CURR" => "CURRENT",
+        "VOLT" => "VOLTAGE",
+        "RES" => "RESISTANCE",
+        "POW" => "POWER",
+        _ => return false,
+    };
     result["input_state"] == "OFF"
-        && result["function_mode"] == "FIX"
-        && result["function"] == function
+        && matches!(result["function_mode"].as_str(), Some("FIX" | "FIXED"))
+        && (result["function"] == function || result["function"] == alias)
         && finite(&result[setpoint])
         && (mode == "CW"
             || (matches!(result["range"].as_str(), Some("low" | "high"))
-                && finite(&result[range_readback])))
+                && result[range_readback]
+                    .as_f64()
+                    .is_some_and(|raw| raw.is_finite() && raw >= 0.0)))
+        && (mode != "CV" || execution_mode != ExecutionMode::Live || result["range_auto"] == false)
         && (!matches!(mode, "CR" | "CR-LED")
             || (result["fixed_cr"] == true && result["led_enabled"] == (mode == "CR-LED")))
         && (mode != "CR-LED" || decimal(&result["vdrop_v"]))
@@ -662,6 +683,9 @@ fn validate_result(
         "set-von" | "von-status" => {
             decimal(&result["threshold_v"])
                 && matches!(result["latch"].as_str(), Some("on" | "off"))
+                && (command != "set-von"
+                    || mode != ExecutionMode::Live
+                    || result["input_state"] == "OFF")
         }
         "identify" => {
             nonempty(&result["model_id"])
@@ -672,7 +696,7 @@ fn validate_result(
         "input-timer-status" => {
             result["enabled"].is_boolean() && result["seconds"].as_u64().is_some()
         }
-        _ => confirmed_fixed(command, args, result),
+        _ => confirmed_fixed(command, args, result, mode),
     };
     valid.then_some(()).ok_or_else(|| {
         format!("Electronic Load {command} returned malformed or unconfirmed result: {result}")
@@ -1097,6 +1121,34 @@ fn cli_result(executable: &Path, command: &str, args: &[&str]) -> Result<Value, 
     Ok(response["result"].clone())
 }
 
+/// Bounded, read-only Worker simulation diagnostic; never opens a Live resource.
+pub fn run_worker_smoke(
+    executable: &Path,
+    startup_timeout: Duration,
+    operation_timeout: Duration,
+    shutdown_timeout: Duration,
+) -> Result<(), String> {
+    let mode = ExecutionMode::Simulate;
+    let manifest = super::probe_existing_worker_integration(executable, &ToolId::electronicload())?;
+    let spec = launch_spec(executable, mode, None, SIMULATION_MODEL)?.with_manifest(manifest);
+    let mut load = ForegroundLoad::prepare(&spec, mode)?;
+    let session =
+        crate::worker::start_worker(&spec, startup_timeout).map_err(|error| error.to_string())?;
+    let operation = load
+        .identify(&session, operation_timeout)
+        .and_then(|()| load.submit(&session, "measure", &json!({}), operation_timeout))
+        .map(|_| ());
+    let shutdown = session.shutdown(shutdown_timeout);
+    match (operation, shutdown) {
+        (Ok(()), Ok(exit)) if exit.success() => Ok(()),
+        (Ok(()), Ok(exit)) => Err(format!("Electronic Load Worker exited with {exit}")),
+        (Ok(()), Err(error)) => Err(format!("Worker shutdown failed: {error}")),
+        (Err(error), Ok(exit)) if exit.success() => Err(error),
+        (Err(error), Ok(exit)) => Err(format!("{error}. Worker exited with {exit}")),
+        (Err(error), Err(shutdown)) => Err(format!("{error}. Worker shutdown failed: {shutdown}")),
+    }
+}
+
 pub fn settings_operation(
     config: &Config,
     id: &ToolInstanceId,
@@ -1161,6 +1213,82 @@ pub(crate) fn saved_model<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn setting_results_validate_mode_specific_confirmation_evidence() {
+        let sim = ExecutionMode::Simulate;
+        let live = ExecutionMode::Live;
+        let args = json!({});
+        for (command, short, alias, setpoint, raw_range) in [
+            ("set-cc", "CURR", "CURRENT", "current_a", "range_readback_a"),
+            ("set-cv", "VOLT", "VOLTAGE", "voltage_v", "range_readback_v"),
+            (
+                "set-cr",
+                "RES",
+                "RESISTANCE",
+                "resistance_ohm",
+                "range_readback_ohm",
+            ),
+            ("set-cw", "POW", "POWER", "power_w", ""),
+            (
+                "set-cr-led",
+                "RES",
+                "RESISTANCE",
+                "resistance_ohm",
+                "range_readback_ohm",
+            ),
+        ] {
+            let mut result = json!({"input_state":"OFF","function_mode":"FIX","function":short});
+            result[setpoint] = json!(1.0);
+            if command != "set-cw" {
+                result["range"] = json!("low");
+                result[raw_range] = json!(3.0);
+            }
+            if matches!(command, "set-cr" | "set-cr-led") {
+                result["fixed_cr"] = json!(true);
+                result["led_enabled"] = json!(command == "set-cr-led");
+                result["vdrop_v"] = json!("1.0");
+            }
+            if command == "set-cv" {
+                result["range_auto"] = json!(false);
+            }
+            assert!(validate_result(command, &args, &result, live).is_ok());
+            result["function_mode"] = json!("FIXED");
+            assert!(validate_result(command, &args, &result, live).is_ok());
+            result["function"] = json!(alias);
+            assert!(validate_result(command, &args, &result, live).is_ok());
+            result["function"] = json!("UNKNOWN");
+            assert!(validate_result(command, &args, &result, live).is_err());
+            result["function"] = json!(short);
+            result["function_mode"] = json!("LIST");
+            assert!(validate_result(command, &args, &result, live).is_err());
+            result["function_mode"] = json!("FIX");
+            if command != "set-cw" {
+                for invalid in [json!(-1.0), json!("3"), Value::Null] {
+                    result[raw_range] = invalid;
+                    assert!(validate_result(command, &args, &result, live).is_err());
+                }
+                result[raw_range] = json!(3.0);
+            }
+            if command == "set-cv" {
+                result.as_object_mut().unwrap().remove("range_auto");
+                assert!(validate_result(command, &args, &result, sim).is_ok());
+                assert!(validate_result(command, &args, &result, live).is_err());
+                result["range_auto"] = json!(true);
+                assert!(validate_result(command, &args, &result, live).is_err());
+            }
+        }
+
+        let mut von = json!({"threshold_v":"1.0","latch":"off"});
+        assert!(validate_result("set-von", &args, &von, sim).is_ok());
+        assert!(validate_result("von-status", &args, &von, live).is_ok());
+        assert!(validate_result("set-von", &args, &von, live).is_err());
+        von["input_state"] = json!("ON");
+        assert!(validate_result("set-von", &args, &von, live).is_err());
+        assert!(validate_result("von-status", &args, &von, live).is_ok());
+        von["input_state"] = json!("OFF");
+        assert!(validate_result("set-von", &args, &von, live).is_ok());
+    }
 
     #[test]
     fn readback_validates_mode_specific_range_evidence() {

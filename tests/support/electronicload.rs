@@ -106,6 +106,10 @@ fn serve(scenario: &str, log: &Path) {
                     "input-state" => {
                         json!({"input_state":if scenario == "initial-unknown" {"UNKNOWN"} else {input}})
                     }
+                    "set-cc" if scenario == "invalid-setting-result" => {
+                        json!({"input_state":"OFF","function_mode":"FIX","function":"CURR",
+                            "current_a":1.0,"range":"low","range_readback_a":-1.0})
+                    }
                     "input-on" => {
                         assert_eq!(payload["arguments"], json!({"confirm_input_on":true}));
                         input = "ON";
@@ -224,7 +228,13 @@ pub(super) fn safety_contract() {
         let mut steps: Vec<_> = actions
             .iter()
             .enumerate()
-            .map(|(index, command)| action(&format!("step-{index}"), "load-1", command))
+            .map(|(index, command)| {
+                let mut step = action(&format!("step-{index}"), "load-1", command);
+                if *command == "set-load" {
+                    step["arguments"] = json!({"mode":"CC","current":1.0,"range":"low"});
+                }
+                step
+            })
             .collect();
         let setup = match scenario {
             "von-setup-failure" => json!({"von":{"voltage":0,"latch":"off"}}),
@@ -305,7 +315,8 @@ pub(super) fn safety_contract() {
             "early-terminal" | "stop-active" | "trusted-failure" => {
                 assert_eq!(cleanup, Some((true, false)));
             }
-            "explicit-off" | "initial-on-readonly" | "readonly-failure" => {
+            "explicit-off" | "initial-on-readonly" | "readonly-failure"
+            | "invalid-setting-result" => {
                 assert_eq!(cleanup, Some((false, false)));
             }
             "untrusted"
@@ -418,6 +429,12 @@ pub(super) fn safety_contract() {
             Some("unconfirmed Job"),
         ),
         (
+            "invalid-setting-result",
+            &["set-load", "input-on"],
+            "identify\ninput-state\nset-cc\nstop",
+            None,
+        ),
+        (
             "old-manifest",
             &["measure"],
             "",
@@ -435,6 +452,11 @@ pub(super) fn safety_contract() {
                     "{error}"
                 );
             }
+        } else if scenario == "invalid-setting-result" {
+            assert!(matches!(
+                result.unwrap().step_executions().last().unwrap().outcome(),
+                StepOutcome::Failed { message } if message.contains("malformed or unconfirmed result")
+            ));
         } else if matches!(scenario, "trusted-failure" | "readonly-failure") {
             let code = if scenario == "trusted-failure" {
                 "readback_mismatch"
@@ -452,6 +474,48 @@ pub(super) fn safety_contract() {
                     .step_executions()
                     .iter()
                     .all(|step| matches!(step.outcome(), StepOutcome::Succeeded { .. }))
+            );
+        }
+    }
+    // Check the public CLI diagnostic against the same fake external Tool.
+    for (scenario, compatible) in [("old-manifest", false), ("cli-smoke", true)] {
+        let executable = executable_for(&root, scenario);
+        let config = root.join(format!("{scenario}.toml"));
+        fs::write(
+            &config,
+            format!(
+                "[tools]\nelectronicload = {:?}\n",
+                executable.to_string_lossy()
+            ),
+        )
+        .unwrap();
+        let inspect = process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .arg("--config")
+            .arg(&config)
+            .args(["tools", "inspect", "electronicload"])
+            .output()
+            .unwrap();
+        assert!(inspect.status.success());
+        let stdout = String::from_utf8_lossy(&inspect.stdout);
+        assert!(
+            stdout.contains(if compatible {
+                "compatibility: compatible"
+            } else {
+                "compatibility: incompatible"
+            }),
+            "{stdout}"
+        );
+        let smoke = process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .arg("--config")
+            .arg(&config)
+            .args(["tools", "worker-check", "electronicload"])
+            .output()
+            .unwrap();
+        assert_eq!(smoke.status.success(), compatible, "{smoke:?}");
+        if compatible {
+            assert_eq!(
+                fs::read_to_string(executable.with_extension("commands")).unwrap(),
+                "identify\nmeasure\nstop"
             );
         }
     }

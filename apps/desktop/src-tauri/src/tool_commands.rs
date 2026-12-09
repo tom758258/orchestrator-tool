@@ -19,6 +19,8 @@ pub(super) async fn read_and_drain_errors(
     tool_id: String,
     instance_id: String,
     execution_mode: ExecutionMode,
+    confirmed_resource: Option<String>,
+    confirmed_model_id: Option<String>,
 ) -> Result<orchestrator_tool::error_queue::ErrorQueueResult, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -26,6 +28,16 @@ pub(super) async fn read_and_drain_errors(
         let instance = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
+        if tool == orchestrator_tool::tool::ToolId::electronicload()
+            && execution_mode == ExecutionMode::Live
+        {
+            validate_electronicload_manual_target(
+                &config,
+                &instance,
+                confirmed_resource.as_deref(),
+                confirmed_model_id.as_deref(),
+            )?;
+        }
         orchestrator_tool::error_queue::read_and_drain_errors(
             &application_dir,
             &config,

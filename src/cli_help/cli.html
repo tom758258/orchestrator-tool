@@ -67,7 +67,7 @@
 <tr><td>doctor</td><td>Environment and external EXE status</td></tr>
 <tr><td>tools list</td><td>Tool list and configured paths</td></tr>
 <tr><td>tools inspect</td><td>Tool identity and compatibility checks</td></tr>
-<tr><td>tools worker-check</td><td>Supported Worker simulation diagnostics (Meters, Powers)</td></tr>
+<tr><td>tools worker-check</td><td>Supported Worker simulation diagnostics (Meters, Powers, Electronic Load)</td></tr>
 </tbody>
 </table>
 <h2 id="2-point-the-cli-to-tool-executables">2. Point the CLI to tool executables</h2>
@@ -80,6 +80,7 @@
 <tr><td>Powers</td><td>powers-tool.exe</td></tr>
 <tr><td>Scopes</td><td>scopes-tool.exe</td></tr>
 <tr><td>Serial</td><td>serial-tool.exe</td></tr>
+<tr><td>Electronic Load</td><td>electronicload-tool.exe</td></tr>
 </tbody>
 </table>
 <p>Select the CLI/Worker, not the Desktop EXE with spaces in its name, WebUI Launcher, or private Host. Extract Meters, Powers and Scopes onedir packages completely and retain the adjacent <code>_internal</code> directory and other files. Serial's Windows package instead contains two standalone EXEs. Wavegen does not currently document a standalone Windows release build; do not assume completed Workflow integration.</p>
@@ -100,6 +101,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <h2 id="4-check-a-supported-worker">4. Check a supported Worker</h2>
 <pre><code class="language-powershell">.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 </code></pre>
 <p>These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. <code>worker-check</code> currently does <strong>not</strong> support Scopes, Serial or Wavegen. Do not interpret a passed Worker simulation as physical device verification.</p>
 <h2 id="5-common-problems-and-limits">5. Common problems and limits</h2>
@@ -112,7 +114,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <tr><td><code>missing</code> or <code>not-file</code></td><td>Correct the configured EXE path or point it to a regular file</td></tr>
 <tr><td>Manifest <code>not-probed</code></td><td>The EXE was not available; fix its status before inspecting the manifest</td></tr>
 <tr><td>Manifest probe or Worker check fails</td><td>Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract</td></tr>
-<tr><td><code>worker check is not supported</code></td><td>Only <code>meters</code> and <code>powers</code> are accepted</td></tr>
+<tr><td><code>worker check is not supported</code></td><td>Only <code>meters</code>, <code>powers</code> and <code>electronicload</code> are accepted</td></tr>
 <tr><td>Invalid configuration or Tool ID</td><td>Check TOML syntax, registered IDs and the command spelling</td></tr>
 </tbody>
 </table>

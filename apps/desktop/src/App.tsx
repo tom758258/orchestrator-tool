@@ -1389,7 +1389,7 @@ function App() {
     }
   }, [executionMode, powersOperationBusy, t])
 
-  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined) => {
+  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return null
     errorQueueInFlight.current = true
     setErrorQueueBusy(true)
@@ -1401,7 +1401,11 @@ function App() {
         })
         if (!approved || runInFlightRef.current) return null
       }
-      return await invoke<ErrorQueueResult>('read_and_drain_errors', { toolId, instanceId, executionMode })
+      return await invoke<ErrorQueueResult>('read_and_drain_errors', {
+        toolId, instanceId, executionMode,
+        ...(toolId === 'electronicload' && executionMode === 'live'
+          ? { confirmedResource: savedResource, confirmedModelId: savedModelId } : {}),
+      })
     } finally {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
@@ -2317,7 +2321,7 @@ function App() {
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : [])]),
                     available: externalTool?.executable_status === 'available',
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
-                    onRead: () => handleErrorQueue(tool, id, savedResource),
+                    onRead: () => handleErrorQueue(tool, id, savedResource, savedModelId),
                   }
                   return <LiveDeviceSetup
                     instance={instance}

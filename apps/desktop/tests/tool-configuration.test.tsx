@@ -227,6 +227,7 @@ test('Electronic Load manual operations require the selected resource to be save
       return undefined
     }
     if (command === 'electronicload_settings_operation') return { input_state: 'OFF' }
+    if (command === 'read_and_drain_errors') return { status: 'queue_empty', entries: [], error: null }
     return existing(command, args)
   })
   render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
@@ -256,6 +257,17 @@ test('Electronic Load manual operations require the selected resource to be save
     instanceId: 'load-1', executionMode: 'live', command: 'protection-clear', confirm: true,
     confirmedResource: b, confirmedModelId: 'itech-it8812c',
   }))
+  await waitFor(() => expect(operation('Read & Drain Errors').disabled).toBe(false))
+  vi.mocked(confirm).mockImplementationOnce(async () => {
+    state.resources['load-1'] = a // External config changes while the confirmation is open.
+    return true
+  })
+  fireEvent.click(operation('Read & Drain Errors'))
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('read_and_drain_errors', {
+    toolId: 'electronicload', instanceId: 'load-1', executionMode: 'live',
+    confirmedResource: b, confirmedModelId: 'itech-it8812c',
+  }))
+  expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toContain(b)
 }, 15000)
 
 test('Electronic Load mode changes replace stale numeric bindings and expose the matching fields', async () => {
