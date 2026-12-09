@@ -1429,9 +1429,19 @@ function App() {
     }
   }, [executionMode, powersOperationBusy, t])
 
+  const loadResourceReady = useCallback((instanceId: string) => {
+    if (!loadExecutableReady) return false
+    if (executionMode === 'simulate') return true
+    const resource = savedResources[instanceId]
+    const model = resourceIdentities[instanceId]?.model_id
+    return Boolean(resource?.trim() && model?.trim()) &&
+      resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
+      (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
+  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableReady])
+
   const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null ||
-      (toolId === 'electronicload' && !loadExecutableReady)) return null
+      (toolId === 'electronicload' && !loadResourceReady(instanceId))) return null
     errorQueueInFlight.current = true
     setErrorQueueBusy(true)
     try {
@@ -1451,17 +1461,7 @@ function App() {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t, loadExecutableReady])
-
-  const loadResourceReady = useCallback((instanceId: string) => {
-    if (!loadExecutableReady) return false
-    if (executionMode === 'simulate') return true
-    const resource = savedResources[instanceId]
-    const model = resourceIdentities[instanceId]?.model_id
-    return Boolean(resource?.trim() && model?.trim()) &&
-      resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
-      (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
-  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableReady])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -1529,6 +1529,25 @@ function App() {
     setDiscoveredResources({})
     setDiscoveryErrors({})
   }, [templateUiGeneration])
+
+  useEffect(() => {
+    if (loadExecutableReady) return
+    // Discovery results belong to the confirmed executable. Discard only
+    // Electronic Load evidence and invalidate any outstanding requests.
+    const ids = workflowDraft?.tool_instances.filter(instance => instance.tool === 'electronicload').map(instance => instance.id) ?? []
+    if (!ids.length) return
+    for (const id of ids) discoveryRequests.current[id] = (discoveryRequests.current[id] ?? 0) + 1
+    setDiscoveredResources(current => {
+      const next = { ...current }
+      for (const id of ids) delete next[id]
+      return next
+    })
+    setDiscoveryErrors(current => {
+      const next = { ...current }
+      for (const id of ids) delete next[id]
+      return next
+    })
+  }, [loadExecutableReady, workflowDraft?.tool_instances])
 
   useEffect(() => () => {
     if (progressChannelRef.current) progressChannelRef.current.onmessage = () => {}
@@ -2372,13 +2391,16 @@ function App() {
                     : identity?.model_id ?? null
                   const externalTool = tools.find(status => status.tool_id === tool)
                   const executableKey = JSON.stringify([externalTool?.source, externalTool?.path, externalTool?.tool_version])
+                  const loadTargetReady = tool === 'electronicload' ? loadResourceReady(id) : undefined
+                  const discoveryAvailable = tool !== 'electronicload' || loadExecutableReady
                   const errorQueue = tool === 'serial' ? undefined : {
                     tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
-                      ...(tool === 'electronicload' ? [loadExecutableKey, loadExecutableReady, loadReadbackRevisions[id]?.all ?? 0] : [])]),
+                      ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0] : [])]),
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
+                    targetReady: loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
                     onRead: () => handleErrorQueue(tool, id, savedResource, savedModelId),
                   }
@@ -2388,8 +2410,8 @@ function App() {
                     resourceIdentity={resourceIdentityDrafts[id]}
                     resourceDraft={resourceDrafts[id]}
                     backendDraft={backendDrafts[id]}
-                    discoveredResources={discoveredResources[id]}
-                    discoveryError={discoveryErrors[id]}
+                    discoveredResources={discoveryAvailable ? discoveredResources[id] : undefined}
+                    discoveryError={discoveryAvailable ? discoveryErrors[id] : undefined}
                     loading={loading}
                     workflowBusy={workflowBusy}
                     toolConfigBusy={toolConfigBusy}
@@ -2402,7 +2424,9 @@ function App() {
                     onResourceDraftChange={handleResourceDraftChange}
                     onListResources={handleListResources}
                     onSaveResource={(id, clear) => handleResource(id, clear, tool === 'electronicload')}
-                    onResourceCandidateSelect={handleResourceCandidateSelect}
+                    onResourceCandidateSelect={(instanceId, resource) => {
+                      if (discoveryAvailable) handleResourceCandidateSelect(instanceId, resource)
+                    }}
                   />
                 }}
                 onChange={updateToolInstances}

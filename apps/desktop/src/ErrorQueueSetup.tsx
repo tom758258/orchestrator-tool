@@ -30,12 +30,13 @@ export type ErrorQueueSetupProps = {
   toolRefreshRevision: number
   bindingKey: string
   available: boolean
+  targetReady?: boolean
   disabled: boolean
   onRead: () => Promise<ErrorQueueResult | null>
 }
 
 export default function ErrorQueueSetup({ children, tool, instanceId, executionMode, savedResource, savedModelId,
-  executableKey, toolRefreshRevision, bindingKey, available, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
+  executableKey, toolRefreshRevision, bindingKey, available, targetReady, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
   const { t } = useI18n()
   const live = executionMode === 'live'
   const modelId = live ? savedModelId : null
@@ -62,7 +63,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   let unavailable: string | null = null
   if (!available) unavailable = t('app.errorQueueToolUnavailable')
   else if (live && !savedResource?.trim()) unavailable = t('app.errorQueueSaveResource')
-  else if (tool === 'electronicload' && live && !modelId) unavailable = t('load.identifyFirst')
+  else if (tool === 'electronicload' && live && (!modelId || targetReady === false)) unavailable = t('load.identifyFirst')
   else if (tool === 'meters') {
     if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingMetersSupport')
     else if (!capability.supported) unavailable = t('app.errorQueueMetersSupportUnavailable', { reason: capability.error ?? '' })
