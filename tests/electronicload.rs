@@ -39,7 +39,11 @@ fn electronicload_template_validates_parameter_bindings_and_round_trips() {
     let mut timestamp = source.clone();
     timestamp["workflow"]["steps"][1]["bindings"]["current"] = json!({"source":"timestamp"});
     let error = Template::from_json_str(&timestamp.to_string()).unwrap_err();
-    assert!(error.to_string().contains("Timestamp is not a numeric source"));
+    assert!(
+        error
+            .to_string()
+            .contains("Timestamp is not a numeric source")
+    );
 
     let mut numeric = source.clone();
     numeric["workflow"]["steps"][1]["bindings"]["current"] = json!({"source":"elapsed-time"});
