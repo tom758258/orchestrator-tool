@@ -270,6 +270,66 @@ test('Electronic Load manual operations require the selected resource to be save
   expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toContain(b)
 }, 15000)
 
+test('Electronic Load USB discovery distinguishes empty results, failed probes, and partial success', async () => {
+  state.tools.push(toolStatus('electronicload'))
+  state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: {} }] }
+  const resource = 'USB0::0x1234::0x5678::LOAD1::INSTR'
+  const failedResource = 'USB0::0x1234::0x5678::<redacted>::INSTR'
+  const probeError = { resource: failedResource, code: 'probe_failed' }
+  const emptyDiscovery = { resources: [], probe_errors: [] }
+  const replies = [
+    emptyDiscovery,
+    { resources: [], probe_errors: [probeError] },
+    { resources: [{ resource, manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c',
+      product_supported: true }], probe_errors: [probeError] },
+    emptyDiscovery,
+  ]
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_electronicload_capabilities') return loadCapabilities
+    if (command === 'discover_electronicload_resources') {
+      const reply = replies.shift()
+      if (!reply) throw new Error('Unexpected discovery request')
+      return reply
+    }
+    return existing(command, args)
+  })
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand powers details' })
+  tab('Setup')
+  click('Live')
+  const card = instance('load-1')
+  const scan = async () => {
+    const button = card.getByRole<HTMLButtonElement>('button', { name: 'Scan USB' })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+  }
+  const noResources = 'No live resources found.'
+  const diagnostic = `${failedResource} (probe_failed)`
+
+  await scan()
+  expect(await card.findByText(noResources)).toBeTruthy()
+  expect(card.queryByText(/Device identification failed/)).toBeNull()
+
+  await scan()
+  expect(await card.findByText(`Device identification failed. ${diagnostic}`)).toBeTruthy()
+  expect(card.queryByText(noResources)).toBeNull()
+  expect(card.queryByRole('combobox', { name: 'Discovered Resources' })).toBeNull()
+
+  await scan()
+  expect(await card.findByText(diagnostic)).toBeTruthy()
+  const candidates = await card.findByRole('combobox', { name: 'Discovered Resources' })
+  expect((within(candidates).getByRole('option', { name: /ITECH IT8812C/ }) as HTMLOptionElement).value).toBe(resource)
+  expect(within(candidates).queryByRole('option', { name: /redacted/ })).toBeNull()
+  expect(card.queryByText(noResources)).toBeNull()
+  expect(card.queryByText(/Device identification failed/)).toBeNull()
+
+  await scan()
+  expect(await card.findByText(noResources)).toBeTruthy()
+  expect(card.queryByText(/probe_failed/)).toBeNull()
+  expect(card.queryByRole('combobox', { name: 'Discovered Resources' })).toBeNull()
+}, 15000)
+
 test('Electronic Load mode changes replace stale numeric bindings and expose the matching fields', async () => {
   let step: ToolActionStep = { type: 'tool-action', id: 'load-set', target: 'load-1', action: 'set-load',
     arguments: { mode: 'CC', range: 'low', rise_slew: 0.1, fall_slew: 0.1 },

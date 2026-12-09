@@ -44,6 +44,7 @@ export default {
   "load.ledGuard": "CR-LED 啟用時，實機無法開啟負載輸入。",
   "load.systemVisa": "System VISA（USB 或 ASRL INSTR）",
   "load.scanUsb": "掃描 USB",
+  "load.identificationFailed": "無法完成設備識別。",
   "load.listAsrl": "列出 ASRL 連接埠",
   "load.identifyAndSave": "識別並儲存資源",
   "load.unsupported": "不支援的型號",

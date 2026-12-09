@@ -44,6 +44,7 @@ export default {
   "load.ledGuard": "Live Input ON is unavailable when CR-LED is enabled.",
   "load.systemVisa": "System VISA (USB or ASRL INSTR)",
   "load.scanUsb": "Scan USB",
+  "load.identificationFailed": "Device identification failed.",
   "load.listAsrl": "List ASRL ports",
   "load.identifyAndSave": "Identify and Save Resource",
   "load.unsupported": "Unsupported model",

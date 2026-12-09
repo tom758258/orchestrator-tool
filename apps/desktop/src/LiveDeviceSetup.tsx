@@ -132,9 +132,11 @@ export default function LiveDeviceSetup({
         {t("app.clearResource")}</button>
     </div>
     {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && discoveryError && (
-      <p className="error" role="alert">{discoveryError}</p>
+      <p className="error" role="alert">
+        {isLoad && discoveredResources?.length === 0 ? `${t('load.identificationFailed')} ${discoveryError}` : discoveryError}
+      </p>
     )}
-    {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && discoveredResources?.length === 0 && (
+    {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && !discoveryError && discoveredResources?.length === 0 && (
       <p role="status">{t("app.noLiveResourcesFound")}</p>
     )}
     {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && (discoveredResources?.length ?? 0) > 0 && (
