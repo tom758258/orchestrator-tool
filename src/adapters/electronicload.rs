@@ -136,6 +136,7 @@ fn validate_capabilities(data: &Value, model: &str) -> Result<(), String> {
             .is_some_and(|values| values.contains(&json!("usb")) && values.contains(&json!("asrl")))
         || data["auto_range"] != "software_low_then_high"
         || !valid_limits(&data["average"]["count"])
+        || !data["average"]["count"]["maximum"].is_number()
         || data["average"]["integer"] != true
         || !valid_limits(&data["von"]["voltage"])
         || data["von"]["latch"] != json!(["on", "off"])
@@ -185,6 +186,8 @@ fn validate_capabilities(data: &Value, model: &str) -> Result<(), String> {
         })
         || !valid_limits(vdrop)
         || !nonempty(&vdrop["unit"])
+        || data["protection"]["software_current_enabled"]["type"] != "boolean"
+        || data["protection"]["explicit_confirmation_required"] != true
         || !protection_fields()
             .filter(|field| *field != "software_current_enabled")
             .all(|field| {
@@ -648,11 +651,18 @@ fn readback(result: &Value, mode: ExecutionMode) -> bool {
     }
 }
 
+fn valid_identity(result: &Value) -> bool {
+    nonempty(&result["model_id"])
+        && nonempty(&result["canonical_model"])
+        && nonempty(&result["manufacturer"])
+}
+
 fn validate_result(
     command: &str,
     args: &Value,
     result: &Value,
     mode: ExecutionMode,
+    caps: &Value,
 ) -> Result<(), String> {
     let valid = match command {
         "input-on" => result["input_state"] == "ON",
@@ -679,7 +689,7 @@ fn validate_result(
         }
         "set-average" | "average-status" => result["average_count"]
             .as_u64()
-            .is_some_and(|count| count > 0),
+            .is_some_and(|count| in_bounds(count as f64, &caps["average"]["count"])),
         "set-von" | "von-status" => {
             decimal(&result["threshold_v"])
                 && matches!(result["latch"].as_str(), Some("on" | "off"))
@@ -687,11 +697,7 @@ fn validate_result(
                     || mode != ExecutionMode::Live
                     || result["input_state"] == "OFF")
         }
-        "identify" => {
-            nonempty(&result["model_id"])
-                && nonempty(&result["canonical_model"])
-                && nonempty(&result["manufacturer"])
-        }
+        "identify" => valid_identity(result),
         "current-slow-rise-status" => result["enabled"].is_boolean(),
         "input-timer-status" => {
             result["enabled"].is_boolean() && result["seconds"].as_u64().is_some()
@@ -908,7 +914,7 @@ impl ForegroundLoad {
             return Err(message);
         }
         let result = &terminal["result"];
-        validate_result(command, args, result, self.mode)?;
+        validate_result(command, args, result, self.mode, &self.caps)?;
         self.responsibility = match command {
             "input-on" => LoadResponsibility::NeedsOff,
             "input-off" => LoadResponsibility::OffConfirmed,
@@ -1079,7 +1085,11 @@ pub fn identify_resource(
         live_transport(resource).ok_or("Select a USB or ASRL INSTR Electronic Load resource")?;
     let executable = configured_executable(config)?;
     let result = cli_result(executable, "identify", &["--resource", resource])?;
-    validate_result("identify", &Value::Null, &result, ExecutionMode::Live)?;
+    if !valid_identity(&result) {
+        return Err(format!(
+            "Electronic Load identify returned malformed or unconfirmed result: {result}"
+        ));
+    }
     if result["backend"] != "system"
         || result["identity_status"] != "identified"
         || result["product_supported"] != true
@@ -1214,11 +1224,38 @@ pub(crate) fn saved_model<'a>(
 mod tests {
     use super::*;
 
+    const CAPS: &str = include_str!("../../tests/fixtures/electronicload/capabilities.json");
+
+    #[test]
+    fn capabilities_validate_setup_metadata() {
+        let caps: Value = serde_json::from_str(CAPS).unwrap();
+        assert!(validate_capabilities(&caps, SIMULATION_MODEL).is_ok());
+        for field in ["software_current_enabled", "explicit_confirmation_required"] {
+            let mut missing = caps.clone();
+            let protection = missing["protection"].as_object_mut().unwrap();
+            protection.remove(field);
+            assert!(validate_capabilities(&missing, SIMULATION_MODEL).is_err());
+        }
+        let mut invalid = caps.clone();
+        invalid["protection"]["software_current_enabled"]["type"] = json!("number");
+        assert!(validate_capabilities(&invalid, SIMULATION_MODEL).is_err());
+
+        let mut invalid = caps.clone();
+        invalid["protection"]["explicit_confirmation_required"] = json!(false);
+        assert!(validate_capabilities(&invalid, SIMULATION_MODEL).is_err());
+
+        let mut invalid = caps;
+        invalid["average"]["count"]["maximum"] = Value::Null;
+        invalid["average"]["count"]["maximum_source"] = json!("instrument");
+        assert!(validate_capabilities(&invalid, SIMULATION_MODEL).is_err());
+    }
+
     #[test]
     fn setting_results_validate_mode_specific_confirmation_evidence() {
         let sim = ExecutionMode::Simulate;
         let live = ExecutionMode::Live;
         let args = json!({});
+        let caps: Value = serde_json::from_str(CAPS).unwrap();
         for (command, short, alias, setpoint, raw_range) in [
             ("set-cc", "CURR", "CURRENT", "current_a", "range_readback_a"),
             ("set-cv", "VOLT", "VOLTAGE", "voltage_v", "range_readback_v"),
@@ -1252,42 +1289,55 @@ mod tests {
             if command == "set-cv" {
                 result["range_auto"] = json!(false);
             }
-            assert!(validate_result(command, &args, &result, live).is_ok());
+            assert!(validate_result(command, &args, &result, live, &caps).is_ok());
             result["function_mode"] = json!("FIXED");
-            assert!(validate_result(command, &args, &result, live).is_ok());
+            assert!(validate_result(command, &args, &result, live, &caps).is_ok());
             result["function"] = json!(alias);
-            assert!(validate_result(command, &args, &result, live).is_ok());
+            assert!(validate_result(command, &args, &result, live, &caps).is_ok());
             result["function"] = json!("UNKNOWN");
-            assert!(validate_result(command, &args, &result, live).is_err());
+            assert!(validate_result(command, &args, &result, live, &caps).is_err());
             result["function"] = json!(short);
             result["function_mode"] = json!("LIST");
-            assert!(validate_result(command, &args, &result, live).is_err());
+            assert!(validate_result(command, &args, &result, live, &caps).is_err());
             result["function_mode"] = json!("FIX");
             if command != "set-cw" {
                 for invalid in [json!(-1.0), json!("3"), Value::Null] {
                     result[raw_range] = invalid;
-                    assert!(validate_result(command, &args, &result, live).is_err());
+                    assert!(validate_result(command, &args, &result, live, &caps).is_err());
                 }
                 result[raw_range] = json!(3.0);
             }
             if command == "set-cv" {
                 result.as_object_mut().unwrap().remove("range_auto");
-                assert!(validate_result(command, &args, &result, sim).is_ok());
-                assert!(validate_result(command, &args, &result, live).is_err());
+                assert!(validate_result(command, &args, &result, sim, &caps).is_ok());
+                assert!(validate_result(command, &args, &result, live, &caps).is_err());
                 result["range_auto"] = json!(true);
-                assert!(validate_result(command, &args, &result, live).is_err());
+                assert!(validate_result(command, &args, &result, live, &caps).is_err());
             }
         }
 
         let mut von = json!({"threshold_v":"1.0","latch":"off"});
-        assert!(validate_result("set-von", &args, &von, sim).is_ok());
-        assert!(validate_result("von-status", &args, &von, live).is_ok());
-        assert!(validate_result("set-von", &args, &von, live).is_err());
+        assert!(validate_result("set-von", &args, &von, sim, &caps).is_ok());
+        assert!(validate_result("von-status", &args, &von, live, &caps).is_ok());
+        assert!(validate_result("set-von", &args, &von, live, &caps).is_err());
         von["input_state"] = json!("ON");
-        assert!(validate_result("set-von", &args, &von, live).is_err());
-        assert!(validate_result("von-status", &args, &von, live).is_ok());
+        assert!(validate_result("set-von", &args, &von, live, &caps).is_err());
+        assert!(validate_result("von-status", &args, &von, live, &caps).is_ok());
         von["input_state"] = json!("OFF");
-        assert!(validate_result("set-von", &args, &von, live).is_ok());
+        assert!(validate_result("set-von", &args, &von, live, &caps).is_ok());
+
+        for mode in [sim, live] {
+            for command in ["set-average", "average-status"] {
+                for (count, valid) in [(1, false), (2, true), (16, true), (17, false)] {
+                    let result = json!({"average_count":count});
+                    assert_eq!(
+                        validate_result(command, &args, &result, mode, &caps).is_ok(),
+                        valid,
+                        "{command}: {count}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

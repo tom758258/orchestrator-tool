@@ -123,6 +123,10 @@ fn serve(scenario: &str, log: &Path) {
                         input = "OFF";
                         json!({"input_state":"OFF"})
                     }
+                    "set-average" if scenario == "invalid-average-result" => {
+                        assert_eq!(payload["arguments"], json!({"count":4}));
+                        json!({"average_count":17})
+                    }
                     "set-von" if scenario == "von-setup-failure" => {
                         fault = json!({"category":"execution","code":"argument_error",
                             "message":"VON requires Fixed CC","details":{"phase":"execution"}});
@@ -238,7 +242,7 @@ pub(super) fn safety_contract() {
             .collect();
         let setup = match scenario {
             "von-setup-failure" => json!({"von":{"voltage":0,"latch":"off"}}),
-            "initial-on-setup" => json!({"average":4}),
+            "initial-on-setup" | "invalid-average-result" => json!({"average":4}),
             "initial-on-nested-control" => {
                 let literal = json!({"source":"literal","value":true});
                 steps.push(json!({"type":"if","id":"branch","left":literal,"operator":"equal",
@@ -363,6 +367,12 @@ pub(super) fn safety_contract() {
             &["measure"],
             "identify\ninput-state\nset-von\nstop",
             Some("VON requires Fixed CC"),
+        ),
+        (
+            "invalid-average-result",
+            &["input-on"],
+            "identify\ninput-state\nset-average\nstop",
+            Some("set-average returned malformed or unconfirmed result"),
         ),
         (
             "readonly-failure",
