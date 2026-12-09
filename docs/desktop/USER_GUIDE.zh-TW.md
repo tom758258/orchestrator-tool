@@ -34,7 +34,7 @@ Windows 發行包提供兩個使用者操作入口：
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
 - [Scopes 動作](steps/scopes.zh-TW.md)
-- [電子負載動作](steps/electronicload.zh-TW.md)
+- [Electronic Load 動作](steps/electronicload.zh-TW.md)
 - [Serial Background RX 與動作](steps/serial.zh-TW.md)
 
 ### 進階擷取

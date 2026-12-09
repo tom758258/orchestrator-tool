@@ -57,12 +57,16 @@
 from the extracted Windows bundle. Keep the full bundle together. Then add an
 Electronic Load instance in <strong>Setup</strong>. You can add more than one instance.</p>
 <ul>
-<li><strong>Protection Setup</strong> applies only the settings you enter. Read Protection
-  Status to see settings and active conditions. Clear Protection requires
-  explicit confirmation and Input OFF.</li>
-<li><strong>Auxiliary Setup</strong> can apply Average or VON settings. Leave these unset to
-  preserve the device settings. Live VON requires Fixed CC and Input, Short,
-  Transient, and Timer OFF.</li>
+<li>Expand <strong>Protection Setup</strong> or <strong>Auxiliary Setup</strong> with <strong>+</strong>. The collapsed
+  Tool Instance shows which protection, average, and VON settings are configured.</li>
+<li><strong>Protection Setup</strong> applies only the settings you enter. Use <strong>Protection
+  Status</strong> to read the settings and active conditions. <strong>Clear Protection</strong>
+  requires confirmation and Input OFF and shows the resulting Input and condition.</li>
+<li><strong>Auxiliary Setup</strong> applies average count and VON at the start of a Run. Leave
+  them unset to keep the device settings. Enter a whole average count within the
+  displayed model range. <strong>Average Status</strong> and <strong>VON Status</strong> show the values
+  read from the selected device or simulator without updating the Template.
+  Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.</li>
 <li><strong>Live Device</strong> uses System VISA. Use <strong>Scan USB</strong> for USB responders or
   <strong>List ASRL ports</strong> for passive enumeration. Select an address and use
   <strong>Identify and Save Resource</strong>. Simulation does not require a physical

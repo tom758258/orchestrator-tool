@@ -178,7 +178,7 @@ test('all Tool instances place Background Streaming between tool setup and Live 
 
 test('Electronic Load cards preserve independent setups and expose their own Live Device', async () => {
   let items: ToolInstance[] = [
-    { id: 'load-1', tool: 'electronicload', setup: { average: 4 } },
+    { id: 'load-1', tool: 'electronicload', setup: { average: 4, protection: { software_current_enabled: false }, von: { voltage: 2.5, latch: 'off' } } },
     { id: 'load-2', tool: 'electronicload', setup: { average: 8 } },
   ]
   const change = vi.fn((next: ToolInstance[]) => { items = next })
@@ -193,16 +193,25 @@ test('Electronic Load cards preserve independent setups and expose their own Liv
   const first = instance('load-1')
   const second = instance('load-2')
   for (const [card, id] of [[first, 'load-1'], [second, 'load-2']] as const) {
-    expect(card.getByText('Protection Setup').closest('details')?.open).toBe(false)
+    expect(card.getByRole('button', { name: 'Expand Protection Setup' }).getAttribute('aria-expanded')).toBe('false')
     expect(card.queryByText(/Background Streaming/)).toBeNull()
     expect(card.getByRole('heading', { name: `Live Device ${id}` })).toBeTruthy()
-    fireEvent.click(card.getByText('Auxiliary Setup'))
+    fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
   }
   const average = /Average count/
-  fireEvent.change(first.getByRole('spinbutton', { name: average }), { target: { value: '5' } })
+  const averageInput = first.getByRole<HTMLInputElement>('spinbutton', { name: average, description: /whole number.*2–16/ })
+  expect([averageInput.min, averageInput.max, averageInput.step]).toEqual(['2', '16', '1'])
+  fireEvent.change(averageInput, { target: { value: '5' } })
   rerender(view())
+  fireEvent.click(first.getByRole('button', { name: 'Expand Protection Setup' }))
+  expect(first.getByRole('button', { name: 'Collapse Auxiliary Setup' }).getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(first.getByRole('button', { name: 'Collapse Protection Setup' }))
   fireEvent.click(first.getByRole('button', { name: 'Collapse load-1' }))
+  expect(first.getByText(/Electronic Load · Protection configured · Average count: 5 · VON: 2.5 V \/ Latch OFF/)).toBeTruthy()
+  fireEvent.click(second.getByRole('button', { name: 'Collapse load-2' }))
+  expect(second.getByText(/No protection settings configured · Average count: 8 · VON: Unchanged/i)).toBeTruthy()
   fireEvent.click(first.getByRole('button', { name: 'Expand load-1' }))
+  fireEvent.click(second.getByRole('button', { name: 'Expand load-2' }))
   expect((first.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('5')
   expect((second.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('8')
 })
@@ -215,6 +224,7 @@ test('Electronic Load manual operations require the selected resource to be save
   const b = 'USB0::B::INSTR'
   state.resources['load-1'] = a
   state.identities['load-1'] = identity
+  let failVonRead = false
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
@@ -226,7 +236,20 @@ test('Electronic Load manual operations require the selected resource to be save
       state.identities['load-1'] = identity
       return undefined
     }
-    if (command === 'electronicload_settings_operation') return { input_state: 'OFF' }
+    if (command === 'electronicload_settings_operation') {
+      const operation = (args as { command: string }).command
+      if (operation === 'average-status') return { average_count: 7 }
+      if (operation === 'von-status') {
+        if (failVonRead) throw new Error('VON readback unavailable')
+        return { threshold_v: '2.50', latch: 'off' }
+      }
+      if (operation === 'protection-status') return {
+        input_state: 'OFF', condition: { raw: 2, flags: ['OC'] },
+        settings: { software_current_enabled: true, software_current_limit: '5.00', software_current_delay: '0',
+          software_power_limit: '200', software_power_delay: '0', hardware_power_limit: '250' },
+      }
+      return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
+    }
     if (command === 'read_and_drain_errors') return { status: 'queue_empty', entries: [], error: null }
     return existing(command, args)
   })
@@ -235,8 +258,8 @@ test('Electronic Load manual operations require the selected resource to be save
   tab('Setup')
   click('Live')
   const card = instance('load-1')
-  fireEvent.click(card.getByText('Protection Setup'))
-  fireEvent.click(card.getByText('Auxiliary Setup'))
+  fireEvent.click(card.getByRole('button', { name: 'Expand Protection Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
   const operation = (name: string) => card.getByRole<HTMLButtonElement>('button', { name })
   const names = ['Protection Status', 'Clear Protection', 'Average Status', 'VON Status']
   await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
@@ -257,6 +280,26 @@ test('Electronic Load manual operations require the selected resource to be save
     instanceId: 'load-1', executionMode: 'live', command: 'protection-clear', confirm: true,
     confirmedResource: b, confirmedModelId: 'itech-it8812c',
   }))
+  const clearResult = await card.findByRole('region', { name: 'Clear Protection Result' })
+  expect(within(clearResult).getByText('OFF')).toBeTruthy()
+  expect(within(clearResult).getByText('No active conditions')).toBeTruthy()
+  fireEvent.click(operation('Protection Status'))
+  const protectionReadback = within(card.getByRole('region', { name: 'Protection Status' }))
+  expect(await protectionReadback.findByText('Overcurrent (OC)')).toBeTruthy()
+  expect(protectionReadback.getByText('5.00 A')).toBeTruthy()
+  fireEvent.click(operation('Average Status'))
+  const auxiliaryReadback = () => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
+  expect(await auxiliaryReadback().findByText('7')).toBeTruthy()
+  fireEvent.click(operation('VON Status'))
+  expect(await auxiliaryReadback().findByText('2.50 V')).toBeTruthy()
+  expect(auxiliaryReadback().getByText('7')).toBeTruthy()
+  expect(auxiliaryReadback().getByText('OFF')).toBeTruthy()
+  expect(card.getByRole<HTMLInputElement>('spinbutton', { name: 'Average count' }).value).toBe('')
+  failVonRead = true
+  fireEvent.click(operation('VON Status'))
+  expect((await auxiliaryReadback().findByRole('alert')).textContent).toContain('VON readback unavailable')
+  expect(auxiliaryReadback().getByText('7')).toBeTruthy()
+  expect(auxiliaryReadback().queryByText('2.50 V')).toBeNull()
   await waitFor(() => expect(operation('Read & Drain Errors').disabled).toBe(false))
   vi.mocked(confirm).mockImplementationOnce(async () => {
     state.resources['load-1'] = a // External config changes while the confirmation is open.
@@ -268,6 +311,12 @@ test('Electronic Load manual operations require the selected resource to be save
     confirmedResource: b, confirmedModelId: 'itech-it8812c',
   }))
   expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toContain(b)
+  click('Simulation')
+  expect(auxiliaryReadback().queryByText('7')).toBeNull()
+  expect(auxiliaryReadback().queryByRole('alert')).toBeNull()
+  expect(card.queryByText('Overcurrent (OC)')).toBeNull()
+  click('Live')
+  expect(auxiliaryReadback().queryByText('7')).toBeNull()
 }, 15000)
 
 test('Electronic Load USB discovery distinguishes empty results, failed probes, and partial success', async () => {

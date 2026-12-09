@@ -17,6 +17,21 @@ export const protectionLimits = ['software_current_limit', 'software_current_del
 type ProtectionLimit = typeof protectionLimits[number]
 export type LoadSettingOperation = 'protection-status' | 'protection-clear' | 'average-status' | 'von-status'
 
+type ProtectionReadback = {
+  input_state: 'ON' | 'OFF'
+  condition: { raw: number; flags: string[] }
+}
+
+// The Core adapter validates these Worker results before returning them over IPC.
+export type LoadSettingReadbacks = {
+  'protection-status': ProtectionReadback & {
+    settings: Record<ProtectionLimit, string> & { software_current_enabled: boolean }
+  }
+  'protection-clear': ProtectionReadback
+  'average-status': { average_count: number }
+  'von-status': { threshold_v: string; latch: 'on' | 'off' }
+}
+
 export type Limits = { minimum: number; maximum: number | null; resolution: number | null; unit?: string }
 type Ranges = { low: Limits; high: Limits }
 type FixedMode = {

@@ -35,6 +35,7 @@ import PowersDeviceStatus, { type PowersClearResult, type PowersProtectionStatus
 import BackgroundOutput from './BackgroundOutput'
 import { useSimulationSamples } from './useSimulationSamples'
 import type { ToolInstance } from './toolSetup/types'
+import { toolTypeLabel } from './toolInstanceLabel'
 import { protectionChannelNumbers } from './powersProtectionSetup'
 import { DEFAULT_NUMERIC_DISPLAY_FORMAT } from './outputTime'
 import type { NumericDisplayFormat } from './outputTime'
@@ -2125,7 +2126,7 @@ function App() {
                 onChange={event => setToolToAdd(event.target.value)}
                 disabled={loading || toolConfigBusy !== null || workflowBusy || unconfiguredTools.length === 0}>
                 {unconfiguredTools.length === 0 && <option value="">{t("app.noToolsToAdd")}</option>}
-                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{tool.tool_id === 'electronicload' ? t('load.title') : tool.tool_id[0].toUpperCase() + tool.tool_id.slice(1)}</option>)}
+                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{toolTypeLabel(tool.tool_id)}</option>)}
               </select>
               </div>
               <button className="action-button" type="button"
@@ -2170,7 +2171,7 @@ function App() {
                         onClick={() => setExpandedToolIds(current => current.includes(tool.tool_id)
                           ? current.filter(id => id !== tool.tool_id) : [...current, tool.tool_id])}>
                         {expandedToolIds.includes(tool.tool_id) ? '−' : '+'}
-                      </button><span className="tool-id">{tool.tool_id === 'electronicload' ? t('load.title') : tool.tool_id}</span>
+                      </button><span className="tool-id">{tool.tool_id}</span>
                     </span>
                     <span className={`status status-${tool.executable_status}`}>
                       {EXECUTABLE_LABELS[tool.executable_status] ?? tool.executable_status}

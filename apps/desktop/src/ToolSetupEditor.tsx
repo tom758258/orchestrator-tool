@@ -1,5 +1,5 @@
 import { useI18n } from './i18n/I18nProvider'
-import { toolInstanceLabel } from './toolInstanceLabel'
+import { toolInstanceLabel, toolTypeLabel } from './toolInstanceLabel'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { executionModeLabel, type ExecutionMode } from './executionMode'
@@ -31,10 +31,19 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   backgrounds?: BackgroundConfig[]
   onBackgroundsChange?: (value: BackgroundConfig[]) => void
 }) {
-  const typeName = (tool: string) => tool === 'electronicload' ? t('load.title') : tool[0].toUpperCase() + tool.slice(1)
+  const { t } = useI18n()
   function setupSummary(instance: ToolInstance, background?: BackgroundConfig): string {
-    const type = typeName(instance.tool)
-    if (instance.tool === 'electronicload') return type
+    const type = toolTypeLabel(instance.tool)
+    if (instance.tool === 'electronicload') {
+      const { protection, average, von } = instance.setup
+      const protectionSummary = Object.values(protection ?? {}).some(value => value !== undefined)
+        ? t('load.protectionConfigured') : t('toolSetupEditor.noProtectionSettingsConfigured')
+      const averageSummary = t('load.averageSummary', { value: average ?? t('load.unchanged') })
+      const vonSummary = t('load.vonSummary', {
+        value: von ? t('load.vonConfigured', { voltage: von.voltage, latch: von.latch.toUpperCase() }) : t('load.unchanged'),
+      })
+      return `${type} · ${protectionSummary} · ${averageSummary} · ${vonSummary}`
+    }
     if (instance.tool === 'serial') return instance.setup.transport === 'tcp'
       ? t("toolSetupEditor.tcpSummary", { value1: instance.setup.io_timeout_ms ?? 1000 })
       : t("toolSetupEditor.serialSummary", { value1: instance.setup.baud, value2: instance.setup.data_bits })
@@ -50,7 +59,6 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
     return `${type} · ${trigger} · ${voltage ? t("toolSetupEditor.dCVoltage") : t("toolSetupEditor.dCCurrent")} · ${range} · NPLC ${meters.nplc}`
   }
 
-    const { t } = useI18n()
   const [collapsedIds, setCollapsedIds] = useState<string[]>([])
   useEffect(() => {
     setCollapsedIds(current => {
@@ -71,7 +79,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       <h4 id="tool-instance-summary-title">{t("toolSetupEditor.toolInstanceSummary")}</h4>
       <dl className="tool-instance-counts">
         {Object.entries(instanceCounts).map(([type, count]) => <div key={type}>
-          <dt>{typeName(type)}</dt><dd>{count}</dd>
+          <dt>{toolTypeLabel(type)}</dt><dd>{count}</dd>
         </div>)}
       </dl>
     </section>}
@@ -82,7 +90,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       <label htmlFor="tool-instance-type" className="step-property-label">{t("toolSetupEditor.selectToolType")}</label>
       <select id="tool-instance-type" aria-label={t("toolSetupEditor.toolType")} value={tool} onChange={event => setTool(event.target.value as ToolInstance['tool'])}>
         {!tool && <option value="">{t("toolSetupEditor.noConfiguredTools")}</option>}
-        {configuredToolTypes.map(type => <option key={type} value={type}>{typeName(type)}</option>)}
+        {configuredToolTypes.map(type => <option key={type} value={type}>{toolTypeLabel(type)}</option>)}
       </select>
       </div>
       <button type="button" className="action-button" onClick={() => {
@@ -123,7 +131,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
         </legend>
         {instance.display_name?.trim() && <p className="tool-setup-hint">{t("toolSetupEditor.instanceID")}{instance.id}</p>}
         {!configuredToolTypes.includes(instance.tool) && <p className="tool-setup-hint" role="status">
-          {typeName(instance.tool)} {t("toolSetupEditor.isNotConfiguredInTools")}</p>}
+          {toolTypeLabel(instance.tool)} {t("toolSetupEditor.isNotConfiguredInTools")}</p>}
         {collapsed && <p className="tool-setup-hint">{setupSummary(instance, background)}</p>}
         {/* Keep setup fields mounted so collapsing never discards local drafts or reloads capabilities. */}
         <div hidden={collapsed}>
@@ -143,7 +151,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
               }} />
             <span className="tool-setup-hint">{t("toolSetupEditor.leaveBlankToUseTheDefaultInstanceID")}</span>
           </label>
-          <p>{typeName(instance.tool)}</p>
+          <p>{toolTypeLabel(instance.tool)}</p>
           {instance.tool === 'meters'
             ? <MetersSetupFields metersExecutableKey={metersExecutableKey}
                 model={executionMode === 'live' ? resourceIdentities[instance.id]?.model : undefined}

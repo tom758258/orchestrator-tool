@@ -53,14 +53,18 @@
   <main class="help-content" id="help-content">
 <h1>電子負載動作</h1>
 <h2 id="設定設備">設定設備</h2>
-<p>在 <strong>Tools</strong> 選擇電子負載，指定 Windows 發行包完整解壓縮後的
+<p>在 <strong>Tools</strong> 選擇 Electronic Load，指定 Windows 發行包完整解壓縮後的
 <code>electronicload-tool.exe</code>。請保留發行包內的所有檔案。接著在 <strong>Setup</strong>
-新增電子負載實例，可新增多個實例。</p>
+新增 Electronic Load 實例，可新增多個實例。</p>
 <ul>
-<li><strong>保護設定</strong>只套用已填寫的欄位。使用保護狀態查看設定與目前的保護條件。
-  清除保護須明確確認，且負載輸入必須為 OFF。</li>
-<li><strong>輔助設定</strong>可套用平均次數或 VON。留空會保留設備設定。
-  實機 VON 要求 Fixed CC 且 Input、Short、Transient 和 Timer 皆為 OFF。</li>
+<li>使用 <strong>+</strong> 展開<strong>保護設定</strong>或<strong>輔助設定</strong>。工具實例收合後會摘要顯示已配置的
+  保護設定、平均次數與 VON。</li>
+<li><strong>保護設定</strong>只套用已填寫的欄位。使用<strong>保護狀態</strong>查看設定與目前的保護條件。
+  <strong>清除保護</strong>須經確認，且負載輸入須為 OFF。結果會顯示負載輸入與保護條件。</li>
+<li><strong>輔助設定</strong>會在執行開始時套用平均次數和 VON。未設定時會保留設備原有設定。
+  平均次數須在畫面顯示的型號支援範圍內輸入整數。<strong>平均次數狀態</strong>與 <strong>VON 狀態</strong>
+  會顯示所選實機或模擬器的回讀值，不會更新範本。實機 VON 要求 Fixed CC
+  且 Input、Short、Transient 和 Timer 皆為 OFF。</li>
 <li><strong>實體設備</strong>使用 System VISA。使用 <strong>掃描 USB</strong> 尋找有回應的 USB 設備，
   或使用 <strong>列出 ASRL 連接埠</strong> 被動列舉。選取位址後，使用 <strong>識別並儲存資源</strong>。
   模擬無須實體設備。選擇 <strong>讀取並排空錯誤</strong> 會消耗佇列中的錯誤。

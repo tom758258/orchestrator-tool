@@ -8,12 +8,16 @@ In **Tools**, choose Electronic Load and select `electronicload-tool.exe`
 from the extracted Windows bundle. Keep the full bundle together. Then add an
 Electronic Load instance in **Setup**. You can add more than one instance.
 
-- **Protection Setup** applies only the settings you enter. Read Protection
-  Status to see settings and active conditions. Clear Protection requires
-  explicit confirmation and Input OFF.
-- **Auxiliary Setup** can apply Average or VON settings. Leave these unset to
-  preserve the device settings. Live VON requires Fixed CC and Input, Short,
-  Transient, and Timer OFF.
+- Expand **Protection Setup** or **Auxiliary Setup** with **+**. The collapsed
+  Tool Instance shows which protection, average, and VON settings are configured.
+- **Protection Setup** applies only the settings you enter. Use **Protection
+  Status** to read the settings and active conditions. **Clear Protection**
+  requires confirmation and Input OFF and shows the resulting Input and condition.
+- **Auxiliary Setup** applies average count and VON at the start of a Run. Leave
+  them unset to keep the device settings. Enter a whole average count within the
+  displayed model range. **Average Status** and **VON Status** show the values
+  read from the selected device or simulator without updating the Template.
+  Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.
 - **Live Device** uses System VISA. Use **Scan USB** for USB responders or
   **List ASRL ports** for passive enumeration. Select an address and use
   **Identify and Save Resource**. Simulation does not require a physical
