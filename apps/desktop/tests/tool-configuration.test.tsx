@@ -597,7 +597,7 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
       tab('Setup')
       expect(auxiliary().getByText('2')).toBeTruthy()
       tab('Tools')
-      vi.mocked(open).mockResolvedValueOnce('replacement.exe')
+      if (mutation === 'change-path') vi.mocked(open).mockResolvedValueOnce('replacement.exe')
       click(mutation === 'change-path' ? 'Change Path...' : 'Remove Tool')
     }
     expect((await screen.findAllByText(/Configuration refresh unavailable/)).length).toBeGreaterThan(0)
