@@ -538,7 +538,7 @@ fn protection_setting(field: &str, value: &Value) -> bool {
     }
 }
 
-fn readback(result: &Value) -> bool {
+fn readback(result: &Value, mode: ExecutionMode) -> bool {
     let configuration = &result["configuration"];
     if !state(&result["input_state"])
         || !state(&result["short_state"])
@@ -549,15 +549,25 @@ fn readback(result: &Value) -> bool {
     }
     let function = result["function"].as_str();
     let fixed = matches!(result["function_mode"].as_str(), Some("FIX" | "FIXED"));
-    // LIVE can report an unnamed numeric range. Preserve that evidence rather
-    // than requiring a low/high label that the instrument did not return.
-    let range = |raw_field: &str| match configuration.get("range") {
-        Some(value) if function == Some("CW") => value.is_null(),
-        Some(value) if value.is_null() => configuration[raw_field]
-            .as_f64()
-            .is_some_and(|raw| raw.is_finite() && raw >= 0.0),
-        Some(value) => matches!(value.as_str(), Some("low" | "high")),
-        None => false,
+    // Fixed snapshots include the numeric range observation even in SIM.
+    // Transient/LIST SIM summaries may omit it for a named range.
+    let range = |raw_field: &str, required: bool| {
+        let raw = configuration.get(raw_field);
+        if function == Some("CW") {
+            return configuration.get("range") == Some(&Value::Null)
+                && raw.is_none_or(Value::is_null);
+        }
+        let valid_raw = raw
+            .and_then(Value::as_f64)
+            .is_some_and(|raw| raw.is_finite() && raw >= 0.0);
+        match configuration.get("range") {
+            Some(value) if value.is_null() => valid_raw,
+            Some(value) => {
+                matches!(value.as_str(), Some("low" | "high"))
+                    && (valid_raw || (!required && raw.is_none()))
+            }
+            None => false,
+        }
     };
     match result["active_mode"].as_str() {
         Some("fixed") => {
@@ -574,14 +584,20 @@ fn readback(result: &Value) -> bool {
                 Some("CR") => "range_readback_ohm",
                 _ => "",
             };
+            let mode_fields = match function {
+                Some("CV") => configuration["range_auto"].is_boolean(),
+                Some("CR") => match configuration["led_enabled"].as_bool() {
+                    Some(true) => decimal(&configuration["vdrop_v"]),
+                    Some(false) => true,
+                    None => false,
+                },
+                _ => true,
+            };
             fixed
                 && result["transient_enabled"] == false
-                && range(raw_range)
+                && range(raw_range, true)
                 && finite(&configuration[setpoint])
-                && (!configuration
-                    .get("led_enabled")
-                    .is_some_and(|value| value == true)
-                    || decimal(&configuration["vdrop_v"]))
+                && mode_fields
         }
         Some("transient") => {
             let unit = match function {
@@ -593,7 +609,7 @@ fn readback(result: &Value) -> bool {
             };
             (fixed || result["function_mode"] == "TRAN")
                 && result["transient_enabled"] == true
-                && range("range_readback")
+                && range("range_readback", mode == ExecutionMode::Live)
                 && nonempty(&configuration["transient_mode"])
                 && ["level_a", "level_b"].iter().all(|field| {
                     let level = &configuration[format!("{field}_{unit}")];
@@ -603,7 +619,7 @@ fn readback(result: &Value) -> bool {
         Some("list") => {
             result["function_mode"] == "LIST"
                 && function == Some("CC")
-                && range("range_readback_a")
+                && range("range_readback_a", mode == ExecutionMode::Live)
                 && configuration["step_count"].as_u64().is_some()
                 && configuration["repeat_count"].as_u64().is_some()
         }
@@ -611,7 +627,12 @@ fn readback(result: &Value) -> bool {
     }
 }
 
-fn validate_result(command: &str, args: &Value, result: &Value) -> Result<(), String> {
+fn validate_result(
+    command: &str,
+    args: &Value,
+    result: &Value,
+    mode: ExecutionMode,
+) -> Result<(), String> {
     let valid = match command {
         "input-on" => result["input_state"] == "ON",
         "input-off" => result["input_state"] == "OFF",
@@ -619,7 +640,7 @@ fn validate_result(command: &str, args: &Value, result: &Value) -> Result<(), St
         "measure" => ["voltage_v", "current_a", "power_w"]
             .into_iter()
             .all(|field| finite(&result[field])),
-        "readback" => readback(result),
+        "readback" => readback(result, mode),
         "protection-status" => {
             state(&result["input_state"])
                 && register(&result["condition"])
@@ -863,7 +884,7 @@ impl ForegroundLoad {
             return Err(message);
         }
         let result = &terminal["result"];
-        validate_result(command, args, result)?;
+        validate_result(command, args, result, self.mode)?;
         self.responsibility = match command {
             "input-on" => LoadResponsibility::NeedsOff,
             "input-off" => LoadResponsibility::OffConfirmed,
@@ -1034,7 +1055,7 @@ pub fn identify_resource(
         live_transport(resource).ok_or("Select a USB or ASRL INSTR Electronic Load resource")?;
     let executable = configured_executable(config)?;
     let result = cli_result(executable, "identify", &["--resource", resource])?;
-    validate_result("identify", &Value::Null, &result)?;
+    validate_result("identify", &Value::Null, &result, ExecutionMode::Live)?;
     if result["backend"] != "system"
         || result["identity_status"] != "identified"
         || result["product_supported"] != true
@@ -1143,26 +1164,65 @@ mod tests {
 
     #[test]
     fn readback_validates_mode_specific_range_evidence() {
+        let sim = ExecutionMode::Simulate;
+        let live = ExecutionMode::Live;
         let fixed = json!({
             "active_mode":"fixed", "function_mode":"FIX", "function":"CC",
             "transient_enabled":false, "input_state":"OFF", "short_state":"OFF",
-            "configuration":{"current_a":1.0,"range":"low"}
+            "configuration":{"current_a":1.0,"range":"low","range_readback_a":3.0}
         });
         let mut value = fixed.clone();
-        assert!(readback(&value));
+        assert!(readback(&value, sim));
+        for invalid in [json!(-1.0), json!("3"), Value::Null] {
+            value["configuration"]["range_readback_a"] = invalid;
+            assert!(!readback(&value, sim));
+        }
+        value["configuration"]
+            .as_object_mut()
+            .unwrap()
+            .remove("range_readback_a");
+        assert!(!readback(&value, sim));
         value["configuration"]["range"] = Value::Null;
-        assert!(!readback(&value));
+        assert!(!readback(&value, sim));
         // An unnamed LIVE range is valid with the actual numeric observation.
         value["configuration"]["range_readback_a"] = json!(3.0);
-        assert!(readback(&value));
+        assert!(readback(&value, live));
         value["configuration"]["range_readback_a"] = json!(-1.0);
-        assert!(!readback(&value));
+        assert!(!readback(&value, live));
+
+        value["function"] = json!("CV");
+        value["configuration"] = json!({
+            "voltage_v":2.0,"range":"low","range_readback_v":18.0
+        });
+        assert!(!readback(&value, sim));
+        value["configuration"]["range_auto"] = json!("false");
+        assert!(!readback(&value, sim));
+        for auto in [true, false] {
+            value["configuration"]["range_auto"] = json!(auto);
+            assert!(readback(&value, sim));
+        }
+
+        value["function"] = json!("CR");
+        value["configuration"] = json!({
+            "resistance_ohm":10.0,"range":"low","range_readback_ohm":10.0
+        });
+        assert!(!readback(&value, sim));
+        value["configuration"]["led_enabled"] = json!(0);
+        assert!(!readback(&value, sim));
+        value["configuration"]["led_enabled"] = json!(false);
+        assert!(readback(&value, sim));
+        value["configuration"]["led_enabled"] = json!(true);
+        assert!(!readback(&value, sim));
+        value["configuration"]["vdrop_v"] = json!("1.0");
+        assert!(readback(&value, sim));
+        value["configuration"]["vdrop_v"] = json!(1.0);
+        assert!(!readback(&value, sim));
 
         value["function"] = json!("CW");
         value["configuration"] = json!({"power_w":1.0,"range":"low"});
-        assert!(!readback(&value));
+        assert!(!readback(&value, sim));
         value["configuration"]["range"] = Value::Null;
-        assert!(readback(&value));
+        assert!(readback(&value, sim));
 
         value = fixed;
         value["active_mode"] = json!("transient");
@@ -1170,22 +1230,35 @@ mod tests {
         value["configuration"] = json!({
             "transient_mode":"continuous","level_a_a":1.0,"level_b_a":2.0
         });
-        assert!(!readback(&value));
+        assert!(!readback(&value, sim));
         value["configuration"]["range"] = json!("high");
-        assert!(readback(&value));
-        value["configuration"]["range"] = Value::Null;
-        assert!(!readback(&value));
+        assert!(readback(&value, sim));
+        assert!(!readback(&value, live));
         value["configuration"]["range_readback"] = json!(3.0);
-        assert!(readback(&value));
+        assert!(readback(&value, live));
+        value["configuration"]["range_readback"] = json!(-1.0);
+        assert!(!readback(&value, sim));
+        value["configuration"]["range"] = Value::Null;
+        assert!(!readback(&value, sim));
+        value["configuration"]["range_readback"] = json!(3.0);
+        assert!(readback(&value, sim));
 
         value["active_mode"] = json!("list");
         value["function_mode"] = json!("LIST");
         value["transient_enabled"] = json!(false);
         value["configuration"] = json!({"range":null,"step_count":2,"repeat_count":1});
-        assert!(!readback(&value));
+        assert!(!readback(&value, sim));
         value["configuration"]["range_readback_a"] = json!(3.0);
-        assert!(readback(&value));
+        assert!(readback(&value, sim));
         value["configuration"]["range"] = json!("low");
-        assert!(readback(&value));
+        assert!(readback(&value, sim));
+        value["configuration"]["range_readback_a"] = json!(-1.0);
+        assert!(!readback(&value, sim));
+        value["configuration"]
+            .as_object_mut()
+            .unwrap()
+            .remove("range_readback_a");
+        assert!(readback(&value, sim));
+        assert!(!readback(&value, live));
     }
 }

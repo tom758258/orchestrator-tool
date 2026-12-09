@@ -53,7 +53,10 @@ Identify uses the explicit selection. A planning capability or Worker Ready
 does not establish physical identity. Each LIVE Worker submission carries
 the confirmed model as a mismatch guard. Manual protection and auxiliary
 operations require a saved, matching resource and model; the application
-checks the confirmed target again before launching the Worker. ASRL resource
+checks the confirmed target again before launching the Worker. Explicit USB
+INSTR resource keys normalize board, numeric vendor/product IDs and interface
+(default 0), preserving serial numbers, for mutual exclusion across VISA Tool
+instances. The configured address itself is unchanged. ASRL resource
 keys are normalized by board number. On Windows the corresponding COM
 number is conservatively reserved to prevent common VISA/UART alias
 conflicts; this is not a complete provider-specific physical port mapping.
@@ -82,8 +85,12 @@ as automatic OFF confirmed, not required, or unconfirmed. The Worker Stop,
 summary, EOF, and process exit are lifecycle evidence.
 
 Readback uses mode-specific range evidence: CW has no range; an unnamed
-non-CW LIVE range is accepted when its numeric range observation is present.
-A missing or contradictory range is not a successful Readback result.
+non-CW range requires a finite nonnegative numeric observation. Fixed CC, CV
+and CR require that observation even for named ranges. Named Transient/LIST
+Simulation summaries may omit it. Fixed CV requires boolean `range_auto`;
+Fixed CR requires boolean `led_enabled` and, when enabled, decimal-string
+`vdrop_v`. Missing or invalid required evidence is not a successful Readback
+result. The external Tool retains ownership of model limits and tolerances.
 
 The manual Error Queue operation is separate from Workflow execution. One
 `error --all --json` request reads at most 20 entries including any final
