@@ -36,6 +36,26 @@ fn electronicload_template_validates_parameter_bindings_and_round_trips() {
             "{key}"
         );
     }
+    let mut timestamp = source.clone();
+    timestamp["workflow"]["steps"][1]["bindings"]["current"] = json!({"source":"timestamp"});
+    let error = Template::from_json_str(&timestamp.to_string()).unwrap_err();
+    assert!(error.to_string().contains("Timestamp is not a numeric source"));
+
+    let mut numeric = source.clone();
+    numeric["workflow"]["steps"][1]["bindings"]["current"] = json!({"source":"elapsed-time"});
+    Template::from_json_str(&numeric.to_string()).unwrap();
+
+    numeric["workflow"]["steps"][1]["bindings"]["current"] =
+        json!({"source":"step-output","step_id":"previous-measure","pointer":"/current_a"});
+    numeric["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .insert(
+            1,
+            json!({"type":"tool-action","id":"previous-measure","target":"load-1","action":"measure","arguments":{}}),
+        );
+    Template::from_json_str(&numeric.to_string()).unwrap();
+
     let mut advanced = source;
     advanced["workflow"]["steps"][2]["action"] = json!("trace-start");
     assert!(Template::from_json_str(&advanced.to_string()).is_err());

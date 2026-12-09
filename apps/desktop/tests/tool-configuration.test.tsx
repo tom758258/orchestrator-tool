@@ -336,13 +336,25 @@ test('Electronic Load mode changes replace stale numeric bindings and expose the
     bindings: { current: { source: 'variable', variable: 'limit' } } }
   vi.mocked(invoke).mockResolvedValueOnce(loadCapabilities)
   const view = () => <I18nProvider initialLanguage="zh-TW"><ElectronicLoadActionEditor step={step}
-    instances={[]} earlierSteps={[]} earlierVariables={['limit']} backgrounds={[]}
+    instances={[{ id: 'load-1', tool: 'electronicload', setup: {} }]}
+    earlierSteps={[{ type: 'tool-action', id: 'previous-measure', target: 'load-1', action: 'measure', arguments: {} }]}
+    earlierVariables={['limit']} backgrounds={[]}
     disabled={false} onChange={next => { step = next }} stepLabel={item => item.id}
     executionMode="simulate" executableKey="electronicload.exe" /></I18nProvider>
   const { rerender } = render(view())
   await screen.findByText(/低 0–6 A/)
   expect(screen.getByRole('combobox', { name: '量程' })).toBeTruthy()
   expect(screen.getByText(/上升斜率/)).toBeTruthy()
+  for (const source of screen.getAllByRole<HTMLSelectElement>('combobox', { name: '資料來源' })) {
+    const options = Array.from(source.options, option => option.value)
+    expect(options).not.toContain('timestamp')
+    expect(options).toEqual(expect.arrayContaining(['literal', 'variable', 'step-output', 'expression', 'elapsed-time']))
+  }
+  fireEvent.change(screen.getByDisplayValue('變數'), { target: { value: 'step-output' } })
+  rerender(view())
+  fireEvent.change(screen.getByRole('combobox', { name: '結果' }), { target: { value: '/current_a' } })
+  rerender(view())
+  expect(step.bindings?.current).toEqual({ source: 'step-output', step_id: 'previous-measure', pointer: '/current_a' })
   fireEvent.change(screen.getByRole('combobox', { name: '模式' }), { target: { value: 'CW' } })
   rerender(view())
   expect(step.arguments).toEqual({ mode: 'CW' })

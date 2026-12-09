@@ -314,6 +314,7 @@ export function ProcessOperandEditor({ value, onChange, label, literalDefault, h
 
 type InputValueEditorProps = ReferenceOptions & {
   allowBooleanLiteral?: boolean
+  allowTimestamp?: boolean
   timeFormat?: OutputTimeFormat
   onTimeFormatChange?: (format: OutputTimeFormat) => void
   value: InputValueWire
@@ -324,7 +325,7 @@ type InputValueEditorProps = ReferenceOptions & {
 }
 
 export default function InputValueEditor({ value, onChange, sourceLabel, literalLabel,
-  timeFormat, onTimeFormatChange, literalDefault = 0, numericSetpoint = false, numericCalculation = false, allowStringLiteral = false, allowBooleanLiteral = false, allowNullLiteral = false, ...references }: InputValueEditorProps) {
+  timeFormat, onTimeFormatChange, literalDefault = 0, numericSetpoint = false, numericCalculation = false, allowStringLiteral = false, allowBooleanLiteral = false, allowNullLiteral = false, allowTimestamp = true, ...references }: InputValueEditorProps) {
   const { t } = useI18n()
 
 
@@ -346,10 +347,8 @@ export default function InputValueEditor({ value, onChange, sourceLabel, literal
               : defaultOperand(event.target.value, references, literalDefault))}>
           <SourceOptions {...references} numericSetpoint={numericSetpoint} />
           <option value="expression">{t("inputValueEditor.calculation")}</option>
-          {!numericSetpoint && <>
-            <option value="elapsed-time">{t("inputValueEditor.elapsedTime")}</option>
-            <option value="timestamp">{t("inputValueEditor.timestamp")}</option>
-          </>}
+          {!numericSetpoint && <option value="elapsed-time">{t("inputValueEditor.elapsedTime")}</option>}
+          {!numericSetpoint && allowTimestamp && <option value="timestamp">{t("inputValueEditor.timestamp")}</option>}
         </select>
       </label>
       <p className="value-source-help">{numericSetpoint && value.source === 'expression'

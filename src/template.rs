@@ -776,6 +776,13 @@ fn validate_tool_action_parameters(
                         bindings.keys().map(String::as_str),
                     )
                     .map_err(|reason| error("arguments", &reason))?;
+                    if action.as_str() == "set-load" {
+                        for (parameter, input) in bindings {
+                            if matches!(input, InputValue::Timestamp) {
+                                return Err(error(parameter, "Timestamp is not a numeric source"));
+                            }
+                        }
+                    }
                 }
                 if *tool == ToolId::serial() {
                     crate::adapters::serial::validate_action(action.as_str(), arguments, bindings)
