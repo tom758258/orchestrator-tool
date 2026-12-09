@@ -132,6 +132,20 @@ fn validate_unique_live_resources(
                 .ok_or("Serial instance has no Serial setup")?;
             crate::serial_setup::resource_identity(setup.transport, resource_key)
                 .map_err(|error| format!("{} Serial Live Resource: {error}", instance.id))?
+        } else if let Some(board) = resource_key
+            .to_ascii_uppercase()
+            .strip_prefix("ASRL")
+            .and_then(|suffix| suffix.strip_suffix("::INSTR"))
+            .and_then(|board| board.parse::<u32>().ok())
+        {
+            // On Windows, also conservatively reserve the corresponding COM
+            // number. This prevents common VISA/UART aliases from racing;
+            // it is not proof of the provider's physical port mapping.
+            if cfg!(windows) {
+                format!("COM{board}")
+            } else {
+                format!("ASRL{board}::INSTR")
+            }
         } else {
             resource_key.to_owned()
         };
@@ -725,6 +739,38 @@ mod tests {
         );
         config.set_live_resource(&second.id, "COM5");
         validate_unique_live_resources(&[&first, &second], &config).unwrap();
+    }
+
+    #[test]
+    fn electronicload_asrl_resources_reserve_the_same_port() {
+        use crate::tool_instance::ToolInstance;
+        let load = |id: &str| ToolInstance {
+            id: ToolInstanceId::new(id).unwrap(),
+            display_name: None,
+            tool: ToolId::electronicload(),
+            setup: ToolSetup::ElectronicLoad(Default::default()),
+        };
+        let first = load("load-1");
+        let second = load("load-2");
+        let serial = ToolInstance {
+            id: ToolInstanceId::new("serial-1").unwrap(),
+            display_name: None,
+            tool: ToolId::serial(),
+            setup: ToolSetup::Serial(Default::default()),
+        };
+        let mut config = Config::default();
+        config.set_live_resource(&first.id, "ASRL4::INSTR");
+        config.set_live_resource(&second.id, "asrl04::instr");
+        assert!(validate_unique_live_resources(&[&first, &second], &config).is_err());
+        config.set_live_resource(&second.id, "ASRL5::INSTR");
+        assert!(validate_unique_live_resources(&[&first, &second], &config).is_ok());
+        config.set_live_resource(&serial.id, "com4");
+        assert_eq!(
+            validate_unique_live_resources(&[&first, &serial], &config).is_err(),
+            cfg!(windows)
+        );
+        config.set_live_resource(&serial.id, "COM5");
+        assert!(validate_unique_live_resources(&[&first, &serial], &config).is_ok());
     }
 
     #[test]

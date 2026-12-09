@@ -184,6 +184,7 @@ export type RunMetadataDto = {
   pages: RunPageMetadata[]
   step_summaries: StepSummaryDto[]
   messages: { target: MessageTargetWire; total: number; revision: number }[]
+  electronicload_cleanup?: { instance: string; off_confirmed: boolean; failure: string | null }[]
 }
 
 export type WorkflowRunEventDto = {

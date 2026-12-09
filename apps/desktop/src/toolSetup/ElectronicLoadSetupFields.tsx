@@ -10,11 +10,12 @@ type Props = {
   liveResource?: string
   executableKey: string
   disabled: boolean
+  resourceReady: boolean
   onChange: (setup: ElectronicLoadSetup) => void
   onOperate: (command: LoadSettingOperation) => Promise<unknown>
 }
 
-export default function ElectronicLoadSetupFields({ value, executionMode, modelId, liveResource, executableKey, disabled, onChange, onOperate }: Props) {
+export default function ElectronicLoadSetupFields({ value, executionMode, modelId, liveResource, executableKey, disabled, resourceReady, onChange, onOperate }: Props) {
   const { t } = useI18n()
   const query = useLoadCapabilities(executionMode, modelId, executableKey)
   const caps = query?.caps
@@ -41,13 +42,13 @@ export default function ElectronicLoadSetupFields({ value, executionMode, modelI
   }
 
   function operation(command: LoadSettingOperation) {
-    return <button type="button" className="action-button" disabled={disabled || !caps?.support[command]?.[scope]}
+    return <button type="button" className="action-button" disabled={disabled || !resourceReady || !caps?.support[command]?.[scope]}
       onClick={() => void operate(command)}>{t('load.' + command)}</button>
   }
 
   return <>
     {query?.error && <p role="alert">{query.error}</p>}
-    {executionMode === 'live' && !modelId && <p>{t('load.identifyFirst')}</p>}
+    {executionMode === 'live' && !resourceReady && <p>{t('load.identifyFirst')}</p>}
     {executionMode === 'simulate' && <p className="tool-setup-hint">{t('load.standaloneSimulation')}</p>}
     {caps && <p>{caps.model.canonical_model}</p>}
     <details>
@@ -96,7 +97,7 @@ export default function ElectronicLoadSetupFields({ value, executionMode, modelI
       <p className="tool-setup-hint">{t('load.vonPrecondition')}</p>
       <div className="tool-actions">{operation('average-status')}{operation('von-status')}</div>
     </details>
-    {result?.key === resultKey && <div>
+    {resourceReady && result?.key === resultKey && <div>
       <h5>{t('load.' + result.command)}</h5>
       {result.error ? <p role="alert">{result.error}</p> : <pre role="status">{JSON.stringify(result.value, null, 2)}</pre>}
     </div>}

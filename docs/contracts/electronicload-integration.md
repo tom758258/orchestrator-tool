@@ -51,7 +51,13 @@ LIVE uses System VISA with an operator-selected, identified USB or ASRL INSTR
 resource. USB scan probes USB responders. ASRL enumeration is passive and
 Identify uses the explicit selection. A planning capability or Worker Ready
 does not establish physical identity. Each LIVE Worker submission carries
-the confirmed model as a mismatch guard. Only a confirmed LIVE Run containing
+the confirmed model as a mismatch guard. Manual protection and auxiliary
+operations require a saved, matching resource and model; the application
+checks the confirmed target again before launching the Worker. ASRL resource
+keys are normalized by board number. On Windows the corresponding COM
+number is conservatively reserved to prevent common VISA/UART alias
+conflicts; this is not a complete provider-specific physical port mapping.
+Only a confirmed LIVE Run containing
 Input ON for that instance enables the run-scoped startup gate.
 
 Before setup, verify Identity and Input State per instance. Any possible
@@ -70,8 +76,14 @@ replay. When an ON attempt creates responsibility, issue independent OFF
 before Worker Stop only with trustworthy communication and confirmed
 admission. A confirmed OFF clears responsibility until a new ON attempt.
 Uncertain communication, admission, or an unconfirmed OFF requires independent
-physical verification or cutoff. The Worker Stop, summary, EOF, and process
-exit are lifecycle evidence.
+physical verification or cutoff, including an unconfirmed explicit OFF before
+any ON attempt. The current Run reports each managed Electronic Load cleanup
+as automatic OFF confirmed, not required, or unconfirmed. The Worker Stop,
+summary, EOF, and process exit are lifecycle evidence.
+
+Readback uses mode-specific range evidence: CW has no range; an unnamed
+non-CW LIVE range is accepted when its numeric range observation is present.
+A missing or contradictory range is not a successful Readback result.
 
 The manual Error Queue operation is separate from Workflow execution. One
 `error --all --json` request reads at most 20 entries including any final

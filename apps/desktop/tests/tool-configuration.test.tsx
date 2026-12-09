@@ -207,6 +207,57 @@ test('Electronic Load cards preserve independent setups and expose their own Liv
   expect((second.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('8')
 })
 
+test('Electronic Load manual operations require the selected resource to be saved and confirmed', async () => {
+  state.tools.push(toolStatus('electronicload'))
+  state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: {} }] }
+  const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: null, identity: null }
+  const a = 'USB0::A::INSTR'
+  const b = 'USB0::B::INSTR'
+  state.resources['load-1'] = a
+  state.identities['load-1'] = identity
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_electronicload_capabilities') return loadCapabilities
+    if (command === 'discover_electronicload_resources') return {
+      resources: [{ ...identity, resource: b, product_supported: true }], probe_errors: [],
+    }
+    if (command === 'identify_and_save_electronicload_resource') {
+      state.resources['load-1'] = b
+      state.identities['load-1'] = identity
+      return undefined
+    }
+    if (command === 'electronicload_settings_operation') return { input_state: 'OFF' }
+    return existing(command, args)
+  })
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand powers details' })
+  tab('Setup')
+  click('Live')
+  const card = instance('load-1')
+  fireEvent.click(card.getByText('Protection Setup'))
+  fireEvent.click(card.getByText('Auxiliary Setup'))
+  const operation = (name: string) => card.getByRole<HTMLButtonElement>('button', { name })
+  const names = ['Protection Status', 'Clear Protection', 'Average Status', 'VON Status']
+  await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
+  fireEvent.click(operation('Scan USB'))
+  const discovered = await card.findByRole('combobox', { name: 'Discovered Resources' })
+  fireEvent.change(discovered, { target: { value: b } })
+  for (const name of names) expect(operation(name).disabled).toBe(true)
+  expect(calls().filter(([command]) => command === 'electronicload_settings_operation')).toHaveLength(0)
+  fireEvent.click(operation('Identify and Save Resource'))
+  await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  fireEvent.click(operation('Clear Protection'))
+  await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
+  expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toContain(b)
+  expect(calls().filter(([command]) => command === 'electronicload_settings_operation')).toHaveLength(0)
+  fireEvent.click(operation('Clear Protection'))
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('electronicload_settings_operation', {
+    instanceId: 'load-1', executionMode: 'live', command: 'protection-clear', confirm: true,
+    confirmedResource: b, confirmedModelId: 'itech-it8812c',
+  }))
+}, 15000)
+
 test('Electronic Load mode changes replace stale numeric bindings and expose the matching fields', async () => {
   let step: ToolActionStep = { type: 'tool-action', id: 'load-set', target: 'load-1', action: 'set-load',
     arguments: { mode: 'CC', range: 'low', rise_slew: 0.1, fall_slew: 0.1 },

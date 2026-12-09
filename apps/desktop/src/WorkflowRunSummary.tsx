@@ -17,7 +17,7 @@ type Props = {
   runStatus: 'idle' | 'running'
   runningText: string
   runError: string | null
-  displayedRun: Pick<RunMetadataDto, 'status' | 'error'> | null
+  displayedRun: Pick<RunMetadataDto, 'status' | 'error' | 'electronicload_cleanup'> | null
   showLastRunError: boolean
   livePreflight: { status: string; blocked: boolean; errors: string[] }
   liveStartError: string | null
@@ -79,6 +79,11 @@ export default function WorkflowRunSummary({
       </div>}
       {runStatus === 'running' && <p role="status">{runningText}</p>}
       {displayedRun?.status === 'stopped' && <p role="status">{t("workflowRunSummary.runStopped")}</p>}
+      {displayedRun?.electronicload_cleanup?.map(cleanup => <div key={cleanup.instance}>
+        <p role={cleanup.failure ? 'alert' : 'status'}>{cleanup.instance}: {t(cleanup.failure
+          ? 'load.cleanupUnconfirmed' : cleanup.off_confirmed ? 'load.cleanupConfirmed' : 'load.cleanupNotRequired')}</p>
+        {cleanup.failure && <FailureDetails message={cleanup.failure} />}
+      </div>)}
 
       {validationStatus === 'valid' && (
         <p className="validation-success" role="status">

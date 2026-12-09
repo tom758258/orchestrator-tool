@@ -112,7 +112,7 @@ fn serve(scenario: &str, log: &Path) {
                         json!({"input_state":"ON"})
                     }
                     "input-off" => {
-                        if scenario == "off-unconfirmed" {
+                        if matches!(scenario, "off-unconfirmed" | "off-only-unconfirmed") {
                             fault = json!({"category":"execution","code":"query_failed","message":"OFF read failed",
                                 "details":{"input_off_attempted":true,"observed_input_state":"ON"}});
                         }
@@ -245,6 +245,7 @@ pub(super) fn safety_contract() {
             steps,
         );
         let specs = load_specs(&template, &root, &executable);
+        let mut events = Vec::new();
         let result = match specs {
             Ok(specs) if scenario == "stop-active" => {
                 let options = RunOptions::default();
@@ -265,7 +266,7 @@ pub(super) fn safety_contract() {
                     timeout,
                     None,
                     options,
-                    |_| {},
+                    |event| events.push(event),
                     |_| false,
                 );
                 request.join().unwrap();
@@ -277,16 +278,45 @@ pub(super) fn safety_contract() {
                     Vec::new(),
                 ))
             }
-            Ok(specs) => run_simulated_workflow(
+            Ok(specs) => run_workflow_with_events(
                 &template,
+                ExecutionMode::Simulate,
                 &specs,
                 timeout,
                 Duration::from_millis(800),
                 timeout,
+                |event| events.push(event),
             )
             .map_err(|error| error.to_string()),
             Err(error) => Err(error),
         };
+        let cleanup = events.iter().find_map(|event| match event {
+            WorkflowRunEvent::ElectronicLoadCleanup {
+                instance,
+                off_confirmed,
+                failure,
+            } => {
+                assert_eq!(instance.as_str(), "load-1");
+                Some((*off_confirmed, failure.is_some()))
+            }
+            _ => None,
+        });
+        match scenario {
+            "early-terminal" | "stop-active" | "trusted-failure" => {
+                assert_eq!(cleanup, Some((true, false)));
+            }
+            "explicit-off" | "initial-on-readonly" | "readonly-failure" => {
+                assert_eq!(cleanup, Some((false, false)));
+            }
+            "untrusted"
+            | "off-unconfirmed"
+            | "off-only-unconfirmed"
+            | "off-invalidated"
+            | "terminal-missing" => {
+                assert_eq!(cleanup, Some((false, true)));
+            }
+            _ => assert_eq!(cleanup, None),
+        }
         let log = fs::read_to_string(executable.with_extension("commands")).unwrap_or_default();
         (result, log)
     };
@@ -362,6 +392,12 @@ pub(super) fn safety_contract() {
             &["input-on", "input-off"],
             "identify\ninput-state\ninput-on\ninput-off\nstop",
             Some("input_off_attempted"),
+        ),
+        (
+            "off-only-unconfirmed",
+            &["input-off"],
+            "identify\ninput-state\ninput-off\nstop",
+            Some("physical cutoff"),
         ),
         (
             "off-invalidated",

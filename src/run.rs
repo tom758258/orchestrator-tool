@@ -593,16 +593,27 @@ fn run_workflow_internal(
         Err(error) => Some(error.to_string()),
         Ok(results) => results.failure(),
     };
-    let load_failures: Vec<_> = sessions
-        .iter()
-        .filter_map(|(id, session)| {
-            loads
-                .get_mut(id)?
-                .cleanup(session, action_timeout)
-                .err()
-                .map(|error| format!("{id} Electronic Load safety cleanup failed: {error}"))
-        })
-        .collect();
+    let mut load_failures = Vec::new();
+    for (id, session) in &sessions {
+        let Some(load) = loads.get_mut(id) else {
+            continue;
+        };
+        let (off_confirmed, failure) = match load.cleanup(session, action_timeout) {
+            Ok(confirmed) => (confirmed, None),
+            Err(error) => {
+                load_failures.push(format!("{id} Electronic Load safety cleanup failed: {error}"));
+                (false, Some(error))
+            }
+        };
+        notify_progress(
+            &mut on_event,
+            WorkflowRunEvent::ElectronicLoadCleanup {
+                instance: id.clone(),
+                off_confirmed,
+                failure,
+            },
+        );
+    }
     let mut stopped =
         matches!(&execution, Ok(RunCompletion::Streaming(summary)) if summary.stopped());
     if execution_failure.is_none()

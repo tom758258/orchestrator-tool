@@ -549,9 +549,18 @@ fn readback(result: &Value) -> bool {
     }
     let function = result["function"].as_str();
     let fixed = matches!(result["function_mode"].as_str(), Some("FIX" | "FIXED"));
-    let range = configuration
-        .get("range")
-        .is_some_and(|value| value.is_null() || matches!(value.as_str(), Some("low" | "high")));
+    // LIVE can report an unnamed numeric range. Preserve that evidence rather
+    // than requiring a low/high label that the instrument did not return.
+    let range = |raw_field: &str| match configuration.get("range") {
+        Some(value) if function == Some("CW") => value.is_null(),
+        Some(value) if value.is_null() => {
+            configuration[raw_field]
+                .as_f64()
+                .is_some_and(|raw| raw.is_finite() && raw >= 0.0)
+        }
+        Some(value) => matches!(value.as_str(), Some("low" | "high")),
+        None => false,
+    };
     match result["active_mode"].as_str() {
         Some("fixed") => {
             let setpoint = match function {
@@ -561,9 +570,15 @@ fn readback(result: &Value) -> bool {
                 Some("CW") => "power_w",
                 _ => return false,
             };
+            let raw_range = match function {
+                Some("CC") => "range_readback_a",
+                Some("CV") => "range_readback_v",
+                Some("CR") => "range_readback_ohm",
+                _ => "",
+            };
             fixed
                 && result["transient_enabled"] == false
-                && range
+                && range(raw_range)
                 && finite(&configuration[setpoint])
                 && (!configuration
                     .get("led_enabled")
@@ -580,6 +595,7 @@ fn readback(result: &Value) -> bool {
             };
             (fixed || result["function_mode"] == "TRAN")
                 && result["transient_enabled"] == true
+                && range("range_readback")
                 && nonempty(&configuration["transient_mode"])
                 && ["level_a", "level_b"].iter().all(|field| {
                     let level = &configuration[format!("{field}_{unit}")];
@@ -589,7 +605,7 @@ fn readback(result: &Value) -> bool {
         Some("list") => {
             result["function_mode"] == "LIST"
                 && function == Some("CC")
-                && range
+                && range("range_readback_a")
                 && configuration["step_count"].as_u64().is_some()
                 && configuration["repeat_count"].as_u64().is_some()
         }
@@ -781,7 +797,7 @@ impl ForegroundLoad {
         }
         let deadline = Instant::now() + timeout;
         let prior = self.responsibility;
-        if command == "input-on" || prior != LoadResponsibility::None {
+        if matches!(command, "input-on" | "input-off") || prior != LoadResponsibility::None {
             self.responsibility = LoadResponsibility::Uncertain;
         }
         let mut rejection = None;
@@ -852,7 +868,7 @@ impl ForegroundLoad {
         validate_result(command, args, result)?;
         self.responsibility = match command {
             "input-on" => LoadResponsibility::NeedsOff,
-            "input-off" if prior != LoadResponsibility::None => LoadResponsibility::OffConfirmed,
+            "input-off" => LoadResponsibility::OffConfirmed,
             _ if prior == LoadResponsibility::OffConfirmed && result["input_state"] == "ON" => {
                 return Err(format!(
                     "Electronic Load {command} contradicted the previous OFF confirmation: {result}"
@@ -869,9 +885,9 @@ impl ForegroundLoad {
         &mut self,
         session: &WorkerSession,
         timeout: Duration,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let detail = match self.responsibility {
-            LoadResponsibility::None | LoadResponsibility::OffConfirmed => return Ok(()),
+            LoadResponsibility::None | LoadResponsibility::OffConfirmed => return Ok(false),
             LoadResponsibility::NeedsOff => {
                 let deadline = Instant::now() + timeout;
                 let result =
@@ -886,7 +902,7 @@ impl ForegroundLoad {
                 if let Err(error) = result {
                     error
                 } else {
-                    return Ok(());
+                    return Ok(true);
                 }
             }
             LoadResponsibility::Uncertain => {
@@ -1121,4 +1137,57 @@ pub(crate) fn saved_model<'a>(
         .and_then(|identity| identity.model_id.as_deref())
         .filter(|id| !id.trim().is_empty())
         .ok_or_else(|| format!("{id} has no confirmed Electronic Load model"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readback_validates_mode_specific_range_evidence() {
+        let fixed = json!({
+            "active_mode":"fixed", "function_mode":"FIX", "function":"CC",
+            "transient_enabled":false, "input_state":"OFF", "short_state":"OFF",
+            "configuration":{"current_a":1.0,"range":"low"}
+        });
+        let mut value = fixed.clone();
+        assert!(readback(&value));
+        value["configuration"]["range"] = Value::Null;
+        assert!(!readback(&value));
+        // An unnamed LIVE range is valid with the actual numeric observation.
+        value["configuration"]["range_readback_a"] = json!(3.0);
+        assert!(readback(&value));
+        value["configuration"]["range_readback_a"] = json!(-1.0);
+        assert!(!readback(&value));
+
+        value["function"] = json!("CW");
+        value["configuration"] = json!({"power_w":1.0,"range":"low"});
+        assert!(!readback(&value));
+        value["configuration"]["range"] = Value::Null;
+        assert!(readback(&value));
+
+        value = fixed;
+        value["active_mode"] = json!("transient");
+        value["transient_enabled"] = json!(true);
+        value["configuration"] = json!({
+            "transient_mode":"continuous","level_a_a":1.0,"level_b_a":2.0
+        });
+        assert!(!readback(&value));
+        value["configuration"]["range"] = json!("high");
+        assert!(readback(&value));
+        value["configuration"]["range"] = Value::Null;
+        assert!(!readback(&value));
+        value["configuration"]["range_readback"] = json!(3.0);
+        assert!(readback(&value));
+
+        value["active_mode"] = json!("list");
+        value["function_mode"] = json!("LIST");
+        value["transient_enabled"] = json!(false);
+        value["configuration"] = json!({"range":null,"step_count":2,"repeat_count":1});
+        assert!(!readback(&value));
+        value["configuration"]["range_readback_a"] = json!(3.0);
+        assert!(readback(&value));
+        value["configuration"]["range"] = json!("low");
+        assert!(readback(&value));
+    }
 }

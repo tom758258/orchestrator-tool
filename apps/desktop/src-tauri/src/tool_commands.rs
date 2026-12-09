@@ -1,5 +1,5 @@
 use orchestrator_tool::{
-    config::VisaBackend,
+    config::{Config, VisaBackend},
     discovery::{ExecutablePathSource, ExecutableStatus, current_application_dir},
     live_resources::LiveResourceCandidate,
     run::ExecutionMode,
@@ -285,6 +285,7 @@ pub(super) async fn discover_electronicload_resources(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn electronicload_settings_operation(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
@@ -292,12 +293,23 @@ pub(super) async fn electronicload_settings_operation(
     execution_mode: ExecutionMode,
     command: String,
     confirm: bool,
+    confirmed_resource: Option<String>,
+    confirmed_model_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         let id = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
+        let config = load_desktop_config(&app)?;
+        if execution_mode == ExecutionMode::Live {
+            validate_electronicload_manual_target(
+                &config,
+                &id,
+                confirmed_resource.as_deref(),
+                confirmed_model_id.as_deref(),
+            )?;
+        }
         orchestrator_tool::adapters::electronicload::settings_operation(
-            &load_desktop_config(&app)?,
+            &config,
             &id,
             execution_mode,
             &command,
@@ -309,4 +321,64 @@ pub(super) async fn electronicload_settings_operation(
     .map_err(|error| error.to_string());
     state.clear();
     result?
+}
+
+fn validate_electronicload_manual_target(
+    config: &Config,
+    id: &ToolInstanceId,
+    resource: Option<&str>,
+    model: Option<&str>,
+) -> Result<(), String> {
+    let saved_model = config
+        .live_resource_identities()
+        .get(id.as_str())
+        .and_then(|identity| identity.model_id.as_deref());
+    if resource.is_none_or(|value| value.trim().is_empty())
+        || model.is_none_or(|value| value.trim().is_empty())
+        || config.live_resource(id) != resource
+        || saved_model != model
+        || config.live_backend(id) != VisaBackend::System
+    {
+        return Err(
+            "Electronic Load resource, model or backend changed; identify and confirm again".into(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orchestrator_tool::config::ResourceIdentity;
+
+    #[test]
+    fn electronicload_manual_target_must_match_saved_resource_and_model() {
+        let id = ToolInstanceId::new("load-1").unwrap();
+        let mut config = Config::default();
+        config.set_live_resource_with_identity(
+            &id,
+            "ASRL4::INSTR",
+            Some(ResourceIdentity {
+                model_id: Some("itech-it8812c".into()),
+                ..Default::default()
+            }),
+        );
+        assert!(
+            validate_electronicload_manual_target(
+                &config,
+                &id,
+                Some("ASRL4::INSTR"),
+                Some("itech-it8812c")
+            )
+            .is_ok()
+        );
+        for (resource, model) in [
+            (None, Some("itech-it8812c")),
+            (Some("ASRL5::INSTR"), Some("itech-it8812c")),
+            (Some("ASRL4::INSTR"), None),
+            (Some("ASRL4::INSTR"), Some("other-model")),
+        ] {
+            assert!(validate_electronicload_manual_target(&config, &id, resource, model).is_err());
+        }
+    }
 }

@@ -1408,19 +1408,37 @@ function App() {
     }
   }, [executionMode, toolConfigBusy, t])
 
+  const loadResourceReady = useCallback((instanceId: string) => {
+    if (executionMode === 'simulate') return true
+    const resource = savedResources[instanceId]
+    const model = resourceIdentities[instanceId]?.model_id
+    return Boolean(resource?.trim() && model?.trim()) &&
+      resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
+      (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
+  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts])
+
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
+    if (!loadResourceReady(instanceId)) throw new Error(t('load.identifyFirst'))
+    const confirmedResource = executionMode === 'live' ? savedResources[instanceId] : null
+    const confirmedModelId = executionMode === 'live' ? resourceIdentities[instanceId]?.model_id ?? null : null
     setToolConfigBusy(instanceId)
     try {
       const destructive = command === 'protection-clear'
-      if (destructive && !await confirm(t('load.clearConfirm'), {
+      const message = executionMode === 'live'
+        ? t('load.clearLiveConfirm', { instance: instanceId, resource: confirmedResource ?? '' })
+        : t('load.clearConfirm')
+      if (destructive && !await confirm(message, {
         title: t('load.protection-clear'), kind: 'warning', okLabel: t('load.protection-clear'), cancelLabel: t('app.cancel'),
       })) return
-      return await invoke('electronicload_settings_operation', { instanceId, executionMode, command, confirm: destructive })
+      if (runInFlightRef.current) return
+      return await invoke('electronicload_settings_operation', {
+        instanceId, executionMode, command, confirm: destructive, confirmedResource, confirmedModelId,
+      })
     } finally {
       setToolConfigBusy(null)
     }
-  }, [executionMode, t, toolConfigBusy])
+  }, [executionMode, t, toolConfigBusy, loadResourceReady, savedResources, resourceIdentities])
 
   const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
     if (toolConfigBusy !== null) return
@@ -2251,7 +2269,7 @@ function App() {
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
                 loadExecutableKey={loadExecutableKey} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
-                onLoadSettingOperation={handleLoadSettingOperation}
+                loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {
                   const deviceStatus = powersStatuses[instance.id]
