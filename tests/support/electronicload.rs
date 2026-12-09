@@ -315,7 +315,9 @@ pub(super) fn safety_contract() {
             "early-terminal" | "stop-active" | "trusted-failure" => {
                 assert_eq!(cleanup, Some((true, false)));
             }
-            "explicit-off" | "initial-on-readonly" | "readonly-failure"
+            "explicit-off"
+            | "initial-on-readonly"
+            | "readonly-failure"
             | "invalid-setting-result" => {
                 assert_eq!(cleanup, Some((false, false)));
             }
