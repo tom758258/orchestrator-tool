@@ -334,6 +334,15 @@ function App() {
   const [backendDrafts, setBackendDrafts] = useState<Record<string, VisaBackend>>({})
   const discoveryRequests = useRef<Record<string, number>>({})
   const [powersStatuses, setPowersStatuses] = useState<Record<string, PowersStatusState>>({})
+  const [loadReadbackRevisions, setLoadReadbackRevisions] = useState<Record<string, number>>({})
+  const invalidateLoadReadbacks = useCallback((ids: readonly string[]) => {
+    if (!ids.length) return
+    setLoadReadbackRevisions(current => {
+      const next = { ...current }
+      for (const id of ids) next[id] = (next[id] ?? 0) + 1
+      return next
+    })
+  }, [])
   const [powersOperationBusy, setPowersOperationBusy] = useState<string | null>(null)
   const [errorQueueBusy, setErrorQueueBusy] = useState(false)
   const errorQueueInFlight = useRef(false)
@@ -1246,6 +1255,9 @@ function App() {
     })
     try {
       if (identifyLoad && !clear) {
+        // Re-identification can select a different physical device at the same address/model,
+        // even if the identification fails. Previous readbacks no longer describe that target.
+        invalidateLoadReadbacks([toolId])
         await invoke('identify_and_save_electronicload_resource', {
           instanceId: toolId, resource: resourceDrafts[toolId] ?? '',
           expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
@@ -1271,7 +1283,7 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy])
+  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks])
   const handleBackendChange = useCallback((instanceId: string, backend: VisaBackend) => {
     if (backend === (backendDrafts[instanceId] ?? 'system')) return
     discoveryRequests.current[instanceId] = (discoveryRequests.current[instanceId] ?? 0) + 1
@@ -1601,6 +1613,9 @@ function App() {
         receiveRunProgress(event, generation!)
       })
       progressChannelRef.current = onProgress
+      // After approval, Run setup/actions may change the device even when IPC or Run fails.
+      // Invalidate only referenced load instances, not cancelled confirmations or other cards.
+      invalidateLoadReadbacks(referenced.filter(instance => instance.tool === 'electronicload').map(instance => instance.id))
       const results = await invoke<RunMetadataDto>('run_workflow_live', {
         templateJson: JSON.stringify(workflowDraft),
         onProgress,
@@ -1634,7 +1649,7 @@ function App() {
       releaseRunGate(runInFlightRef)
       setLiveConfirmationPending(false)
     }
-  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t])
+  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks])
 
   const runSimulation = useCallback(async () => {
     if (!workflowDraft || !claimRunGate(runInFlightRef)) {
@@ -2273,7 +2288,7 @@ function App() {
                 metersExecutableKey={metersExecutableKey}
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
-                loadExecutableKey={loadExecutableKey} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
+                loadExecutableKey={loadExecutableKey} loadReadbackRevisions={loadReadbackRevisions} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
                 loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {

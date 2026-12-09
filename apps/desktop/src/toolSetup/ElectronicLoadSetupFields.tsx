@@ -12,6 +12,7 @@ type Props = {
   modelId?: string | null
   liveResource?: string
   executableKey: string
+  readbackRevision?: number
   disabled: boolean
   resourceReady: boolean
   onChange: (setup: ElectronicLoadSetup) => void
@@ -95,12 +96,12 @@ type FieldsProps = Pick<Props, 'value' | 'executionMode' | 'disabled' | 'resourc
 }
 
 export default function ElectronicLoadSetupFields({
-  value, executionMode, modelId, liveResource, executableKey, disabled, resourceReady, onChange, onOperate,
+  value, executionMode, modelId, liveResource, executableKey, readbackRevision = 0, disabled, resourceReady, onChange, onOperate,
 }: Props) {
   const { t } = useI18n()
   const query = useLoadCapabilities(executionMode, modelId, executableKey)
   const caps = query?.caps
-  const target = JSON.stringify([executionMode, modelId, liveResource, executableKey, resourceReady])
+  const target = JSON.stringify([executionMode, modelId, liveResource, executableKey, resourceReady, readbackRevision])
   const fields = { value, executionMode, disabled, resourceReady, onChange, onOperate, caps }
 
   return <>

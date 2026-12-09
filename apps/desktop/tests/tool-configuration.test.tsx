@@ -344,6 +344,115 @@ test('Electronic Load manual operations require the selected resource to be save
   expect(auxiliaryReadback().queryByText('7')).toBeNull()
 }, 15000)
 
+test('Electronic Load readbacks expire on re-identification and dispatched Live Runs without affecting other instances', async () => {
+  state.tools.push(toolStatus('electronicload'))
+  state.newDraft = { ...original, tool_instances: [
+    { id: 'load-1', tool: 'electronicload', setup: { average: 4 } },
+    { id: 'load-2', tool: 'electronicload', setup: {} },
+  ], workflow: { ...original.workflow, steps: [
+    { type: 'tool-action', id: 'measure', target: 'load-1', action: 'measure', arguments: {} },
+  ] } }
+  const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: 'A', identity: null }
+  state.resources = { 'load-1': 'ASRL4::INSTR', 'load-2': 'ASRL5::INSTR' }
+  state.identities = { 'load-1': identity, 'load-2': { ...identity, serial: 'other' } }
+  let currentAverage = 2
+  let failRun = false
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_electronicload_capabilities') return loadCapabilities
+    if (command === 'identify_and_save_electronicload_resource') {
+      state.identities['load-1'] = { ...identity, serial: 'B' }
+      currentAverage = 8
+      return undefined
+    }
+    if (command === 'electronicload_settings_operation') {
+      const { command: operation, instanceId } = args as { command: string; instanceId: string }
+      if (operation === 'average-status') return { average_count: instanceId === 'load-1' ? currentAverage : 16 }
+      if (operation === 'von-status') return { threshold_v: '2.50', latch: 'off' }
+      if (operation === 'protection-clear') return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
+    }
+    if (command === 'run_workflow_live') {
+      currentAverage = 4
+      if (failRun) throw new Error('Run response lost after setup')
+      return { run_id: 1, status: 'succeeded', error: null, completed_successfully: true, manual_exportable: false,
+        execution_count: 0, execution_revision: 0, latest_execution: null, pages: [], step_summaries: [], messages: [] }
+    }
+    if (command === 'get_last_run_executions') return { run_id: 1, offset: 0, total_executions: 0, executions: [] }
+    return existing(command, args)
+  })
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand powers details' })
+  tab('Setup')
+  click('Live')
+  const first = instance('load-1')
+  const second = instance('load-2')
+  fireEvent.click(first.getByRole('button', { name: 'Expand Protection Setup' }))
+  for (const card of [first, second]) fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
+  const auxiliary = (card = first) => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
+  const operate = async (card: typeof first, name: string) => {
+    const button = card.getByRole<HTMLButtonElement>('button', { name })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+    await waitFor(() => expect(card.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+  }
+  const readFirst = async (average: string) => {
+    await operate(first, 'Average Status')
+    expect(await auxiliary().findByText(average)).toBeTruthy()
+    await operate(first, 'VON Status')
+    expect(await auxiliary().findByText('2.50 V')).toBeTruthy()
+    await operate(first, 'Clear Protection')
+    expect(await first.findByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
+  }
+  const expectExpired = (oldAverage: string) => {
+    expect(auxiliary().queryByText(oldAverage)).toBeNull()
+    expect(auxiliary().queryByText('2.50 V')).toBeNull()
+    expect(first.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
+    expect(auxiliary(second).getByText('16')).toBeTruthy()
+    expect(first.getByRole<HTMLInputElement>('spinbutton', { name: 'Average count' }).value).toBe('4')
+    expect(first.getByRole('button', { name: 'Collapse Protection Setup' })).toBeTruthy()
+  }
+  await readFirst('2')
+  await operate(second, 'Average Status')
+  expect(await auxiliary(second).findByText('16')).toBeTruthy()
+
+  // The address and canonical model are unchanged; only the physical identity changes.
+  await operate(first, 'Identify and Save Resource')
+  expect(state.identities['load-1'].serial).toBe('B')
+  expectExpired('2')
+  await readFirst('8')
+
+  const runButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' })
+  tab('Workflow')
+  await waitFor(() => expect(runButton().disabled).toBe(false))
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  click('Run Live')
+  await waitFor(() => expect(runButton().disabled).toBe(false))
+  expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(0)
+  tab('Setup')
+  expect(auxiliary().getByText('8')).toBeTruthy()
+  expect(auxiliary().getByText('2.50 V')).toBeTruthy()
+  expect(first.getByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
+
+  tab('Workflow')
+  click('Run Live')
+  await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(1))
+  await waitFor(() => expect(runButton().disabled).toBe(false))
+  tab('Setup')
+  expectExpired('8')
+  await readFirst('4')
+
+  // A lost response is not proof that the device remained unchanged.
+  failRun = true
+  tab('Workflow')
+  click('Run Live')
+  await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(2))
+  await waitFor(() => expect(runButton().disabled).toBe(false))
+  tab('Setup')
+  expectExpired('4')
+  await operate(first, 'Average Status')
+  expect(await auxiliary().findByText('4')).toBeTruthy()
+}, 15000)
+
 test('Electronic Load USB discovery distinguishes empty results, failed probes, and partial success', async () => {
   state.tools.push(toolStatus('electronicload'))
   state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: {} }] }
