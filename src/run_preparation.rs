@@ -124,7 +124,9 @@ fn canonical_usb_resource(resource: &str) -> Option<String> {
     }
 
     fn usb_id(value: &str) -> Option<u16> {
-        let hex = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X"));
+        let hex = value
+            .strip_prefix("0x")
+            .or_else(|| value.strip_prefix("0X"));
         if let Some(digits) = hex {
             if !(1..=4).contains(&digits.len())
                 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit())
