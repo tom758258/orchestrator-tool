@@ -326,6 +326,7 @@ function App() {
   const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
   const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
   const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision, loadExecutableUnconfirmed])
+  const loadExecutableReady = !loadExecutableUnconfirmed && loadTool?.executable_status === 'available'
   const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null])
   const [resourceIdentities, setResourceIdentities] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceIdentityDrafts, setResourceIdentityDrafts] = useState<Record<string, ResourceIdentity | null>>({})
@@ -1257,7 +1258,7 @@ function App() {
   )
 
   const handleResource = useCallback(async (toolId: string, clear: boolean, identifyLoad = false) => {
-    if (toolConfigBusy !== null) {
+    if (toolConfigBusy !== null || (identifyLoad && !clear && !loadExecutableReady)) {
       return
     }
     setToolConfigBusy(toolId)
@@ -1309,7 +1310,7 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks, savedResources, executionMode])
+  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks, savedResources, executionMode, loadExecutableReady])
   const handleBackendChange = useCallback((instanceId: string, backend: VisaBackend) => {
     if (backend === (backendDrafts[instanceId] ?? 'system')) return
     discoveryRequests.current[instanceId] = (discoveryRequests.current[instanceId] ?? 0) + 1
@@ -1429,7 +1430,8 @@ function App() {
   }, [executionMode, powersOperationBusy, t])
 
   const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null) => {
-    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return null
+    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null ||
+      (toolId === 'electronicload' && !loadExecutableReady)) return null
     errorQueueInFlight.current = true
     setErrorQueueBusy(true)
     try {
@@ -1449,20 +1451,21 @@ function App() {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t])
+  }, [executionMode, toolConfigBusy, t, loadExecutableReady])
 
   const loadResourceReady = useCallback((instanceId: string) => {
-    if (loadExecutableUnconfirmed || loadTool?.executable_status !== 'available') return false
+    if (!loadExecutableReady) return false
     if (executionMode === 'simulate') return true
     const resource = savedResources[instanceId]
     const model = resourceIdentities[instanceId]?.model_id
     return Boolean(resource?.trim() && model?.trim()) &&
       resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
       (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
-  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableUnconfirmed, loadTool?.executable_status])
+  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableReady])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
+    if (!loadExecutableReady) throw new Error(t('load.executableNotReady'))
     if (!loadResourceReady(instanceId)) throw new Error(t('load.identifyFirst'))
     const confirmedResource = executionMode === 'live' ? savedResources[instanceId] : null
     const confirmedModelId = executionMode === 'live' ? resourceIdentities[instanceId]?.model_id ?? null : null
@@ -1488,10 +1491,10 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [executionMode, t, toolConfigBusy, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
+  }, [executionMode, t, toolConfigBusy, loadExecutableReady, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
 
   const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
-    if (toolConfigBusy !== null) return
+    if (toolConfigBusy !== null || (instance.tool === 'electronicload' && !loadExecutableReady)) return
     const id = instance.id
     const backend = backendDrafts[id] ?? 'system'
     const request = (discoveryRequests.current[id] ?? 0) + 1
@@ -1519,7 +1522,7 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [toolConfigBusy, backendDrafts])
+  }, [toolConfigBusy, backendDrafts, loadExecutableReady])
 
   useEffect(() => {
     for (const id of Object.keys(discoveryRequests.current)) discoveryRequests.current[id]++
@@ -2328,7 +2331,7 @@ function App() {
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
                 loadExecutableKey={loadExecutableKey} loadReadbackRevisions={loadReadbackRevisions} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
-                loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
+                loadExecutableReady={loadExecutableReady} loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {
                   const deviceStatus = powersStatuses[instance.id]
@@ -2373,8 +2376,9 @@ function App() {
                     tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
-                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : [])]),
-                    available: externalTool?.executable_status === 'available' && (tool !== 'electronicload' || !loadExecutableUnconfirmed),
+                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
+                      ...(tool === 'electronicload' ? [loadExecutableKey, loadExecutableReady, loadReadbackRevisions[id]?.all ?? 0] : [])]),
+                    available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
                     onRead: () => handleErrorQueue(tool, id, savedResource, savedModelId),
                   }
@@ -2391,6 +2395,7 @@ function App() {
                     toolConfigBusy={toolConfigBusy}
                     powersOperationBusy={powersOperationBusy}
                     errorQueue={errorQueue}
+                    loadExecutableReady={loadExecutableReady}
                     onBackendChange={handleBackendChange}
                     onTcpHostChange={handleTcpHostChange}
                     onTcpPortChange={handleTcpPortChange}

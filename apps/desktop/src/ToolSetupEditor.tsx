@@ -13,7 +13,7 @@ import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange }: {
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
   configuredToolTypes: ToolInstance['tool'][]
   resourceIdentities: Record<string, { model: string | null; model_id?: string | null } | null>
@@ -25,6 +25,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   loadExecutableKey?: string
   loadReadbackRevisions?: Record<string, LoadReadbackRevision>
   loadSettingsBusy?: boolean
+  loadExecutableReady?: boolean
   loadResourceReady?: (instanceId: string) => boolean
   onLoadSettingOperation?: (instanceId: string, command: LoadSettingOperation) => Promise<unknown>
   renderResource: (instance: ToolInstance) => ReactNode
@@ -187,6 +188,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                     modelId={resourceIdentities[instance.id]?.model_id} liveResource={savedResources?.[instance.id]}
                     executableKey={loadExecutableKey ?? ''}
                     readbackRevision={loadReadbackRevisions?.[instance.id]}
+                    executableReady={loadExecutableReady}
                     resourceReady={loadResourceReady?.(instance.id) ?? (executionMode === 'simulate')}
                     disabled={disabled || Boolean(loadSettingsBusy)}
                     onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}

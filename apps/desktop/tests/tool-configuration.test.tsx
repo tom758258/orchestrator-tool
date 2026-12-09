@@ -545,10 +545,14 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
     state.resources['load-1'] = 'ASRL4::INSTR'
     state.identities['load-1'] = identity
     let failRefresh = false
+    let failIdentifyRefresh = mutation === 'identify'
+    let queueMessage = 'previous queue evidence'
     const existing = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       if (command === 'get_electronicload_capabilities') return loadCapabilities
       if (command === 'electronicload_settings_operation') return { average_count: failRefresh ? 8 : 2 }
+      if (command === 'read_and_drain_errors') return { status: 'drained', entries: [{ code: '-100', message: queueMessage }], error: null }
+      if (command === 'discover_electronicload_resources') return { resources: [], probe_errors: [] }
       if (command === 'remove_live_resource') {
         delete state.resources['load-1']
         delete state.identities['load-1']
@@ -558,12 +562,12 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
       if (command === 'identify_and_save_electronicload_resource') {
         state.resources['load-1'] = 'ASRL4::INSTR'
         state.identities['load-1'] = identity
-        if (mutation === 'identify') failRefresh = true
+        if (failIdentifyRefresh) { failRefresh = true; failIdentifyRefresh = false }
         return undefined
       }
       if (command === 'set_tool_executable' || command === 'reset_tool_executable') {
-        // A reset can resolve a different installed executable.
-        state.tools = state.tools.map(tool => tool.tool_id === 'electronicload' ? { ...tool, path: 'replacement.exe' } : tool)
+        // Exercise both a changed executable and a reset resolving to the same path/version.
+        if (mutation === 'change-path') state.tools = state.tools.map(tool => tool.tool_id === 'electronicload' ? { ...tool, path: 'replacement.exe' } : tool)
         failRefresh = true
         return undefined
       }
@@ -580,10 +584,24 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
     fireEvent.click(card.getByRole('button', { name: 'Expand Auxiliary Setup' }))
     const average = () => card.getByRole<HTMLButtonElement>('button', { name: 'Average Status' })
     const auxiliary = () => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
+    const operation = (name: string) => card.getByRole<HTMLButtonElement>('button', { name })
+    const readQueue = async (message: string) => {
+      await waitFor(() => expect(operation('Read & Drain Errors').disabled).toBe(false))
+      fireEvent.click(operation('Read & Drain Errors'))
+      expect(await card.findByText(message)).toBeTruthy()
+      await waitFor(() => expect(operation('Read & Drain Errors').disabled).toBe(false))
+    }
     await waitFor(() => expect(average().disabled).toBe(false))
     fireEvent.click(average())
     expect(await auxiliary().findByText('2')).toBeTruthy()
     await waitFor(() => expect(average().disabled).toBe(false))
+    await readQueue('previous queue evidence')
+    const drainCount = calls().filter(([command]) => command === 'read_and_drain_errors').length
+    vi.mocked(confirm).mockResolvedValueOnce(false)
+    fireEvent.click(operation('Read & Drain Errors'))
+    await waitFor(() => expect(operation('Read & Drain Errors').disabled).toBe(false))
+    expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(drainCount)
+    expect(card.getByText('previous queue evidence')).toBeTruthy()
 
     if (mutation === 'clear' || mutation === 'identify') {
       fireEvent.click(card.getByRole('button', { name: mutation === 'clear' ? 'Clear Resource' : 'Identify and Save Resource' }))
@@ -596,6 +614,7 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
       await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Change Path...' }).disabled).toBe(false))
       tab('Setup')
       expect(auxiliary().getByText('2')).toBeTruthy()
+      expect(card.getByText('previous queue evidence')).toBeTruthy()
       tab('Tools')
       if (mutation === 'change-path') vi.mocked(open).mockResolvedValueOnce('replacement.exe')
       click(mutation === 'change-path' ? 'Change Path...' : 'Remove Tool')
@@ -604,7 +623,19 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
     tab('Setup')
     expect(auxiliary().queryByText('2')).toBeNull()
     expect(average().disabled).toBe(true)
-    expect(card.getByRole<HTMLButtonElement>('button', { name: 'Read & Drain Errors' }).disabled).toBe(true)
+    expect(operation('Read & Drain Errors').disabled).toBe(true)
+    expect(card.queryByText('previous queue evidence')).toBeNull()
+    if (mutation === 'change-path' || mutation === 'reset') {
+      expect(card.getByText(/Electronic Load executable is not confirmed or unavailable/)).toBeTruthy()
+      expect(card.queryByText('Identify and save the Live Device first.')).toBeNull()
+      const before = calls().filter(([command]) => command === 'discover_electronicload_resources' || command === 'identify_and_save_electronicload_resource').length
+      for (const name of ['Scan USB', 'List ASRL ports', 'Identify and Save Resource']) {
+        expect(operation(name).disabled).toBe(true)
+        fireEvent.click(operation(name))
+      }
+      expect(calls().filter(([command]) => command === 'discover_electronicload_resources' || command === 'identify_and_save_electronicload_resource')).toHaveLength(before)
+      expect(operation('Clear Resource').disabled).toBe(false)
+    }
     expect(card.getByRole<HTMLInputElement>('spinbutton', { name: 'Average count' }).value).toBe('4')
     tab('Workflow')
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' }).disabled).toBe(true)
@@ -628,6 +659,26 @@ test.each(['clear', 'identify', 'change-path', 'reset'] as const)(
     expect(auxiliary().queryByText('2')).toBeNull()
     fireEvent.click(average())
     expect(await auxiliary().findByText('2')).toBeTruthy()
+    expect(card.queryByText('previous queue evidence')).toBeNull()
+    expect(card.queryByText(/Electronic Load executable is not confirmed or unavailable/)).toBeNull()
+    for (const [name, usb] of [['Scan USB', true], ['List ASRL ports', false]] as const) {
+      await waitFor(() => expect(operation(name).disabled).toBe(false))
+      fireEvent.click(operation(name))
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith('discover_electronicload_resources', { usb }))
+      await waitFor(() => expect(operation(name).disabled).toBe(false))
+    }
+    queueMessage = 'new queue evidence'
+    await readQueue(queueMessage)
+    // Same saved address/model still represents a newly confirmed target after Identify.
+    fireEvent.click(operation('Identify and Save Resource'))
+    await waitFor(() => expect(operation('Identify and Save Resource').disabled).toBe(false))
+    expect(card.queryByText('new queue evidence')).toBeNull()
+    queueMessage = 'reidentified queue evidence'
+    await readQueue(queueMessage)
+    click('Simulation')
+    expect(card.queryByText(queueMessage)).toBeNull()
+    click('Live')
+    expect(card.queryByText(queueMessage)).toBeNull()
     tab('Workflow')
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' }).disabled).toBe(false))
   }, 15000,

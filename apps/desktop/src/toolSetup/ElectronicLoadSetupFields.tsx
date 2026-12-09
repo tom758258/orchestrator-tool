@@ -12,6 +12,7 @@ type Props = {
   modelId?: string | null
   liveResource?: string
   executableKey: string
+  executableReady?: boolean
   readbackRevision?: LoadReadbackRevision
   disabled: boolean
   resourceReady: boolean
@@ -96,7 +97,7 @@ type FieldsProps = Pick<Props, 'value' | 'executionMode' | 'disabled' | 'resourc
 }
 
 export default function ElectronicLoadSetupFields({
-  value, executionMode, modelId, liveResource, executableKey, readbackRevision, disabled, resourceReady, onChange, onOperate,
+  value, executionMode, modelId, liveResource, executableKey, executableReady = true, readbackRevision, disabled, resourceReady, onChange, onOperate,
 }: Props) {
   const { t } = useI18n()
   const query = useLoadCapabilities(executionMode, modelId, executableKey)
@@ -106,7 +107,8 @@ export default function ElectronicLoadSetupFields({
 
   return <>
     {query?.error && <p role="alert">{query.error}</p>}
-    {executionMode === 'live' && !resourceReady && <p>{t('load.identifyFirst')}</p>}
+    {!executableReady ? <p className="tool-setup-hint">{t('load.executableNotReady')}</p>
+      : executionMode === 'live' && !resourceReady && <p>{t('load.identifyFirst')}</p>}
     {executionMode === 'simulate' && <p className="tool-setup-hint">{t('load.standaloneSimulation')}</p>}
     {caps && <p>{caps.model.canonical_model}</p>}
     <SetupSection title={t('load.protectionSetup')}>

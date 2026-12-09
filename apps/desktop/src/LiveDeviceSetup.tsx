@@ -20,6 +20,7 @@ type Props = {
   toolConfigBusy: string | null
   powersOperationBusy: string | null
   errorQueue?: ErrorQueueSetupProps
+  loadExecutableReady?: boolean
   onBackendChange: (instanceId: string, backend: VisaBackend) => void
   onTcpHostChange: (instanceId: string, host: string) => void
   onTcpPortChange: (instanceId: string, port: string) => void
@@ -42,6 +43,7 @@ export default function LiveDeviceSetup({
   toolConfigBusy,
   powersOperationBusy,
   errorQueue,
+  loadExecutableReady = true,
   onBackendChange,
   onTcpHostChange,
   onTcpPortChange,
@@ -54,6 +56,7 @@ export default function LiveDeviceSetup({
   const [expanded, setExpanded] = useState(true)
   const id = instance.id
   const isLoad = instance.tool === 'electronicload'
+  const loadExecutableBlocked = isLoad && !loadExecutableReady
 
   const resourceEditor = <>
     <div className="live-device">
@@ -102,18 +105,18 @@ export default function LiveDeviceSetup({
       {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && <button
         className="action-button"
         type="button"
-        disabled={toolConfigBusy !== null || workflowBusy || loading}
+        disabled={toolConfigBusy !== null || workflowBusy || loading || loadExecutableBlocked}
         onClick={() => void onListResources(instance, isLoad ? true : undefined)}
       >
         {isLoad ? t('load.scanUsb') : instance.tool === 'serial' ? t('app.listPorts') : t('app.listResources')}
       </button>}
       {isLoad && <button className="action-button" type="button"
-        disabled={toolConfigBusy !== null || workflowBusy || loading}
+        disabled={toolConfigBusy !== null || workflowBusy || loading || loadExecutableBlocked}
         onClick={() => void onListResources(instance, false)}>{t('load.listAsrl')}</button>}
       <button
         className="action-button"
         type="button"
-        disabled={toolConfigBusy !== null || workflowBusy || loading ||
+        disabled={toolConfigBusy !== null || workflowBusy || loading || loadExecutableBlocked ||
           (instance.tool === 'serial' && instance.setup.transport === 'tcp' && (
             !tcpEndpointParts(resourceDraft ?? '').host.trim()
             || !Number.isInteger(Number(tcpEndpointParts(resourceDraft ?? '').port))
@@ -166,7 +169,9 @@ export default function LiveDeviceSetup({
         <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>{t("app.liveDevice2")}</h4>
     <div hidden={!expanded}>
-      {errorQueue ? <ErrorQueueSetup {...errorQueue}>{resourceEditor}</ErrorQueueSetup> : resourceEditor}
+      {/* Reset Electronic Load queue evidence on a target change, rather than hiding
+          a cached result that could reappear when the old binding key returns. */}
+      {errorQueue ? <ErrorQueueSetup key={isLoad ? errorQueue.bindingKey : undefined} {...errorQueue}>{resourceEditor}</ErrorQueueSetup> : resourceEditor}
     </div>
   </div>
 }

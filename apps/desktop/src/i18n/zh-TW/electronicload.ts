@@ -18,6 +18,7 @@ export default {
   "load.vonSummary": "VON：{value}",
   "load.vonConfigured": "{voltage} V／鎖定 {latch}",
   "load.identifyFirst": "請先識別並儲存實體設備。",
+  "load.executableNotReady": "Electronic Load 執行檔尚未確認或無法使用。請先在工具頁面設定執行檔或重新整理，再操作設備。",
   "load.standaloneSimulation": "每次手動查詢或清除都使用新的模擬器。儲存的設定會在 Run 開始時套用。",
   "load.leaveBlank": "留空會保留儀器原有設定。",
   "load.unchanged": "保留原設定",

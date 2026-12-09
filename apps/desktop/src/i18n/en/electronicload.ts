@@ -18,6 +18,7 @@ export default {
   "load.vonSummary": "VON: {value}",
   "load.vonConfigured": "{voltage} V / Latch {latch}",
   "load.identifyFirst": "Identify and save the Live Device first.",
+  "load.executableNotReady": "Electronic Load executable is not confirmed or unavailable. Configure it or refresh Tools before operating the device.",
   "load.standaloneSimulation": "Each manual query or clear uses a fresh simulator. Run setup applies the saved settings.",
   "load.leaveBlank": "Blank settings leave the instrument unchanged.",
   "load.unchanged": "Unchanged",
