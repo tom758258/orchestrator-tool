@@ -1,6 +1,6 @@
 //! Fixed Live capability checks shared by application frontends.
 use crate::{
-    adapters::{powers, scopes},
+    adapters::{electronicload, powers, scopes},
     config::Config,
     run::ExecutionMode,
     template::Template,
@@ -44,7 +44,12 @@ fn query_capabilities(
             scopes::get_capabilities_for_mode(application_dir, config, ExecutionMode::Live, model)
                 .map(Capabilities::Scopes)
         }
-        _ => unreachable!("only Powers and Scopes need capability checks"),
+        "electronicload" => electronicload::capabilities(
+            config,
+            electronicload::saved_model(config, &instance.id, ExecutionMode::Live)?,
+        )
+        .map(Capabilities::ElectronicLoad),
+        _ => unreachable!("only capability-checked tools are queried"),
     }
 }
 
@@ -149,6 +154,7 @@ pub fn validate_live_preflight_draft(
 }
 
 enum Capabilities {
+    ElectronicLoad(Value),
     Powers(powers::PowersCapabilities),
     Scopes(scopes::ScopesCapabilities),
 }
@@ -171,7 +177,10 @@ fn validate_instances_with_capabilities(
 ) -> Vec<String> {
     let mut errors = Vec::new();
     for instance in instances {
-        if !matches!(instance.tool.as_str(), "powers" | "scopes") {
+        if !matches!(
+            instance.tool.as_str(),
+            "powers" | "scopes" | "electronicload"
+        ) {
             continue;
         }
         let context = format!("{} ({})", instance.tool, instance.id);
@@ -197,6 +206,17 @@ fn validate_instances_with_capabilities(
                 caps,
                 &mut check,
             ),
+            Capabilities::ElectronicLoad(caps) => {
+                if let Err(error) = electronicload::validate_setup_capabilities(
+                    instance
+                        .electronicload_setup()
+                        .expect("validated Electronic Load setup"),
+                    caps,
+                    ExecutionMode::Live,
+                ) {
+                    check.invalid("setup", &error);
+                }
+            }
         }
         scan(instance, &caps, &mut check);
     }
@@ -278,6 +298,16 @@ fn check_action<'a>(
         }
         Capabilities::Scopes(caps) => {
             scopes::validate_preflight_action(action, &fixed, caps, check)
+        }
+        Capabilities::ElectronicLoad(caps) => {
+            if let Err(error) = electronicload::validate_action_capability(
+                action,
+                &fixed,
+                caps,
+                ExecutionMode::Live,
+            ) {
+                check.invalid("arguments", &error);
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Pre-run validation and per-instance Worker launch preparation.
 use crate::{
-    adapters::{meters, powers, scopes, serial},
+    adapters::{electronicload, meters, powers, scopes, serial},
     config::{Config, VisaBackend},
     discovery::{ExecutableStatus, built_in_tool_definitions},
     inspection::inspect_tool,
@@ -73,7 +73,7 @@ fn measure_count(steps: &[Step], target: &ToolInstanceId) -> Result<Option<usize
 fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
     if !matches!(
         instance.tool.as_str(),
-        "powers" | "meters" | "scopes" | "serial"
+        "powers" | "meters" | "scopes" | "serial" | "electronicload"
     ) {
         return Err(format!(
             "unsupported tool {} for instance {}",
@@ -155,6 +155,23 @@ pub(crate) fn validate_live_resource_instances(
     config: &Config,
 ) -> Result<(), String> {
     for instance in instances {
+        if instance.tool == ToolId::electronicload() {
+            let transport = config
+                .live_resource(&instance.id)
+                .and_then(electronicload::live_transport);
+            let saved_identity = config.live_resource_identities().get(instance.id.as_str());
+            if transport.is_none()
+                || config.live_backend(&instance.id) != VisaBackend::System
+                || saved_identity
+                    .and_then(|identity| identity.model_id.as_deref())
+                    .is_none_or(str::is_empty)
+            {
+                return Err(format!(
+                    "{} requires an identified USB or ASRL INSTR resource with System VISA",
+                    instance.id
+                ));
+            }
+        }
         if config
             .live_resource(&instance.id)
             .is_none_or(|resource| resource.trim().is_empty())
@@ -403,6 +420,25 @@ pub fn prepare_worker_launch_specs_with_simulation(
                         .expect("validated model"),
                     config.live_backend(&instance.id),
                 ),
+                (_, "electronicload") => {
+                    let (resource, model) = if execution_mode == ExecutionMode::Live {
+                        (
+                            Some((
+                                config
+                                    .live_resource(&instance.id)
+                                    .expect("validated resource"),
+                                config.live_backend(&instance.id),
+                            )),
+                            config.live_resource_identities()[instance.id.as_str()]
+                                .model_id
+                                .as_deref()
+                                .expect("validated model"),
+                        )
+                    } else {
+                        (None, electronicload::SIMULATION_MODEL)
+                    };
+                    electronicload::launch_spec(executable, execution_mode, resource, model)?
+                }
                 (_, "serial") => serial::foreground_worker_launch_spec(
                     executable,
                     execution_mode,

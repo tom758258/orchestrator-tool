@@ -24,7 +24,7 @@ type Props = {
   onTcpHostChange: (instanceId: string, host: string) => void
   onTcpPortChange: (instanceId: string, port: string) => void
   onResourceDraftChange: (instanceId: string, resource: string) => void
-  onListResources: (instance: LiveDeviceInstance) => void | Promise<void>
+  onListResources: (instance: LiveDeviceInstance, usb?: boolean) => void | Promise<void>
   onSaveResource: (instanceId: string, clear: boolean) => void | Promise<void>
   onResourceCandidateSelect: (instanceId: string, resource: string) => void
 }
@@ -53,6 +53,7 @@ export default function LiveDeviceSetup({
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(true)
   const id = instance.id
+  const isLoad = instance.tool === 'electronicload'
 
   const resourceEditor = <>
     <div className="live-device">
@@ -63,7 +64,8 @@ export default function LiveDeviceSetup({
     </div>
     <p className="tool-setup-hint">{t("app.storedLocallyNotIncludedInTemplateSaveResourceTo")}</p>
     {executionMode === 'simulate' && <p className="tool-setup-hint">{t("app.storedForLiveModeCurrentExecutionModeIsSimulation")}</p>}
-    {instance.tool !== 'serial' && <label className="step-property-field">
+    {isLoad && <p>{t('load.systemVisa')}</p>}
+    {instance.tool !== 'serial' && !isLoad && <label className="step-property-field">
       <span className="step-property-label">{t("app.vISABackend")}</span>
       <select value={backendDraft ?? 'system'}
         disabled={toolConfigBusy !== null || workflowBusy || loading || powersOperationBusy !== null}
@@ -101,10 +103,13 @@ export default function LiveDeviceSetup({
         className="action-button"
         type="button"
         disabled={toolConfigBusy !== null || workflowBusy || loading}
-        onClick={() => void onListResources(instance)}
+        onClick={() => void onListResources(instance, isLoad ? true : undefined)}
       >
-        {instance.tool === 'serial' ? t("app.listPorts") : t("app.listResources")}
+        {isLoad ? t('load.scanUsb') : instance.tool === 'serial' ? t('app.listPorts') : t('app.listResources')}
       </button>}
+      {isLoad && <button className="action-button" type="button"
+        disabled={toolConfigBusy !== null || workflowBusy || loading}
+        onClick={() => void onListResources(instance, false)}>{t('load.listAsrl')}</button>}
       <button
         className="action-button"
         type="button"
@@ -117,7 +122,7 @@ export default function LiveDeviceSetup({
           ))}
         onClick={() => void onSaveResource(id, false)}
       >
-        {t("app.saveResource")}</button>
+        {isLoad ? t('load.identifyAndSave') : t("app.saveResource")}</button>
       <button
         className="action-button"
         type="button"
@@ -142,7 +147,10 @@ export default function LiveDeviceSetup({
         >
           <option value="">{t("app.selectDiscoveredResource")}</option>
           {discoveredResources?.map((candidate, index) => (
-            <option key={index} value={candidate.resource}>{formatResourceCandidate(candidate)}</option>
+            <option key={index} value={candidate.resource} disabled={isLoad && candidate.product_supported === false}>
+              {formatResourceCandidate(candidate)}
+              {isLoad && candidate.product_supported !== true && ` — ${t(candidate.product_supported === false ? 'load.unsupported' : 'load.unverified')}`}
+            </option>
           ))}
         </select>
       </label>

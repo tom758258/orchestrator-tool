@@ -41,6 +41,11 @@ impl ToolId {
         Self("serial".to_owned())
     }
 
+    /// Returns the canonical ID for the Electronic Load Tool.
+    pub fn electronicload() -> Self {
+        Self("electronicload".to_owned())
+    }
+
     /// Returns the tool ID as a string slice.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -86,6 +91,7 @@ mod tests {
             (ToolId::scopes(), "scopes"),
             (ToolId::wavegen(), "wavegen"),
             (ToolId::serial(), "serial"),
+            (ToolId::electronicload(), "electronicload"),
         ] {
             assert_eq!(ToolId::new(expected).unwrap(), tool_id);
         }

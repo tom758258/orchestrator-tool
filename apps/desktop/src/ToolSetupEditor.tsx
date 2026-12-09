@@ -5,27 +5,35 @@ import type { ReactNode } from 'react'
 import { executionModeLabel, type ExecutionMode } from './executionMode'
 import BackgroundSetup from './BackgroundSetup'
 import type { BackgroundConfig, WorkflowStep } from './workflow'
+import ElectronicLoadSetupFields from './toolSetup/ElectronicLoadSetupFields'
+import type { LoadSettingOperation } from './electronicload'
 import MetersSetupFields from './toolSetup/MetersSetupFields'
 import PowersSetupFields from './toolSetup/PowersSetupFields'
 import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, backgrounds = [], onBackgroundsChange }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadSettingsBusy, onLoadSettingOperation, backgrounds = [], onBackgroundsChange }: {
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
   configuredToolTypes: ToolInstance['tool'][]
   resourceIdentities: Record<string, { model: string | null; model_id?: string | null } | null>
+  savedResources?: Record<string, string>
   executionMode: ExecutionMode
   metersExecutableKey: string
   powersExecutableKey: string
   scopesExecutableKey: string
+  loadExecutableKey?: string
+  loadSettingsBusy?: boolean
+  onLoadSettingOperation?: (instanceId: string, command: LoadSettingOperation) => Promise<unknown>
   renderResource: (instance: ToolInstance) => ReactNode
   renderPowersDeviceStatus: (instance: Extract<ToolInstance, { tool: 'powers' }>) => ReactNode
   backgrounds?: BackgroundConfig[]
   onBackgroundsChange?: (value: BackgroundConfig[]) => void
 }) {
+  const typeName = (tool: string) => tool === 'electronicload' ? t('load.title') : tool[0].toUpperCase() + tool.slice(1)
   function setupSummary(instance: ToolInstance, background?: BackgroundConfig): string {
-    const type = instance.tool[0].toUpperCase() + instance.tool.slice(1)
+    const type = typeName(instance.tool)
+    if (instance.tool === 'electronicload') return type
     if (instance.tool === 'serial') return instance.setup.transport === 'tcp'
       ? t("toolSetupEditor.tcpSummary", { value1: instance.setup.io_timeout_ms ?? 1000 })
       : t("toolSetupEditor.serialSummary", { value1: instance.setup.baud, value2: instance.setup.data_bits })
@@ -62,7 +70,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       <h4 id="tool-instance-summary-title">{t("toolSetupEditor.toolInstanceSummary")}</h4>
       <dl className="tool-instance-counts">
         {Object.entries(instanceCounts).map(([type, count]) => <div key={type}>
-          <dt>{type[0].toUpperCase() + type.slice(1)}</dt><dd>{count}</dd>
+          <dt>{typeName(type)}</dt><dd>{count}</dd>
         </div>)}
       </dl>
     </section>}
@@ -73,7 +81,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       <label htmlFor="tool-instance-type" className="step-property-label">{t("toolSetupEditor.selectToolType")}</label>
       <select id="tool-instance-type" aria-label={t("toolSetupEditor.toolType")} value={tool} onChange={event => setTool(event.target.value as ToolInstance['tool'])}>
         {!tool && <option value="">{t("toolSetupEditor.noConfiguredTools")}</option>}
-        {configuredToolTypes.map(type => <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}
+        {configuredToolTypes.map(type => <option key={type} value={type}>{typeName(type)}</option>)}
       </select>
       </div>
       <button type="button" className="action-button" onClick={() => {
@@ -114,7 +122,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
         </legend>
         {instance.display_name?.trim() && <p className="tool-setup-hint">{t("toolSetupEditor.instanceID")}{instance.id}</p>}
         {!configuredToolTypes.includes(instance.tool) && <p className="tool-setup-hint" role="status">
-          {instance.tool[0].toUpperCase() + instance.tool.slice(1)} {t("toolSetupEditor.isNotConfiguredInTools")}</p>}
+          {typeName(instance.tool)} {t("toolSetupEditor.isNotConfiguredInTools")}</p>}
         {collapsed && <p className="tool-setup-hint">{setupSummary(instance, background)}</p>}
         {/* Keep setup fields mounted so collapsing never discards local drafts or reloads capabilities. */}
         <div hidden={collapsed}>
@@ -134,7 +142,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
               }} />
             <span className="tool-setup-hint">{t("toolSetupEditor.leaveBlankToUseTheDefaultInstanceID")}</span>
           </label>
-          <p>{instance.tool[0].toUpperCase() + instance.tool.slice(1)}</p>
+          <p>{typeName(instance.tool)}</p>
           {instance.tool === 'meters'
             ? <MetersSetupFields metersExecutableKey={metersExecutableKey}
                 model={executionMode === 'live' ? resourceIdentities[instance.id]?.model : undefined}
@@ -164,6 +172,13 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                 ? <ScopesSetupFields value={instance.setup} onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
                     modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : undefined}
                     executionMode={executionMode} scopesExecutableKey={scopesExecutableKey} />
+              : instance.tool === 'electronicload'
+                ? <ElectronicLoadSetupFields value={instance.setup} executionMode={executionMode}
+                    modelId={resourceIdentities[instance.id]?.model_id} liveResource={savedResources?.[instance.id]}
+                    executableKey={loadExecutableKey ?? ''}
+                    disabled={disabled || Boolean(loadSettingsBusy)}
+                    onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
+                    onOperate={command => onLoadSettingOperation?.(instance.id, command) ?? Promise.resolve(undefined)} />
               : instance.tool === 'serial'
                 ? <SerialSetupFields value={instance.setup} onChange={setup =>
                     onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />
@@ -173,7 +188,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                     ? t("toolSetupEditor.simulationSelectedOrchestratorRuntimeActionsForThisToolType")
                     : t("toolSetupEditor.orchestratorRuntimeActionsForThisToolTypeAreNot")}</p>
                 </>}
-          {onBackgroundsChange && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}
+          {onBackgroundsChange && instance.tool !== 'electronicload' && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}
             executionMode={executionMode} modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : null}
             scopesExecutableKey={scopesExecutableKey} />}
           {renderResource(instance)}

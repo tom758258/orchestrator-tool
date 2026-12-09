@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../src/App'
+import ElectronicLoadActionEditor from '../src/ElectronicLoadActionEditor'
 import ScopesActionEditor from '../src/ScopesActionEditor'
 import { ExpressionOperandEditor } from '../src/InputValueEditor'
 import { I18nProvider } from '../src/i18n/I18nProvider'
@@ -14,6 +15,7 @@ import BackgroundSetup from '../src/BackgroundSetup'
 import type { BackgroundConfig, ToolActionStep, WorkflowStep } from '../src/workflow'
 import { addBackgroundChartPanel, chartPanelToSavedChart } from '../src/chartPanels'
 import { createToolConfigurationFixture } from './support/toolConfigurationFixture'
+import loadCapabilities from '../../../tests/fixtures/electronicload/capabilities.json'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), Channel: class {} }))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.2.0' }))
@@ -158,7 +160,7 @@ test('all Tool instances place Background Streaming between tool setup and Live 
     metersExecutableKey="" powersExecutableKey="" scopesExecutableKey="" onBackgroundsChange={vi.fn()}
     renderResource={item => <h4>Live Device {item.id}</h4>} renderPowersDeviceStatus={() => null} />)
   const headings = { meters: 'Measurement Setup', powers: 'Protection Setup', scopes: 'Channel Configuration',
-    serial: 'Communication Setup', wavegen: 'No additional setup' }
+    serial: 'Communication Setup', wavegen: 'No additional setup', electronicload: 'Protection Setup' }
   const toolTypes = screen.getByRole('combobox', { name: 'Tool type' }) as HTMLSelectElement
   expect([...toolTypes.options].find(option => option.value === 'scopes')?.textContent).toBe('Scopes')
   expect([...toolTypes.options].find(option => option.value === 'meters')?.textContent).toBe('Meters')
@@ -172,6 +174,59 @@ test('all Tool instances place Background Streaming between tool setup and Live 
     expect((card.getByLabelText('Enable Background Streaming') as HTMLInputElement).disabled)
       .toBe(item.tool === 'powers' || item.tool === 'wavegen')
   }
+})
+
+test('Electronic Load cards preserve independent setups and expose their own Live Device', async () => {
+  let items: ToolInstance[] = [
+    { id: 'load-1', tool: 'electronicload', setup: { average: 4 } },
+    { id: 'load-2', tool: 'electronicload', setup: { average: 8 } },
+  ]
+  const change = vi.fn((next: ToolInstance[]) => { items = next })
+  vi.mocked(invoke).mockResolvedValueOnce(loadCapabilities).mockResolvedValueOnce(loadCapabilities)
+  const view = () => <ToolSetupEditor value={items} steps={[]} onChange={change} disabled={false}
+    configuredToolTypes={['electronicload']} resourceIdentities={{}} executionMode="simulate"
+    metersExecutableKey="" powersExecutableKey="" scopesExecutableKey="" loadExecutableKey="electronicload.exe"
+    onBackgroundsChange={vi.fn()} renderResource={item => <h4>Live Device {item.id}</h4>}
+    renderPowersDeviceStatus={() => null} />
+  const { rerender } = render(view())
+  await screen.findAllByText('IT8812C')
+  const first = instance('load-1')
+  const second = instance('load-2')
+  for (const [card, id] of [[first, 'load-1'], [second, 'load-2']] as const) {
+    expect(card.getByText('Protection Setup').closest('details')?.open).toBe(false)
+    expect(card.queryByText(/Background Streaming/)).toBeNull()
+    expect(card.getByRole('heading', { name: `Live Device ${id}` })).toBeTruthy()
+    fireEvent.click(card.getByText('Auxiliary Setup'))
+  }
+  const average = /Average count/
+  fireEvent.change(first.getByRole('spinbutton', { name: average }), { target: { value: '5' } })
+  rerender(view())
+  fireEvent.click(first.getByRole('button', { name: 'Collapse load-1' }))
+  fireEvent.click(first.getByRole('button', { name: 'Expand load-1' }))
+  expect((first.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('5')
+  expect((second.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('8')
+})
+
+test('Electronic Load mode changes replace stale numeric bindings and expose the matching fields', async () => {
+  let step: ToolActionStep = { type: 'tool-action', id: 'load-set', target: 'load-1', action: 'set-load',
+    arguments: { mode: 'CC', range: 'low', rise_slew: 0.1, fall_slew: 0.1 },
+    bindings: { current: { source: 'variable', variable: 'limit' } } }
+  vi.mocked(invoke).mockResolvedValueOnce(loadCapabilities)
+  const view = () => <I18nProvider initialLanguage="zh-TW"><ElectronicLoadActionEditor step={step}
+    instances={[]} earlierSteps={[]} earlierVariables={['limit']} backgrounds={[]}
+    disabled={false} onChange={next => { step = next }} stepLabel={item => item.id}
+    executionMode="simulate" executableKey="electronicload.exe" /></I18nProvider>
+  const { rerender } = render(view())
+  await screen.findByText(/低 0–6 A/)
+  expect(screen.getByRole('combobox', { name: '量程' })).toBeTruthy()
+  expect(screen.getByText(/上升斜率/)).toBeTruthy()
+  fireEvent.change(screen.getByRole('combobox', { name: '模式' }), { target: { value: 'CW' } })
+  rerender(view())
+  expect(step.arguments).toEqual({ mode: 'CW' })
+  expect(step.bindings).toBeUndefined()
+  expect(screen.getByText('功率 (W)')).toBeTruthy()
+  expect(screen.queryByRole('combobox', { name: '量程' })).toBeNull()
+  expect(screen.queryByText(/上升斜率/)).toBeNull()
 })
 
 test('Setup groups preserve settings through collapse and tabs, and reset on New Template', async () => {

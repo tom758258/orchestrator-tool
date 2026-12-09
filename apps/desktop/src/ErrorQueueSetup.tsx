@@ -4,12 +4,13 @@ import type { ExecutionMode } from './executionMode'
 import { useI18n } from './i18n/I18nProvider'
 import type { ScopesCapabilities } from './scopesSetup'
 
-export type ErrorQueueTool = 'powers' | 'meters' | 'scopes'
+export type ErrorQueueTool = 'powers' | 'meters' | 'scopes' | 'electronicload'
 
 export type ErrorQueueResult = {
   status: 'queue_empty' | 'drained' | 'not_fully_drained' | 'failed'
   entries: { code: string; message: string }[]
   error: string | null
+  read_evidence?: { read_count: number; max_reads: number | null; empty_confirmed: boolean | null; limit_reached: boolean | null }
 }
 
 const statusLabels = {
@@ -43,7 +44,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   const [lastRead, setLastRead] = useState<{ key: string; result: ErrorQueueResult } | null>(null)
   const result = lastRead?.key === bindingKey ? lastRead.result : null
   useEffect(() => {
-    if (tool === 'powers' || !available || (tool === 'scopes' && live && !modelId)) return
+    if (tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
     let cancelled = false
     const check = tool === 'meters'
       ? invoke<void>('check_meters_error_queue_support', { instanceId, executionMode }).then(() => true)
@@ -61,6 +62,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   let unavailable: string | null = null
   if (!available) unavailable = t('app.errorQueueToolUnavailable')
   else if (live && !savedResource?.trim()) unavailable = t('app.errorQueueSaveResource')
+  else if (tool === 'electronicload' && live && !modelId) unavailable = t('load.identifyFirst')
   else if (tool === 'meters') {
     if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingMetersSupport')
     else if (!capability.supported) unavailable = t('app.errorQueueMetersSupportUnavailable', { reason: capability.error ?? '' })
@@ -110,6 +112,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
     {result && <div className="error-queue-result">
       <p role="status"><strong>{t('app.errorQueueStatus')}</strong>{' '}{t(statusLabels[result.status])}
         {!live && <> · {t('app.errorQueueNoHardware')}</>}
+        {result.read_evidence && <> · {t('load.readCount', { count: result.read_evidence.read_count, limit: result.read_evidence.max_reads ?? 20 })}</>}
       </p>
       {result.error && <p className="error" role="alert">{result.error}</p>}
       {result.entries.length > 0 && <table>

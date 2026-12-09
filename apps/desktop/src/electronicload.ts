@@ -1,0 +1,53 @@
+import { invoke } from '@tauri-apps/api/core'
+import { useEffect, useState } from 'react'
+import type { ExecutionMode } from './executionMode'
+
+export const LOAD_ACTIONS = ['set-load', 'input-on', 'input-off', 'measure', 'input-state', 'readback', 'protection-status'] as const
+export type LoadAction = typeof LOAD_ACTIONS[number]
+export const loadParameters = { CC: 'current', CV: 'voltage', CR: 'resistance', CW: 'power', 'CR-LED': 'resistance' } as const
+export type LoadMode = keyof typeof loadParameters
+
+export type ElectronicLoadSetup = {
+  protection?: Partial<Record<ProtectionLimit, number>> & { software_current_enabled?: boolean }
+  average?: number
+  von?: { voltage: number; latch: 'on' | 'off' }
+}
+export const protectionLimits = ['software_current_limit', 'software_current_delay', 'software_power_limit',
+  'software_power_delay', 'hardware_power_limit'] as const
+type ProtectionLimit = typeof protectionLimits[number]
+export type LoadSettingOperation = 'protection-status' | 'protection-clear' | 'average-status' | 'von-status'
+
+export type Limits = { minimum: number; maximum: number | null; resolution: number | null; unit?: string }
+type Ranges = { low: Limits; high: Limits }
+type FixedMode = {
+  unit: string; ranges?: Ranges; range_options: string[]; limits?: Limits; vdrop?: Limits
+  slew?: { unit: string; ranges: Ranges }
+}
+export type LoadCapabilities = {
+  model: { canonical_model: string }
+  fixed_modes: Record<LoadMode, FixedMode>
+  protection: { parameters: Record<ProtectionLimit, Limits> }
+  average: { count: Limits }
+  von: { voltage: Limits; latch: ['on', 'off'] }
+  support: Record<string, { product_live: boolean; simulate: boolean }>
+}
+
+export function loadArguments(mode: LoadMode): Record<string, unknown> {
+  return { mode, ...(mode !== 'CW' && { range: 'auto' }) }
+}
+
+export function useLoadCapabilities(executionMode: ExecutionMode, modelId: string | null | undefined, executableKey: string) {
+  const model = executionMode === 'live' ? modelId ?? null : null
+  const key = JSON.stringify([executionMode, model, executableKey])
+  const [query, setQuery] = useState<{ key: string; caps?: LoadCapabilities; error?: string }>()
+  useEffect(() => {
+    if (executionMode === 'live' && !model) return
+    let current = true
+    void invoke<LoadCapabilities>('get_electronicload_capabilities', { executionMode, modelId: model }).then(
+      caps => { if (current) setQuery({ key, caps }) },
+      error => { if (current) setQuery({ key, error: String(error) }) },
+    )
+    return () => { current = false }
+  }, [executionMode, model, key])
+  return query?.key === key ? query : undefined
+}

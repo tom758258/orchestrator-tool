@@ -271,10 +271,18 @@ impl Template {
                         TemplateError::Instance(format!("{} Serial setup: {error}", instance.id))
                     })?;
                 }
+                ToolSetup::ElectronicLoad(setup) if instance.tool == ToolId::electronicload() => {
+                    setup.validate().map_err(|error| {
+                        TemplateError::Instance(format!(
+                            "{} Electronic Load setup: {error}",
+                            instance.id
+                        ))
+                    })?;
+                }
                 ToolSetup::Empty(_)
                     if !matches!(
                         instance.tool.as_str(),
-                        "meters" | "powers" | "scopes" | "serial"
+                        "meters" | "powers" | "scopes" | "serial" | "electronicload"
                     ) => {}
                 _ => {
                     return Err(TemplateError::Instance(format!(
@@ -761,6 +769,14 @@ fn validate_tool_action_parameters(
                 if *tool == ToolId::powers() && action.as_str() == "set-voltage" {
                     return Err(error("action", "obsolete Powers action; use set-output"));
                 }
+                if *tool == ToolId::electronicload() {
+                    crate::adapters::electronicload::validate_action(
+                        action.as_str(),
+                        arguments,
+                        bindings.keys().map(String::as_str),
+                    )
+                    .map_err(|reason| error("arguments", &reason))?;
+                }
                 if *tool == ToolId::serial() {
                     crate::adapters::serial::validate_action(action.as_str(), arguments, bindings)
                         .map_err(|reason| error("arguments", &reason))?;
@@ -1167,6 +1183,10 @@ fn instances_from_wire(
                 ToolSetup::Scopes(
                     serde_json::from_value::<ScopesSetup>(instance.setup)
                         .map_err(|_| invalid_setup())?,
+                )
+            } else if tool == ToolId::electronicload() {
+                ToolSetup::ElectronicLoad(
+                    serde_json::from_value(instance.setup).map_err(|_| invalid_setup())?,
                 )
             } else if tool == ToolId::serial() {
                 ToolSetup::Serial(

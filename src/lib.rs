@@ -12,6 +12,7 @@ pub mod config;
 pub mod data_context;
 pub mod data_processing;
 pub mod discovery;
+pub mod electronicload_setup;
 pub mod error_queue;
 pub mod executor;
 pub mod inspection;

@@ -11,6 +11,7 @@ use rust_decimal::Decimal;
 use serde_json::Value;
 
 use crate::{
+    adapters::electronicload::ForegroundLoad,
     data_context::DataContext,
     run::ExecutionMode,
     template::Template,
@@ -94,6 +95,7 @@ pub fn execute_workflow_with_loop_stop(
         crate::run_failure::RunFailure::default(),
         None,
         crate::run::WorkflowStop::default(),
+        &mut HashMap::new(),
     )?;
     Ok(WorkflowRunResult::new(
         execution.executions.expect("retained executions"),
@@ -146,6 +148,7 @@ pub fn execute_workflow_streaming_with_loop_stop_and_scopes_output(
         crate::run_failure::RunFailure::default(),
         None,
         crate::run::WorkflowStop::default(),
+        &mut HashMap::new(),
     )?;
     Ok(WorkflowRunSummary::with_stop(
         execution.failure,
@@ -166,6 +169,7 @@ pub(crate) fn execute_workflow_internal(
     failure_signal: crate::run_failure::RunFailure,
     background: Option<&mut crate::background::BackgroundManager>,
     workflow_stop: crate::run::WorkflowStop,
+    loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
 ) -> Result<ExecutionResult, WorkflowExecutionError> {
     let workflow = template.workflow();
     if workflow.steps().is_empty() {
@@ -188,6 +192,7 @@ pub(crate) fn execute_workflow_internal(
         failure_signal,
         background,
         workflow_stop,
+        loads,
     };
     let stopped = matches!(
         execution.scope(workflow.steps(), &[], None),
@@ -231,6 +236,7 @@ struct Execution<'a> {
     failure_signal: crate::run_failure::RunFailure,
     background: Option<&'a mut crate::background::BackgroundManager>,
     workflow_stop: crate::run::WorkflowStop,
+    loads: &'a mut HashMap<ToolInstanceId, ForegroundLoad>,
 }
 
 enum ControlFlow {
@@ -571,6 +577,7 @@ impl Execution<'_> {
                             self.execution_mode,
                             self.action_timeout,
                             self.scopes_output_folder,
+                            self.loads,
                         ),
                         ControlFlow::Continue,
                     ),
@@ -811,6 +818,7 @@ fn execute_non_loop_step(
     execution_mode: ExecutionMode,
     action_timeout: Duration,
     scopes_output_folder: Option<&Path>,
+    loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
 ) -> StepOutcome {
     match step.kind() {
         StepKind::Assert { condition, message } => {
@@ -907,6 +915,7 @@ fn execute_non_loop_step(
                 execution_mode,
                 action_timeout,
                 scopes_output_folder,
+                loads,
             ),
             Err(message) => StepOutcome::Failed { message },
         },
@@ -1068,6 +1077,7 @@ fn dispatch_tool_action(
     execution_mode: ExecutionMode,
     timeout: Duration,
     scopes_output_folder: Option<&Path>,
+    loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
 ) -> StepOutcome {
     let Some(instance) = template
         .tool_instances()
@@ -1084,7 +1094,8 @@ fn dispatch_tool_action(
 
     let is_scopes = tool == &ToolId::scopes();
     let is_serial = tool == &ToolId::serial();
-    if !is_powers && !is_meters && !is_scopes && !is_serial {
+    let is_load = tool == &ToolId::electronicload();
+    if !is_powers && !is_meters && !is_scopes && !is_serial && !is_load {
         return StepOutcome::Failed {
             message: format!("unsupported tool {tool}"),
         };
@@ -1096,7 +1107,16 @@ fn dispatch_tool_action(
         };
     };
 
-    if is_powers {
+    if is_load {
+        match loads
+            .get_mut(target)
+            .ok_or_else(|| "Electronic Load requires managed Run setup and cleanup".to_owned())
+            .and_then(|load| load.action(session, action.as_str(), arguments, timeout))
+        {
+            Ok(output) => StepOutcome::Succeeded { output },
+            Err(message) => StepOutcome::Failed { message },
+        }
+    } else if is_powers {
         match crate::adapters::powers::run_action(
             session,
             action,

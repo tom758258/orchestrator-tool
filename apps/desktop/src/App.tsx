@@ -28,6 +28,7 @@ import WorkflowRunSummary from './WorkflowRunSummary'
 import { InteractionSettingsEditor, type InteractionCommandDrafts } from './InteractionEditor'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from './templateDraft'
 import ToolSetupEditor from './ToolSetupEditor'
+import type { LoadSettingOperation } from './electronicload'
 import { type ErrorQueueResult, type ErrorQueueTool } from './ErrorQueueSetup'
 import LiveDeviceSetup from './LiveDeviceSetup'
 import PowersDeviceStatus, { type PowersClearResult, type PowersProtectionStatus, type PowersStatusState } from './PowersDeviceStatus'
@@ -321,6 +322,8 @@ function App() {
   const powersTool = tools.find(status => status.tool_id === 'powers')
   const scopesTool = tools.find(tool => tool.tool_id === 'scopes')
   const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
+  const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
+  const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision])
   const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null])
   const [resourceIdentities, setResourceIdentities] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceIdentityDrafts, setResourceIdentityDrafts] = useState<Record<string, ResourceIdentity | null>>({})
@@ -1229,7 +1232,7 @@ function App() {
     [refresh, toolConfigBusy],
   )
 
-  const handleResource = useCallback(async (toolId: string, clear: boolean) => {
+  const handleResource = useCallback(async (toolId: string, clear: boolean, identifyLoad = false) => {
     if (toolConfigBusy !== null) {
       return
     }
@@ -1241,9 +1244,16 @@ function App() {
       return next
     })
     try {
-      await invoke(clear ? 'remove_live_resource' : 'set_live_resource', {
-        instanceId: toolId, ...(clear ? {} : { resource: resourceDrafts[toolId] ?? '', identity: resourceIdentityDrafts[toolId] ?? null, backend: backendDrafts[toolId] ?? 'system' }),
-      })
+      if (identifyLoad && !clear) {
+        await invoke('identify_and_save_electronicload_resource', {
+          instanceId: toolId, resource: resourceDrafts[toolId] ?? '',
+          expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
+        })
+      } else {
+        await invoke(clear ? 'remove_live_resource' : 'set_live_resource', {
+          instanceId: toolId, ...(clear ? {} : { resource: resourceDrafts[toolId] ?? '', identity: resourceIdentityDrafts[toolId] ?? null, backend: backendDrafts[toolId] ?? 'system' }),
+        })
+      }
       const [resources, identities, backends] = await Promise.all([
         invoke<Record<string, string>>('get_live_resources'),
         invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
@@ -1398,7 +1408,21 @@ function App() {
     }
   }, [executionMode, toolConfigBusy, t])
 
-  const handleListResources = useCallback(async (instance: ToolInstance) => {
+  const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
+    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
+    setToolConfigBusy(instanceId)
+    try {
+      const destructive = command === 'protection-clear'
+      if (destructive && !await confirm(t('load.clearConfirm'), {
+        title: t('load.protection-clear'), kind: 'warning', okLabel: t('load.protection-clear'), cancelLabel: t('app.cancel'),
+      })) return
+      return await invoke('electronicload_settings_operation', { instanceId, executionMode, command, confirm: destructive })
+    } finally {
+      setToolConfigBusy(null)
+    }
+  }, [executionMode, t, toolConfigBusy])
+
+  const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
     if (toolConfigBusy !== null) return
     const id = instance.id
     const backend = backendDrafts[id] ?? 'system'
@@ -1408,7 +1432,19 @@ function App() {
     setDiscoveryErrors(current => ({ ...current, [id]: null }))
     setDiscoveredResources(current => ({ ...current, [id]: undefined }))
     try {
-      const resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
+      let resources: LiveResourceCandidate[]
+      if (instance.tool === 'electronicload') {
+        const reply = await invoke<{ resources: LiveResourceCandidate[]; probe_errors: { resource: string; code: string }[] }>(
+          'discover_electronicload_resources', { usb: usb === true },
+        )
+        resources = reply.resources
+        if (reply.probe_errors.length && discoveryRequests.current[id] === request) {
+          setDiscoveryErrors(current => ({ ...current, [id]: reply.probe_errors.map(error =>
+            `${error.resource} (${error.code})`).join(' · ') }))
+        }
+      } else {
+        resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
+      }
       if (discoveryRequests.current[id] === request) setDiscoveredResources(current => ({ ...current, [id]: resources }))
     } catch (message) {
       if (discoveryRequests.current[id] === request) setDiscoveryErrors(current => ({ ...current, [id]: String(message) }))
@@ -1477,7 +1513,7 @@ function App() {
       const confirmedResources: Record<string, string> = {}
       const confirmedBackends: Record<string, VisaBackend> = {}
       const resources = referenced.map(instance => {
-        if (instance.tool !== 'powers' && instance.tool !== 'meters' && instance.tool !== 'scopes' && instance.tool !== 'serial') throw new Error(`Unsupported tool ${instance.tool} for instance ${instance.id}.`)
+        if (instance.tool !== 'powers' && instance.tool !== 'meters' && instance.tool !== 'scopes' && instance.tool !== 'serial' && instance.tool !== 'electronicload') throw new Error(`Unsupported tool ${instance.tool} for instance ${instance.id}.`)
         const draftResource = resourceDrafts[instance.id]
         const persistedResource = bindings[instance.id]
         if ((draftResource ?? '') !== (persistedResource ?? '') ||
@@ -1492,6 +1528,10 @@ function App() {
         return formatLiveResourceConfirmation(instance, resource, backend, persistedIdentities[instance.id], t)
       })
       const confirmation = [...resources, t("app.thisWorkflowWillRunExternalToolsInLiveMode")]
+      if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.action === 'input-on'
+        && referenced.some(instance => instance.id === step.target && instance.tool === 'electronicload'))) {
+        confirmation.push(t('load.liveOnConfirm'))
+      }
       for (const instance of referenced) {
         if (instance.tool === 'meters' && instance.setup.measurement === 'current-dc' && instance.setup.current_terminal === 10) {
           confirmation.push(t("app.currentTerminalWarning", { value1: instance.id }))
@@ -2063,7 +2103,7 @@ function App() {
                 onChange={event => setToolToAdd(event.target.value)}
                 disabled={loading || toolConfigBusy !== null || workflowBusy || unconfiguredTools.length === 0}>
                 {unconfiguredTools.length === 0 && <option value="">{t("app.noToolsToAdd")}</option>}
-                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{tool.tool_id[0].toUpperCase() + tool.tool_id.slice(1)}</option>)}
+                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{tool.tool_id === 'electronicload' ? t('load.title') : tool.tool_id[0].toUpperCase() + tool.tool_id.slice(1)}</option>)}
               </select>
               </div>
               <button className="action-button" type="button"
@@ -2108,7 +2148,7 @@ function App() {
                         onClick={() => setExpandedToolIds(current => current.includes(tool.tool_id)
                           ? current.filter(id => id !== tool.tool_id) : [...current, tool.tool_id])}>
                         {expandedToolIds.includes(tool.tool_id) ? '−' : '+'}
-                      </button><span className="tool-id">{tool.tool_id}</span>
+                      </button><span className="tool-id">{tool.tool_id === 'electronicload' ? t('load.title') : tool.tool_id}</span>
                     </span>
                     <span className={`status status-${tool.executable_status}`}>
                       {EXECUTABLE_LABELS[tool.executable_status] ?? tool.executable_status}
@@ -2206,9 +2246,12 @@ function App() {
                 configuredToolTypes={configuredToolTypes}
                 executionMode={executionMode}
                 resourceIdentities={resourceIdentityDrafts}
+                savedResources={savedResources}
                 metersExecutableKey={metersExecutableKey}
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
+                loadExecutableKey={loadExecutableKey} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
+                onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {
                   const deviceStatus = powersStatuses[instance.id]
@@ -2276,7 +2319,7 @@ function App() {
                     onTcpPortChange={handleTcpPortChange}
                     onResourceDraftChange={handleResourceDraftChange}
                     onListResources={handleListResources}
-                    onSaveResource={handleResource}
+                    onSaveResource={(id, clear) => handleResource(id, clear, tool === 'electronicload')}
                     onResourceCandidateSelect={handleResourceCandidateSelect}
                   />
                 }}
@@ -2534,7 +2577,7 @@ function App() {
                   templateUiGeneration={templateUiGeneration} interactionCommandDrafts={interactionCommandDrafts}
                   setInteractionCommandDrafts={setInteractionCommandDrafts}
                   resourceIdentityDrafts={resourceIdentityDrafts} executionMode={executionMode}
-                  scopesExecutableKey={scopesExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
+                  scopesExecutableKey={scopesExecutableKey} loadExecutableKey={loadExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
                   powersCapabilityKey={powersCapabilityKey} outputSteps={outputSteps} pages={pages}
                   stepPresets={STEP_PRESETS}
                 />

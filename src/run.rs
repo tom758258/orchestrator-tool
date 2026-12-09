@@ -14,6 +14,7 @@ use std::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    adapters::electronicload::ForegroundLoad,
     adapters::powers::{
         PowersActionError, PowersSafeOffResult, apply_protection_setup, protection_status_all,
         safe_off_all,
@@ -303,7 +304,7 @@ fn run_workflow_internal(
         .filter(|instance| {
             matches!(
                 instance.tool.as_str(),
-                "powers" | "meters" | "scopes" | "serial"
+                "powers" | "meters" | "scopes" | "serial" | "electronicload"
             )
         })
         .filter(|instance| !template.is_background_instance(&instance.id))
@@ -352,6 +353,7 @@ fn run_workflow_internal(
     }
 
     let mut sessions = Vec::with_capacity(referenced_specs.len());
+    let mut loads = HashMap::new();
     for (instance, spec) in referenced_specs {
         if options.workflow_stop.is_requested() {
             break;
@@ -390,12 +392,17 @@ fn run_workflow_internal(
             }
             crate::adapters::validate_existing_worker_integration(&declared_tool, &manifest)
                 .map_err(WorkerStartError::InvalidContract)?;
+            if declared_tool == ToolId::electronicload() {
+                let load = ForegroundLoad::prepare(spec, execution_mode)
+                    .map_err(WorkerStartError::InvalidContract)?;
+                loads.insert(instance.clone(), load);
+            }
             start_worker(&spec.clone().with_manifest(manifest), startup_timeout)
         });
         match launch_result {
             Ok(session) => sessions.push((instance, session)),
             Err(source) => {
-                let (cleanup, _) = cleanup_and_shutdown_workers(
+                let (cleanup, shutdown) = cleanup_and_shutdown_workers(
                     template,
                     sessions,
                     execution_mode,
@@ -404,14 +411,15 @@ fn run_workflow_internal(
                     &mut on_event,
                 );
                 let startup = WorkflowRunError::WorkerStartup { instance, source };
-                return Err(match cleanup {
+                let error = match cleanup {
                     Some((instance, source)) => WorkflowRunError::SafetyCleanup {
                         instance,
                         prior_failure: Some(startup.to_string()),
                         source,
                     },
                     None => startup,
-                });
+                };
+                return Err(with_load_shutdown_evidence(error, shutdown.load));
             }
         }
     }
@@ -420,90 +428,110 @@ fn run_workflow_internal(
         .iter()
         .map(|(instance, session)| (instance.clone(), session))
         .collect();
-    let setup_result =
-        (|| -> Result<(), WorkflowRunError> {
-            for (id, session) in &sessions {
-                if options.workflow_stop.is_requested() {
-                    break;
-                }
-                if let Some(instance) = template
+    let setup_result = (|| -> Result<(), WorkflowRunError> {
+        for (id, session) in &sessions {
+            if options.workflow_stop.is_requested() {
+                break;
+            }
+            if let Some(load) = loads.get_mut(id) {
+                let instance = template
                     .tool_instances()
                     .iter()
-                    .find(|instance| instance.id == *id && instance.tool == ToolId::scopes())
-                {
-                    crate::adapters::scopes::validate_session(
+                    .find(|instance| instance.id == *id)
+                    .expect("referenced Electronic Load");
+                load.setup(
+                    session,
+                    instance,
+                    template.workflow().steps(),
+                    action_timeout,
+                    &options.workflow_stop,
+                )
+                .map_err(|detail| WorkflowRunError::ElectronicLoadSetup {
+                    instance: id.clone(),
+                    detail,
+                })?;
+                continue;
+            }
+            if let Some(instance) = template
+                .tool_instances()
+                .iter()
+                .find(|instance| instance.id == *id && instance.tool == ToolId::scopes())
+            {
+                crate::adapters::scopes::validate_session(
+                    session,
+                    execution_mode,
+                    &launch_specs[id],
+                    action_timeout,
+                )
+                .and_then(|()| {
+                    if options.workflow_stop.is_requested() {
+                        return Ok(());
+                    }
+                    crate::adapters::scopes::apply_setup(
                         session,
-                        execution_mode,
-                        &launch_specs[id],
+                        instance
+                            .scopes_setup()
+                            .unwrap_or(&crate::scopes_setup::ScopesSetup::default()),
                         action_timeout,
                     )
-                    .and_then(|()| {
-                        if options.workflow_stop.is_requested() {
-                            return Ok(());
-                        }
-                        crate::adapters::scopes::apply_setup(
-                            session,
-                            instance
-                                .scopes_setup()
-                                .unwrap_or(&crate::scopes_setup::ScopesSetup::default()),
-                            action_timeout,
-                        )
-                    })
-                    .map_err(|detail| WorkflowRunError::ScopesSetup {
-                        instance: id.clone(),
-                        detail,
-                    })?;
-                    continue;
-                }
-                let Some(protection) = template
-                    .tool_instances()
-                    .iter()
-                    .find(|instance| instance.id == *id && instance.tool == ToolId::powers())
-                    .and_then(|instance| instance.powers_setup())
-                    .and_then(|setup| setup.protection.as_ref())
-                else {
-                    continue;
-                };
-                safe_off_all(session, execution_mode, action_timeout).map_err(|source| {
-                    WorkflowRunError::ProtectionSetup {
-                        instance: id.clone(),
-                        detail: format!("pre-run Safe-Off failed: {source}"),
-                    }
+                })
+                .map_err(|detail| WorkflowRunError::ScopesSetup {
+                    instance: id.clone(),
+                    detail,
                 })?;
+                continue;
+            }
+            let Some(protection) = template
+                .tool_instances()
+                .iter()
+                .find(|instance| instance.id == *id && instance.tool == ToolId::powers())
+                .and_then(|instance| instance.powers_setup())
+                .and_then(|setup| setup.protection.as_ref())
+            else {
+                continue;
+            };
+            safe_off_all(session, execution_mode, action_timeout).map_err(|source| {
+                WorkflowRunError::ProtectionSetup {
+                    instance: id.clone(),
+                    detail: format!("pre-run Safe-Off failed: {source}"),
+                }
+            })?;
+            if options.workflow_stop.is_requested() {
+                break;
+            }
+            let tripped = protection_status_all(session, execution_mode, action_timeout).map_err(
+                |source| WorkflowRunError::ProtectionSetup {
+                    instance: id.clone(),
+                    detail: format!("Protection Status failed: {source}"),
+                },
+            )?;
+            if tripped {
+                return Err(WorkflowRunError::ProtectionSetup {
+                    instance: id.clone(),
+                    detail: "Protection is already tripped and must be cleared before running."
+                        .into(),
+                });
+            }
+            for record in &protection.channels {
                 if options.workflow_stop.is_requested() {
                     break;
                 }
-                let tripped = protection_status_all(session, execution_mode, action_timeout)
-                    .map_err(|source| WorkflowRunError::ProtectionSetup {
+                apply_protection_setup(session, record, execution_mode, action_timeout).map_err(
+                    |source| WorkflowRunError::ProtectionSetup {
                         instance: id.clone(),
-                        detail: format!("Protection Status failed: {source}"),
-                    })?;
-                if tripped {
-                    return Err(WorkflowRunError::ProtectionSetup {
-                        instance: id.clone(),
-                        detail: "Protection is already tripped and must be cleared before running."
-                            .into(),
-                    });
-                }
-                for record in &protection.channels {
-                    if options.workflow_stop.is_requested() {
-                        break;
-                    }
-                    apply_protection_setup(session, record, execution_mode, action_timeout)
-                        .map_err(|source| WorkflowRunError::ProtectionSetup {
-                            instance: id.clone(),
-                            detail: format!(
-                                "Protection Set failed for channel {}: {source}",
-                                record.channel
-                            ),
-                        })?;
-                }
+                        detail: format!(
+                            "Protection Set failed for channel {}: {source}",
+                            record.channel
+                        ),
+                    },
+                )?;
             }
-            Ok(())
-        })();
+        }
+        Ok(())
+    })();
     if let Err(error) = setup_result {
         drop(session_refs);
-        let (cleanup, _) = cleanup_and_shutdown_workers(
+        let (cleanup, shutdown) = cleanup_and_shutdown_workers(
             template,
             sessions,
             execution_mode,
@@ -511,14 +539,15 @@ fn run_workflow_internal(
             shutdown_timeout,
             &mut on_event,
         );
-        return Err(match cleanup {
+        let error = match cleanup {
             Some((instance, source)) => WorkflowRunError::SafetyCleanup {
                 instance,
                 prior_failure: Some(error.to_string()),
                 source,
             },
             None => error,
-        });
+        };
+        return Err(with_load_shutdown_evidence(error, shutdown.load));
     }
     let mut background = crate::background::BackgroundManager::new(
         template,
@@ -543,6 +572,7 @@ fn run_workflow_internal(
         options.failure.clone(),
         Some(&mut background),
         options.workflow_stop.clone(),
+        &mut loads,
     )
     .map(|result| {
         if retain_results {
@@ -563,6 +593,16 @@ fn run_workflow_internal(
         Err(error) => Some(error.to_string()),
         Ok(results) => results.failure(),
     };
+    let load_failures: Vec<_> = sessions
+        .iter()
+        .filter_map(|(id, session)| {
+            loads
+                .get_mut(id)?
+                .cleanup(session, action_timeout)
+                .err()
+                .map(|error| format!("{id} Electronic Load safety cleanup failed: {error}"))
+        })
+        .collect();
     let mut stopped =
         matches!(&execution, Ok(RunCompletion::Streaming(summary)) if summary.stopped());
     if execution_failure.is_none()
@@ -585,7 +625,7 @@ fn run_workflow_internal(
     let background_cleanup = background.cleanup_after_workflow(
         stopped || execution_failure.is_some() || options.failure.check().is_err(),
     );
-    let (cleanup, shutdown_error) = cleanup_and_shutdown_workers(
+    let (cleanup, shutdown) = cleanup_and_shutdown_workers(
         template,
         sessions,
         execution_mode,
@@ -593,6 +633,27 @@ fn run_workflow_internal(
         shutdown_timeout,
         &mut on_event,
     );
+    let shutdown_error = shutdown.other;
+    if !load_failures.is_empty() || !shutdown.load.is_empty() {
+        let mut failures = Vec::new();
+        failures.extend(execution_failure);
+        failures.extend(options.failure.check().err());
+        failures.extend(background_cleanup.err());
+        failures.extend(load_failures);
+        if let Some((instance, source)) = cleanup {
+            failures.push(
+                WorkflowRunError::SafetyCleanup {
+                    instance,
+                    source,
+                    prior_failure: None,
+                }
+                .to_string(),
+            );
+        }
+        failures.extend(shutdown_error.map(|error| error.to_string()));
+        failures.extend(shutdown.load);
+        return Err(WorkflowRunError::ElectronicLoadCleanup(failures));
+    }
     if let Some((instance, source)) = cleanup {
         let prior_failure = execution_failure
             .clone()
@@ -671,6 +732,21 @@ pub fn run_simulated_workflow(
 
 type PowersCleanupFailure = (ToolInstanceId, PowersActionError);
 
+#[derive(Default)]
+struct WorkerShutdownFailures {
+    other: Option<WorkflowRunError>,
+    load: Vec<String>,
+}
+
+fn with_load_shutdown_evidence(error: WorkflowRunError, failures: Vec<String>) -> WorkflowRunError {
+    if failures.is_empty() {
+        return error;
+    }
+    WorkflowRunError::ElectronicLoadCleanup(
+        std::iter::once(error.to_string()).chain(failures).collect(),
+    )
+}
+
 fn cleanup_and_shutdown_workers(
     template: &Template,
     sessions: Vec<(ToolInstanceId, WorkerSession)>,
@@ -678,7 +754,7 @@ fn cleanup_and_shutdown_workers(
     action_timeout: Duration,
     shutdown_timeout: Duration,
     on_event: &mut impl FnMut(WorkflowRunEvent),
-) -> (Option<PowersCleanupFailure>, Option<WorkflowRunError>) {
+) -> (Option<PowersCleanupFailure>, WorkerShutdownFailures) {
     let mut first_error = None;
     let mut events = Vec::new();
     for (id, session) in &sessions {
@@ -712,7 +788,7 @@ fn cleanup_and_shutdown_workers(
             failure,
         });
     }
-    let shutdown_error = shutdown_workers(sessions, shutdown_timeout);
+    let shutdown_error = shutdown_workers(template, sessions, shutdown_timeout);
     for event in events {
         notify_progress(on_event, event);
     }
@@ -720,29 +796,40 @@ fn cleanup_and_shutdown_workers(
 }
 
 fn shutdown_workers(
+    template: &Template,
     sessions: Vec<(ToolInstanceId, WorkerSession)>,
     shutdown_timeout: Duration,
-) -> Option<WorkflowRunError> {
-    let mut first_error = None;
-
+) -> WorkerShutdownFailures {
+    let mut failures = WorkerShutdownFailures::default();
     for (instance, session) in sessions {
+        let is_load = template
+            .tool_instances()
+            .iter()
+            .any(|item| item.id == instance && item.tool == ToolId::electronicload());
         let error = match session.shutdown(shutdown_timeout) {
-            Ok(status) if status.success() => None,
-            Ok(status) => Some(WorkflowRunError::WorkerExit { instance, status }),
-            Err(source) => Some(WorkflowRunError::WorkerShutdown { instance, source }),
+            Ok(status) if status.success() => continue,
+            Ok(status) => WorkflowRunError::WorkerExit { instance, status },
+            Err(source) => WorkflowRunError::WorkerShutdown { instance, source },
         };
-        if first_error.is_none() {
-            first_error = error;
+        if is_load {
+            failures.load.push(error.to_string());
+        } else if failures.other.is_none() {
+            failures.other = Some(error);
         }
     }
 
-    first_error
+    failures
 }
 
 /// Errors produced while managing a workflow run.
 #[derive(Debug)]
 pub enum WorkflowRunError {
     Background(String),
+    ElectronicLoadSetup {
+        instance: ToolInstanceId,
+        detail: String,
+    },
+    ElectronicLoadCleanup(Vec<String>),
     ScopesSetup {
         instance: ToolInstanceId,
         detail: String,
@@ -778,6 +865,11 @@ impl fmt::Display for WorkflowRunError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Background(message) => formatter.write_str(message),
+            Self::ElectronicLoadSetup { instance, detail } => write!(
+                formatter,
+                "{instance} Electronic Load Setup failed: {detail}"
+            ),
+            Self::ElectronicLoadCleanup(failures) => formatter.write_str(&failures.join("\n")),
             Self::ScopesSetup { instance, detail } => {
                 write!(formatter, "{instance} Scopes Setup failed: {detail}")
             }
@@ -823,7 +915,11 @@ impl fmt::Display for WorkflowRunError {
 impl Error for WorkflowRunError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::ProtectionSetup { .. } | Self::ScopesSetup { .. } | Self::Background(_) => None,
+            Self::ProtectionSetup { .. }
+            | Self::ScopesSetup { .. }
+            | Self::Background(_)
+            | Self::ElectronicLoadSetup { .. }
+            | Self::ElectronicLoadCleanup(_) => None,
             Self::WorkerStartup { source, .. } => Some(source),
             Self::WorkflowExecution(source) => Some(source),
             Self::WorkerShutdown { source, .. } => Some(source),
