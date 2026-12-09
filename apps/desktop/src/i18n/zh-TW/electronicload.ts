@@ -83,6 +83,7 @@ export default {
   "load.function": "功能模式",
   "load.configuration": "組態",
   "load.condition": "保護條件",
+  "load.conditionRaw": "原始條件暫存器（含未列出的位元）",
   "load.settings": "保護設定",
   "load.powerHint": "功率可能採用最近一次讀值，與本次電壓、電流未必同步。",
   "load.readCount": "讀取 {count}/{limit} 次",

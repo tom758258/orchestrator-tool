@@ -225,6 +225,7 @@ test('Electronic Load manual operations require the selected resource to be save
   state.resources['load-1'] = a
   state.identities['load-1'] = identity
   let failVonRead = false
+  let failProtectionClear = false
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
@@ -244,10 +245,11 @@ test('Electronic Load manual operations require the selected resource to be save
         return { threshold_v: '2.50', latch: 'off' }
       }
       if (operation === 'protection-status') return {
-        input_state: 'OFF', condition: { raw: 2, flags: ['OC'] },
+        input_state: 'OFF', condition: { raw: 194, flags: ['OC', 'RUN'] },
         settings: { software_current_enabled: true, software_current_limit: '5.00', software_current_delay: '0',
           software_power_limit: '200', software_power_delay: '0', hardware_power_limit: '250' },
       }
+      if (failProtectionClear) throw new Error('Protection clear unavailable')
       return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
     }
     if (command === 'read_and_drain_errors') return { status: 'queue_empty', entries: [], error: null }
@@ -283,10 +285,33 @@ test('Electronic Load manual operations require the selected resource to be save
   const clearResult = await card.findByRole('region', { name: 'Clear Protection Result' })
   expect(within(clearResult).getByText('OFF')).toBeTruthy()
   expect(within(clearResult).getByText('No active conditions')).toBeTruthy()
+  expect(within(clearResult).getByText('Raw condition register (includes unlisted bits)')).toBeTruthy()
+  expect(within(clearResult).getByText('0')).toBeTruthy()
   fireEvent.click(operation('Protection Status'))
   const protectionReadback = within(card.getByRole('region', { name: 'Protection Status' }))
-  expect(await protectionReadback.findByText('Overcurrent (OC)')).toBeTruthy()
+  // The register contains OC, RUN and an unlisted bit. Preserve the complete
+  // raw value without inventing a meaning for that bit.
+  expect(await protectionReadback.findByText('Overcurrent (OC), Reported condition (RUN)')).toBeTruthy()
+  expect(protectionReadback.getByText('194')).toBeTruthy()
   expect(protectionReadback.getByText('5.00 A')).toBeTruthy()
+  expect(card.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
+  // Cancelling a clear must not discard the latest successful status.
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  fireEvent.click(operation('Clear Protection'))
+  await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
+  expect(protectionReadback.getByText('194')).toBeTruthy()
+  expect(card.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
+  // A failed clear supersedes the old status without claiming success.
+  failProtectionClear = true
+  fireEvent.click(operation('Clear Protection'))
+  const failedClear = within(await card.findByRole('region', { name: 'Clear Protection Result' }))
+  expect((await failedClear.findByRole('alert')).textContent).toContain('Protection clear unavailable')
+  expect(failedClear.queryByText('Protection clear completed.')).toBeNull()
+  expect(protectionReadback.queryByText('194')).toBeNull()
+  failProtectionClear = false
+  fireEvent.click(operation('Protection Status'))
+  expect(await protectionReadback.findByText('194')).toBeTruthy()
+  expect(card.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
   fireEvent.click(operation('Average Status'))
   const auxiliaryReadback = () => within(card.getByRole('region', { name: 'Auxiliary Readback' }))
   expect(await auxiliaryReadback().findByText('7')).toBeTruthy()
@@ -314,7 +339,7 @@ test('Electronic Load manual operations require the selected resource to be save
   click('Simulation')
   expect(auxiliaryReadback().queryByText('7')).toBeNull()
   expect(auxiliaryReadback().queryByRole('alert')).toBeNull()
-  expect(card.queryByText('Overcurrent (OC)')).toBeNull()
+  expect(card.queryByText('194')).toBeNull()
   click('Live')
   expect(auxiliaryReadback().queryByText('7')).toBeNull()
 }, 15000)

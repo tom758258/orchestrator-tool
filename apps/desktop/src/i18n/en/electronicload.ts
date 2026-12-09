@@ -83,6 +83,7 @@ export default {
   "load.function": "Function",
   "load.configuration": "Configuration",
   "load.condition": "Protection condition",
+  "load.conditionRaw": "Raw condition register (includes unlisted bits)",
   "load.settings": "Protection settings",
   "load.powerHint": "Power may be recent rather than synchronized with voltage or current.",
   "load.readCount": "Reads {count}/{limit}",

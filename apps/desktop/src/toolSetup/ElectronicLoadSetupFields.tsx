@@ -72,8 +72,10 @@ function useReadbacks(onOperate: Props['onOperate']) {
   ) {
     setReadbacks(current => ({
       ...current,
-      // The previous query predates the clear attempt and may no longer describe the device.
+      // Only the latest protection operation can describe the device. A failed
+      // attempt also supersedes older evidence; a cancelled operation does not record a result.
       ...(command === 'protection-clear' && { 'protection-status': undefined }),
+      ...(command === 'protection-status' && { 'protection-clear': undefined }),
       [command]: result,
     }))
   }
@@ -166,7 +168,7 @@ function ProtectionFields({ value, caps, onChange, onOperate, ...operationProps 
 
   return <>
     <p className="tool-setup-hint">{t('load.leaveBlank')}</p>
-    <div className="load-protection-fields">
+    <div className="load-setup-fields">
       <label className="step-property-field">
         <span className="step-property-label">{t('load.software_current_enabled')}</span>
         <select value={String(value.protection?.software_current_enabled ?? '')} disabled={operationProps.disabled}
@@ -198,6 +200,7 @@ function ProtectionFields({ value, caps, onChange, onOperate, ...operationProps 
       rows={[
         { label: t('load.input-state'), value: status?.value?.input_state },
         { label: t('load.condition'), value: conditionLabel(status?.value?.condition) },
+        { label: t('load.conditionRaw'), value: status?.value?.condition.raw },
         { label: t('load.software_current_enabled'), value: setting && (setting.software_current_enabled ? 'ON' : 'OFF') },
         ...protectionLimits.map(field => {
           const unit = caps?.protection.parameters[field].unit
@@ -210,6 +213,7 @@ function ProtectionFields({ value, caps, onChange, onOperate, ...operationProps 
       rows={[
         { label: t('load.input-state'), value: clear.value?.input_state },
         { label: t('load.condition'), value: conditionLabel(clear.value?.condition) },
+        { label: t('load.conditionRaw'), value: clear.value?.condition.raw },
       ]} />}
   </>
 }
@@ -222,9 +226,11 @@ function AuxiliaryFields({ value, caps, onChange, onOperate, ...operationProps }
   const averageLimit = caps?.average.count
   const averageHelp = useId()
   return <>
-    <NumberField label={t('load.average_count')} value={value.average} limits={averageLimit} step={1}
-      disabled={operationProps.disabled} placeholder={t('load.unchanged')} description={averageHelp}
-      onChange={average => onChange({ ...value, average })} />
+    <div className="load-setup-fields">
+      <NumberField label={t('load.average_count')} value={value.average} limits={averageLimit} step={1}
+        disabled={operationProps.disabled} placeholder={t('load.unchanged')} description={averageHelp}
+        onChange={average => onChange({ ...value, average })} />
+    </div>
     <p id={averageHelp} className="tool-setup-hint">
       {t('load.averageHelp')}{' '}
       {averageLimit && (averageLimit.maximum === null
@@ -236,7 +242,7 @@ function AuxiliaryFields({ value, caps, onChange, onOperate, ...operationProps }
         onChange={event => onChange({ ...value, von: event.target.checked ? { voltage: caps?.von.voltage.minimum ?? 0, latch: 'off' } : undefined })} />
       {t('load.applyVon')}
     </label>
-    {value.von && <>
+    {value.von && <div className="load-setup-fields">
       <NumberField label={t('load.vonVoltage')} value={value.von.voltage} disabled={operationProps.disabled}
         limits={caps && { ...caps.von.voltage, unit: 'V' }}
         onChange={voltage => {
@@ -248,7 +254,7 @@ function AuxiliaryFields({ value, caps, onChange, onOperate, ...operationProps }
           if (value.von) onChange({ ...value, von: { ...value.von, latch: event.target.value === 'on' ? 'on' : 'off' } })
         }}><option value="off">OFF</option><option value="on">ON</option></select>
       </label>
-    </>}
+    </div>}
     <p className="tool-setup-hint">{t('load.vonPrecondition')}</p>
     <div className="tool-actions">
       <OperationButton command="average-status" caps={caps} operate={operate} {...operationProps} />
