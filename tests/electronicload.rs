@@ -45,9 +45,53 @@ fn electronicload_template_validates_parameter_bindings_and_round_trips() {
             .contains("Timestamp is not a numeric source")
     );
 
+    let mut invalid = source.clone();
+    for value in [json!("0.1"), json!(true), Value::Null, json!([]), json!({})] {
+        invalid["workflow"]["steps"][1]["bindings"]["current"] =
+            json!({"source":"literal","value":value});
+        let error = Template::from_json_str(&invalid.to_string()).unwrap_err();
+        let message = error.to_string();
+        assert!(message.contains("literal must be numeric"), "{message}");
+    }
+    let literal = json!({"source":"literal","value":0.1});
+    for operator in [
+        "equal",
+        "not-equal",
+        "greater-than",
+        "greater-than-or-equal",
+        "less-than",
+        "less-than-or-equal",
+    ] {
+        invalid["workflow"]["steps"][1]["bindings"]["current"] =
+            json!({"source":"expression","left":literal,"operator":operator,"right":literal});
+        let error = Template::from_json_str(&invalid.to_string()).unwrap_err();
+        let message = error.to_string();
+        let expected = "Calculation requires an arithmetic operator";
+        assert!(message.contains(expected), "{message}");
+    }
+    let text_operand = json!({"source":"literal","value":"0.1"});
+    for binding in [
+        json!({"source":"expression","left":text_operand,"operator":"add","right":literal}),
+        json!({"source":"expression","left":literal,"operator":"multiply","right":text_operand}),
+        json!({"source":"expression","left":text_operand,"operator":"round"}),
+    ] {
+        invalid["workflow"]["steps"][1]["bindings"]["current"] = binding;
+        let error = Template::from_json_str(&invalid.to_string()).unwrap_err();
+        let message = error.to_string();
+        let expected = "Calculation literal must be numeric";
+        assert!(message.contains(expected), "{message}");
+    }
+
     let mut numeric = source.clone();
-    numeric["workflow"]["steps"][1]["bindings"]["current"] = json!({"source":"elapsed-time"});
-    Template::from_json_str(&numeric.to_string()).unwrap();
+    for binding in [
+        json!({"source":"elapsed-time"}),
+        literal.clone(),
+        json!({"source":"expression","left":literal,"operator":"add","right":literal}),
+        json!({"source":"expression","left":literal,"operator":"round"}),
+    ] {
+        numeric["workflow"]["steps"][1]["bindings"]["current"] = binding;
+        Template::from_json_str(&numeric.to_string()).unwrap();
+    }
 
     numeric["workflow"]["steps"][1]["bindings"]["current"] =
         json!({"source":"step-output","step_id":"previous-measure","pointer":"/current_a"});
@@ -58,6 +102,11 @@ fn electronicload_template_validates_parameter_bindings_and_round_trips() {
             1,
             json!({"type":"tool-action","id":"previous-measure","target":"load-1","action":"measure","arguments":{}}),
         );
+    Template::from_json_str(&numeric.to_string()).unwrap();
+    let previous =
+        json!({"source":"step-output","step_id":"previous-measure","pointer":"/current_a"});
+    numeric["workflow"]["steps"][2]["bindings"]["current"] =
+        json!({"source":"expression","left":previous,"operator":"multiply","right":literal});
     Template::from_json_str(&numeric.to_string()).unwrap();
 
     let mut advanced = source;

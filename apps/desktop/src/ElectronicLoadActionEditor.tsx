@@ -66,7 +66,7 @@ export default function ElectronicLoadActionEditor({ step, instances, earlierSte
       <span className="step-property-label">{t('load.' + field)} {unit && `(${unit})`}</span>
       <InputValueEditor value={step.bindings?.[field] ?? { source: 'literal', value: typeof step.arguments[field] === 'number' ? step.arguments[field] as number : null }}
         earlierSteps={earlierSteps} earlierVariables={earlierVariables} backgrounds={backgrounds} instances={instances}
-        stepLabel={stepLabel} disabled={disabled} allowTimestamp={false} onChange={value => {
+        stepLabel={stepLabel} disabled={disabled} allowTimestamp={false} numericCalculation onChange={value => {
           const args = { ...step.arguments }
           const bindings = { ...step.bindings }
           if (value.source === 'literal') { args[field] = value.value; delete bindings[field] }

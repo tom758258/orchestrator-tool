@@ -355,6 +355,17 @@ test('Electronic Load mode changes replace stale numeric bindings and expose the
   fireEvent.change(screen.getByRole('combobox', { name: '結果' }), { target: { value: '/current_a' } })
   rerender(view())
   expect(step.bindings?.current).toEqual({ source: 'step-output', step_id: 'previous-measure', pointer: '/current_a' })
+  fireEvent.change(screen.getByDisplayValue('先前步驟結果'), { target: { value: 'expression' } })
+  rerender(view())
+  const operator = screen.getByRole<HTMLSelectElement>('combobox', { name: '運算子' })
+  expect(Array.from(operator.options, option => option.value)).toEqual([
+    'add', 'subtract', 'multiply', 'divide', 'round', 'floor', 'ceil', 'trunc',
+  ])
+  fireEvent.change(operator, { target: { value: 'multiply' } })
+  rerender(view())
+  expect(step.bindings?.current).toEqual({
+    source: 'expression', left: { source: 'literal', value: 0 }, operator: 'multiply', right: { source: 'literal', value: 0 },
+  })
   fireEvent.change(screen.getByRole('combobox', { name: '模式' }), { target: { value: 'CW' } })
   rerender(view())
   expect(step.arguments).toEqual({ mode: 'CW' })
