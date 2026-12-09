@@ -601,7 +601,9 @@ fn run_workflow_internal(
         let (off_confirmed, failure) = match load.cleanup(session, action_timeout) {
             Ok(confirmed) => (confirmed, None),
             Err(error) => {
-                load_failures.push(format!("{id} Electronic Load safety cleanup failed: {error}"));
+                load_failures.push(format!(
+                    "{id} Electronic Load safety cleanup failed: {error}"
+                ));
                 (false, Some(error))
             }
         };

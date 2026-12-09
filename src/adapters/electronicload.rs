@@ -553,11 +553,9 @@ fn readback(result: &Value) -> bool {
     // than requiring a low/high label that the instrument did not return.
     let range = |raw_field: &str| match configuration.get("range") {
         Some(value) if function == Some("CW") => value.is_null(),
-        Some(value) if value.is_null() => {
-            configuration[raw_field]
-                .as_f64()
-                .is_some_and(|raw| raw.is_finite() && raw >= 0.0)
-        }
+        Some(value) if value.is_null() => configuration[raw_field]
+            .as_f64()
+            .is_some_and(|raw| raw.is_finite() && raw >= 0.0),
         Some(value) => matches!(value.as_str(), Some("low" | "high")),
         None => false,
     };
