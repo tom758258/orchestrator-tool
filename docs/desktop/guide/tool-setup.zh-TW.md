@@ -116,7 +116,7 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 
 ### VISA Backend 與未儲存的設定
 
-Electronic Load 固定使用 System VISA。列出資源會同時掃描 USB 與 ASRL INSTR 有回應的設備，僅掃描已授權的連接埠。儲存資源時會重新識別所選設備。
+Electronic Load 固定使用 System VISA。使用更新版 Electronic Load 執行檔時，列出資源會同時掃描 USB 與 ASRL INSTR 有回應的設備；舊版執行檔僅掃描 USB。僅掃描已授權的連接埠。儲存資源時會重新識別所選設備。
 
 每個 Meters、Powers、Scopes 實例可獨立選擇 **System VISA**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **List Resources**。
 

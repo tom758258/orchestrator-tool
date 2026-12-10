@@ -142,7 +142,7 @@ A Live Resource is the real device address for an instance, stored locally. Last
 
 ### VISA Backend and unsaved settings
 
-Electronic Load uses a fixed System VISA backend. List Resources scans both USB and ASRL INSTR responders; scan only authorized ports. Save Resource re-identifies the selected device before saving.
+Electronic Load uses a fixed System VISA backend. With the updated Electronic Load executable, List Resources scans both USB and ASRL INSTR responders; older executables scan USB only. Scan only authorized ports. Save Resource re-identifies the selected device before saving.
 
 Each Meters, Powers or Scopes instance has its own **VISA Backend**: **System VISA** (the
 default, including older configurations) or **PyVISA-py (@py)**. Choose the

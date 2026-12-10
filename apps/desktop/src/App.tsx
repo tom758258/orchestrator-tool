@@ -355,7 +355,9 @@ function App() {
     key: string; models: Record<string, { status: 'ready'; channels: number[] } | { status: 'error' }>
   } | null>(null)
   const [discoveredResources, setDiscoveredResources] = useState<Record<string, LiveResourceCandidate[] | undefined>>({})
-  const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | null>>({})
+  const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | {
+    notice: 'load.discoveryIncomplete' | 'load.identificationFailed' | null; diagnostics: string
+  } | null>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [toolConfigBusy, setToolConfigBusy] = useState<string | null>(null)
@@ -1518,9 +1520,9 @@ function App() {
         if (reply.probe_errors.length && discoveryRequests.current[id] === request) {
           const incomplete = reply.probe_errors.some(error => error.code === 'discovery_budget_exhausted')
           const diagnostics = reply.probe_errors.map(error => `${error.resource} (${error.code})`).join(' · ')
-          const notice = incomplete ? t('load.discoveryIncomplete')
-            : resources.length === 0 ? t('load.identificationFailed') : ''
-          setDiscoveryErrors(current => ({ ...current, [id]: [notice, diagnostics].filter(Boolean).join(' ') }))
+          const notice = incomplete ? 'load.discoveryIncomplete'
+            : resources.length === 0 ? 'load.identificationFailed' : null
+          setDiscoveryErrors(current => ({ ...current, [id]: { notice, diagnostics } }))
         }
       } else {
         resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
@@ -1531,7 +1533,7 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [toolConfigBusy, backendDrafts, loadExecutableReady, t])
+  }, [toolConfigBusy, backendDrafts, loadExecutableReady])
 
   useEffect(() => {
     for (const id of Object.keys(discoveryRequests.current)) discoveryRequests.current[id]++
@@ -2402,6 +2404,10 @@ function App() {
                   const executableKey = JSON.stringify([externalTool?.source, externalTool?.path, externalTool?.tool_version])
                   const loadTargetReady = tool === 'electronicload' ? loadResourceReady(id) : undefined
                   const discoveryAvailable = tool !== 'electronicload' || loadExecutableReady
+                  const discoveryError = discoveryErrors[id]
+                  const discoveryMessage = discoveryError && typeof discoveryError !== 'string'
+                    ? [discoveryError.notice ? t(discoveryError.notice) : '', discoveryError.diagnostics].filter(Boolean).join(' ')
+                    : discoveryError
                   const errorQueue = tool === 'serial' ? undefined : {
                     tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
                     toolRefreshRevision,
@@ -2420,7 +2426,7 @@ function App() {
                     resourceDraft={resourceDrafts[id]}
                     backendDraft={backendDrafts[id]}
                     discoveredResources={discoveryAvailable ? discoveredResources[id] : undefined}
-                    discoveryError={discoveryAvailable ? discoveryErrors[id] : undefined}
+                    discoveryError={discoveryAvailable ? discoveryMessage : undefined}
                     loading={loading}
                     workflowBusy={workflowBusy}
                     toolConfigBusy={toolConfigBusy}

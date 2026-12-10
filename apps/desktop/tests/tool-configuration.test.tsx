@@ -902,12 +902,16 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
     { resources: [], probe_errors: [skipped] },
     emptyDiscovery,
   ]
+  let releaseDiscovery: (() => void) | undefined
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
     if (command === 'discover_electronicload_resources') {
       const reply = replies.shift()
       if (!reply) throw new Error('Unexpected discovery request')
+      if (reply.resources.length > 0 && reply.probe_errors.some(error => error.code === skipped.code)) {
+        await new Promise<void>(resolve => { releaseDiscovery = resolve })
+      }
       return reply
     }
     return existing(command, args)
@@ -921,6 +925,7 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
   expect(backend.disabled).toBe(true)
   expect(Array.from(backend.options, option => option.value)).toEqual(['system'])
   expect(card.getByText(/identification queries to USB and ASRL INSTR/)).toBeTruthy()
+  expect(card.getByText(/Older executables scan USB only/)).toBeTruthy()
   expect(calls().filter(([command]) => command === 'discover_electronicload_resources')).toHaveLength(0)
   const scan = async () => {
     const button = card.getByRole<HTMLButtonElement>('button', { name: 'List Resources' })
@@ -936,6 +941,16 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
 
   await scan()
   expect(await card.findByText(`Device identification failed. ${diagnostic}`)).toBeTruthy()
+  try {
+    click('Switch language to 繁體中文')
+    expect(card.getByText(`無法完成設備識別。 ${diagnostic}`)).toBeTruthy()
+    expect(card.queryByText(/Device identification failed/)).toBeNull()
+    expect(card.getByText(/舊版執行檔僅掃描 USB/)).toBeTruthy()
+    click('切換語言為 English')
+    expect(card.getByText(`Device identification failed. ${diagnostic}`)).toBeTruthy()
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
   expect(card.queryByText(noResources)).toBeNull()
   expect(card.queryByRole('combobox', { name: 'Discovered Resources' })).toBeNull()
 
@@ -950,7 +965,19 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
   expect(card.queryByText(/Device identification failed/)).toBeNull()
 
   await scan()
-  expect(await card.findByText(/Scan incomplete: time budget exhausted/)).toBeTruthy()
+  await waitFor(() => expect(releaseDiscovery).toBeDefined())
+  try {
+    click('Switch language to 繁體中文')
+    await act(async () => { releaseDiscovery?.() })
+    expect(await card.findByText(/掃描尚未完成：已達掃描時間預算/)).toBeTruthy()
+    expect(card.queryByText(/Scan incomplete: time budget exhausted/)).toBeNull()
+    expect(card.getByRole<HTMLOptionElement>('option', { name: /LOAD1/ }).value).toBe(resource)
+    expect(card.getByText(/discovery_budget_exhausted/)).toBeTruthy()
+    click('切換語言為 English')
+    expect(card.getByText(/Scan incomplete: time budget exhausted/)).toBeTruthy()
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
   expect(card.getByRole<HTMLOptionElement>('option', { name: /LOAD1/ }).value).toBe(resource)
   expect(card.queryByText(noResources)).toBeNull()
   expect(card.getByText(/discovery_budget_exhausted/)).toBeTruthy()

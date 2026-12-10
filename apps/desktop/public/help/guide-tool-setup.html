@@ -253,7 +253,7 @@ loss.</p>
 <li>Select <strong>Save Resource</strong>; use Clear Resource to remove the saved connection.</li>
 </ol>
 <h3 id="visa-backend-and-unsaved-settings">VISA Backend and unsaved settings</h3>
-<p>Electronic Load uses a fixed System VISA backend. List Resources scans both USB and ASRL INSTR responders; scan only authorized ports. Save Resource re-identifies the selected device before saving.</p>
+<p>Electronic Load uses a fixed System VISA backend. With the updated Electronic Load executable, List Resources scans both USB and ASRL INSTR responders; older executables scan USB only. Scan only authorized ports. Save Resource re-identifies the selected device before saving.</p>
 <p>Each Meters, Powers or Scopes instance has its own <strong>VISA Backend</strong>: <strong>System VISA</strong> (the
 default, including older configurations) or <strong>PyVISA-py (@py)</strong>. Choose the
 backend before <strong>List Resources</strong>. Changing it immediately clears that
