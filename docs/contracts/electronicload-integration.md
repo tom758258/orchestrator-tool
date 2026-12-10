@@ -54,6 +54,10 @@ LIVE uses System VISA with an operator-selected, identified USB or ASRL INSTR
 resource. The explicit List Resources operation calls
 `list-resources --live-only --include-asrl --json` to identify USB and ASRL
 responders together. Scan only authorized ports; the query is `*IDN?`.
+The CLI stops starting probes after its 35-second scan budget and reports
+unprobed candidates as `discovery_budget_exhausted` in `probe_errors`.
+Show the incomplete-scan notice while retaining completed results. The adapter
+keeps its 60-second hard subprocess deadline for abnormal native calls.
 Save Resource re-identifies the selected supported device. Older executables
 without the opt-in flag report an upgrade error instead of falling back.
 A planning capability or Worker Ready

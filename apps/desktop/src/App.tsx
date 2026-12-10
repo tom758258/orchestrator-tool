@@ -1516,8 +1516,11 @@ function App() {
         )
         resources = reply.resources
         if (reply.probe_errors.length && discoveryRequests.current[id] === request) {
-          setDiscoveryErrors(current => ({ ...current, [id]: reply.probe_errors.map(error =>
-            `${error.resource} (${error.code})`).join(' · ') }))
+          const incomplete = reply.probe_errors.some(error => error.code === 'discovery_budget_exhausted')
+          const diagnostics = reply.probe_errors.map(error => `${error.resource} (${error.code})`).join(' · ')
+          const notice = incomplete ? t('load.discoveryIncomplete')
+            : resources.length === 0 ? t('load.identificationFailed') : ''
+          setDiscoveryErrors(current => ({ ...current, [id]: [notice, diagnostics].filter(Boolean).join(' ') }))
         }
       } else {
         resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
@@ -1528,7 +1531,7 @@ function App() {
     } finally {
       setToolConfigBusy(null)
     }
-  }, [toolConfigBusy, backendDrafts, loadExecutableReady])
+  }, [toolConfigBusy, backendDrafts, loadExecutableReady, t])
 
   useEffect(() => {
     for (const id of Object.keys(discoveryRequests.current)) discoveryRequests.current[id]++

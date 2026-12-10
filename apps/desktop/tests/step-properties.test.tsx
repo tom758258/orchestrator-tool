@@ -7,7 +7,8 @@ import ProcessEditor from '../src/ProcessEditor'
 import { useState } from 'react'
 import InputValueEditor, { ExpressionOperandEditor } from '../src/InputValueEditor'
 import { I18nProvider } from '../src/i18n/I18nProvider'
-import type { ProcessStep, WorkflowStep } from '../src/workflow'
+import type { InteractionStep, ProcessStep, WorkflowStep } from '../src/workflow'
+import { InteractionEditor } from '../src/InteractionEditor'
 import { createToolConfigurationFixture } from './support/toolConfigurationFixture'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), Channel: class {} }))
@@ -79,6 +80,35 @@ test('Step ID rename updates a saved Serial BG Send binding when switching comma
   const operation = saved.workflow.steps[1].operation
   expect(operation.bindings.tx_value).toEqual({ source: 'step-output', step_id: 'latest-new', pointer: '/value' })
   expect(operation.arguments.tx_value).toBe('unchanged')
+})
+
+test('FG/BG Serial TX and buffer count show localized earlier Load action names while preserving step IDs', () => {
+  const source: WorkflowStep = { type: 'tool-action', id: 'read-load', target: 'load-1', action: 'measure', arguments: {} }
+  const reference = { source: 'step-output' as const, step_id: source.id, pointer: '/voltage_v' }
+  const serial: InteractionStep = { type: 'bg-interaction', id: 'send', background_id: 'serial-bg', timeout_ms: null,
+    operation: { kind: 'command', command: 'serial-send', wait_for_completion: true,
+      arguments: { tx_format: 'text', tx_value: '' }, bindings: { tx_value: reference } } }
+  const buffer: InteractionStep = { type: 'bg-interaction', id: 'buffer', background_id: 'serial-bg', timeout_ms: null,
+    operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'count', count: reference } } }
+  const instances = [...serialBackgroundDraft.tool_instances, { id: 'load-1', tool: 'electronicload' as const, setup: {} }]
+  const view = (step: InteractionStep, language: 'en' | 'zh-TW') =>
+    <I18nProvider key={language} initialLanguage={language}><InteractionEditor step={step}
+      steps={[source, step]} instances={instances} backgrounds={serialBackgroundDraft.backgrounds ?? []}
+      disabled={false} savedCommands={{}} onSaveCommand={vi.fn()} onChange={vi.fn()} /></I18nProvider>
+  const { rerender } = render(view(serial, 'en'))
+  try {
+    for (const [language, name] of [['en', 'Load Measure'], ['zh-TW', '電子負載量測']] as const) {
+      for (const step of [serial, buffer]) {
+        rerender(view(step, language))
+        const option = screen.getByRole<HTMLOptionElement>('option', { name: `${name} (read-load)` })
+        expect(option.value).toBe('read-load')
+        expect(option.selected).toBe(true)
+        expect(screen.queryByRole('option', { name: 'read-load (read-load)' })).toBeNull()
+      }
+    }
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
 })
 
 test('numeric setpoint UI restricts sources and forwards a selected variable', () => {

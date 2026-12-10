@@ -70,6 +70,7 @@ export default {
   "load.ledGuard": "Live Input ON is unavailable when CR-LED is enabled.",
   "load.discoveryHint": "List Resources sends identification queries to USB and ASRL INSTR ports, even in Simulation. Scan only when all candidate ports are authorized.",
   "load.identificationFailed": "Device identification failed.",
+  "load.discoveryIncomplete": "Scan incomplete: time budget exhausted. Identified resources are retained; enter a known authorized address manually if needed.",
   "load.unsupported": "Unsupported model",
   "load.unverified": "Identity pending",
   "load.clearConfirm": "Clear the selected Electronic Load protection latch now? Input must be OFF.",

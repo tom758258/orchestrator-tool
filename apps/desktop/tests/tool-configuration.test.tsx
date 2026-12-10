@@ -888,6 +888,7 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
   const failedResource = 'USB0::0x1234::0x5678::<redacted>::INSTR'
   const probeError = { resource: failedResource, code: 'probe_failed' }
   const emptyDiscovery = { resources: [], probe_errors: [] }
+  const skipped = { resource: 'ASRL6::INSTR', code: 'discovery_budget_exhausted' }
   const replies = [
     emptyDiscovery,
     { resources: [], probe_errors: [probeError] },
@@ -896,6 +897,9 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
         model_id: 'itech-it8812c', product_supported: true })),
       { resource: unsupported, manufacturer: 'Other', model: 'Unknown', model_id: null, product_supported: false },
     ], probe_errors: [probeError] },
+    { resources: [{ resource, manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', product_supported: true }],
+      probe_errors: [probeError, skipped] },
+    { resources: [], probe_errors: [skipped] },
     emptyDiscovery,
   ]
   const existing = vi.mocked(invoke).getMockImplementation()!
@@ -944,6 +948,18 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
   expect(within(candidates).queryByRole('option', { name: /redacted/ })).toBeNull()
   expect(card.queryByText(noResources)).toBeNull()
   expect(card.queryByText(/Device identification failed/)).toBeNull()
+
+  await scan()
+  expect(await card.findByText(/Scan incomplete: time budget exhausted/)).toBeTruthy()
+  expect(card.getByRole<HTMLOptionElement>('option', { name: /LOAD1/ }).value).toBe(resource)
+  expect(card.queryByText(noResources)).toBeNull()
+  expect(card.getByText(/discovery_budget_exhausted/)).toBeTruthy()
+
+  await scan()
+  expect(await card.findByText(/Scan incomplete: time budget exhausted/)).toBeTruthy()
+  expect(card.queryByText(noResources)).toBeNull()
+  expect(card.queryByText(/Device identification failed/)).toBeNull()
+  expect(card.queryByRole('combobox', { name: 'Discovered Resources' })).toBeNull()
 
   await scan()
   expect(await card.findByText(noResources)).toBeTruthy()

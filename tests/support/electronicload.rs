@@ -80,7 +80,8 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
             "{}",
             json!({"ok":true,"command":"list-resources","mode":"live","result":{
                 "backend":"system","live_only":true,"count":resources.len(),"resources":resources,
-                "probe_errors":[{"resource":"ASRL6::INSTR","code":"probe_failed"}]
+                "probe_errors":[{"resource":"ASRL6::INSTR","code":"probe_failed"},
+                    {"resource":"ASRL8::INSTR","code":"discovery_budget_exhausted"}]
             }})
         );
     } else {
@@ -277,6 +278,8 @@ pub(super) fn discovery_contract() {
     assert_eq!(result.resources[1].product_supported, Some(true));
     assert_eq!(result.resources[2].product_supported, Some(false));
     assert_eq!(result.probe_errors[0]["resource"], "ASRL6::INSTR");
+    assert_eq!(result.probe_errors[1]["resource"], "ASRL8::INSTR");
+    assert_eq!(result.probe_errors[1]["code"], "discovery_budget_exhausted");
 
     let executable = executable_for(&root, "old-discovery");
     config.set_executable_path(&ToolId::electronicload(), &executable);

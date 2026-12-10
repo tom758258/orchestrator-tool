@@ -133,7 +133,7 @@ export default function LiveDeviceSetup({
     </div>
     {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && discoveryError && (
       <p className="error" role="alert">
-        {isLoad && discoveredResources?.length === 0 ? `${t('load.identificationFailed')} ${discoveryError}` : discoveryError}
+        {discoveryError}
       </p>
     )}
     {(instance.tool !== 'serial' || instance.setup.transport !== 'tcp') && !discoveryError && discoveredResources?.length === 0 && (

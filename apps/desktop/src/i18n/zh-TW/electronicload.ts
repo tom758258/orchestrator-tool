@@ -70,6 +70,7 @@ export default {
   "load.ledGuard": "CR-LED 啟用時，實機無法開啟負載輸入。",
   "load.discoveryHint": "列出資源會向 USB 與 ASRL INSTR 連接埠送出識別查詢，即使在模擬模式亦然。請確認所有候選連接埠均已獲得掃描授權。",
   "load.identificationFailed": "無法完成設備識別。",
+  "load.discoveryIncomplete": "掃描尚未完成：已達掃描時間預算。已識別的資源仍保留；如有需要，可手動輸入已知且獲授權的位址。",
   "load.unsupported": "不支援的型號",
   "load.unverified": "身分待確認",
   "load.clearConfirm": "現在清除所選 Electronic Load 的保護鎖定嗎？負載輸入必須為 OFF。",
