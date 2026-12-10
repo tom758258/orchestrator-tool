@@ -76,6 +76,7 @@ export default function LiveDeviceSetup({
         {!isLoad && <option value="@py">{t("app.pyVISAPyPy")}</option>}
       </select>
     </label>}
+    {isLoad && <p className="tool-setup-hint">{t('load.discoveryHint')}</p>}
     {instance.tool === 'serial' && instance.setup.transport === 'tcp' ? <>
       <label className="step-property-field">
         <span className="step-property-label">{t("app.tCPHost")}</span>

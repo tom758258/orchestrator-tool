@@ -233,7 +233,7 @@ test('Electronic Load manual operations require the selected resource to be save
   state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: {} }] }
   const identity = { manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c', serial: null, identity: null }
   const a = 'USB0::A::INSTR'
-  const b = 'USB0::B::INSTR'
+  const b = 'ASRL4::INSTR'
   state.resources['load-1'] = a
   state.identities['load-1'] = identity
   let failVonRead = false
@@ -245,6 +245,7 @@ test('Electronic Load manual operations require the selected resource to be save
       resources: [a, b].map(resource => ({ ...identity, resource, product_supported: true })), probe_errors: [],
     }
     if (command === 'identify_and_save_electronicload_resource') {
+      expect(args).toEqual({ instanceId: 'load-1', resource: b, expectedModelId: identity.model_id })
       state.resources['load-1'] = b
       state.identities['load-1'] = identity
       return undefined
@@ -915,6 +916,8 @@ test('Electronic Load USB and ASRL discovery distinguishes empty results, failed
   const backend = card.getByRole<HTMLSelectElement>('combobox', { name: 'VISA Backend' })
   expect(backend.disabled).toBe(true)
   expect(Array.from(backend.options, option => option.value)).toEqual(['system'])
+  expect(card.getByText(/identification queries to USB and ASRL INSTR/)).toBeTruthy()
+  expect(calls().filter(([command]) => command === 'discover_electronicload_resources')).toHaveLength(0)
   const scan = async () => {
     const button = card.getByRole<HTMLButtonElement>('button', { name: 'List Resources' })
     await waitFor(() => expect(button.disabled).toBe(false))

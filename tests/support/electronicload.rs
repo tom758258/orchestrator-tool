@@ -66,7 +66,10 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
         };
         let mut unsupported = supported("ASRL5::INSTR", "asrl");
         unsupported["product_supported"] = json!(false);
+        unsupported["manufacturer"] = json!("Other");
+        unsupported["model"] = json!("Unknown");
         unsupported["model_id"] = Value::Null;
+        unsupported["canonical_model"] = Value::Null;
         let resources = [
             supported("USB0::0x0001::0x0002::LOAD1::INSTR", "usb"),
             supported("ASRL4::INSTR", "asrl"),

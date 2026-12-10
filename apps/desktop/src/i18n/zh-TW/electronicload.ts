@@ -68,6 +68,7 @@ export default {
   "load.fall_slew": "下降斜率",
   "load.fixedGuards": "設備現況可能限制設定變更。實機從 CR 切換至 CC 受限，Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。",
   "load.ledGuard": "CR-LED 啟用時，實機無法開啟負載輸入。",
+  "load.discoveryHint": "列出資源會向 USB 與 ASRL INSTR 連接埠送出識別查詢，即使在模擬模式亦然。請確認所有候選連接埠均已獲得掃描授權。",
   "load.identificationFailed": "無法完成設備識別。",
   "load.unsupported": "不支援的型號",
   "load.unverified": "身分待確認",

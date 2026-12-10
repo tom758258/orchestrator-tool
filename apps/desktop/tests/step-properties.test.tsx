@@ -201,9 +201,13 @@ test('Electronic Load uses the common Workflow category, action names and Proper
   fireEvent.click(category)
   const properties = within(screen.getByRole('region', { name: 'Properties' }))
   for (const [index, [action, label]] of actions.entries()) {
-    expect(categories.getByRole('button', { name: label })).toBeTruthy()
+    const preset = categories.getByRole('button', { name: label })
+    const description = preset.getAttribute('title')?.split('\n')[1] ?? ''
+    expect(description).toBeTruthy()
+    expect(description).not.toMatch(/^steps\.hint\./)
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Step ${index + 1}.*load-${action}$`) }))
     expect(properties.getByRole('heading', { name: label })).toBeTruthy()
+    expect(properties.getAllByText(description)).toHaveLength(1)
     expect(properties.queryByText('No editable properties are available for this step.')).toBeNull()
     if (action === 'set-load') {
       expect(properties.getByRole('combobox', { name: 'Mode' })).toBeTruthy()
@@ -212,11 +216,19 @@ test('Electronic Load uses the common Workflow category, action names and Proper
       expect(properties.getAllByText('No editable parameters.')).toHaveLength(1)
     }
   }
+  fireEvent.click(categories.getByRole('button', { name: 'Load Measure' }))
+  click('Add Step')
+  expect(screen.getByRole('button', { name: /Step 8: Load Measure, load-measure-1$/ }).getAttribute('aria-pressed')).toBe('true')
+  const saved = await savedDraft()
+  expect(saved.workflow.steps.at(-1)).toEqual({
+    type: 'tool-action', id: 'load-measure-1', target: 'load-1', action: 'measure', arguments: {},
+  })
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
     for (const [, , label] of actions) {
       expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
     }
+    expect(screen.getByRole('heading', { name: '電子負載量測 (Load Measure)' })).toBeTruthy()
   } finally {
     localStorage.removeItem('orchestrator-tool.locale')
   }

@@ -68,6 +68,7 @@ export default {
   "load.fall_slew": "Fall slew",
   "load.fixedGuards": "Existing load settings can restrict changes. Live CR to CC is restricted, enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation.",
   "load.ledGuard": "Live Input ON is unavailable when CR-LED is enabled.",
+  "load.discoveryHint": "List Resources sends identification queries to USB and ASRL INSTR ports, even in Simulation. Scan only when all candidate ports are authorized.",
   "load.identificationFailed": "Device identification failed.",
   "load.unsupported": "Unsupported model",
   "load.unverified": "Identity pending",
