@@ -279,9 +279,9 @@ function App() {
   // Snapshots of Chart Options captured when the current run started.
   const [runChartSampling, setRunChartSampling] = useState<ChartChangeSettings | null>(null)
   const [runChartFitData, setRunChartFitData] = useState(false)
-  const [expandedStepCategories, setExpandedStepCategories] = useState<Record<string, boolean>>({
-    Workflow: true, 'Background Workflow': true, 'FG/BG Interaction': true, Powers: true, Meters: true, Scopes: true, Serial: true,
-  })
+  const [expandedStepCategories, setExpandedStepCategories] = useState<Record<string, boolean>>(
+    () => Object.fromEntries(STEP_CATEGORIES.map(({ category }) => [category, true])),
+  )
   const [unavailableCategoriesExpanded, setUnavailableCategoriesExpanded] = useState(false)
   const [stepsExpanded, setStepsExpanded] = useState(true)
   const [selectedPaletteStep, setSelectedPaletteStep] = useState<StepPreset | null>(null)

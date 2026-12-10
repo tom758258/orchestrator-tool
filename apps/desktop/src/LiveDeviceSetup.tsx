@@ -125,7 +125,7 @@ export default function LiveDeviceSetup({
           ))}
         onClick={() => void onSaveResource(id, false)}
       >
-        {isLoad ? t('load.identifyAndSave') : t("app.saveResource")}</button>
+        {t("app.saveResource")}</button>
       <button
         className="action-button"
         type="button"

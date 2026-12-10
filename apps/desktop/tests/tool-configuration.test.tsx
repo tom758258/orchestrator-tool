@@ -322,7 +322,7 @@ test('Electronic Load manual operations require the selected resource to be save
   fireEvent.change(card.getByRole('combobox', { name: 'Discovered Resources' }), { target: { value: b } })
   expectUnconfirmed()
   expect(calls().filter(([command]) => command === 'electronicload_settings_operation')).toHaveLength(0)
-  fireEvent.click(operation('Identify and Save Resource'))
+  fireEvent.click(operation('Save Resource'))
   await waitFor(() => expect(operation('Clear Protection').disabled).toBe(false))
   expect(drain().disabled).toBe(false)
   expect(card.queryByText(`Queue evidence for ${a}`)).toBeNull()
@@ -647,7 +647,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(await peerProtection().findByText('194')).toBeTruthy()
 
   // Re-identification with the real DTO shape: unchanged address/model, no serial.
-  await operate(first, 'Identify and Save Resource')
+  await operate(first, 'Save Resource')
   expectExpired('2')
   await readFirst('8')
   await readPeer('8')
@@ -692,7 +692,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(await auxiliary().findByText('4')).toBeTruthy()
   await readPeer('4')
   failIdentify = true
-  await operate(first, 'Identify and Save Resource')
+  await operate(first, 'Save Resource')
   expect(await screen.findByText(/Identify unavailable/)).toBeTruthy()
   expectPeerExpired('4')
   expect(auxiliary().queryByText('4')).toBeNull()
@@ -778,7 +778,7 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     expect(card.getByText('previous queue evidence')).toBeTruthy()
 
     if (mutation === 'clear' || mutation === 'identify') {
-      fireEvent.click(card.getByRole('button', { name: mutation === 'clear' ? 'Clear Resource' : 'Identify and Save Resource' }))
+      fireEvent.click(card.getByRole('button', { name: mutation === 'clear' ? 'Clear Resource' : 'Save Resource' }))
     } else {
       fireEvent.click(operation('Scan USB'))
       expect(await card.findByRole('option', { name: /OLDLOAD/ })).toBeTruthy()
@@ -813,9 +813,9 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     expect(card.queryByText('previous queue evidence')).toBeNull()
     if (executableMutation) {
       expect(card.getByText(/Electronic Load executable is not confirmed or unavailable/)).toBeTruthy()
-      expect(card.queryByText('Identify and save the Live Device first.')).toBeNull()
+      expect(card.queryByText('Save the Live Resource first.')).toBeNull()
       const before = calls().filter(([command]) => command === 'discover_electronicload_resources' || command === 'identify_and_save_electronicload_resource').length
-      for (const name of ['Scan USB', 'List ASRL ports', 'Identify and Save Resource']) {
+      for (const name of ['Scan USB', 'List ASRL ports', 'Save Resource']) {
         expect(operation(name).disabled).toBe(true)
         fireEvent.click(operation(name))
       }
@@ -842,7 +842,7 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     if (mutation === 'clear') {
       expect(average().disabled).toBe(true)
       fireEvent.change(card.getByRole('textbox', { name: 'Live Resource' }), { target: { value: 'ASRL4::INSTR' } })
-      fireEvent.click(card.getByRole('button', { name: 'Identify and Save Resource' }))
+      fireEvent.click(card.getByRole('button', { name: 'Save Resource' }))
     }
     await waitFor(() => expect(average().disabled).toBe(false))
     expect(auxiliary().queryByText('2')).toBeNull()
@@ -866,8 +866,8 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     queueMessage = 'new queue evidence'
     await readQueue(queueMessage)
     // Same saved address/model still represents a newly confirmed target after Identify.
-    fireEvent.click(operation('Identify and Save Resource'))
-    await waitFor(() => expect(operation('Identify and Save Resource').disabled).toBe(false))
+    fireEvent.click(operation('Save Resource'))
+    await waitFor(() => expect(operation('Save Resource').disabled).toBe(false))
     expect(card.queryByText('new queue evidence')).toBeNull()
     queueMessage = 'reidentified queue evidence'
     await readQueue(queueMessage)

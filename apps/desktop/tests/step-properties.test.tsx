@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { invoke } from '@tauri-apps/api/core'
+import loadCapabilities from '../../../tests/fixtures/electronicload/capabilities.json'
 import App from '../src/App'
 import ProcessEditor from '../src/ProcessEditor'
 import { useState } from 'react'
@@ -160,6 +162,65 @@ test.each([0, 1, 2])('Workflow presets show their Palette description in Propert
     }
   }
 }, 30000)
+
+
+test('Electronic Load uses the common Workflow category, action names and Properties behavior', async () => {
+  const actions = [
+    ['set-load', 'Load Set', '設定負載'],
+    ['input-on', 'Load Input ON', '開啟負載輸入（ON）'],
+    ['input-off', 'Load Input OFF', '關閉負載輸入（OFF）'],
+    ['measure', 'Load Measure', '電子負載量測'],
+    ['input-state', 'Load Input State', '負載輸入狀態'],
+    ['readback', 'Load Readback', '負載設定回讀'],
+    ['protection-status', 'Load Protection Status', '負載保護狀態'],
+  ] as const
+  state.tools.push(toolStatus('electronicload'))
+  state.newDraft = {
+    ...original,
+    tool_instances: [...original.tool_instances, { id: 'load-1', tool: 'electronicload', setup: {} }],
+    workflow: {
+      ...original.workflow,
+      steps: actions.map<WorkflowStep>(([action]) => ({
+        type: 'tool-action', id: `load-${action}`, target: 'load-1', action,
+        arguments: action === 'set-load' ? { mode: 'CC', range: 'auto', current: 1 } : {},
+      })),
+    },
+  }
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === 'get_electronicload_capabilities' ? loadCapabilities : existing(command, args))
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand electronicload details' })
+  tab('Workflow')
+  const categories = within(screen.getByRole('region', { name: 'Step categories' }))
+  const category = categories.getByRole('button', { name: 'Electronic Load' })
+  expect(category.getAttribute('aria-expanded')).toBe('true')
+  expect(categories.getByRole('button', { name: 'Powers' }).getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(category)
+  expect(categories.queryByRole('button', { name: 'Load Set' })).toBeNull()
+  fireEvent.click(category)
+  const properties = within(screen.getByRole('region', { name: 'Properties' }))
+  for (const [index, [action, label]] of actions.entries()) {
+    expect(categories.getByRole('button', { name: label })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Step ${index + 1}.*load-${action}$`) }))
+    expect(properties.getByRole('heading', { name: label })).toBeTruthy()
+    expect(properties.queryByText('No editable properties are available for this step.')).toBeNull()
+    if (action === 'set-load') {
+      expect(properties.getByRole('combobox', { name: 'Mode' })).toBeTruthy()
+      expect(properties.queryByText('No editable parameters.')).toBeNull()
+    } else {
+      expect(properties.getAllByText('No editable parameters.')).toHaveLength(1)
+    }
+  }
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
+    for (const [, , label] of actions) {
+      expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
+    }
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
+}, 15000)
 
 test('all 21 Process operations show contextual help and a result type', () => {
   const literal = { source: 'literal' as const, value: '' }
