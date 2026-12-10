@@ -1,4 +1,4 @@
-# Tool Setup 與 Instance
+# 工具設定與實例
 
 <!-- help-source -->
 
@@ -10,7 +10,7 @@
 | --- | --- |
 | 工具實例、各實例的儀器設定 | 範本 |
 | 執行檔路徑 | 本機，同類型共用 |
-| 實體儀器連線（Live Resource） | 本機，各實例獨立 |
+| 真實硬體資源（Live Resource） | 本機，各實例獨立 |
 
 ### 設定區塊
 
@@ -46,31 +46,31 @@ Tool Instance
 
 ## Meters：量測設定
 
-Meters 的 **Measurement Setup** 預設展開，可用 **− / +** 隱藏或顯示量測與觸發
+Meters 的 **量測設定（Measurement Setup）** 預設展開，可用 **− / +** 隱藏或顯示量測與觸發
 設定，不影響 Background Streaming 或 Live Device。這些設定依所選模式供 Foreground
 或 Background 使用。目前提供：
 
 | 欄位 | 選項及用途 |
 | --- | --- |
-| Measurement | DC Voltage（直流電壓）、DC Current（直流電流） |
-| Range Mode | Auto、Manual |
-| Manual Range | 依工具支援能力提供固定選項，不可任意輸入 |
+| 量測（Measurement） | 直流電壓（DC Voltage）、直流電流（DC Current） |
+| 量程模式（Range Mode） | 自動（Auto）、手動（Manual） |
+| 手動量程（Manual Range） | 依工具支援能力提供固定選項，不可任意輸入 |
 | NPLC | 0.02、0.2、1、10、100；量測積分時間 |
-| Auto Zero | On、Off、Once |
-| DCV Input Impedance | 直流電壓：Not specified、Default、10 MΩ、Auto |
-| Current Terminal | 直流電流：Not specified、3 A terminal、10 A terminal |
-| VM Comp Slope | 直流電壓／電流：Not specified、Positive、Negative；未指定保留原設定 |
+| 自動歸零（Auto Zero） | 開啟（ON）（On）、關閉（OFF）（Off）、一次（Once） |
+| 輸入阻抗（Input Impedance，DCV） | 直流電壓：未指定（Not specified）、預設值（Default）、10 MΩ、自動（Auto） |
+| 電流端子（選填）（Current Terminal (optional)） | 直流電流：未指定（Not specified）、3 A 端子（3 A terminal）、10 A 端子（10 A terminal） |
+| VM 完成斜率（VM Comp Slope） | 直流電壓／電流：未指定（Not specified）、正向（Positive）、負向（Negative）；未指定保留原設定 |
 
 ### 量測及觸發模式
 
-先選擇是否啟用 Background Streaming。前景只能使用 Single，每次 Measure 取得一筆讀值。
+先選擇是否啟用 Background Streaming。前景只能使用單次（Single），每次 Measure 取得一筆讀值。
 
 | 模式 | 設定 |
 | --- | --- |
-| Single（前景） | 每次 Measure 觸發一次 |
-| Software、Immediate、External（背景 Simple） | 有限筆數使用 Max Samples |
-| Software Custom、Immediate Custom、External Custom（背景） | Sample Count、選用 Buffer Drain Size、Allow Buffer Overflow Risk；有限來源使用 Trigger Count |
-| External / External Custom | 選用 Hardware Trigger Slope 與 Hardware Trigger Delay (s)；未指定使用工具預設 |
+| 單次（Single，前景） | 每次 Measure 觸發一次 |
+| 軟體（Software）、立即（Immediate）、外部（External）（背景 Simple） | 有限筆數使用 Max Samples |
+| 軟體自訂（Software Custom）、立即自訂（Immediate Custom）、外部自訂（External Custom）（背景） | 樣本數（Sample Count）、選用緩衝區讀取批次大小（選填）（Buffer Drain Size (optional)）、允許緩衝區溢位風險（Allow Buffer Overflow Risk）；有限來源使用 Trigger Count |
+| 外部（External） / 外部自訂（External Custom） | 選用硬體觸發斜率（Hardware Trigger Slope）與硬體觸發延遲（s）（Hardware Trigger Delay (s)）；未指定使用工具預設 |
 
 取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。
 
@@ -80,8 +80,8 @@ Meters 的 **Measurement Setup** 預設展開，可用 **− / +** 隱藏或顯�
 
 ### 警告：Custom 量測可能遺失資料
 
-- 在 Custom 模式勾選 **Allow Buffer Overflow Risk**，表示明確接受可能無法恢復的資料遺失。
-- 勾選後即會顯示 **High Buffer Overflow Risk Accepted**，即使預期筆數未超限或尚未取得能力資料也一樣。
+- 在 Custom 模式勾選 **允許緩衝區溢位風險（Allow Buffer Overflow Risk）**，表示明確接受可能無法恢復的資料遺失。
+- 勾選後即會顯示 **已接受高緩衝區溢位風險（High Buffer Overflow Risk Accepted）**，即使預期筆數未超限或尚未取得能力資料也一樣。
 - 只要擷取速度超過 Worker 排空讀值記憶體的速度，就可能遺失 Samples；較低 NPLC 可能提高此風險。
 - 反之，即使預期筆數超過容量，只要及時排空，仍可能完整取得資料。
 - 預期超限本身不代表已發生 Overflow。
@@ -99,32 +99,32 @@ Meters 的 **Measurement Setup** 預設展開，可用 **− / +** 隱藏或顯�
 
 ## 設定實體儀器連線
 
-實體儀器連線（Live Resource）是各實例實際要連接的設備位址，只儲存在本機。上次保存的型號及序號不代表現在已連線。
+真實硬體資源（Live Resource）是各實例實際要連接的設備位址，只儲存在本機。上次保存的型號及序號不代表現在已連線。
 
 | 工具 | 如何指定連線 |
 | --- | --- |
-| Meters、Powers、Scopes | 選擇 VISA Backend，再 List Resources 或手動輸入 |
-| Serial | UART 的 COM Port 或 TCP 的 Host / Port；詳見 [Serial 步驟](../steps/serial.zh-TW.md) |
-| Electronic Load | 僅支援 System VISA，列出資源或手動輸入 USB/ASRL INSTR 位址 |
+| Meters、Powers、Scopes | 選擇 VISA 後端（VISA Backend），再列出資源（List Resources）或手動輸入 |
+| Serial | UART 的 COM 連接埠（COM Port）或 TCP 的 Host / Port；詳見 [Serial 步驟](../steps/serial.zh-TW.md) |
+| Electronic Load | 僅支援系統 VISA（System VISA），列出資源或手動輸入 USB/ASRL INSTR 位址 |
 | Wavegen | 尚不支援工作流程執行 |
 
-1. 展開實例的 Live Device。
+1. 展開實例的即時裝置（Live Device）。
 2. 選擇適用的後端或通訊方式。
 3. 列出或輸入位址，確認儀器資訊。
-4. 按 **儲存資源（Save Resource）**；若要移除連線設定，使用 Clear Resource。
+4. 按 **儲存資源（Save Resource）**；若要移除連線設定，使用清除資源（Clear Resource）。
 
-### VISA Backend 與未儲存的設定
+### VISA 後端（VISA Backend）與未儲存的設定
 
-Electronic Load 固定使用 System VISA。
+Electronic Load 固定使用系統 VISA（System VISA）。
 
 - **列出資源（List Resources）**：新版執行檔合併搜尋 USB 與 ASRL INSTR 有回應的設備；舊版僅搜尋 USB。
 - 即使編輯模式為模擬，此手動搜尋仍向真實連接埠送出識別查詢。請確認所有候選連接埠均已獲授權。
 - 搜尋若未完整完成，已取得的結果仍會保留，並顯示相關提示或錯誤。必要時可手動輸入已知且已獲授權的位址。
 - **儲存資源（Save Resource）**：重新識別所選受支援的設備後保存。
 
-每個 Meters、Powers、Scopes 實例可獨立選擇 **System VISA**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **List Resources**。
+每個 Meters、Powers、Scopes 實例可獨立選擇 **系統 VISA（System VISA）**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **列出資源（List Resources）**。
 
-- 切換後端會清除該實例的連線位址與設備識別草稿、探索結果、錯誤及舊 Powers Device Status，不影響其他實例。
+- 切換後端會清除該實例的連線位址與設備識別草稿、探索結果、錯誤及舊 Powers 裝置狀態（Device Status），不影響其他實例。
 - 重新列出或輸入連線位址後，按 **儲存資源（Save Resource）** 才會一起保存後端、位址與設備資訊。不同後端的位址不會自動轉換或比對。
 - 未儲存變更會阻擋 Live 並使先前的 Live Preflight 失效。後端不可用時會明確報錯，不會自動替換。
 
@@ -165,27 +165,32 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 
 ## Powers：保護設定
 
-保護設定（Protection Setup）為選用功能，預設收合。展開後可查看保護欄位、Device Status、Refresh Status、Protection Summary、各通道狀態及清除操作；收合不會讀取或操作儀器，也不會清除設定及操作結果。下方 Live Device、後端、資源探索及移除實例相關控制項仍可見。
+- 保護設定（Protection Setup）為選用功能，預設收合。
+- 展開後可查看保護欄位、裝置狀態（Device Status）、重新整理狀態（Refresh Status）、保護摘要（Protection Summary）、各通道狀態及清除操作；收合不會讀取或操作儀器，也不會清除設定及操作結果。
+- 下方 Live Device、後端、資源探索及移除實例相關控制項仍可見。
 
-勾選 **Use Protection Setup** 後才能編輯支援欄位；每個實例共用一個核取方塊，新實例預設未勾選。只勾選而未指定值，不會寫入保護資料或勾選狀態。表格列出工具回報的通道及範本既有通道；不支援欄位仍顯示但停用，既有不支援值會提示並保留。實際型號能力與限制由外部工具驗證。
+- 勾選 **使用保護設定（Use Protection Setup）** 後才能編輯支援欄位；每個實例共用一個核取方塊，新實例預設未勾選。
+- 只勾選而未指定值，不會寫入保護資料或勾選狀態。
+- 表格列出工具回報的通道及範本既有通道；不支援欄位仍顯示但停用，既有不支援值會提示並保留。
+- 實際型號能力與限制由外部工具驗證。
 
 ### 保護設定欄位
 
 | 欄位 | 意義 |
 | --- | --- |
-| OVP Voltage (V) | 過電壓保護門檻；輸入型號支援的電壓值。 |
+| OVP 電壓（V）（OVP Voltage (V)） | 過電壓保護門檻；輸入型號支援的電壓值。 |
 | OCP | 過電流保護：On／Off。 |
-| OCP Delay (s) | 過電流保護延遲秒數；依型號限制。 |
-| OCP Delay Trigger | 延遲起算條件：Setting Change（設定變更）或 CC Transition（進入定電流），依型號支援。 |
+| OCP 延遲（s）（OCP Delay (s)） | 過電流保護延遲秒數；依型號限制。 |
+| OCP 延遲觸發（OCP Delay Trigger） | 延遲起算條件：Setting Change（設定變更）或 CC Transition（進入定電流），依型號支援。 |
 
 ### 清除與儲存設定
 
 - 數值欄位留白或選擇 **Unchanged** 表示保留儀器原有設定，不會寫入 Template。只保存有設定的通道與欄位。
 - 開啟既有 Protection Setup 時，核取方塊會自動勾選。
-- 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup，取消勾選 **Use Protection Setup** 並停用欄位。
+- 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup，取消勾選 **使用保護設定（Use Protection Setup）** 並停用欄位。
 - 取消勾選也會清除整個 Protection Setup，所有欄位回到 Unchanged。
 - 通道列仍依 capability 顯示，不提供新增或移除 channel 的控制項。
-- Protection Setup 與 Device Status 表格的 **Channel** 欄只顯示通道數字；確認訊息與 clear plan 使用 **Channel 1**。
+- Protection Setup 與裝置狀態（Device Status）表格的 **Channel** 欄只顯示通道數字；確認訊息與 clear plan 使用 **Channel 1**。
 - Workflow Sequence 的 compact summary 保留 **CH1**。
 
 ### 保護設定執行順序
@@ -207,55 +212,55 @@ Meters 直流電流使用 **10 A terminal** 時，還須確認實體導線接在
 
 ## Powers：狀態與清除保護
 
-展開 Protection Setup 可查看 **Device Status**。它只在執行期間保留，不寫入範本；開啟 Setup 不會連線 Worker 或進行背景輪詢。Live Device 位於下方，兩種模式均保持可見。
+展開 Protection Setup 可查看 **裝置狀態（Device Status）**。它只在執行期間保留，不寫入範本；開啟 Setup 不會連線 Worker 或進行背景輪詢。Live Device 位於下方，兩種模式均保持可見。
 
-- **Protection Summary** 集中顯示整體保護、OVP、OCP；讀取前皆為 **—**，之後依回報顯示 CLEAR / OK 或 TRIPPED。
-- 通道列來自離線能力、範本既有設定與成功 **Refresh Status** 的回傳；重新整理也更新各列狀態。
+- **保護摘要（Protection Summary）** 集中顯示整體保護、OVP、OCP；讀取前皆為 **—**，之後依回報顯示 CLEAR / OK 或 TRIPPED。
+- 通道列來自離線能力、範本既有設定與成功 **重新整理狀態（Refresh Status）** 的回傳；重新整理也更新各列狀態。
 - Simulation 使用模擬器通道，不需儲存連線；Live 依已保存的型號資訊建立通道列，不會因此連線儀器。能力不明時保留已設定通道，不猜測其他通道。即使無型號資訊，成功重新整理後也會顯示實際回傳通道，符合條件的保護觸發通道可使用 Clear Protection。
 - 切換模式會清除舊狀態為 **—**，並顯示新模式已知的通道。
 
 ### 模擬：產生清除計畫
 
-在 Simulation 按 Refresh Status，會啟動已設定的 powers-tool 模擬 Worker，不需 Live Resource。沒有操作執行中時，每個模擬器支援的通道皆可使用 **Generate Clear Plan...**，不要求保護已觸發。
+在 Simulation 按重新整理狀態（Refresh Status），會啟動已設定的 powers-tool 模擬 Worker，不需真實硬體資源（Live Resource）。沒有操作執行中時，每個模擬器支援的通道皆可使用 **產生清除計畫…（Generate Clear Plan...）**，不要求保護已觸發。
 
 - 確認後，程式送出模擬 Safe-Off All 及所選通道的 `clear-protection`，直接關閉 Worker，不重新讀取狀態。
 - 結果顯示 **PLAN GENERATED · SIMULATION** 與 **NO HARDWARE I/O**。
-- **Show Plan** 顯示目標通道、先關閉輸出、清除保護、輸出維持關閉及無硬體 I/O；不顯示原始 JSON 或儀器指令，也不會改變真實保護狀態。
+- **顯示計畫（Show Plan）** 顯示目標通道、先關閉輸出、清除保護、輸出維持關閉及無硬體 I/O；不顯示原始 JSON 或儀器指令，也不會改變真實保護狀態。
 
 ### 真實硬體：讀取及清除保護
 
-1. 儲存後端及 Live Resource。若尚未儲存或有草稿，Device Status 會提示；此時不能讀取或清除。
-2. 按 **Refresh Status**，使用已儲存的設定暫時連線 Powers。
-3. 只有回報 OVP／OCP 觸發且沒有其他作業執行時，該通道的 **Clear Protection...** 才可用；操作前必須明確確認。
+1. 儲存後端及真實硬體資源（Live Resource）。若尚未儲存或有草稿，裝置狀態（Device Status）會提示；此時不能讀取或清除。
+2. 按 **重新整理狀態（Refresh Status）**，使用已儲存的設定暫時連線 Powers。
+3. 只有回報 OVP／OCP 觸發且沒有其他作業執行時，該通道的 **清除保護…（Clear Protection...）** 才可用；操作前必須明確確認。
 4. 程式先 Safe-Off All，只清除所選通道的保護鎖定，再重新讀取完整狀態。
 
 清除保護不會排除觸發原因，也不會重新開啟輸出。若保護仍觸發，畫面會顯示尚未解除；若回讀顯示輸出仍開啟，程式會顯示警告，不隱藏或自動改變。
 
-流程或其他手動外部操作執行期間，Refresh Status 與 Clear Protection 不可用。型號若不支援遠端清除，請依儀器安全規則從面板清除，再按 Refresh Status。
+流程或其他手動外部操作執行期間，重新整理狀態（Refresh Status）與 Clear Protection 不可用。型號若不支援遠端清除，請依儀器安全規則從面板清除，再按 Refresh Status。
 
 ## Scopes：示波器設定
 
 - Scopes Setup 為選用設定。
 - 新的 instance 所有欄位都是 **Unchanged**。
-- **Acquisition Setup** 與 **Channel Configuration** 預設收合，可分別使用標題旁的 **+ / −** 獨立操作。
-- 收合會保留設定，Live Resource 維持在兩個群組之外。
-- **擷取類型（Acquisition Type）** 可選 **一般（Normal）**、**平均（Average）**、 **高解析度（High Resolution）** 或 **峰值偵測（Peak）**；只有選擇 **平均（Average）** 時才能編輯 Average Count。
-- 各通道列提供 Input Coupling、Probe Ratio、Bandwidth Limit、Waveform Invert 與 Channel Units。
+- **擷取設定（Acquisition Setup）** 與 **通道設定（Channel Configuration）** 預設收合，可分別使用標題旁的 **+ / −** 獨立操作。
+- 收合會保留設定，真實硬體資源（Live Resource）維持在兩個群組之外。
+- **擷取類型（Acquisition Type）** 可選 **一般（Normal）**、**平均（Average）**、 **高解析度（High Resolution）** 或 **峰值偵測（Peak）**；只有選擇 **平均（Average）** 時才能編輯平均次數（Average Count）。
+- 各通道列提供輸入耦合（Input Coupling）、探棒倍率（Probe Ratio）、頻寬限制（Bandwidth Limit）、波形反相（Waveform Invert）與通道單位（Channel Units）。
 - 只保存、套用及回讀明確指定的值；留白或選擇 Unchanged 不會送出命令。
 
 ### 設定項目對照
 
 | 欄位 | 用途及可用值 |
 | --- | --- |
-| Acquisition Type | 擷取方式：Normal、Average、High Resolution、Peak。依型號支援。 |
-| Average Count | 平均次數；僅 Average 可編輯，必須是型號支援的整數。 |
-| Input Coupling | 輸入耦合：AC 或 DC。 |
-| Probe Ratio | 探棒衰減倍率；依實際探棒及型號限制輸入數值。 |
-| Bandwidth Limit | 頻寬限制：On／Off。 |
-| Waveform Invert | 波形反相：On／Off。 |
-| Channel Units | 通道單位：Volt 或 Amp。 |
+| 擷取類型（Acquisition Type） | 擷取方式：Normal、Average、High Resolution、Peak。依型號支援。 |
+| 平均次數（Average Count） | 平均次數；僅 Average 可編輯，必須是型號支援的整數。 |
+| 輸入耦合（Input Coupling） | 輸入耦合：AC 或 DC。 |
+| 探棒倍率（Probe Ratio） | 探棒衰減倍率；依實際探棒及型號限制輸入數值。 |
+| 頻寬限制（Bandwidth Limit） | 頻寬限制：On／Off。 |
+| 波形反相（Waveform Invert） | 波形反相：On／Off。 |
+| 通道單位（Channel Units） | 通道單位：Volt 或 Amp。 |
 
-Acquisition Setup 包含前兩項；Channel Configuration 按通道設定其餘欄位。所有欄位預設不變更（Unchanged／留白），只有明確指定的值才保存並送至儀器。實際支援範圍由工具提供。
+擷取設定（Acquisition Setup）包含前兩項；通道設定（Channel Configuration）按通道設定其餘欄位。所有欄位預設不變更（Unchanged／留白），只有明確指定的值才保存並送至儀器。實際支援範圍由工具提供。
 
 ### 型號、回讀確認及錯誤
 
@@ -267,28 +272,30 @@ Acquisition Setup 包含前兩項；Channel Configuration 按通道設定其餘�
 - 回讀失敗、缺少資料或與要求的值不符時，執行結果會顯示 Setup FAIL。
 - 錯誤會指出 instance，若為通道設定也會指出 channel。
 - Setup 成功後才會開始執行 Workflow Step。
-- 例如將通道 2 的 Waveform Invert 設為 On，其餘維持 Unchanged，Setup 會先回讀確認通道 2 已反相，再開始 Workflow。
+- 例如將通道 2 的波形反相（Waveform Invert）設為 On，其餘維持 Unchanged，Setup 會先回讀確認通道 2 已反相，再開始 Workflow。
 
 ## Serial：通訊設定
 
-在 Communication Setup 選擇 UART（COM Port）或 TCP Client。通訊參數保存於範本，COM Port 或 TCP Host／Port 則在 Live Device 保存於本機。
+在通訊設定（Communication Setup）選擇 UART（COM Port）或 TCP Client。通訊參數保存於範本，COM 連接埠（COM Port）或 TCP Host／Port 則在 Live Device 保存於本機。
 
 | 介面 | 欄位 | 用途及選項 |
 | --- | --- | --- |
-| UART | Baud Rate | 傳輸速率，正整數；新實例預設 115200，須與設備一致。 |
-| UART | Data Bits | 每字元資料位元數：5、6、7、8，預設 8。 |
-| UART | Parity | 同位檢查：None（預設）、Odd、Even。 |
-| UART | Stop Bits | 停止位元數：1（預設）、2。 |
-| UART | Flow Control | 流量控制：None（預設）、Software、Hardware。 |
-| UART | Timeout (ms) | I/O 逾時毫秒數，非負整數，預設 1000。 |
-| TCP | Connect Timeout (ms) | 建立連線的逾時，正整數；預設顯示 3000。 |
-| TCP | I/O Timeout (ms) | 通訊 I/O 逾時，正整數；預設顯示 1000。 |
+| UART | 鮑率（Baud Rate） | 傳輸速率，正整數；新實例預設 115200，須與設備一致。 |
+| UART | 資料位元（Data Bits） | 每字元資料位元數：5、6、7、8，預設 8。 |
+| UART | 同位檢查（Parity） | 同位檢查：None（預設）、Odd、Even。 |
+| UART | 停止位元（Stop Bits） | 停止位元數：1（預設）、2。 |
+| UART | 流量控制（Flow Control） | 流量控制：None（預設）、軟體（Software）、Hardware。 |
+| UART | UART I/O 逾時（ms）（UART I/O Timeout (ms)） | I/O 逾時毫秒數，非負整數，預設 1000。 |
+| TCP | TCP 連線逾時（ms）（TCP Connect Timeout (ms)） | 建立連線的逾時，正整數；預設顯示 3000。 |
+| TCP | TCP I/O 逾時（ms）（TCP I/O Timeout (ms)） | 通訊 I/O 逾時，正整數；預設顯示 1000。 |
 
 UART 參數應與設備一致；TCP 不提供探索，模擬不需要 Host 或 Port。詳細接收完成條件及逾時規則見 [Serial 步驟](../steps/serial.zh-TW.md)。
 
 ## Electronic Load：保護與輔助設定
 
-新增 Electronic Load 工具實例後，可分別展開預設收合的 **保護設定（Protection Setup）** 與 **輔助設定（Auxiliary Setup）**。即時裝置（Live Device）是獨立區塊。收合不會清空設定，工具實例摘要顯示已配置的保護、平均次數與 VON。
+- 新增 Electronic Load 工具實例後，可分別展開預設收合的 **保護設定（Protection Setup）** 與 **輔助設定（Auxiliary Setup）**。
+- 即時裝置（Live Device）是獨立區塊。
+- 收合不會清空設定，工具實例摘要顯示已配置的保護、平均次數與 VON。
 
 ### Electronic Load 保護設定
 

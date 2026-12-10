@@ -1,4 +1,4 @@
-# Background 互動步驟
+# 前景／背景互動步驟
 
 <!-- help-source -->
 
@@ -16,12 +16,12 @@ Setup: Enable Background Streaming
 
 | 互動步驟 | 主要參數 | 結果／失敗條件 |
 | --- | --- | --- |
-| BG Command | 背景來源、命令、Wait for Completion | 派送支援命令；本身無資料輸出。拒絕、忙碌或命令失敗會使流程失敗。 |
-| Get Latest | 背景來源 | 取得最新原生事件；不存在或無效即失敗。 |
-| Wait Next | 背景來源、選用逾時 | 取得之後第一筆事件；首筆無效、來源已結束或逾時即失敗。 |
-| Get Command Result | 先前的 Source BG Command Step、選用逾時 | 取得該次命令原生結果；未執行來源或結果未能取得即失敗。 |
-| Get Buffer Data | 背景來源、Peek／Pop、Count／ALL | 取得事件陣列及筆數；選取資料有無效事件時整批失敗且不消耗。 |
-| Get Buffer Status | 背景來源 | 取得容量及遺失狀態，不消耗資料。 |
+| 背景命令（BG Command） | 背景來源、命令、等待完成（Wait for Completion） | 派送支援命令；本身無資料輸出。拒絕、忙碌或命令失敗會使流程失敗。 |
+| 取得最新資料（Get Latest） | 背景來源 | 取得最新原生事件；不存在或無效即失敗。 |
+| 等待下一筆（Wait Next） | 背景來源、選用逾時 | 取得之後第一筆事件；首筆無效、來源已結束或逾時即失敗。 |
+| 取得命令結果（Get Command Result） | 先前的來源背景命令步驟（Source BG Command Step）、選用逾時 | 取得該次命令原生結果；未執行來源或結果未能取得即失敗。 |
+| 取得 Buffer 資料 (Get Buffer Data) | 背景來源、Peek／Pop、Count／ALL | 取得事件陣列及筆數；選取資料有無效事件時整批失敗且不消耗。 |
+| 取得 Buffer 狀態 (Get Buffer Status) | 背景來源 | 取得容量及遺失狀態，不消耗資料。 |
 
 - 模擬範例：Meters Software Simple 啟用 Trigger with BG Command，加入 Worker ON → BG Command → Get Command Result → Output（選取 `/value`）。
 - 選用 Capture；停止來源前遵守背景筆數與收尾規則，詳見[背景擷取](../guide/background-streaming.zh-TW.md)。
@@ -29,10 +29,10 @@ Setup: Enable Background Streaming
 
 ### 啟用設定
 
-- Workflow 左側最下方、**Chart Options** 下方的 **FG/BG Interaction** 設定面板預設收合。
+- Workflow 左側最下方、**圖表選項（Chart Options）** 下方的 **FG/BG Interaction** 設定面板預設收合。
 - 沒有 Background Binding 時面板鎖定、隱藏設定內容；在 Setup 啟用 Background Streaming 後，才能展開並勾選 **啟用前景／背景互動（Enable FG/BG Interaction）** 以解鎖互動 Steps。
 - 移除最後一個未被 Step 引用的 Background Binding 時會關閉 Interaction 與 Buffer，但保留命令容量數值。
-- **Max Active Command Status** 預設 **4096**，範圍 **1–65536**，限制同一 Run 所有 Background 仍需追蹤的命令數，不限制累計命令數。
+- **同時保留的命令狀態上限（Max Active Command Status）** 預設 **4096**，範圍 **1–65536**，限制同一 Run 所有 Background 仍需追蹤的命令數，不限制累計命令數。
 - 這些設定（含必填 Buffer 設定）都會隨 Template 儲存。
 - 缺少必要設定的舊範本無法載入；請參閱[範本與偏好設定](../guide/templates-and-settings.zh-TW.md)。
 
@@ -50,11 +50,11 @@ Setup: Enable Background Streaming
   Step 失敗，不會改用較舊的有效值。
 - **Wait Next**：等待 Step 開始後到達的第一筆事件；首筆無效即失敗。可等待尚在
   啟動的 Source，但 Source 已結束時立即失敗。
-- **Get Command Result**：選擇先前的 **Source BG Command Step**，等待該命令
+- **取得命令結果（Get Command Result）**：選擇先前的 **來源背景命令步驟（Source BG Command Step）**，等待該命令
   完成且結果就緒，再取得原生事件。在 Loop 中，來源必須已於適用的迭代執行；
   IF 分支跳過來源時 Get 會失敗，不會拿其他命令的結果替代。
 
-- Get Steps 會將完整原生事件作為 Step Output，例如可在既有 Binding 或 Output 使用 Meters 的 `/value`：選擇 **Previous step result**、指定 Get Step，再從 **結果** 選擇常用欄位；其他欄位可透過 **自訂指標…** 輸入 **JSON Pointer**。
+- Get Steps 會將完整原生事件作為 Step Output，例如可在既有 Binding 或 Output 使用 Meters 的 `/value`：選擇 **先前步驟結果（Previous step result）**、指定 Get Step，再從 **結果** 選擇常用欄位；其他欄位可透過 **自訂指標…** 輸入 **JSON Pointer**。
 - BG Command 本身不提供資料輸出；Get Command Result 依來源 Step 在內部配對該次命令。
 - Latest／Next 也支援既有 Scopes 數值週期與 Serial RX 事件。
 - Custom 批次與 Scopes 不提供 Command／Result；Serial Command／Result 僅支援 TX，Latest／Next 仍取得 RX。
@@ -62,7 +62,7 @@ Setup: Enable Background Streaming
 
 ### 逾時及命令限制
 
-- **Step timeout (ms)** 可留白以使用 action timeout；整個 Step 共用一個期限。
+- **步驟逾時（ms）（Step timeout (ms)）** 可留白以使用 action timeout；整個 Step 共用一個期限。
 - 每個 Background 最多保留一筆待取結果，請先取用結果，再派送另一個需要結果的命令。
 - Busy 或容量不足會直接失敗，不會排入佇列。
 - 已接受的命令稍後失敗時，Run 仍會失敗並開始清理，先前成功的派送 Step 不會改寫。無法確認派送結果時不會重送。
@@ -86,7 +86,7 @@ FIFO: [1][2][3][4] + 5 -> [1][2][3][4]，捨棄 5
 Ring: [1][2][3][4] + 5 -> [2][3][4][5]，移除 1
 ```
 
-| Overflow Policy | 容量不足時 |
+| Overflow 政策（Overflow Policy） | 容量不足時 |
 | --- | --- |
 | Fail Run（預設） | 使流程失敗並收尾 |
 | Continue | 繼續執行，保留資料遺失狀態 |
@@ -114,9 +114,9 @@ Buffer 與 Capture、Live Monitor 獨立。實際容量為每個 Worker 最多 1
 
 ### 回傳結果
 
-Get Buffer Data 回傳 `/count`（實際取得數量）、`/data`（完整原生 Event
-Array）與 `/status/...`（操作後快照）。Get Buffer Status 在根層級回傳同一組
-狀態欄位。可於 IF／ELSE、Assert、Output 或其他 Step 引用。
+- Get Buffer Data 回傳 `/count`（實際取得數量）、`/data`（完整原生 Event Array）與 `/status/...`（操作後快照）。
+- Get Buffer Status 在根層級回傳同一組狀態欄位。
+- 可於 IF／ELSE、Assert、Output 或其他 Step 引用。
 
 | Status | 意義 |
 | --- | --- |

@@ -1,4 +1,4 @@
-# Workflow 步驟
+# 工作流程步驟
 
 <!-- help-source -->
 
@@ -6,14 +6,14 @@
 
 | 步驟 | 設定與用途 | 範例 |
 | --- | --- | --- |
-| Wait | 等待指定時間（毫秒） | 500 ms 等待半秒 |
-| Set Variable | 指定名稱及值來源，建立或更新變數 | x = 5 |
-| Assert | 比較左右值；條件不成立時流程失敗 | 比較量測值是否大於 0 |
-| Output | 選擇名稱、Page、值來源，將結果加入資料表 | Voltage = Measure 的量測值 |
+| 等待（Wait） | 等待指定時間（毫秒） | 500 ms 等待半秒 |
+| 設定變數（Set Variable） | 指定名稱及值來源，建立或更新變數 | x = 5 |
+| 判斷條件（Assert） | 比較左右值；條件不成立時流程失敗 | 比較量測值是否大於 0 |
+| 輸出（Output） | 選擇名稱、Page、值來源，將結果加入資料表 | Voltage = Measure 的量測值 |
 
 這些步驟不需要 Tool Instance；只有引用儀器步驟結果時才需要相關的量測。Assert 可提供失敗訊息。請參閱[輸入值與資料流](input-values.zh-TW.md)了解可用的值來源及比較規則。
 
-## For：依指定範圍重複
+## For 迴圈（For）：依指定範圍重複
 
 ```text
 範例：Start = 1, Stop = 3, Step = 1
@@ -31,7 +31,7 @@ For step 具有 **Start**、**Stop**、**Step**、loop variable 與 body。
 For ranges 使用 exact decimal range semantics，而不是 floating-point tolerance。
 Range 依設定的 step 評估；若 Stop 無法由 step 到達，不會為了湊整而額外執行一次。
 
-## While：條件成立時重複
+## While 迴圈（While）：條件成立時重複
 
 ```text
 檢查條件 -- 否 --> 結束
@@ -63,7 +63,7 @@ loops，但不可再包含另一個 Unlimited While。
 前景 Meters 在 Simulation 與 Live 都只使用 Single。若要每次取得一批讀值，
 或使用 Immediate、External 觸發，請將該 Instance 設為 Background。
 
-## If / Else：條件判斷
+## If／Else 分支（If / Else）：條件判斷
 
 ```text
             條件
@@ -83,7 +83,7 @@ loops，但不可再包含另一個 Unlimited While。
 
 | 操作 | 效果 |
 | --- | --- |
-| Stop Workflow | 停止整次工作流程，等待必要的安全收尾 |
+| 停止工作流程（Stop Workflow） | 停止整次工作流程，等待必要的安全收尾 |
 | Stop / Stop Loop ID | 完成當前迴圈的有效資料後退出指定迴圈，外層流程可繼續 |
 
 ### 停止整次工作流程
@@ -122,20 +122,20 @@ Simulation 或 Live 顯示 Running 時，即可按 **停止工作流程（Stop W
 迭代失敗優先於迴圈 Stop。迴圈 Stop 本身不會將整個 Run 標為 Stopped；
 最終狀態仍依一般 Workflow 成功規則判定。
 
-## Output Pages：資料分頁
+## 輸出頁面（Output Pages）：資料分頁
 
 Output step 有 name 與 Page。同一 Page 的 Outputs 形成一個 dataset 的 columns；
 不同 Pages 是獨立 datasets，nested loop 也可以擁有自己的 Page。
 
-每個 Page 綁定一個固定的 owning lexical loop path。不同 lexical loop paths 不可
-共用同名 Page。Page name 同時要符合 CSV filename stem 與 Excel worksheet name
-限制，因此兩種 export format 會套用相同的命名限制。
+- 每個 Page 綁定一個固定的 owning lexical loop path。
+- 不同 lexical loop paths 不可共用同名 Page。
+- Page name 同時要符合 CSV filename stem 與 Excel worksheet name 限制，因此兩種 export format 會套用相同的命名限制。
 
-前景每次 Meters Measure 提供一筆讀值，可供 Output、Calculation、Set Variable
-與 Assert 正常引用。只有所屬流程區段或迴圈次數成功結束，才會保存該次 Output 列；
-後續步驟失敗時，尚未保存的列會捨棄。背景讀值獨立記錄於 Capture Dataset。
+- 前景每次 Meters Measure 提供一筆讀值，可供 Output、Calculation、Set Variable 與 Assert 正常引用。
+- 只有所屬流程區段或迴圈次數成功結束，才會保存該次 Output 列； 後續步驟失敗時，尚未保存的列會捨棄。
+- 背景讀值獨立記錄於 Capture Dataset。
 
-## Show Message：顯示訊息
+## 顯示訊息（Show Message）
 
 **Show Message** step 會在 Workflow 執行時將文字寫入 Messages Panel。它唯一的用途
 就是輸出訊息：不是 Popup、不是 Assert，也不是 Output Page，因此不會為你的資料、CSV
@@ -176,7 +176,7 @@ Double: 6000
 因為 Fields 會在 step 執行當下解析，位於 For 或 While loop 內的 Show Message 一律顯示
 目前的 iteration，不會取用上一輪的值。
 
-## String Process 與 Byte Process
+## 字串處理 (String Process) 與位元組處理 (Byte Process)
 
 - 這兩個 Workflow Step 不需要 Tool Instance。
 - 每個資料參數均可使用 Fixed value、 Variable 或 Previous step result，不提供內嵌 Calculation、Elapsed time 或 Timestamp。
@@ -203,16 +203,16 @@ Double: 6000
 
 | Operation | Input String 以外的參數 | 結果 |
 |---|---|---|
-| Length | — | Number，code point 數量 |
-| Substring | Start Index、Length | String；長度 0 回傳空字串 |
-| Concat | Append | String；可附加空字串 |
-| Contains | Search | Boolean |
-| Index Of | Search | 第一個符合的索引，找不到為 -1 |
-| Replace | Search、Replacement | String；取代所有不重疊的符合項目 |
-| Trim | — | String，移除前後空白 |
-| To Upper Case | — | String |
-| To Lower Case | — | String |
-| To Number | — | Number；接受整數、小數、正負號、科學記號及前後空白 |
+| 長度 (Length) | — | Number，code point 數量 |
+| 截取 (Substring) | 起始索引（Start Index）、長度（Length） | String；長度 0 回傳空字串 |
+| 串接 (Concat) | 附加資料（Append） | String；可附加空字串 |
+| 包含 (Contains) | 搜尋資料（Search） | Boolean |
+| 搜尋索引 (Index Of) | 搜尋資料（Search） | 第一個符合的索引，找不到為 -1 |
+| 取代 (Replace) | 搜尋資料（Search）、取代文字（Replacement） | String；取代所有不重疊的符合項目 |
+| 移除前後空白 (Trim) | — | String，移除前後空白 |
+| 轉大寫 (To Upper Case) | — | String |
+| 轉小寫 (To Lower Case) | — | String |
+| 轉數值 (To Number) | — | Number；接受整數、小數、正負號、科學記號及前後空白 |
 
 空 Search String、索引超出範圍、型態錯誤、無效或非有限數值轉換，以及非零數值下溢為零，均使 Step 失敗。
 例如 `STATUS:PASS` 使用 Substring，Start Index 7、Length 4，回傳 `PASS`。
@@ -225,15 +225,15 @@ Double: 6000
 
 | Operation | Input 以外的資料參數 | 結果 |
 |---|---|---|
-| Byte Length | — | Number，Bytes 數量 |
-| Get Byte | Byte Index | Number，0～255 |
-| Get Bytes | Start Index、Byte Count | Hex String |
-| Concat | Append | Hex String |
-| Contains | Search | Boolean，只比對完整 Byte |
-| Hex to Number | Start Index、Byte Count | Number |
-| Number to Hex | Byte Count（Input 為 Number） | Hex String |
-| Hex to Text | — | UTF-8 String；無效 UTF-8 回傳 Null |
-| Text to Hex | —（Input 為 String） | UTF-8 Bytes 的 Hex String |
+| Byte 長度 (Byte Length) | — | Number，Bytes 數量 |
+| 取得 Byte (Get Byte) | Byte 索引（Byte Index） | Number，0～255 |
+| 截取 Bytes (Get Bytes) | 起始索引（Start Index）、Byte 數量（Byte Count） | Hex String |
+| 串接 (Concat) | 附加資料（Append） | Hex String |
+| 包含 (Contains) | 搜尋資料（Search） | Boolean，只比對完整 Byte |
+| Hex 轉數值（Hex to Number） | 起始索引（Start Index）、Byte 數量（Byte Count） | Number |
+| 數值轉 Hex（Number to Hex） | Byte 數量（Byte Count）（Input 為 Number） | Hex String |
+| Hex 轉文字（Hex to Text） | — | UTF-8 String；無效 UTF-8 回傳 Null |
+| 文字轉 Hex（Text to Hex） | —（Input 為 String） | UTF-8 Bytes 的 Hex String |
 
 - Hex to Number／Number to Hex 另需設定 Byte Order：MSB First (Big Endian) 或 LSB First (Little Endian)，及 Number Format：Signed 或 Unsigned。
 - 只有這兩項數值轉換限制為 1～4 Bytes；Signed 使用二補數。數值必須是選定範圍內的整數。
@@ -248,7 +248,7 @@ Double: 6000
 這些 Step 只處理已取得的資料，不組裝 Serial RX 封包、不配對 TX／RX，
 也不改變 Serial Send 能力。
 
-## Array Process：陣列處理
+## 陣列處理 (Array Process)
 
 - Array Process 是獨立於 FG/BG Interaction 的 Workflow Step。
 - 從 **Variable** 或 **Previous step result** 選取既有 Array，例如 Get Buffer Data 的 `/data`；不提供 Fixed Value Array 編輯器。
@@ -261,7 +261,7 @@ Double: 6000
 
 | Array Process 操作 | 結果 |
 | --- | --- |
-| Length | 組數；空陣列為 0 |
-| Get Item | 從 0 開始的索引所對應的元素 |
+| 長度 (Length) | 組數；空陣列為 0 |
+| 取得元素 (Get Item) | 從 0 開始的索引所對應的元素 |
 
 範例：陣列 [10, 20, 30] 的 Length 為 3；Get Item 的 Index = 1 回傳 20。

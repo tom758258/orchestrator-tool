@@ -1,4 +1,4 @@
-# Simulation 與 Live 執行
+# 模擬與真實硬體執行
 
 <!-- help-source -->
 
@@ -9,7 +9,7 @@
 | 用途 | 不操作實體硬體，測試流程 | 操作實際設備 |
 | 外部工具執行檔 | 僅需流程引用的工具 | 僅需流程引用的工具 |
 | 實體儀器及連線 | 不需要 | 使用外部工具時需要對應設備 |
-| 已儲存 Live Resource | 不需要 | 使用外部工具時需要對應連線 |
+| 已儲存真實硬體資源（Live Resource） | 不需要 | 使用外部工具時需要對應連線 |
 | 執行確認 | 不需要 Live 確認 | 必須 |
 | 啟動預設 | 是 | 否 |
 
@@ -28,7 +28,9 @@
 
 - Simulation 不使用 Live Resource，透過外部 Worker 的模擬介面執行，不應操作實體硬體。
 - Powers 保護設定與最終 Safe-Off 仍交由 powers-tool 模擬或規劃，用來驗證協調順序，不代表真實硬體已驗證。
-- Software Meters Measure 位於 Unlimited While，且無法預先推導量測筆數時，Simulation 會顯示僅適用本次執行的 **SIM Max Samples** 警告（每個受影響實例預設 1,000）。有效範圍與行為請參閱 [Workflow 步驟](../steps/workflow.zh-TW.md)的「模擬量測筆數限制」。Custom 僅供背景擷取。
+- Software Meters Measure 位於 Unlimited While，且無法預先推導量測筆數時，Simulation 會顯示僅適用本次執行的 **SIM Max Samples** 警告（每個受影響實例預設 1,000）。
+- 有效範圍與行為請參閱 [工作流程步驟](../steps/workflow.zh-TW.md)的「模擬量測筆數限制」。
+- Custom 僅供背景擷取。
 
 ## 執行真實硬體
 
@@ -62,9 +64,8 @@
 - Preflight 不會修改 Template 或自動替換成支援的通道、模式或量程。
 - 自動檢查不驗證 Workflow 引用或作用域；完整 Template 驗證只在 Validate 或 Run 執行。 Simulation 不受影響。
 
-後端在啟動 Worker、建立 Powers 當次執行的寫入授權或替換 Last Run 前，會再次檢查
-當次已保存的設定。Preflight 拒絕執行時會保留原 Last Run、結果與 Output，並顯示為
-Preflight failure，不會呈現成已執行 Workflow 的 failure。
+- 後端在啟動 Worker、建立 Powers 當次執行的寫入授權或替換 Last Run 前，會再次檢查當次已保存的設定。
+- Preflight 拒絕執行時會保留原 Last Run、結果與 Output，並顯示為 Preflight failure，不會呈現成已執行 Workflow 的 failure。
 
 ### 執行前確認
 

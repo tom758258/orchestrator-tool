@@ -53,7 +53,7 @@
   <main class="help-content" id="help-content">
 <h1>Scopes Steps</h1>
 <h2 id="scopes-steps-at-a-glance">Scopes steps at a glance</h2>
-<p>Scopes supports Foreground Simulation and Live steps and read-only Background numeric measurement. Configure its executable in Tools and add an instance in Setup. See <a href="guide-tool-setup.html">Tool Setup</a> for setup and resources, and <a href="guide-background-streaming.html">Background acquisition</a> for streaming.</p>
+<p>Scopes supports Foreground Simulation and Live steps and read-only Background numeric measurement. Configure its executable in Tools and add an instance in Setup. See <a href="guide-tool-setup.html">Tool Setup and Instances</a> for setup and resources, and <a href="guide-background-streaming.html">Background acquisition</a> for streaming.</p>
 <table>
 <thead>
 <tr>
@@ -120,7 +120,12 @@
 </tr>
 </tbody>
 </table>
-<p>Example setpoints are for illustrating Simulation, not recommendations for physical equipment. Select the target Scopes instance first; see the following sections for channel and model limits. Set/readback mismatches fail the step, as do instrument or Worker errors. See Single Wait and Measure for the normal timeout and invalid-measurement exceptions.</p>
+<ul>
+<li>Example setpoints are for illustrating Simulation, not recommendations for physical equipment.</li>
+<li>Select the target Scopes instance first; see the following sections for channel and model limits.</li>
+<li>Set/readback mismatches fail the step, as do instrument or Worker errors.</li>
+<li>See Single Wait and Measure for the normal timeout and invalid-measurement exceptions.</li>
+</ul>
 <h3 id="setpoint-sources">Setpoint sources</h3>
 <ul>
 <li>Channel Scale, Channel Offset, Horizontal Scale, Horizontal Position, and Edge Trigger Level allow only numeric <strong>Fixed value</strong>, <strong>Variable</strong>, or <strong>Calculation</strong> setpoints.</li>
@@ -193,11 +198,12 @@ and Slope must still match exactly.</p>
 <li>A Step succeeds only when its Async Job completes, and Scopes Tool may report a fallback to bare AutoScale if a selected-source command is rejected. Simulation does not verify physical waveform scaling.</li>
 </ul>
 <h2 id="scope-screenshot-format">Scope Screenshot: format</h2>
-<p>Screenshot <strong>Image Format</strong> uses offline Scopes capabilities: Simulation uses
-the default model, and Live uses the saved device model. Unsupported formats
-remain visible but disabled. A saved unsupported format is preserved with a
-warning when the model changes. If capabilities are unavailable, the editor
-shows the reason and disables new format selections.</p>
+<ul>
+<li>Screenshot <strong>Image Format</strong> uses offline Scopes capabilities: Simulation uses the default model, and Live uses the saved device model.</li>
+<li>Unsupported formats remain visible but disabled.</li>
+<li>A saved unsupported format is preserved with a warning when the model changes.</li>
+<li>If capabilities are unavailable, the editor shows the reason and disables new format selections.</li>
+</ul>
 <h2 id="scopes-file-output">Scopes File Output</h2>
 <ul>
 <li><strong>Scopes File Output</strong> in the left Workflow panel requires at least one Scopes Tool Instance in the current Template.</li>

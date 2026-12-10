@@ -187,19 +187,19 @@ Simulation does not verify physical trigger timing.</p>
 </thead>
 <tbody>
 <tr>
-<td>Worker ON</td>
+<td>Background Worker ON</td>
 <td>Start the source; optionally start Capture too</td>
 </tr>
 <tr>
-<td>Capture ON</td>
+<td>Background Capture ON</td>
 <td>Start a new dataset</td>
 </tr>
 <tr>
-<td>Capture OFF</td>
+<td>Background Capture OFF</td>
 <td>Finish the dataset without stopping the Worker</td>
 </tr>
 <tr>
-<td>Worker OFF</td>
+<td>Background Worker OFF</td>
 <td>Stop and release the source; optionally stop Capture too</td>
 </tr>
 </tbody>
@@ -355,13 +355,16 @@ FIFO/Ring modes, overflow and read rules.</p>
 <li><strong>Data summary</strong> shows Total samples, In range and Plotted, with the current sampling status.</li>
 <li>Line/Area/Column Zoom requests detail for the visible range; Scatter/Bar have no Zoom controls.</li>
 <li>Line <strong>Settings → General → Show All Raw Data</strong> displays all visible samples up to <strong>25,000</strong>.</li>
-<li>Above this limit the Chart shows no points and asks you to narrow Zoom or turn the option off. Full Dataset storage and CSV/XLSX export are unchanged.</li>
+<li>
+<p>Above this limit the Chart shows no points and asks you to narrow Zoom or turn the option off. Full Dataset storage and CSV/XLSX export are unchanged.</p>
+</li>
+<li>
+<p>Last Run Charts remain viewable and editable after removing their binding from the current Workflow.</p>
+</li>
+<li>Display settings never recreate or modify Draft bindings.</li>
+<li>With <strong>Save charts with template</strong> enabled, a Chart referring to a Background missing from the Draft prevents Template Save and identifies the Chart to fix.</li>
+<li>Remove that Chart, select a valid source, or turn off saving Charts.</li>
 </ul>
-<p>Last Run Charts remain viewable and editable after removing their binding from
-the current Workflow. Display settings never recreate or modify Draft bindings.
-With <strong>Save charts with template</strong> enabled, a Chart referring to a Background
-missing from the Draft prevents Template Save and identifies the Chart to fix.
-Remove that Chart, select a valid source, or turn off saving Charts.</p>
 <h3 id="live-monitors-and-data-quality">Live Monitors and data quality</h3>
 <ul>
 <li>When enabled in Setup, <strong>Live Monitors</strong> appears immediately below Charts as a separate expandable framed section with matching inner cards.</li>
@@ -381,11 +384,12 @@ Remove that Chart, select a valid source, or turn off saving Charts.</p>
 <li><code>no_loss_detected</code> describes the Tool's evidence, not a zero-loss guarantee.</li>
 </ul>
 <h3 id="data-retention-and-access">Data retention and access</h3>
-<p>Capture boundaries follow received event processing, not hardware sample time.
-Full captured samples stay in memory for the current run. A new run or <strong>Clear
-Last Run</strong> releases them; there is no history or recovery store.
-Capture Dataset samples do not directly feed Workflow variables, calculations,
-assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.</p>
+<ul>
+<li>Capture boundaries follow received event processing, not hardware sample time.</li>
+<li>Full captured samples stay in memory for the current run.</li>
+<li>A new run or <strong>Clear Last Run</strong> releases them; there is no history or recovery store.</li>
+<li>Capture Dataset samples do not directly feed Workflow variables, calculations, assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.</li>
+</ul>
 <h2 id="background-csv-and-manual-export">Background CSV and manual export</h2>
 <ul>
 <li><strong>CSV Export → Stream Background CSV during Capture</strong> is independent of foreground CSV. Choose All Backgrounds or one Background and its output folder. The default is <code>&lt;application folder&gt;/data</code>.</li>

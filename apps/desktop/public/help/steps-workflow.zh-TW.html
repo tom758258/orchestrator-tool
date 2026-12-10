@@ -63,29 +63,29 @@
 </thead>
 <tbody>
 <tr>
-<td>Wait</td>
+<td>等待（Wait）</td>
 <td>等待指定時間（毫秒）</td>
 <td>500 ms 等待半秒</td>
 </tr>
 <tr>
-<td>Set Variable</td>
+<td>設定變數（Set Variable）</td>
 <td>指定名稱及值來源，建立或更新變數</td>
 <td>x = 5</td>
 </tr>
 <tr>
-<td>Assert</td>
+<td>判斷條件（Assert）</td>
 <td>比較左右值；條件不成立時流程失敗</td>
 <td>比較量測值是否大於 0</td>
 </tr>
 <tr>
-<td>Output</td>
+<td>輸出（Output）</td>
 <td>選擇名稱、Page、值來源，將結果加入資料表</td>
 <td>Voltage = Measure 的量測值</td>
 </tr>
 </tbody>
 </table>
 <p>這些步驟不需要 Tool Instance；只有引用儀器步驟結果時才需要相關的量測。Assert 可提供失敗訊息。請參閱<a href="steps-input-values.zh-TW.html">輸入值與資料流</a>了解可用的值來源及比較規則。</p>
-<h2 id="for依指定範圍重複">For：依指定範圍重複</h2>
+<h2 id="for-迴圈for依指定範圍重複">For 迴圈（For）：依指定範圍重複</h2>
 <pre><code class="language-text">範例：Start = 1, Stop = 3, Step = 1
 i = 1 -&gt; Body -&gt; i = 2 -&gt; Body -&gt; i = 3 -&gt; Body -&gt; 結束
 </code></pre>
@@ -99,7 +99,7 @@ i = 1 -&gt; Body -&gt; i = 2 -&gt; Body -&gt; i = 3 -&gt; Body -&gt; 結束
 </ul>
 <p>For ranges 使用 exact decimal range semantics，而不是 floating-point tolerance。
 Range 依設定的 step 評估；若 Stop 無法由 step 到達，不會為了湊整而額外執行一次。</p>
-<h2 id="while條件成立時重複">While：條件成立時重複</h2>
+<h2 id="while-迴圈while條件成立時重複">While 迴圈（While）：條件成立時重複</h2>
 <pre><code class="language-text">檢查條件 -- 否 --&gt; 結束
     |
     是
@@ -126,7 +126,7 @@ loops，但不可再包含另一個 Unlimited While。</p>
 </ul>
 <p>前景 Meters 在 Simulation 與 Live 都只使用 Single。若要每次取得一批讀值，
 或使用 Immediate、External 觸發，請將該 Instance 設為 Background。</p>
-<h2 id="if-else條件判斷">If / Else：條件判斷</h2>
+<h2 id="ifelse-分支if-else條件判斷">If／Else 分支（If / Else）：條件判斷</h2>
 <pre><code class="language-text">            條件
           /      \
        成立      不成立
@@ -150,7 +150,7 @@ loops，但不可再包含另一個 Unlimited While。</p>
 </thead>
 <tbody>
 <tr>
-<td>Stop Workflow</td>
+<td>停止工作流程（Stop Workflow）</td>
 <td>停止整次工作流程，等待必要的安全收尾</td>
 </tr>
 <tr>
@@ -191,16 +191,22 @@ loops，但不可再包含另一個 Unlimited While。</p>
 </ol>
 <p>迭代失敗優先於迴圈 Stop。迴圈 Stop 本身不會將整個 Run 標為 Stopped；
 最終狀態仍依一般 Workflow 成功規則判定。</p>
-<h2 id="output-pages資料分頁">Output Pages：資料分頁</h2>
+<h2 id="輸出頁面output-pages資料分頁">輸出頁面（Output Pages）：資料分頁</h2>
 <p>Output step 有 name 與 Page。同一 Page 的 Outputs 形成一個 dataset 的 columns；
 不同 Pages 是獨立 datasets，nested loop 也可以擁有自己的 Page。</p>
-<p>每個 Page 綁定一個固定的 owning lexical loop path。不同 lexical loop paths 不可
-共用同名 Page。Page name 同時要符合 CSV filename stem 與 Excel worksheet name
-限制，因此兩種 export format 會套用相同的命名限制。</p>
-<p>前景每次 Meters Measure 提供一筆讀值，可供 Output、Calculation、Set Variable
-與 Assert 正常引用。只有所屬流程區段或迴圈次數成功結束，才會保存該次 Output 列；
-後續步驟失敗時，尚未保存的列會捨棄。背景讀值獨立記錄於 Capture Dataset。</p>
-<h2 id="show-message顯示訊息">Show Message：顯示訊息</h2>
+<ul>
+<li>每個 Page 綁定一個固定的 owning lexical loop path。</li>
+<li>不同 lexical loop paths 不可共用同名 Page。</li>
+<li>
+<p>Page name 同時要符合 CSV filename stem 與 Excel worksheet name 限制，因此兩種 export format 會套用相同的命名限制。</p>
+</li>
+<li>
+<p>前景每次 Meters Measure 提供一筆讀值，可供 Output、Calculation、Set Variable 與 Assert 正常引用。</p>
+</li>
+<li>只有所屬流程區段或迴圈次數成功結束，才會保存該次 Output 列； 後續步驟失敗時，尚未保存的列會捨棄。</li>
+<li>背景讀值獨立記錄於 Capture Dataset。</li>
+</ul>
+<h2 id="顯示訊息show-message">顯示訊息（Show Message）</h2>
 <p><strong>Show Message</strong> step 會在 Workflow 執行時將文字寫入 Messages Panel。它唯一的用途
 就是輸出訊息：不是 Popup、不是 Assert，也不是 Output Page，因此不會為你的資料、CSV
 或 Charts 增加欄位。</p>
@@ -264,7 +270,7 @@ Double: 6000
 </code></pre>
 <p>因為 Fields 會在 step 執行當下解析，位於 For 或 While loop 內的 Show Message 一律顯示
 目前的 iteration，不會取用上一輪的值。</p>
-<h2 id="string-process-與-byte-process">String Process 與 Byte Process</h2>
+<h2 id="字串處理-string-process-與位元組處理-byte-process">字串處理 (String Process) 與位元組處理 (Byte Process)</h2>
 <ul>
 <li>這兩個 Workflow Step 不需要 Tool Instance。</li>
 <li>每個資料參數均可使用 Fixed value、 Variable 或 Previous step result，不提供內嵌 Calculation、Elapsed time 或 Timestamp。</li>
@@ -296,52 +302,52 @@ Double: 6000
 </thead>
 <tbody>
 <tr>
-<td>Length</td>
+<td>長度 (Length)</td>
 <td>—</td>
 <td>Number，code point 數量</td>
 </tr>
 <tr>
-<td>Substring</td>
-<td>Start Index、Length</td>
+<td>截取 (Substring)</td>
+<td>起始索引（Start Index）、長度（Length）</td>
 <td>String；長度 0 回傳空字串</td>
 </tr>
 <tr>
-<td>Concat</td>
-<td>Append</td>
+<td>串接 (Concat)</td>
+<td>附加資料（Append）</td>
 <td>String；可附加空字串</td>
 </tr>
 <tr>
-<td>Contains</td>
-<td>Search</td>
+<td>包含 (Contains)</td>
+<td>搜尋資料（Search）</td>
 <td>Boolean</td>
 </tr>
 <tr>
-<td>Index Of</td>
-<td>Search</td>
+<td>搜尋索引 (Index Of)</td>
+<td>搜尋資料（Search）</td>
 <td>第一個符合的索引，找不到為 -1</td>
 </tr>
 <tr>
-<td>Replace</td>
-<td>Search、Replacement</td>
+<td>取代 (Replace)</td>
+<td>搜尋資料（Search）、取代文字（Replacement）</td>
 <td>String；取代所有不重疊的符合項目</td>
 </tr>
 <tr>
-<td>Trim</td>
+<td>移除前後空白 (Trim)</td>
 <td>—</td>
 <td>String，移除前後空白</td>
 </tr>
 <tr>
-<td>To Upper Case</td>
+<td>轉大寫 (To Upper Case)</td>
 <td>—</td>
 <td>String</td>
 </tr>
 <tr>
-<td>To Lower Case</td>
+<td>轉小寫 (To Lower Case)</td>
 <td>—</td>
 <td>String</td>
 </tr>
 <tr>
-<td>To Number</td>
+<td>轉數值 (To Number)</td>
 <td>—</td>
 <td>Number；接受整數、小數、正負號、科學記號及前後空白</td>
 </tr>
@@ -363,47 +369,47 @@ Double: 6000
 </thead>
 <tbody>
 <tr>
-<td>Byte Length</td>
+<td>Byte 長度 (Byte Length)</td>
 <td>—</td>
 <td>Number，Bytes 數量</td>
 </tr>
 <tr>
-<td>Get Byte</td>
-<td>Byte Index</td>
+<td>取得 Byte (Get Byte)</td>
+<td>Byte 索引（Byte Index）</td>
 <td>Number，0～255</td>
 </tr>
 <tr>
-<td>Get Bytes</td>
-<td>Start Index、Byte Count</td>
+<td>截取 Bytes (Get Bytes)</td>
+<td>起始索引（Start Index）、Byte 數量（Byte Count）</td>
 <td>Hex String</td>
 </tr>
 <tr>
-<td>Concat</td>
-<td>Append</td>
+<td>串接 (Concat)</td>
+<td>附加資料（Append）</td>
 <td>Hex String</td>
 </tr>
 <tr>
-<td>Contains</td>
-<td>Search</td>
+<td>包含 (Contains)</td>
+<td>搜尋資料（Search）</td>
 <td>Boolean，只比對完整 Byte</td>
 </tr>
 <tr>
-<td>Hex to Number</td>
-<td>Start Index、Byte Count</td>
+<td>Hex 轉數值（Hex to Number）</td>
+<td>起始索引（Start Index）、Byte 數量（Byte Count）</td>
 <td>Number</td>
 </tr>
 <tr>
-<td>Number to Hex</td>
-<td>Byte Count（Input 為 Number）</td>
+<td>數值轉 Hex（Number to Hex）</td>
+<td>Byte 數量（Byte Count）（Input 為 Number）</td>
 <td>Hex String</td>
 </tr>
 <tr>
-<td>Hex to Text</td>
+<td>Hex 轉文字（Hex to Text）</td>
 <td>—</td>
 <td>UTF-8 String；無效 UTF-8 回傳 Null</td>
 </tr>
 <tr>
-<td>Text to Hex</td>
+<td>文字轉 Hex（Text to Hex）</td>
 <td>—（Input 為 String）</td>
 <td>UTF-8 Bytes 的 Hex String</td>
 </tr>
@@ -420,7 +426,7 @@ Double: 6000
 <p>對 <code>1234</code>，MSB First 回傳 4660，LSB First 回傳 13330。</p>
 <p>這些 Step 只處理已取得的資料，不組裝 Serial RX 封包、不配對 TX／RX，
 也不改變 Serial Send 能力。</p>
-<h2 id="array-process陣列處理">Array Process：陣列處理</h2>
+<h2 id="陣列處理-array-process">陣列處理 (Array Process)</h2>
 <ul>
 <li>Array Process 是獨立於 FG/BG Interaction 的 Workflow Step。</li>
 <li>從 <strong>Variable</strong> 或 <strong>Previous step result</strong> 選取既有 Array，例如 Get Buffer Data 的 <code>/data</code>；不提供 Fixed Value Array 編輯器。</li>
@@ -439,11 +445,11 @@ Double: 6000
 </thead>
 <tbody>
 <tr>
-<td>Length</td>
+<td>長度 (Length)</td>
 <td>組數；空陣列為 0</td>
 </tr>
 <tr>
-<td>Get Item</td>
+<td>取得元素 (Get Item)</td>
 <td>從 0 開始的索引所對應的元素</td>
 </tr>
 </tbody>

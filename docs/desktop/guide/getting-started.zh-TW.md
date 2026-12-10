@@ -63,7 +63,7 @@ Orchestrator Tool（圖形介面）
 | Template（範本） | 可儲存、再次使用的工具設定與工作流程，不包含本機執行檔路徑或量測結果。 |
 | Worker | 由 Orchestrator 啟動的外部工具程序，負責執行儀器操作，不需要手動啟動。 |
 | Properties（屬性）／Sequence（序列） | 編輯所選步驟的參數／排列工作流程步驟。 |
-| Live Device（即時裝置）／Live Resource（實體儀器連線） | 設備設定區塊／本機已儲存的實際連線。 |
+| Live Device（即時裝置）／Live Resource（真實硬體資源） | 設備設定區塊／本機已儲存的實際連線。 |
 | Foreground（前景）／Background（背景） | 依工作流程順序執行步驟／獨立持續取得資料。 |
 | Capture（擷取）／Dataset（資料集） | 記錄背景資料／一次擷取形成的資料集合。 |
 | Previous Step Result（先前步驟結果） | 使用較早步驟回傳的欄位作為參數或輸出資料。 |
@@ -75,9 +75,12 @@ Orchestrator Tool（圖形介面）
 
 1. 將 Orchestrator Tool 及相容的 Meters Tool 發行包分別完整解壓縮。開啟 `Orchestrator Tool.exe`。
 2. 在 **工具（Tools）** 選擇 Meters，按 **加入工具（Add Tool）**，選取 `meters-tool.exe`，確認檔案可用且相容。
-3. 在 **設定（Setup）** 按 **新增工具實例（Add Tool Instance）** 加入 Meters。選擇 **直流電壓（DC Voltage）**、自動量程（Auto），保持背景擷取關閉。NPLC 設為 1、自動歸零（Auto Zero）設為開啟（On）（新實例的預設值）；前景量測使用單次（Single）。其他選用欄位保持預設，不需要設定 Live Device。
+3. 在 **設定（Setup）** 按 **新增工具實例（Add Tool Instance）** 加入 Meters，設定如下：
+    - 量測：**直流電壓（DC Voltage）**；量程：自動（Auto）。
+    - 保持背景擷取關閉，NPLC 設為 1，自動歸零（Auto Zero）設為開啟（On）（新實例的預設值）。
+    - 前景量測使用單次（Single）；其他選用欄位保持預設，不需要設定即時裝置（Live Device）。
 4. 在 **工作流程（Workflow）** 左側步驟清單選擇 Meters 的 **電表量測（Meter Measure）**，按 **新增步驟（Add Step）**。在屬性選擇剛新增的 Meters 實例，再於後方新增 **輸出（Output）** 步驟。
-5. 在 Output 屬性設定名稱（例如 `Voltage`）與 Page（例如 `Results`），來源選擇 **Previous step result**，指定前面的電表量測步驟，再選擇 **數值（Value）** 結果。
+5. 在輸出（Output）屬性設定名稱（例如 `Voltage`）與頁面（Page，例如 `Results`），來源選擇 **先前步驟結果（Previous step result）**，指定前面的電表量測步驟，再選擇 **數值（Value）** 結果。
 6. 保持 **模擬（Simulation）** 模式，按 **驗證（Validate）** 檢查範本，再按 **執行模擬（Run Simulation）**。
 7. 開啟 **輸出（Output）** 頁籤，確認執行成功，並在前景輸出（Foreground Output）選取 Results 頁面：應有一筆資料，Voltage 欄為數值。實際數值依模擬器而定，不是實體儀器電壓。
 8. 執行結束後可將資料匯出成 CSV 或 XLSX。使用 **儲存範本（Save Template）** 保存可重複使用的流程，而不是量測結果。

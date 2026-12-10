@@ -4,7 +4,7 @@
 
 ## Power supply steps at a glance
 
-Powers supports Foreground Simulation and Live steps, not Background acquisition. Configure its executable in Tools and add an instance in Setup; see [Tool Setup](../guide/tool-setup.md) for protection and connection settings.
+Powers supports Foreground Simulation and Live steps, not Background acquisition. Configure its executable in Tools and add an instance in Setup; see [Tool Setup and Instances](../guide/tool-setup.md) for protection and connection settings.
 
 | Step | Main parameters | Result / purpose |
 | --- | --- | --- |

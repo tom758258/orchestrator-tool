@@ -6,11 +6,11 @@
 
 | 區域 | 可以查看什麼 |
 | --- | --- |
-| Last Run Execution Results | 步驟執行狀態及錯誤 |
-| Messages | Show Message 文字訊息 |
-| Charts / Live Monitors | 圖表及即時監看 |
-| Foreground Output | 前景的 Output Page、統計及資料 |
-| Background Output | 背景 Capture Dataset、統計及資料 |
+| 上次執行的步驟結果（Last Run Execution Results） | 步驟執行狀態及錯誤 |
+| 訊息（Messages） | 顯示訊息（Show Message）文字訊息 |
+| 圖表（Charts） / 即時監視器（Live Monitors） | 圖表及即時監看 |
+| 前景輸出（Foreground Output） | 前景的輸出頁面（Output Page）、統計及資料 |
+| 背景輸出（Background Output） | 背景擷取資料集（Capture Dataset）、統計及資料 |
 
 Last Run 是本次結果的工作區。執行記錄及資料列以最新在前排列；Messages 則依產生順序顯示。已啟用的即時監視器位於圖表下方。
 
@@ -29,10 +29,10 @@ Desktop 只在記憶體保留一筆 **Last Run**，沒有歷史紀錄或資料�
 
 | 區域 | 選擇及匯出 |
 | --- | --- |
-| Foreground Output | Source 卡片選擇 Output Page，更新 Summary、Output Data 及匯出範圍。 |
-| Background Output | Source 卡片選擇 Background、Capture Dataset，並顯示 Worker 狀態。每頁 100 筆，超過才顯示分頁。 |
+| 前景輸出（Foreground Output） | 來源（Source）卡片選擇輸出頁面（Output Page），更新摘要（Summary）、輸出資料（Output Data）及匯出範圍。 |
+| 背景輸出（Background Output） | 來源（Source）卡片選擇 Background、擷取資料集（Capture Dataset），並顯示 Worker 狀態。每頁 100 筆，超過才顯示分頁。 |
 
-兩區的匯出選項均在 Output Data 下方的 Export settings。前景依範圍選檔案或資料夾；背景固定選目的資料夾，匯出所選或全部資料集的完整內容，而非僅畫面當頁。背景匯出按鈕依所選格式顯示名稱。
+兩區的匯出選項均在輸出資料（Output Data）下方的匯出設定（Export settings）。前景依範圍選檔案或資料夾；背景固定選目的資料夾，匯出所選或全部資料集的完整內容，而非僅畫面當頁。背景匯出按鈕依所選格式顯示名稱。
 
 前景與背景共用 Auto、Fixed、Raw 數字顯示設定，不改變資料及匯出精度。背景統計只顯示資料集已有的數值，Scopes 保留 Valid／Invalid，Serial RX 顯示事件與位元組數量。前景頁面與背景資料集分開選擇。
 
@@ -42,11 +42,12 @@ Charts、Live Monitors（有啟用才顯示）、Foreground Output、Background 
 
 圖表收合時仍顯示 **將圖表儲存於範本（Save charts with template）** 與圖表數量。
 
-**Last Run Execution Results** 與 **Messages** 的標題右側各有 `+ / −` 控制。兩者
-預設皆為展開，且可各自獨立收合，互不影響。收合只改變顯示內容：不會移除 execution
-資料、不會停止 run，也不會清除結果。重新展開後會回到原本的結果清單位置。
+- **上次執行的步驟結果（Last Run Execution Results）** 與 **訊息（Messages）** 的標題右側各有 `+ / −` 控制。
+- 兩者預設皆為展開，且可各自獨立收合，互不影響。
+- 收合只改變顯示內容：不會移除 execution 資料、不會停止 run，也不會清除結果。
+- 重新展開後會回到原本的結果清單位置。
 
-**Last Run Execution Results** 收合後仍保留標題、Execution Mode badge 與 execution
+**上次執行的步驟結果（Last Run Execution Results）** 收合後仍保留標題、Execution Mode badge 與 execution
 數量摘要；execution 清單與 Newer / Older 分頁會隱藏，直到再次展開。
 
 ### 如何閱讀錯誤訊息

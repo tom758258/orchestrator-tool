@@ -4,7 +4,7 @@
 
 ## Scopes steps at a glance
 
-Scopes supports Foreground Simulation and Live steps and read-only Background numeric measurement. Configure its executable in Tools and add an instance in Setup. See [Tool Setup](../guide/tool-setup.md) for setup and resources, and [Background acquisition](../guide/background-streaming.md) for streaming.
+Scopes supports Foreground Simulation and Live steps and read-only Background numeric measurement. Configure its executable in Tools and add an instance in Setup. See [Tool Setup and Instances](../guide/tool-setup.md) for setup and resources, and [Background acquisition](../guide/background-streaming.md) for streaming.
 
 | Step | Main parameters | Result / example |
 | --- | --- | --- |
@@ -20,7 +20,10 @@ Scopes supports Foreground Simulation and Live steps and read-only Background nu
 | Scope Screenshot | Image Format | Save instrument image; e.g. supported PNG. |
 | Scope AutoScale | Optional Source Channels, Acquire Mode, Channels Mode | Wait for automatic adjustment; specified Keysight models only. |
 
-Example setpoints are for illustrating Simulation, not recommendations for physical equipment. Select the target Scopes instance first; see the following sections for channel and model limits. Set/readback mismatches fail the step, as do instrument or Worker errors. See Single Wait and Measure for the normal timeout and invalid-measurement exceptions.
+- Example setpoints are for illustrating Simulation, not recommendations for physical equipment.
+- Select the target Scopes instance first; see the following sections for channel and model limits.
+- Set/readback mismatches fail the step, as do instrument or Worker errors.
+- See Single Wait and Measure for the normal timeout and invalid-measurement exceptions.
 
 ### Setpoint sources
 
@@ -97,11 +100,10 @@ The Single Wait Result selector shows comparison types and values: Outcome is St
 
 ## Scope Screenshot: format
 
-Screenshot **Image Format** uses offline Scopes capabilities: Simulation uses
-the default model, and Live uses the saved device model. Unsupported formats
-remain visible but disabled. A saved unsupported format is preserved with a
-warning when the model changes. If capabilities are unavailable, the editor
-shows the reason and disables new format selections.
+- Screenshot **Image Format** uses offline Scopes capabilities: Simulation uses the default model, and Live uses the saved device model.
+- Unsupported formats remain visible but disabled.
+- A saved unsupported format is preserved with a warning when the model changes.
+- If capabilities are unavailable, the editor shows the reason and disables new format selections.
 
 ## Scopes File Output
 

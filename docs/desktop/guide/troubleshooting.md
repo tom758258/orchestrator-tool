@@ -86,7 +86,7 @@ WebView2 is installed and up to date.
 
 ### Electronic Load OFF unconfirmed
 
-Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See [Run Simulation and Live](execution.md) for cleanup feedback and [Tool Setup](tool-setup.md) for protection and VON settings.
+Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See [Run Simulation and Live](execution.md) for cleanup feedback and [Tool Setup and Instances](tool-setup.md) for protection and VON settings.
 
 ## Safety notes
 

@@ -70,8 +70,8 @@
 <td>執行檔是否已搬移</td>
 </tr>
 <tr>
-<td>Live Resource 遺失／未儲存／重複</td>
-<td>Setup 的連線位址及 Save Resource</td>
+<td>真實硬體資源（Live Resource）遺失／未儲存／重複</td>
+<td>Setup 的連線位址及儲存資源（Save Resource）</td>
 </tr>
 <tr>
 <td>Simulation 要求筆數</td>
@@ -79,7 +79,7 @@
 </tr>
 <tr>
 <td>Electronic Load 找不到 ASRL</td>
-<td>System VISA、授權的連接埠、支援合併搜尋的新版 EXE</td>
+<td>系統 VISA（System VISA）、授權的連接埠、支援合併搜尋的新版 EXE</td>
 </tr>
 <tr>
 <td>Electronic Load 無法確認 OFF</td>
@@ -105,7 +105,7 @@
 <p>執行檔的 Manifest 可能回報錯誤的工具識別碼（Tool ID），或 Worker 介面不相容。請選擇對應工具的 CLI／Worker 執行檔，確認版本。</p>
 <h3 id="執行檔不存在或不是檔案">執行檔不存在或不是檔案</h3>
 <p>已儲存的路徑不存在，或指向的不是檔案。按 <strong>變更路徑…（Change Path...）</strong> 選擇目前的執行檔；程式不會自行搜尋替代檔案。</p>
-<h3 id="未設定-live-resource">未設定 Live Resource</h3>
+<h3 id="未設定真實硬體資源live-resource">未設定真實硬體資源（Live Resource）</h3>
 <p>在 <strong>設定（Setup）</strong> 為工作流程使用的工具實例選擇或輸入實體連線位址，並在真實硬體執行前儲存。</p>
 <h3 id="實體連線設定尚未儲存">實體連線設定尚未儲存</h3>
 <p>按 <strong>儲存資源（Save Resource）</strong> 後重新開始 Live，讓確認視窗使用已保存的後端、位址與設備識別資訊。切換後端會清空草稿，請重新列出或輸入位址再儲存。</p>
@@ -137,7 +137,10 @@
 <h3 id="即時-csv-寫入失敗">即時 CSV 寫入失敗</h3>
 <p>CSV 建立、寫入或最後寫入緩衝資料失敗，會使流程失敗並執行安全收尾。已提交的資料列、收到的背景樣本及部分 CSV 仍可查看及手動匯出。</p>
 <h3 id="缺少-webview2">缺少 WebView2</h3>
-<p>在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。</p>
+<ul>
+<li>在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。</li>
+<li>如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。</li>
+</ul>
 <h3 id="electronic-load-找不到-asrl-資源">Electronic Load 找不到 ASRL 資源</h3>
 <ul>
 <li>確認使用 System VISA，且連接埠已獲授權。</li>
@@ -145,7 +148,11 @@
 <li>若搜尋未完整完成，先查看已取得的結果及錯誤提示。選取設備後按 <strong>儲存資源（Save Resource）</strong> 重新識別。</li>
 </ul>
 <h3 id="electronic-load-無法確認-off">Electronic Load 無法確認 OFF</h3>
-<p>不要將 Stop 或 Worker 結束視為 OFF。請獨立確認負載的實體狀態，或使用獨立切斷措施。安全收尾回饋請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>；保護與 VON 設定請參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>。</p>
+<ul>
+<li>不要將 Stop 或 Worker 結束視為 OFF。</li>
+<li>請獨立確認負載的實體狀態，或使用獨立切斷措施。</li>
+<li>安全收尾回饋請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>；保護與 VON 設定請參閱 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a>。</li>
+</ul>
 <h2 id="安全注意事項">安全注意事項</h2>
 <ul>
 <li>真實硬體（Live）模式可能影響已連線的設備。</li>

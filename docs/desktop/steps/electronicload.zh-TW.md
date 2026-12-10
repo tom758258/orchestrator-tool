@@ -10,7 +10,7 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 
 1. 在 **工具（Tools）** 註冊完整解壓縮後的 `electronicload-tool.exe`，保留發行包內全部檔案。
 2. 在 **設定（Setup）** 新增 Electronic Load 實例，可新增多個。
-3. 如需保護、平均次數、VON 或實體連線，參閱 [Tool Setup](../guide/tool-setup.zh-TW.md)。模擬不需實體設備。
+3. 如需保護、平均次數、VON 或實體連線，參閱 [工具設定與實例](../guide/tool-setup.zh-TW.md)。模擬不需實體設備。
 4. 在工作流程加入步驟，於屬性選擇目標實例。
 
 | 步驟 | 主要參數 | 結果／用途 |
@@ -51,7 +51,8 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 - CC 斜率須成對設定。步驟會驗證儀器回讀；不支援的設定或回讀失敗會使步驟失敗。
 - 實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。
 
-設定負載成功後，可在 **先前步驟結果（Previous Step Result）** 選擇 **負載輸入狀態（Input State）**（`/input_state`）。步驟也會回傳已驗證的各模式設定；如需另外讀取目前負載組態，使用負載設定回讀（Load Readback）。
+- 設定負載成功後，可在 **先前步驟結果（Previous step result）** 選擇 **負載輸入狀態（Input State）**（`/input_state`）。
+- 步驟也會回傳已驗證的各模式設定；如需另外讀取目前負載組態，使用負載設定回讀（Load Readback）。
 
 ## 開啟／關閉負載輸入（Load Input ON / OFF）
 
@@ -60,13 +61,13 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 | Load Input ON | 明確要求 ON 並確認狀態；實機需已確認包含該實例 ON 步驟的執行 |
 | Load Input OFF | 明確要求 OFF 並確認狀態 |
 
-兩個步驟皆回傳已確認的 **負載輸入狀態（Input State）**（`/input_state`，ON 或 OFF），可在 **先前步驟結果（Previous Step Result）** 選擇。步驟本身會確認狀態，不需額外加入 Assert 才能確認執行結果。
+兩個步驟皆回傳已確認的 **負載輸入狀態（Input State）**（`/input_state`，ON 或 OFF），可在 **先前步驟結果（Previous step result）** 選擇。步驟本身會確認狀態，不需額外加入 Assert 才能確認執行結果。
 
 > **警告：** CR-LED 啟用時，實機不能開啟負載輸入。請先確認電源、待測物限制及獨立切斷措施。無法確認 OFF 時，不得僅憑 Stop 判定設備安全。
 
 ## 電子負載量測（Load Measure）
 
-取得一筆電壓、電流、功率數值。從 **先前步驟結果（Previous Step Result）** 選擇量測欄位：
+取得一筆電壓、電流、功率數值。從 **先前步驟結果（Previous step result）** 選擇量測欄位：
 
 | 結果欄位（介面名稱） | 單位 | 結果路徑 |
 | --- | --- | --- |
@@ -86,7 +87,9 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 
 ## 負載保護狀態（Load Protection Status）
 
-讀取 `/input_state`、保護條件（`/condition`）及保護設定（`/settings`）。此步驟不會清除保護或消耗保護事件；保護條件與步驟執行失敗是不同概念。若需清除保護，依 [Tool Setup](../guide/tool-setup.zh-TW.md) 的手動操作執行。
+- 讀取 `/input_state`、保護條件（`/condition`）及保護設定（`/settings`）。
+- 此步驟不會清除保護或消耗保護事件；保護條件與步驟執行失敗是不同概念。
+- 若需清除保護，依 [工具設定與實例](../guide/tool-setup.zh-TW.md) 的手動操作執行。
 
 ## 模擬範例與資料輸出
 
@@ -99,5 +102,5 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 ## 使用限制與安全
 
 - 控制型或套用寫入設定的實例須從已確認 Input OFF 開始。純唯讀實例可讀取既有負載並維持原狀。
-- 保護狀態、平均次數、VON 等手動設定與診斷請參閱 [Tool Setup](../guide/tool-setup.zh-TW.md)。
+- 保護狀態、平均次數、VON 等手動設定與診斷請參閱 [工具設定與實例](../guide/tool-setup.zh-TW.md)。
 - 正常結束、停止與失敗的安全收尾，以及 OFF 未確認時的處理請參閱[模擬與真實硬體執行](../guide/execution.zh-TW.md)。

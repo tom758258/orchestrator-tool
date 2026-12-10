@@ -82,10 +82,10 @@ Simulation does not verify physical trigger timing.
 
 | Step | Purpose |
 | --- | --- |
-| Worker ON | Start the source; optionally start Capture too |
-| Capture ON | Start a new dataset |
-| Capture OFF | Finish the dataset without stopping the Worker |
-| Worker OFF | Stop and release the source; optionally stop Capture too |
+| Background Worker ON | Start the source; optionally start Capture too |
+| Background Capture ON | Start a new dataset |
+| Background Capture OFF | Finish the dataset without stopping the Worker |
+| Background Worker OFF | Stop and release the source; optionally stop Capture too |
 
 Example: Worker ON (Capture ON enabled) → Wait → Capture OFF → Worker OFF (simultaneous Capture OFF disabled). Respect the configured finite count; use Stop Workflow if you need to end early.
 
@@ -189,11 +189,10 @@ Foreground retains all existing chart types.
 - Line **Settings → General → Show All Raw Data** displays all visible samples up to **25,000**.
 - Above this limit the Chart shows no points and asks you to narrow Zoom or turn the option off. Full Dataset storage and CSV/XLSX export are unchanged.
 
-Last Run Charts remain viewable and editable after removing their binding from
-the current Workflow. Display settings never recreate or modify Draft bindings.
-With **Save charts with template** enabled, a Chart referring to a Background
-missing from the Draft prevents Template Save and identifies the Chart to fix.
-Remove that Chart, select a valid source, or turn off saving Charts.
+- Last Run Charts remain viewable and editable after removing their binding from the current Workflow.
+- Display settings never recreate or modify Draft bindings.
+- With **Save charts with template** enabled, a Chart referring to a Background missing from the Draft prevents Template Save and identifies the Chart to fix.
+- Remove that Chart, select a valid source, or turn off saving Charts.
 
 ### Live Monitors and data quality
 
@@ -212,11 +211,10 @@ Remove that Chart, select a valid source, or turn off saving Charts.
 
 ### Data retention and access
 
-Capture boundaries follow received event processing, not hardware sample time.
-Full captured samples stay in memory for the current run. A new run or **Clear
-Last Run** releases them; there is no history or recovery store.
-Capture Dataset samples do not directly feed Workflow variables, calculations,
-assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.
+- Capture boundaries follow received event processing, not hardware sample time.
+- Full captured samples stay in memory for the current run.
+- A new run or **Clear Last Run** releases them; there is no history or recovery store.
+- Capture Dataset samples do not directly feed Workflow variables, calculations, assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.
 
 ## Background CSV and manual export
 

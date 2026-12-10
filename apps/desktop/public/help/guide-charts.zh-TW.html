@@ -84,56 +84,56 @@
 </thead>
 <tbody>
 <tr>
-<td>Line</td>
+<td>折線圖（Line）</td>
 <td>依次數觀察變化</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td>XY Scatter</td>
+<td>XY 散佈圖（XY Scatter）</td>
 <td>比較 X / Y 的關係</td>
 <td>—</td>
 <td>—</td>
 <td>✓</td>
 </tr>
 <tr>
-<td>Column</td>
+<td>直條圖（Column）</td>
 <td>直向長條比較</td>
 <td>—</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td>Area</td>
+<td>面積圖（Area）</td>
 <td>填色顯示變化趨勢</td>
 <td>—</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td>Bar</td>
+<td>橫條圖（Bar）</td>
 <td>水平長條比較</td>
 <td>—</td>
 <td>—</td>
 <td>✓</td>
 </tr>
 <tr>
-<td>Combo</td>
+<td>組合圖（Combo）</td>
 <td>混合長條與折線</td>
 <td>—</td>
 <td>✓</td>
 <td>—</td>
 </tr>
 <tr>
-<td>Histogram</td>
+<td>直方圖（Histogram）</td>
 <td>數值分布</td>
 <td>—</td>
 <td>—</td>
 <td>—</td>
 </tr>
 <tr>
-<td>Box &amp; Whisker</td>
+<td>盒鬚圖（Box &amp; Whisker）</td>
 <td>分布範圍與離群值</td>
 <td>—</td>
 <td>—</td>
@@ -210,7 +210,7 @@
 </tr>
 </tbody>
 </table>
-<h2 id="workflow-chart-options">Workflow Chart Options</h2>
+<h2 id="workflow-圖表選項chart-options">Workflow 圖表選項（Chart Options）</h2>
 <table>
 <thead>
 <tr>
@@ -221,32 +221,32 @@
 </thead>
 <tbody>
 <tr>
-<td>Preserve Significant Changes</td>
+<td>保留顯著變化（Preserve Significant Changes）</td>
 <td>降採樣時額外保留明顯變化</td>
 <td>下一次 Run</td>
 </tr>
 <tr>
-<td>Show Significant Change Markers</td>
+<td>顯示顯著變化標記（Show Significant Change Markers）</td>
 <td>標示符合門檻的代表點</td>
 <td>下一次 Run</td>
 </tr>
 <tr>
-<td>Fit Data</td>
+<td>符合資料範圍（Fit Data）</td>
 <td>自動 Y 軸貼近資料範圍</td>
 <td>下一次 Run</td>
 </tr>
 <tr>
-<td>Show All Raw Data（每張圖的 Settings）</td>
+<td>顯示所有原始資料（Show All Raw Data）（每張圖的設定）</td>
 <td>顯示可視範圍的全部已載入資料</td>
 <td>立即生效</td>
 </tr>
 </tbody>
 </table>
-<p>前三項只適用 Line，預設關閉，不保存於範本；最後一項是圖表自己的設定。</p>
+<p>前三項只適用折線圖（Line），預設關閉，不保存於範本；最後一項是圖表自己的設定。</p>
 <ul>
-<li>Chart Options 位於 Workflow 左側窄欄的 <strong>CSV Export</strong> 正下方。</li>
-<li>最外層 <strong>Chart Options</strong>、其中的 <strong>Sampling</strong> 與 <strong>Y-axis</strong> 都能彼此獨立展開或收合。</li>
-<li>程式啟動時，<strong>Chart Options</strong> 預設收合，內部的 <strong>Sampling</strong> 與 <strong>Y-axis</strong> 各自預設展開。收合只會隱藏控制項，不會改變其設定值。</li>
+<li>圖表選項（Chart Options）位於 Workflow 左側窄欄的 <strong>CSV 匯出（CSV Export）</strong> 正下方。</li>
+<li>最外層 <strong>圖表選項（Chart Options）</strong>、其中的 <strong>取樣（Sampling）</strong> 與 <strong>Y-axis</strong> 都能彼此獨立展開或收合。</li>
+<li>程式啟動時，<strong>圖表選項（Chart Options）</strong> 預設收合，內部的 <strong>取樣（Sampling）</strong> 與 <strong>Y-axis</strong> 各自預設展開。收合只會隱藏控制項，不會改變其設定值。</li>
 </ul>
 <h3 id="進階降採樣及明顯變化">進階：降採樣及明顯變化</h3>
 <ul>
@@ -272,14 +272,18 @@ Simulation 與 Live 都會停用 Run。0 變成非 0 視為 100%，0 變成 0 �
 <li><strong>Y-axis</strong> 區塊提供 <strong>Fit Data</strong>，預設關閉，並可用於 Simulation 與 Live Line Chart。</li>
 <li>Fit Data 關閉時，Auto Y-axis 維持目前行為，範圍可能包含 0；開啟後， Auto Y-axis 會依繪圖資料範圍縮放，不再強制把 0 納入顯示，因此較容易觀察帶有 offset 的小幅變化。</li>
 <li>Chart Settings 中手動指定的 Y-axis <strong>Minimum</strong>／<strong>Maximum</strong> 仍照常套用。</li>
-<li>Fit Data 不改變非 Line chart type。</li>
+<li>
+<p>Fit Data 不改變非 Line chart type。</p>
+</li>
+<li>
+<p>Sampling 控制項與 Fit Data 都會在 RUN 開始時建立快照，Last Run 沿用該次設定。</p>
+</li>
+<li>它們都是 Desktop session 選項，不寫入 Template。</li>
+<li>RUN 後修改這些控制項不會立即改變目前的 Last Run 圖形；需重新執行才會套用新的設定。</li>
 </ul>
-<p>Sampling 控制項與 Fit Data 都會在 RUN 開始時建立快照，Last Run 沿用該次設定。
-它們都是 Desktop session 選項，不寫入 Template。RUN 後修改這些控制項不會立即
-改變目前的 Last Run 圖形；需重新執行才會套用新的設定。</p>
 <h3 id="顯示原始資料與效能警告">顯示原始資料與效能警告</h3>
 <ul>
-<li>Line Chart 可在 <strong>Chart Settings → General → Show All Raw Data</strong>（預設關閉） 繞過繪圖降採樣，顯示 X 軸可見範圍內所有已載入 Raw Data（如有資料，另含兩端各一筆裁切銜接點）；每張 Chart 獨立設定，立即生效，不需要重新 RUN。</li>
+<li>Line Chart 可在 <strong>圖表設定（Chart Settings） → 一般（General） → 顯示所有原始資料（Show All Raw Data）</strong>（預設關閉）繞過繪圖降採樣，顯示 X 軸可見範圍內所有已載入 Raw Data（如有資料，另含兩端各一筆裁切銜接點）；每張 Chart 獨立設定，立即生效，不需要重新 RUN。</li>
 <li>若該 RUN 啟用專用 Marker，仍可顯示異常標示。</li>
 <li>顯示全部資料可能降低 Desktop 繪圖效能，尤其 LIVE 執行中可能導致畫面卡頓或暫時無回應。</li>
 <li>上述顯示選項不修改原始結果、CSV/XLSX 匯出，也不影響非 Line Chart。</li>
@@ -287,8 +291,8 @@ Simulation 與 Live 都會停用 Run。0 變成非 0 視為 100%，0 變成 0 �
 <h2 id="各圖型的詳細設定">各圖型的詳細設定</h2>
 <ul>
 <li>Execution 執行中只有 <strong>Line</strong> 支援即時更新。</li>
-<li>Execution 停止後，只要有 committed numeric rows，即使 run 失敗，也可在 <strong>Settings → General → Chart type</strong> 選擇 <strong>Line</strong>、<strong>XY Scatter</strong>、<strong>Column</strong>、<strong>Area</strong>、<strong>Bar</strong>、<strong>Combo</strong>、<strong>Histogram</strong> 或 <strong>Box &amp; Whisker</strong>。</li>
-<li>Line 顯示 Iteration 趨勢；Area 在折線下填色；Column 使用垂直分組長條；Bar 使用水平分組長條；XY Scatter 用來比較數值 X 與 Y 的關係。</li>
+<li>Execution 停止後，只要有 committed numeric rows，即使 run 失敗，也可在 <strong>設定（Settings） → 一般（General） → 圖表類型（Chart type）</strong> 選擇「選擇圖表」表格所列的八種圖型。</li>
+<li>折線圖（Line）顯示 Iteration 趨勢；面積圖（Area）在折線下填色；直條圖（Column）使用垂直分組長條；橫條圖（Bar）使用水平分組長條；XY 散佈圖（XY Scatter）用來比較數值 X 與 Y 的關係。</li>
 </ul>
 <h3 id="設定頁籤">設定頁籤</h3>
 <table>
@@ -300,43 +304,43 @@ Simulation 與 Live 都會停用 Run。0 變成非 0 視為 100%，0 變成 0 �
 </thead>
 <tbody>
 <tr>
-<td>General</td>
+<td>一般（General）</td>
 <td>圖型、標題及一般選項</td>
 </tr>
 <tr>
-<td>Series</td>
+<td>資料系列（Series）</td>
 <td>資料系列顏色、線條與標記</td>
 </tr>
 <tr>
-<td>Axes</td>
+<td>座標軸（Axes）</td>
 <td>座標軸及縮放</td>
 </tr>
 <tr>
-<td>Analysis</td>
+<td>分析（Analysis）</td>
 <td>統計分析選項</td>
 </tr>
 <tr>
-<td>Export</td>
+<td>匯出（Export）</td>
 <td>PNG 背景設定</td>
 </tr>
 </tbody>
 </table>
 <ul>
-<li>Chart Settings 有五個 tabs：<strong>一般（General）</strong>、<strong>資料系列（Series）</strong>、<strong>座標軸（Axes）</strong>、<strong>分析（Analysis）</strong> 與 <strong>Export</strong>。</li>
-<li>Series 包含各 Output 的 <strong>Auto</strong>／<strong>Custom color</strong>、Line 樣式、 Scatter 設定，以及 Combo 的 Type／Axis。</li>
-<li>每個 Line Output 可選 <strong>Line</strong> 或 <strong>Line + markers</strong>；Combo Output 可選 <strong>Column</strong>、<strong>Line</strong> 或 <strong>Line + markers</strong>。</li>
-<li>啟用 marker 的 Line 與 Combo Output 可分別設定 marker size、shape（Circle、Square、Diamond、Triangle）、fill 與 border。</li>
+<li>圖表設定共有上表五個頁籤。</li>
+<li>資料系列（Series）包含各 Output 的 <strong>Auto</strong>／<strong>自訂顏色（Custom color）</strong>、折線圖（Line）樣式、 Scatter 設定，以及組合圖（Combo）的 Type／Axis。</li>
+<li>每個折線圖（Line） Output 可選 <strong>Line</strong> 或 <strong>折線 + 標記（Line + markers）</strong>；組合圖（Combo） Output 可選 <strong>直條圖（Column）</strong>、<strong>Line</strong> 或 <strong>Line + markers</strong>。</li>
+<li>啟用 marker 的折線圖（Line）與組合圖（Combo） Output 可分別設定 marker size、shape（Circle、Square、Diamond、Triangle）、fill 與 border。</li>
 <li>Scatter 維持整張圖共用的 marker size 與 line width，但 marker shape、fill、border 可依 Output 設定。</li>
 <li>Marker fill 與 border 使用 <strong>Auto</strong> 時會跟隨該 Output 的 series color，也可改為獨立的 custom color。</li>
-<li>Legend 會反映實際的 line／marker 樣式；Area 仍不顯示 markers。 Box &amp; Whisker 維持自動配色。</li>
+<li>Legend 會反映實際的 line／marker 樣式；面積圖（Area）仍不顯示 markers。 盒鬚圖（Box &amp; Whisker）維持自動配色。</li>
 </ul>
-<p><strong>General → Chart type</strong> 也會在選擇 Combo 或 Histogram 時顯示 Output 數量提示。
-若原本選取多個 Outputs 後切換成 Histogram，<strong>Apply</strong> 會保留第一個已選取的 Output。</p>
-<h3 id="xy-scatter-與-combo">XY Scatter 與 Combo</h3>
+<p><strong>一般（General） → 圖表類型（Chart type）</strong> 也會在選擇組合圖（Combo）或直方圖（Histogram）時顯示 Output 數量提示。
+若原本選取多個 Outputs 後切換成直方圖（Histogram），<strong>Apply</strong> 會保留第一個已選取的 Output。</p>
+<h3 id="xy-散佈圖xy-scatter與組合圖combo">XY 散佈圖（XY Scatter）與組合圖（Combo）</h3>
 <ul>
 <li>在 chart panel 勾選多個 <strong>Outputs</strong>，即可比較多個 numeric series。</li>
-<li>Scatter 的 <strong>X source</strong> 可選 Iteration、任一 numeric Output 或 Timestamp Output；只作為 Scatter X 的 Output 不必同時勾選為 Y series。</li>
-<li><strong>Display</strong> 可選 Markers、Lines 或 Lines + markers； Scatter 的 <strong>Marker size</strong> 與 <strong>Line width</strong> 接受有限且大於 0 的數值，並用於顯示對應元素的模式。</li>
+<li>Scatter 的 <strong>X 來源（X source）</strong> 可選 Iteration、任一 numeric Output 或時間戳記（Timestamp） Output；只作為 Scatter X 的 Output 不必同時勾選為 Y series。</li>
+<li><strong>Display</strong> 可選 Markers、Lines 或 Lines + markers； Scatter 的 <strong>標記大小（Marker size）</strong> 與 <strong>線寬（Line width）</strong> 接受有限且大於 0 的數值，並用於顯示對應元素的模式。</li>
 <li>Scatter 保留原始 X/Y pairs 與 row order，包括非單調的 X； Lines 依該順序連線。</li>
 <li>Timestamp X 使用完整日期時間轉成的絕對毫秒座標，跨午夜時持續增加；X 標籤與 hover 依該 Output 的 Include Date／Include UTC Offset 選項顯示固定 UTC+08:00 時間，不受電腦時區影響。</li>
 <li>Timestamp 不提供作為 Y series、 Summary、Histogram 或其他量測統計。</li>
@@ -351,7 +355,7 @@ Right Y。左右 Y 軸可分別設定，Combo 支援 Iteration X 軸縮放。</p
 <h3 id="histogram-與-box-whisker">Histogram 與 Box &amp; Whisker</h3>
 <ul>
 <li>Histogram 一次只使用一個 numeric Output。</li>
-<li><strong>Bins</strong> 可選 Auto、Count（1–200） 或 Width（正數）；Auto 使用 Sturges rule。</li>
+<li><strong>分箱（Bins）</strong> 可選 Auto、Count（1–200）或 Width（正數）；Auto 使用 Sturges rule。</li>
 <li>Width 若會產生超過 200 個 bins，會顯示錯誤。</li>
 <li>Box &amp; Whisker 會對每個選取的 Output 顯示一個 box，並可顯示或隱藏 outlier points。</li>
 <li>這兩種統計圖會從 committed StoredRun rows 計算，不會把完整 raw samples 載入前端 chart cache。</li>
@@ -374,20 +378,20 @@ Right Y。左右 Y 軸可分別設定，Combo 支援 Iteration X 軸縮放。</p
 </ul>
 <h3 id="標題圖例與座標軸">標題、圖例與座標軸</h3>
 <ul>
-<li><strong>設定（Settings）</strong> 可設定圖表標題、<strong>Show legend</strong>、<strong>Legend position</strong>（Top、Bottom、 Left、Right），以及 X/Y axis 的標題、最小值、最大值、主要刻度間距、labels、tick marks 和 major gridlines。</li>
+<li><strong>設定（Settings）</strong> 可設定圖表標題、<strong>顯示圖例（Show legend）</strong>、<strong>圖例位置（Legend position）</strong>（Top、Bottom、 Left、Right），以及 X/Y axis 的標題、最小值、最大值、主要刻度間距、labels、tick marks 和 major gridlines。</li>
 <li>數值欄位留白代表 Auto；若同時指定最小值與最大值，最小值必須較小；主要刻度間距必須大於 0。</li>
-<li>Combo 另有可獨立設定的 Right Y Axis。</li>
-<li>可辨識的自動 axis title 會隨所選 chart type 與 Scatter X source 更新，自訂 title 則會保留。</li>
+<li>組合圖（Combo）另有可獨立設定的 Right Y Axis。</li>
+<li>可辨識的自動 axis title 會隨所選 chart type 與 Scatter X 來源（X source）更新，自訂 title 則會保留。</li>
 <li>因目前 chart type 未使用而隱藏的 numeric 設定不會阻擋 Apply；合法的 inactive 值會保留，非法值會回到 Auto 或該控制項的預設值。</li>
 </ul>
 <p><strong>Apply</strong> 會套用有效設定並關閉視窗；<strong>Cancel</strong> 會捨棄草稿並關閉視窗。點擊
-背景或按 Esc 不會關閉 Settings，因此草稿會保留。<strong>Show legend</strong> 開啟時即使只有
+背景或按 Esc 不會關閉設定（Settings），因此草稿會保留。<strong>顯示圖例（Show legend）</strong> 開啟時即使只有
 一個 series 也會顯示 legend；關閉後無論位置為何都不顯示。</p>
 <h2 id="zoom縮放及平移">Zoom：縮放及平移</h2>
 <ul>
-<li>Line、Area、Column 與 Combo 可在 <strong>Settings → Axes → Zoom → Enable zoom</strong> 開啟縮放。</li>
+<li>折線圖（Line）、面積圖（Area）、直條圖（Column）與組合圖（Combo）可在 <strong>設定（Settings） → 座標軸（Axes） → 縮放（Zoom） → 啟用縮放（Enable zoom）</strong> 開啟縮放。</li>
 <li>使用滑鼠滾輪可縮放 X 軸，並可在圖內拖曳平移。</li>
-<li><strong>Show zoom slider</strong> 可控制底部縮放列是否顯示；隱藏後不會清除目前範圍，滾輪與拖曳仍可使用。</li>
+<li><strong>顯示縮放滑桿（Show zoom slider）</strong> 可控制底部縮放列是否顯示；隱藏後不會清除目前範圍，滾輪與拖曳仍可使用。</li>
 <li>按 <strong>Reset Zoom</strong> 可回到完整 X 範圍。</li>
 <li>執行中的 Line chart 在尚未手動縮放或平移時會跟進新資料；手動操作後，新資料不會移動目前 viewport，直到按 Reset Zoom。</li>
 <li>修改 X Axis 的 Minimum 或 Maximum 並套用、關閉 zoom，或切換到不支援 zoom 的圖型時，都會重設 manual viewport。</li>
@@ -402,7 +406,11 @@ Right Y。左右 Y 軸可分別設定，Combo 支援 Iteration X 軸縮放。</p
 </ul>
 <h2 id="執行中切換範本及清除結果">執行中、切換範本及清除結果</h2>
 <p>Chart configuration 在切換 Page/tab 與後續 Simulation 或 Live run 時仍會保留，並沿用 Page/Output 相容性規則。</p>
-<p>執行中非 Line panels 保持原本 Page 與排序，顯示 <strong>Waiting for run to finish</strong> 並隱藏 plot；Output selection 與 Export PNG 仍停用，Settings 與 Remove 可操作，每張圖都可移除，包含最後一張 Foreground 或 Background Chart。</p>
+<ul>
+<li>執行中非折線圖保留原本頁面與排序，顯示 <strong>Waiting for run to finish</strong> 並隱藏圖形。</li>
+<li>輸出選擇與匯出 PNG（Export PNG）仍停用。</li>
+<li>設定（Settings）與移除（Remove）可操作，每張圖都可移除，包含最後一張前景或背景圖表。</li>
+</ul>
 <p>執行中 Chart type 只允許維持原類型，或將非 Line 改為 Line，即使尚未收到
 第一筆資料也可以切換。Line 必須等 execution 停止後才能改為非 Line。</p>
 <ul>

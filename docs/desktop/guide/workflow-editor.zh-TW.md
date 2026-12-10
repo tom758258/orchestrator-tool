@@ -1,4 +1,4 @@
-# Workflow 編輯器
+# 工作流程編輯器
 
 <!-- help-source -->
 
@@ -9,7 +9,7 @@
 | 步驟（Steps） | 選擇要加入的步驟 |
 | 序列（Sequence） | 查看執行順序、選取及移動 |
 | 屬性（Properties） | 設定選取步驟的參數 |
-| Workflow summary | 驗證、執行、停止與錯誤訊息 |
+| 工作流程摘要（Workflow summary） | 驗證、執行、停止與錯誤訊息 |
 
 ### 步驟分類與功能索引
 
@@ -51,23 +51,26 @@
 ### 新增步驟
 
 1. 在 **步驟（Steps）** 選擇類型；滑鼠停在按鈕上可查看完整名稱及功能。點擊只選取類型，不會立即新增。
-2. 確認 **ADDING STEP TO** 顯示的目標；**Set Target to Root** 只改變目標。
+2. 確認 **新增步驟至（ADDING STEP TO）** 顯示的目標；**將目標設為根層（Set Target to Root）** 只改變目標。
 3. 按 **新增步驟（Add Step）**。未選取類型時按鈕停用。
 4. 新步驟會保持選取，方便在屬性區編輯；類型選取則清除。建立或開啟範本也會清除類型選取。
 
-亦可直接把步驟類型拖曳至 **序列（Sequence）**，依放開位置新增，不使用 ADDING STEP TO 的目標。可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。放在無效位置不會新增。成功後選取新步驟、顯示屬性並清除類型選取。流程忙碌時不可拖曳新增。
+- 亦可直接把步驟類型拖曳至 **序列（Sequence）**，依放開位置新增，不使用「新增步驟至」的目標。
+- 可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。
+- 放在無效位置不會新增。
+- 成功後選取新步驟、顯示屬性並清除類型選取。
+- 流程忙碌時不可拖曳新增。
 
 ### 工作流程控制項
 
-- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。
+- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項位於工作流程摘要（Workflow summary）右上方，與範本及**步驟（Steps）**資訊並排。
 - 驗證、執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處查看詳細 run 錯誤。視窗較窄時控制項會換行。
 - **清除工作流程（Clear Workflow）** 仍位於 **序列（Sequence）** header。
 
 ### 顯示密度及收合
 
-**清除工作流程（Clear Workflow）** 右側的 **步驟顯示密度（Step Display Density）** 下拉選單提供
-**精簡（Compact）**、**標準（Standard）**（預設）及 **寬鬆（Comfortable）**。顯示密度儲存在本機，
-不同 Template 共用，不會修改 Workflow 資料。
+- **清除工作流程（Clear Workflow）** 右側的 **步驟顯示密度（Step Display Density）** 下拉選單提供 **精簡（Compact）**、**標準（Standard）**（預設）及 **寬鬆（Comfortable）**。
+- 顯示密度儲存在本機， 不同 Template 共用，不會修改 Workflow 資料。
 
 - 在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭； **IF** 的 **THEN**、**ELSE** 也能分別收合。
 - Sequence 標題下方提供 **全部展開（Expand All）** 與 **全部收合（Collapse All）**。

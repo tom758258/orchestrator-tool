@@ -4,27 +4,27 @@
 
 ## Scopes 步驟總覽
 
-Scopes 支援前景模擬與真實硬體步驟，以及唯讀背景數值量測。先在 Tools 設定執行檔、於 Setup 新增實例；設定與連線請參閱 [Tool Setup](../guide/tool-setup.zh-TW.md)，背景量測請參閱[背景擷取](../guide/background-streaming.zh-TW.md)。
+Scopes 支援前景模擬與真實硬體步驟，以及唯讀背景數值量測。先在 Tools 設定執行檔、於 Setup 新增實例；設定與連線請參閱 [工具設定與實例](../guide/tool-setup.zh-TW.md)，背景量測請參閱[背景擷取](../guide/background-streaming.zh-TW.md)。
 
 | 步驟 | 主要參數 | 結果／操作範例 |
 | --- | --- | --- |
-| 示波器通道顯示（Scope Channel Display） | Channel、On／Off | 設定並回讀確認通道顯示；例如開啟 CH1。 |
-| 示波器通道刻度（Scope Channel Scale） | Channel、V/div | 設定垂直刻度並回讀；例如 CH1、1 V/div。 |
-| 示波器通道偏移（Scope Channel Offset） | Channel、V | 設定垂直偏移並回讀；例如 CH1、0 V。 |
+| 示波器通道顯示（Scope Channel Display） | 通道（Channel）、On／Off | 設定並回讀確認通道顯示；例如開啟 CH1。 |
+| 示波器通道刻度（Scope Channel Scale） | 通道（Channel）、V/div | 設定垂直刻度並回讀；例如 CH1、1 V/div。 |
+| 示波器通道偏移（Scope Channel Offset） | 通道（Channel）、V | 設定垂直偏移並回讀；例如 CH1、0 V。 |
 | 示波器水平軸刻度（Scope Horizontal Scale） | s/div | 設定時間刻度並回讀；例如 0.001 s/div。 |
 | 示波器水平軸位置（Scope Horizontal Position） | s | 設定水平位置並回讀；例如 0 s。 |
-| 示波器邊緣觸發（Scope Edge Trigger） | Source Channel、Slope、Level | 設定並回讀觸發條件；例如 CH1、Positive、0 V。 |
-| 示波器單次觸發等待（Scope Single Wait） | Trigger Timeout、Poll Interval | 回傳觸發結果；逾時可由 Timed Out 判斷。 |
-| 示波器量測（Scope Measure） | Channel、Measurement Item | 回傳 Value、Unit、Channel、Item、Valid；例如 CH1、Vp-p。 |
-| 示波器擷取（Scope Capture） | Channels、Points | 儲存波形 CSV 和 metadata JSON；例如選 CH1 與支援的取樣點數。 |
-| 示波器螢幕截圖（Scope Screenshot） | Image Format | 儲存示波器畫面；例如選支援的 PNG。 |
-| 示波器自動調整（Scope AutoScale） | Source Channels、Acquire Mode、Channels Mode（選用） | 等待自動調整完成；僅支援指定 Keysight 型號。 |
+| 示波器邊緣觸發（Scope Edge Trigger） | 來源通道（Source Channel）、斜率（Slope）、準位（V）（Level (V)） | 設定並回讀觸發條件；例如 CH1、Positive、0 V。 |
+| 示波器單次觸發等待（Scope Single Wait） | 觸發等待逾時（ms）（Trigger Timeout (ms)）、輪詢間隔（ms）（Poll Interval (ms)） | 回傳觸發結果；逾時可由是否逾時（Timed Out）判斷。 |
+| 示波器量測（Scope Measure） | 通道（Channel）、量測項目（Measurement Item） | 回傳數值（Value）、單位（Unit）、Channel、Item、量測有效（Valid）；例如 CH1、Vp-p。 |
+| 示波器擷取（Scope Capture） | 通道（Channels）、點數（Points） | 儲存波形 CSV 和 metadata JSON；例如選 CH1 與支援的取樣點數。 |
+| 示波器螢幕截圖（Scope Screenshot） | 影像格式（Image Format） | 儲存示波器畫面；例如選支援的 PNG。 |
+| 示波器自動調整（Scope AutoScale） | 來源通道（Source Channels）、擷取模式（Acquire Mode）、通道模式（Channels Mode）（選用） | 等待自動調整完成；僅支援指定 Keysight 型號。 |
 
 上述設定值只是模擬操作示例，不是實體儀器的推薦值。先選擇目標 Scopes 實例；通道、型號支援及參數限制見下文。設定步驟回讀不符會失敗；儀器或 Worker 錯誤也會使步驟失敗。Single Wait 的正常逾時及 Measure 的有效性例外另見各節。
 
 ### 設定值來源
 
-- Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、Horizontal Position（示波器水平軸位置）與 Edge Trigger Level 只允許數值 **Fixed value**、**Variable** 或 **Calculation** 設定值。
+- Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、Horizontal Position（示波器水平軸位置）與 Edge Trigger Level 只允許數值 **固定值（Fixed value）**、**變數（Variable）** 或 **計算（Calculation）** 設定值。
 - Calculation 的運算元只允許固定數值或變數，運算子只允許 Add、Subtract、Multiply 或 Divide。
 - Template 也會驗證這些限制；一般 Output、Set Variable、Assert 與 While 仍保有原有來源能力。
 - Measure 的 Value、Unit、Channel 與 Item 可供 Output 或 Assert 使用。
@@ -64,17 +64,18 @@ TDS2024B 與 TBS1052B 的 Edge Trigger Level 採用 ±0.05 V 絕對容差，設�
 ## 示波器單次觸發等待（Scope Single Wait）
 
 - **Scope Single Wait（單次觸發等待）** 啟動單次擷取，並在有限時間內等待觸發完成。
-- **Trigger Timeout (ms)** 預設為 **5000**，**Poll Interval (ms)** 預設為 **100**；兩者只能是固定正整數，且 Poll Interval 不可大於 Trigger Timeout。
+- **觸發等待逾時（ms）（Trigger Timeout (ms)）** 預設為 **5000**，**輪詢間隔（ms）（Poll Interval (ms)）** 預設為 **100**；兩者只能是固定正整數，且輪詢間隔不可大於觸發等待逾時。
 - 此步驟不提供 Force Trigger 選項。
 - 已確認的正常觸發逾時會作為成功 Step，可利用 `/outcome` = `timeout` 或 `/timed_out` = `true` 進行既有的 IF／ELSE 判斷。
 - 儀器、Worker 或取消等真正錯誤仍使 Step 失敗。
 - 觸發逾時不代表擷取成功， Orchestrator 也不會自動強制觸發、停止擷取或重設儀器。
 
-選取 Single Wait 的 Result 欄位後，會顯示資料型別與比較值：Outcome 是 String（natural＝正常完成觸發，timeout＝等待逾時）；Timed Out 與 Capture Allowed 是 Boolean（true 或 false）。IF／ELSE 的另一側請選相同型別；選取欄位不會自動修改比較值。
+- 選取 Single Wait 的 Result 欄位後，會顯示資料型別與比較值：Outcome 是 String（natural＝正常完成觸發，timeout＝等待逾時）；Timed Out 與 Capture Allowed 是 Boolean（true 或 false）。
+- IF／ELSE 的另一側請選相同型別；選取欄位不會自動修改比較值。
 
 ## 選擇通道
 
-- Channel Display、Channel Scale、Channel Offset 與 Measure 使用固定的 **Channel** 下拉選單；Edge Trigger 使用 **Source Channel**。
+- Channel Display、Channel Scale、Channel Offset 與 Measure 使用固定的 **通道（Channel）** 下拉選單；Edge Trigger 使用 **來源通道（Source Channel）**。
 - 選項依 Scopes 離線 Capabilities 顯示為 **CH1**、**CH2** 等。
 - Simulation 使用模擬器通道；Live 使用目標 instance 已識別的型號。
 - 切換模式、目標 instance、Live 型號或 Scopes 執行檔時，會重新載入選項。
@@ -101,12 +102,12 @@ TDS2024B 與 TBS1052B 的 Edge Trigger Level 採用 ±0.05 V 絕對容差，設�
 
 ## 示波器螢幕截圖（Scope Screenshot）：圖片格式
 
-Screenshot 的 **Image Format** 依 Scopes 離線 Capabilities 控制：Simulation 使用
-預設型號，Live 使用已保存的裝置型號。不支援的格式仍顯示，但無法選取。切換型號時，
-已保存但不支援的格式會保留並顯示警告。若無法取得 Capabilities，編輯器會顯示原因，
-並停用新的格式選擇。
+- Screenshot 的 **影像格式（Image Format）** 依 Scopes 離線 Capabilities 控制：Simulation 使用預設型號，Live 使用已保存的裝置型號。
+- 不支援的格式仍顯示，但無法選取。
+- 切換型號時， 已保存但不支援的格式會保留並顯示警告。
+- 若無法取得 Capabilities，編輯器會顯示原因， 並停用新的格式選擇。
 
-## Scopes File Output：儲存檔案
+## Scopes 檔案輸出（Scopes File Output）：儲存檔案
 
 - 左側 Workflow 的 **Scopes File Output** 需要目前 Template 中至少有一個 Scopes Tool Instance。
 - 沒有時，標題會灰化並顯示鎖頭與 **No Scopes Tool Instance. Add one in Setup.**，無法展開，內部設定也會隱藏。

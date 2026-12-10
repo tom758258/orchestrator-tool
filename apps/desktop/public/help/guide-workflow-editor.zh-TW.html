@@ -74,7 +74,7 @@
 <td>設定選取步驟的參數</td>
 </tr>
 <tr>
-<td>Workflow summary</td>
+<td>工作流程摘要（Workflow summary）</td>
 <td>驗證、執行、停止與錯誤訊息</td>
 </tr>
 </tbody>
@@ -172,23 +172,32 @@
 <h3 id="新增步驟">新增步驟</h3>
 <ol>
 <li>在 <strong>步驟（Steps）</strong> 選擇類型；滑鼠停在按鈕上可查看完整名稱及功能。點擊只選取類型，不會立即新增。</li>
-<li>確認 <strong>ADDING STEP TO</strong> 顯示的目標；<strong>Set Target to Root</strong> 只改變目標。</li>
+<li>確認 <strong>新增步驟至（ADDING STEP TO）</strong> 顯示的目標；<strong>將目標設為根層（Set Target to Root）</strong> 只改變目標。</li>
 <li>按 <strong>新增步驟（Add Step）</strong>。未選取類型時按鈕停用。</li>
 <li>新步驟會保持選取，方便在屬性區編輯；類型選取則清除。建立或開啟範本也會清除類型選取。</li>
 </ol>
-<p>亦可直接把步驟類型拖曳至 <strong>序列（Sequence）</strong>，依放開位置新增，不使用 ADDING STEP TO 的目標。可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。放在無效位置不會新增。成功後選取新步驟、顯示屬性並清除類型選取。流程忙碌時不可拖曳新增。</p>
+<ul>
+<li>亦可直接把步驟類型拖曳至 <strong>序列（Sequence）</strong>，依放開位置新增，不使用「新增步驟至」的目標。</li>
+<li>可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。</li>
+<li>放在無效位置不會新增。</li>
+<li>成功後選取新步驟、顯示屬性並清除類型選取。</li>
+<li>流程忙碌時不可拖曳新增。</li>
+</ul>
 <h3 id="工作流程控制項">工作流程控制項</h3>
 <ul>
-<li><strong>驗證（Validate）</strong>、<strong>執行模擬／執行真實硬體（Run Simulation / Run Live）</strong>、<strong>停止工作流程（Stop Workflow）</strong> 與 active loop 的 <strong>Stop</strong> 控制項位於 Workflow summary 右上方，與 <strong>Template</strong>、<strong>步驟（Steps）</strong> 資訊並排。</li>
+<li><strong>驗證（Validate）</strong>、<strong>執行模擬／執行真實硬體（Run Simulation / Run Live）</strong>、<strong>停止工作流程（Stop Workflow）</strong> 與 active loop 的 <strong>Stop</strong> 控制項位於工作流程摘要（Workflow summary）右上方，與範本及<strong>步驟（Steps）</strong>資訊並排。</li>
 <li>驗證、執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處查看詳細 run 錯誤。視窗較窄時控制項會換行。</li>
 <li><strong>清除工作流程（Clear Workflow）</strong> 仍位於 <strong>序列（Sequence）</strong> header。</li>
 </ul>
 <h3 id="顯示密度及收合">顯示密度及收合</h3>
-<p><strong>清除工作流程（Clear Workflow）</strong> 右側的 <strong>步驟顯示密度（Step Display Density）</strong> 下拉選單提供
-<strong>精簡（Compact）</strong>、<strong>標準（Standard）</strong>（預設）及 <strong>寬鬆（Comfortable）</strong>。顯示密度儲存在本機，
-不同 Template 共用，不會修改 Workflow 資料。</p>
 <ul>
-<li>在 <strong>序列（Sequence）</strong>，每個 <strong>FOR</strong>、<strong>WHILE</strong>、<strong>IF</strong> Step 都有獨立的展開／收合箭頭； <strong>IF</strong> 的 <strong>THEN</strong>、<strong>ELSE</strong> 也能分別收合。</li>
+<li><strong>清除工作流程（Clear Workflow）</strong> 右側的 <strong>步驟顯示密度（Step Display Density）</strong> 下拉選單提供 <strong>精簡（Compact）</strong>、<strong>標準（Standard）</strong>（預設）及 <strong>寬鬆（Comfortable）</strong>。</li>
+<li>
+<p>顯示密度儲存在本機， 不同 Template 共用，不會修改 Workflow 資料。</p>
+</li>
+<li>
+<p>在 <strong>序列（Sequence）</strong>，每個 <strong>FOR</strong>、<strong>WHILE</strong>、<strong>IF</strong> Step 都有獨立的展開／收合箭頭； <strong>IF</strong> 的 <strong>THEN</strong>、<strong>ELSE</strong> 也能分別收合。</p>
+</li>
 <li>Sequence 標題下方提供 <strong>全部展開（Expand All）</strong> 與 <strong>全部收合（Collapse All）</strong>。</li>
 <li>收合時隱藏子 Steps，但保留數量及必要的選取、驗證警告、執行失敗提示。</li>
 <li>切換頁籤會保留目前收合狀態；新建或開啟 Template 會全部展開。</li>

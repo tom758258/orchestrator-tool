@@ -183,10 +183,13 @@ as a Preflight failure, rather than a completed Workflow failure.</p>
 hardware. The run validates that both backends and resources still exactly match
 what was confirmed. A changed backend or resource, or duplicate resource, causes Live execution to
 be rejected and require a new confirmation.</p>
-<p>The currently supported Live external tools are Meters, Powers, Scopes, Serial, and Electronic Load.
-Powers, Scopes and Electronic Load preflight use saved canonical model IDs. Scopes uses the exact saved Resource;
-unknown identities fail without a fallback. Wavegen runtime execution remains
-unsupported. Scopes Shutdown does not reset or restore instrument settings.</p>
+<ul>
+<li>The currently supported Live external tools are Meters, Powers, Scopes, Serial, and Electronic Load.</li>
+<li>Powers, Scopes and Electronic Load preflight use saved canonical model IDs.</li>
+<li>Scopes uses the exact saved Resource; unknown identities fail without a fallback.</li>
+<li>Wavegen runtime execution remains unsupported.</li>
+<li>Scopes Shutdown does not reset or restore instrument settings.</li>
+</ul>
 <h2 id="powers-steps-and-safe-cleanup">Powers steps and safe cleanup</h2>
 <pre><code class="language-text">Run ends / fails -&gt; Safe-Off (started Powers instances)
                  -&gt; Worker shutdown -&gt; Result

@@ -35,11 +35,10 @@ This is an example of data flow, not an actual measurement.
 
 ## Elapsed time and timestamps
 
-For an Output with **Elapsed time**, **Time Format** offers **Seconds** (default),
-**Minutes:Seconds**, **Hours:Minutes:Seconds**, and **Days (Decimal)**. Minutes
-and hours accumulate beyond 60 minutes and 24 hours. Output Data shows three
-decimal places for seconds and nine for decimal days. For example, 90061.123
-seconds displays as 1501:01.123, 25:01:01.123, or 1.042374109 d.
+- For an Output with **Elapsed time**, **Time Format** offers **Seconds** (default), **Minutes:Seconds**, **Hours:Minutes:Seconds**, and **Days (Decimal)**.
+- Minutes and hours accumulate beyond 60 minutes and 24 hours.
+- Output Data shows three decimal places for seconds and nine for decimal days.
+- For example, 90061.123 seconds displays as 1501:01.123, 25:01:01.123, or 1.042374109 d.
 
 - For a **Timestamp** Output, **Include Date** and **Include UTC Offset** default to enabled, displaying `2026-10-12T23:24:10.123+08:00`. Disable either option to hide its portion.
 - This affects display only; the full date/time remains stored in fixed UTC+08:00, including across midnight.

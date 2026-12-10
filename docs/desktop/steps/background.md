@@ -23,7 +23,9 @@ Setup: Enable Background Streaming
 | Get Buffer Data | Background source, Peek/Pop, Count/ALL | Array and count; invalid selected event fails the whole batch without consuming it. |
 | Get Buffer Status | Background source | Capacity and loss status without consuming data. |
 
-Simulation example: for Meters Software Simple, enable Trigger with BG Command, then add Worker ON → BG Command → Get Command Result → Output (select `/value`). Capture is optional; follow the source count and cleanup rules in [Background Streaming](../guide/background-streaming.md) before stopping the source. Buffer steps additionally require Enable Buffer.
+- Simulation example: for Meters Software Simple, enable Trigger with BG Command, then add Worker ON → BG Command → Get Command Result → Output (select `/value`).
+- Capture is optional; follow the source count and cleanup rules in [Background Streaming and Streaming CSV](../guide/background-streaming.md) before stopping the source.
+- Buffer steps additionally require Enable Buffer.
 
 ### Enable interaction
 
@@ -133,11 +135,11 @@ Assert, Output or other Steps.
 | overflowed | Data has been lost during this Worker lifecycle |
 | dropped_count | Total number of dropped or evicted events |
 
-Full can be false when a new event is too large to fit. Overflowed and
-Dropped Count are not cleared by Peek, Pop, Pop ALL or Capture changes.
-Worker ON initializes them; Source Ended preserves the remaining data until
-Worker OFF, which releases it. A new Worker or Run starts empty. A successful
-FG Array remains subject to its normal Step Output or Variable scope.
+- Full can be false when a new event is too large to fit.
+- Overflowed and Dropped Count are not cleared by Peek, Pop, Pop ALL or Capture changes.
+- Worker ON initializes them; Source Ended preserves the remaining data until Worker OFF, which releases it.
+- A new Worker or Run starts empty.
+- A successful FG Array remains subject to its normal Step Output or Variable scope.
 
 Use Array Process Length or Get Item with `/data` to process the batch.
 Serial RX events are not necessarily complete packets; no packet reassembly

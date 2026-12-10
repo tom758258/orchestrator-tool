@@ -189,11 +189,11 @@ or While loop always reports the current iteration, never a previous one.
 
 ## String Process and Byte Process
 
-Both are Workflow steps with no Tool Instance requirement. Each data parameter
-can use Fixed value, Variable, or Previous step result. They do not provide
-inline Calculation, Elapsed time, or Timestamp sources. Their result is available
-as Value (JSON Pointer `/value`) to later steps. Neither step changes the source
-variable or creates an Output column.
+- Both are Workflow steps with no Tool Instance requirement.
+- Each data parameter can use Fixed value, Variable, or Previous step result.
+- They do not provide inline Calculation, Elapsed time, or Timestamp sources.
+- Their result is available as Value (JSON Pointer `/value`) to later steps.
+- Neither step changes the source variable or creates an Output column.
 
 ### Edit fixed strings
 

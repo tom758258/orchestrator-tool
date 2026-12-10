@@ -58,7 +58,7 @@
 <ol>
 <li>在 <strong>工具（Tools）</strong> 註冊完整解壓縮後的 <code>electronicload-tool.exe</code>，保留發行包內全部檔案。</li>
 <li>在 <strong>設定（Setup）</strong> 新增 Electronic Load 實例，可新增多個。</li>
-<li>如需保護、平均次數、VON 或實體連線，參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>。模擬不需實體設備。</li>
+<li>如需保護、平均次數、VON 或實體連線，參閱 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a>。模擬不需實體設備。</li>
 <li>在工作流程加入步驟，於屬性選擇目標實例。</li>
 </ol>
 <table>
@@ -185,9 +185,14 @@
 <p>不接受比較運算及非數值資料。動態來源在執行時必須解析為有效數值。</p>
 <ul>
 <li>CC 斜率須成對設定。步驟會驗證儀器回讀；不支援的設定或回讀失敗會使步驟失敗。</li>
-<li>實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。</li>
+<li>
+<p>實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。</p>
+</li>
+<li>
+<p>設定負載成功後，可在 <strong>先前步驟結果（Previous step result）</strong> 選擇 <strong>負載輸入狀態（Input State）</strong>（<code>/input_state</code>）。</p>
+</li>
+<li>步驟也會回傳已驗證的各模式設定；如需另外讀取目前負載組態，使用負載設定回讀（Load Readback）。</li>
 </ul>
-<p>設定負載成功後，可在 <strong>先前步驟結果（Previous Step Result）</strong> 選擇 <strong>負載輸入狀態（Input State）</strong>（<code>/input_state</code>）。步驟也會回傳已驗證的各模式設定；如需另外讀取目前負載組態，使用負載設定回讀（Load Readback）。</p>
 <h2 id="開啟關閉負載輸入load-input-on-off">開啟／關閉負載輸入（Load Input ON / OFF）</h2>
 <table>
 <thead>
@@ -207,12 +212,12 @@
 </tr>
 </tbody>
 </table>
-<p>兩個步驟皆回傳已確認的 <strong>負載輸入狀態（Input State）</strong>（<code>/input_state</code>，ON 或 OFF），可在 <strong>先前步驟結果（Previous Step Result）</strong> 選擇。步驟本身會確認狀態，不需額外加入 Assert 才能確認執行結果。</p>
+<p>兩個步驟皆回傳已確認的 <strong>負載輸入狀態（Input State）</strong>（<code>/input_state</code>，ON 或 OFF），可在 <strong>先前步驟結果（Previous step result）</strong> 選擇。步驟本身會確認狀態，不需額外加入 Assert 才能確認執行結果。</p>
 <blockquote>
 <p><strong>警告：</strong> CR-LED 啟用時，實機不能開啟負載輸入。請先確認電源、待測物限制及獨立切斷措施。無法確認 OFF 時，不得僅憑 Stop 判定設備安全。</p>
 </blockquote>
 <h2 id="電子負載量測load-measure">電子負載量測（Load Measure）</h2>
-<p>取得一筆電壓、電流、功率數值。從 <strong>先前步驟結果（Previous Step Result）</strong> 選擇量測欄位：</p>
+<p>取得一筆電壓、電流、功率數值。從 <strong>先前步驟結果（Previous step result）</strong> 選擇量測欄位：</p>
 <table>
 <thead>
 <tr>
@@ -245,7 +250,11 @@
 <h2 id="負載設定回讀load-readback">負載設定回讀（Load Readback）</h2>
 <p>讀取作用中模式（<code>/active_mode</code>）、功能模式（<code>/function</code>）、負載輸入狀態（<code>/input_state</code>）及模式專屬組態（<code>/configuration</code>）。此唯讀步驟不會改變儀器設定。</p>
 <h2 id="負載保護狀態load-protection-status">負載保護狀態（Load Protection Status）</h2>
-<p>讀取 <code>/input_state</code>、保護條件（<code>/condition</code>）及保護設定（<code>/settings</code>）。此步驟不會清除保護或消耗保護事件；保護條件與步驟執行失敗是不同概念。若需清除保護，依 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a> 的手動操作執行。</p>
+<ul>
+<li>讀取 <code>/input_state</code>、保護條件（<code>/condition</code>）及保護設定（<code>/settings</code>）。</li>
+<li>此步驟不會清除保護或消耗保護事件；保護條件與步驟執行失敗是不同概念。</li>
+<li>若需清除保護，依 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a> 的手動操作執行。</li>
+</ul>
 <h2 id="模擬範例與資料輸出">模擬範例與資料輸出</h2>
 <ol>
 <li>加入 <strong>設定負載（Load Set）</strong>，選擇支援的負載模式及設定值。</li>
@@ -257,7 +266,7 @@
 <h2 id="使用限制與安全">使用限制與安全</h2>
 <ul>
 <li>控制型或套用寫入設定的實例須從已確認 Input OFF 開始。純唯讀實例可讀取既有負載並維持原狀。</li>
-<li>保護狀態、平均次數、VON 等手動設定與診斷請參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>。</li>
+<li>保護狀態、平均次數、VON 等手動設定與診斷請參閱 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a>。</li>
 <li>正常結束、停止與失敗的安全收尾，以及 OFF 未確認時的處理請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
 </ul>
   </main>

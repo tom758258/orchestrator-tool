@@ -89,7 +89,7 @@
 <tbody>
 <tr>
 <td>UART</td>
-<td>COM Port 與串列埠參數</td>
+<td>COM 連接埠（COM Port）與串列埠參數</td>
 </tr>
 <tr>
 <td>TCP Client</td>
@@ -110,16 +110,28 @@
 <ul>
 <li>Worker ON／Worker OFF 控制持續 RX 來源；Capture ON／Capture OFF 可分段建立獨立 Dataset，不會停止來源。</li>
 <li>每個 RX Event 在 Output Data 形成一列，同一列包含該次收到的所有 Bytes；接收分段不代表通訊封包。</li>
-<li>選用的 RX-only Live Monitor 在 Capture OFF 時仍可繼續更新。</li>
-</ul>
-<p>Serial RX Live Monitor 的 Hex／Text 接收資料區固定高度並有獨立捲軸。收到新資料時會自動追蹤底部；手動向上捲動可查看緩衝區內的舊資料，不會被新資料拉走，捲回底部即恢復自動追蹤。切換 Hex／Text 會回到最新資料。此處只顯示有限的 Monitor 緩衝資料，不能取代 Capture。</p>
-<ul>
-<li>Hex 位元組顯示與 Text（UTF-8）只切換顯示，不修改原始 Bytes。</li>
+<li>
+<p>選用的 RX-only Live Monitor 在 Capture OFF 時仍可繼續更新。</p>
+</li>
+<li>
+<p>Serial RX Live Monitor 的 Hex／Text 接收資料區固定高度並有獨立捲軸。</p>
+</li>
+<li>收到新資料時會自動追蹤底部；手動向上捲動可查看緩衝區內的舊資料，不會被新資料拉走，捲回底部即恢復自動追蹤。</li>
+<li>切換 Hex／Text 會回到最新資料。</li>
+<li>
+<p>此處只顯示有限的 Monitor 緩衝資料，不能取代 Capture。</p>
+</li>
+<li>
+<p>Hex 位元組顯示與 Text（UTF-8）只切換顯示，不修改原始 Bytes。</p>
+</li>
 <li>Serial Background 可手動匯出 CSV、XLSX 或 BIN；BIN 依接收順序寫入純原始 Bytes，沒有標頭、分隔符或時間戳記，也不能匯出 Meters／Scopes 數值 Dataset。</li>
 <li>原有 Streaming Background CSV 仍可選用 Serial 顯示格式。</li>
 </ul>
 <p>Serial 不提供 Numeric Charts。Worker 停止時仍核對 Stream 終止、Summary、EOF 和 Process Exit；若沒有更強的無遺失證據，Serial 資料品質保持 unknown，Worker／CSV 錯誤仍會使 Run Failed。</p>
-<p>Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立歸類到 Background Workflow。Template 沒有任何 Background Binding 時分類鎖定；新增 Binding 後預設展開，可自行收合，收合不會刪除現有 Steps。</p>
+<ul>
+<li>Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立歸類到 Background Workflow。</li>
+<li>Template 沒有任何 Background Binding 時分類鎖定；新增 Binding 後預設展開，可自行收合，收合不會刪除現有 Steps。</li>
+</ul>
 <h2 id="前景通訊步驟">前景通訊步驟</h2>
 <table>
 <thead>
@@ -175,27 +187,27 @@
 </thead>
 <tbody>
 <tr>
-<td>Fixed value</td>
+<td>固定值（Fixed value）</td>
 <td>String</td>
 <td>非負整數</td>
 </tr>
 <tr>
-<td>Variable／Previous step result</td>
+<td>變數（Variable）／先前步驟結果（Previous step result）</td>
 <td>String</td>
 <td>Number</td>
 </tr>
 <tr>
-<td>Calculation</td>
+<td>計算（Calculation）</td>
 <td>不可直接傳送數值或布林結果</td>
 <td>數值四則運算或取整，不允許比較運算</td>
 </tr>
 <tr>
-<td>Elapsed time</td>
+<td>經過時間（Elapsed time）</td>
 <td>不可直接傳送（Number）</td>
 <td>秒數（Number）</td>
 </tr>
 <tr>
-<td>Timestamp</td>
+<td>時間戳記（Timestamp）</td>
 <td>ISO-8601 String</td>
 <td>不支援（String）</td>
 </tr>
@@ -217,22 +229,22 @@
 </thead>
 <tbody>
 <tr>
-<td>Single Read</td>
+<td>Single Read（單次讀取）</td>
 <td>底層讀取一次</td>
 <td>Receive</td>
 </tr>
 <tr>
-<td>Until Delimiter</td>
+<td>Until Delimiter（結束標記）</td>
 <td>收到結束標記（結果包含標記）</td>
 <td>Receive / Query</td>
 </tr>
 <tr>
-<td>Fixed Length</td>
+<td>Fixed Length（固定長度）</td>
 <td>收滿指定 Bytes</td>
 <td>Receive / Query</td>
 </tr>
 <tr>
-<td>Idle Gap</td>
+<td>Idle Gap（資料靜默間隔）</td>
 <td>收到資料後達靜默間隔</td>
 <td>Receive / Query</td>
 </tr>
@@ -262,10 +274,15 @@
 <li>Receive／Query 使用 Serial Setup 的 UART <code>timeout_ms</code> 或 TCP <code>io_timeout_ms</code>。</li>
 <li>Idle Gap 在首個 Byte 前使用 Read Timeout，收到資料後則依最後一次接收時間獨立計算靜默間隔。</li>
 <li>Delimiter／Fixed Length 在條件滿足或底層 Read Timeout 前持續接收，不另設整筆 RX Timeout。</li>
-<li>未勾選 <strong>Fail on Read Timeout</strong> 時，已確認的 Read Timeout 回傳 <code>/outcome = timeout</code>、<code>/timed_out = true</code>、<code>/partial_rx_hex</code> 和 <code>/partial_rx_bytes</code>；啟用 UTF-8 時額外提供 <code>/partial_rx_text</code>（String 或 null）。</li>
-<li>勾選 Fail on Read Timeout 則讓 Step Failed。</li>
 <li>
-<p>Timeout Result 不代表回覆完整或 MCU 測試通過。</p>
+<p>未勾選 <strong>讀取逾時時使步驟失敗（Fail on Read Timeout）</strong> 時，已確認的 Read Timeout 回傳：</p>
+<ul>
+<li><code>/outcome = timeout</code>、<code>/timed_out = true</code>。</li>
+<li><code>/partial_rx_hex</code> 和 <code>/partial_rx_bytes</code>。</li>
+<li>啟用 UTF-8 時額外提供 <code>/partial_rx_text</code>（String 或 null）。</li>
+<li>勾選「讀取逾時時使步驟失敗」則使步驟失敗。</li>
+<li>Timeout Result 不代表回覆完整或 MCU 測試通過。</li>
+</ul>
 </li>
 <li>
 <p>普通 Worker Receive／Query 遇到 Read Timeout 或 ReadLimitExceeded 時，只消費 Session Buffer 中已回報的 Partial RX，保留未回報的後續 Bytes。</p>
@@ -282,14 +299,14 @@
 </ul>
 <h2 id="背景-rx-執行中的-sendsend-file">背景 RX 執行中的 Send／Send File</h2>
 <ul>
-<li>啟用 <strong>FG/BG Interaction</strong>，加入 <strong>Worker ON</strong>，再新增指向 Serial Background 的 <strong>BG Command</strong>。</li>
+<li>啟用 <strong>前景／背景互動（FG/BG Interaction）</strong>，加入 <strong>背景 Worker ON（Background Worker ON）</strong>，再新增指向 Serial Background 的 <strong>背景命令（BG Command）</strong>。</li>
 <li>Command 可選 <strong>Send</strong> 或 <strong>Send File</strong>；Text、單一位元組、傳送資料來源、Calculation 與選檔沿用 Serial Foreground 規則。</li>
 <li>Send File 會在任何 Worker 啟動前預檢，包含 Loop 或 IF 內的命令。</li>
 <li>
 <p>Send／Send File 在同一 Worker、同一 COM／TCP Session 執行，RX 持續接收；Capture 可保持 OFF，需保存 RX 才開啟。</p>
 </li>
 <li>
-<p>加入 <strong>Get Command Result</strong> 並選擇來源 BG Command，取得完整原生 <code>job_finished</code> 事件。</p>
+<p>加入 <strong>取得命令結果（Get Command Result）</strong> 並選擇來源背景命令（BG Command），取得完整原生 <code>job_finished</code> 事件。</p>
 </li>
 <li>Send 可用 <code>/result/tx_bytes</code>，Send File 可用 <code>/result/bytes_written</code>；BG Command 本身不提供資料。</li>
 <li>Status Snapshot 只能確認 TX 完成，若缺少原生事件，Get 會在自身期限到達時失敗。</li>
@@ -303,7 +320,7 @@
 <li>重啟應用程式前，請先確認外部 Tool 已安全停止。</li>
 <li>純 RX-only 維持原有行為；不提供 Background Query、自動 TX／RX 配對或 Recovery 畫面。</li>
 </ul>
-<p>啟用 FG/BG Data Buffer 時，可透過 Get Buffer Data 取得完整 RX Event Array；不提供原始 Bytes FIFO、封包組裝或 TX/RX 自動配對。容量與 Overflow 規則請見 <a href="steps-background.zh-TW.html">Background 互動步驟</a>。</p>
+<p>啟用 FG/BG Data Buffer 時，可透過 Get Buffer Data 取得完整 RX Event Array；不提供原始 Bytes FIFO、封包組裝或 TX/RX 自動配對。容量與 Overflow 規則請見 <a href="steps-background.zh-TW.html">前景／背景互動步驟</a>。</p>
   </main>
   <script>
     (() => {

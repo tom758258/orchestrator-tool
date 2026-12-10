@@ -62,23 +62,23 @@
 </thead>
 <tbody>
 <tr>
-<td>Count</td>
+<td>計數（Count）</td>
 <td>資料筆數</td>
 </tr>
 <tr>
-<td>Min / Max</td>
+<td>最小值（Min） / 最大值（Max）</td>
 <td>最小值／最大值</td>
 </tr>
 <tr>
-<td>Avg</td>
+<td>平均值（Avg）</td>
 <td>平均值</td>
 </tr>
 <tr>
-<td>Range</td>
-<td>Max − Min</td>
+<td>範圍（最大值 − 最小值）（Range）</td>
+<td>最大值（Max） − 最小值（Min）</td>
 </tr>
 <tr>
-<td>Std Dev</td>
+<td>標準差（σ）（Std Dev）</td>
 <td>樣本標準差</td>
 </tr>
 <tr>
@@ -91,16 +91,16 @@
 <p><strong>Output Data</strong> 使用 committed ResultRows。大型 table 會使用 virtualization 顯示，
 但 rows 仍保留，可供 charts 與 export 使用。</p>
 <ul>
-<li><strong>Number display</strong> 讓 Summary 與 Output Data 共用一組設定。</li>
-<li><strong>Auto</strong>（預設） 顯示最多 15 位有效數字並簡化浮點尾差；<strong>Fixed</strong> 顯示固定 0～12 位小數； <strong>Raw</strong> 顯示原本 JavaScript Number 的字串。</li>
-<li>切換立即生效，且可在目前 Desktop 使用期間跨 Run Page 沿用。</li>
-<li>Count 維持整數，Elapsed Time／Timestamp 格式優先。</li>
-<li>這些設定不會改變儲存值、統計結果、Charts、匯出內容或 Template。</li>
+<li><strong>數值顯示（Number display）</strong> 讓摘要（Summary）與輸出資料（Output Data）共用一組設定。</li>
+<li><strong>自動（Auto）</strong>（預設）顯示最多 15 位有效數字並簡化浮點尾差；<strong>固定小數（Fixed）</strong> 顯示固定 0～12 位小數； <strong>原始值（Raw）</strong> 顯示原本 JavaScript Number 的字串。</li>
+<li>切換立即生效，且可在目前 Desktop 使用期間跨執行頁面（Run Page）沿用。</li>
+<li>計數（Count）維持整數，Elapsed Time／Timestamp 格式優先。</li>
+<li>這些設定不會改變儲存值、統計結果、圖表（Charts）、匯出內容或 Template。</li>
 </ul>
 <h3 id="統計欄位選擇及限制">統計欄位選擇及限制</h3>
 <ul>
-<li><strong>Summary</strong> 預設顯示 Count、Min、Max 與 Avg。</li>
-<li><strong>Columns ▾</strong> 可分別控制這些欄位，以及 Range（Max − Min）、Std Dev（σ）、2σ 與 3σ。</li>
+<li><strong>摘要（Summary）</strong> 預設顯示計數（Count）、最小值（Min）、最大值（Max）與平均值（Avg）。</li>
+<li><strong>欄位 ▾（Columns ▾）</strong> 可分別控制這些欄位，以及 Range（Max − Min）、Std Dev（σ）、2σ 與 3σ。</li>
 <li>Std Dev 為樣本標準差，計算式為 <code>sqrt(M2 / (n - 1))</code>；2σ 與 3σ 為其倍數。</li>
 <li>只有一筆 sample 時，三個 σ 欄位均顯示 <code>—</code>，Range 仍可顯示；至少兩筆且全部相同的資料其 Std Dev = 0。</li>
 <li>Elapsed time Output 的 Min、Max、Avg、Range、Std Dev、2σ 與 3σ 依該次 run 的 Output Time Format 顯示，與 Output Data 和 Scatter X 一致。</li>
@@ -119,15 +119,15 @@
 </thead>
 <tbody>
 <tr>
-<td>Streaming CSV</td>
+<td>串流 CSV（Streaming CSV）</td>
 <td>執行中持續寫入資料</td>
 </tr>
 <tr>
-<td>Manual CSV</td>
+<td>手動 CSV（Manual CSV）</td>
 <td>執行結束後匯出資料</td>
 </tr>
 <tr>
-<td>Manual XLSX</td>
+<td>手動 XLSX（Manual XLSX）</td>
 <td>執行結束後匯出 Excel 活頁簿</td>
 </tr>
 <tr>
@@ -139,17 +139,19 @@
 <td>Serial Background RX 原始位元組</td>
 </tr>
 <tr>
-<td>Save Template</td>
+<td>儲存範本（Save Template）</td>
 <td>保存流程設定，不是量測結果</td>
 </tr>
 </tbody>
 </table>
 <h3 id="前景匯出範圍及格式">前景匯出範圍及格式</h3>
-<p>前景手動匯出會在 run 不再 active，且目前 export scope 存在 committed Output rows 時提供。Failed 或 incomplete run 仍維持原本的 failure/incomplete 狀態，
-但可把已 committed rows 作為 partial results 匯出。</p>
+<ul>
+<li>前景手動匯出須符合兩項條件：執行已結束，且選取範圍有已提交的輸出資料列。</li>
+<li>執行失敗或未完整結束時，保留原本的失敗或未完成狀態，但仍可將已提交的資料列作為部分結果匯出。</li>
+</ul>
 <p>每次啟動 Application 時，前景手動匯出預設為 <strong>XLSX</strong>。你可以在當次使用期間
 切換 <strong>CSV</strong> 與 <strong>XLSX</strong>，此選擇不會保存。Streaming CSV 行為維持不變。</p>
-<p>選擇 <strong>Run Page</strong> 或 <strong>All Run Pages</strong>，再選 <strong>CSV</strong> 或 <strong>XLSX</strong>：</p>
+<p>選擇 <strong>執行頁面（Run Page）</strong> 或 <strong>所有執行頁面（All Run Pages）</strong>，再選 <strong>CSV</strong> 或 <strong>XLSX</strong>：</p>
 <table>
 <thead>
 <tr>
@@ -160,12 +162,12 @@
 </thead>
 <tbody>
 <tr>
-<td>Run Page</td>
+<td>執行頁面（Run Page）</td>
 <td>所選 Page 一份 CSV</td>
 <td>所選 Page 一個工作表</td>
 </tr>
 <tr>
-<td>All Run Pages</td>
+<td>所有執行頁面（All Run Pages）</td>
 <td>指定資料夾中每個 Page 各一份 CSV</td>
 <td>一個活頁簿，每個 Page 一個工作表</td>
 </tr>

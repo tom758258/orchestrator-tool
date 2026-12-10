@@ -70,32 +70,32 @@
 </thead>
 <tbody>
 <tr>
-<td>BG Command</td>
-<td>背景來源、命令、Wait for Completion</td>
+<td>背景命令（BG Command）</td>
+<td>背景來源、命令、等待完成（Wait for Completion）</td>
 <td>派送支援命令；本身無資料輸出。拒絕、忙碌或命令失敗會使流程失敗。</td>
 </tr>
 <tr>
-<td>Get Latest</td>
+<td>取得最新資料（Get Latest）</td>
 <td>背景來源</td>
 <td>取得最新原生事件；不存在或無效即失敗。</td>
 </tr>
 <tr>
-<td>Wait Next</td>
+<td>等待下一筆（Wait Next）</td>
 <td>背景來源、選用逾時</td>
 <td>取得之後第一筆事件；首筆無效、來源已結束或逾時即失敗。</td>
 </tr>
 <tr>
-<td>Get Command Result</td>
-<td>先前的 Source BG Command Step、選用逾時</td>
+<td>取得命令結果（Get Command Result）</td>
+<td>先前的來源背景命令步驟（Source BG Command Step）、選用逾時</td>
 <td>取得該次命令原生結果；未執行來源或結果未能取得即失敗。</td>
 </tr>
 <tr>
-<td>Get Buffer Data</td>
+<td>取得 Buffer 資料 (Get Buffer Data)</td>
 <td>背景來源、Peek／Pop、Count／ALL</td>
 <td>取得事件陣列及筆數；選取資料有無效事件時整批失敗且不消耗。</td>
 </tr>
 <tr>
-<td>Get Buffer Status</td>
+<td>取得 Buffer 狀態 (Get Buffer Status)</td>
 <td>背景來源</td>
 <td>取得容量及遺失狀態，不消耗資料。</td>
 </tr>
@@ -108,10 +108,10 @@
 </ul>
 <h3 id="啟用設定">啟用設定</h3>
 <ul>
-<li>Workflow 左側最下方、<strong>Chart Options</strong> 下方的 <strong>FG/BG Interaction</strong> 設定面板預設收合。</li>
+<li>Workflow 左側最下方、<strong>圖表選項（Chart Options）</strong> 下方的 <strong>FG/BG Interaction</strong> 設定面板預設收合。</li>
 <li>沒有 Background Binding 時面板鎖定、隱藏設定內容；在 Setup 啟用 Background Streaming 後，才能展開並勾選 <strong>啟用前景／背景互動（Enable FG/BG Interaction）</strong> 以解鎖互動 Steps。</li>
 <li>移除最後一個未被 Step 引用的 Background Binding 時會關閉 Interaction 與 Buffer，但保留命令容量數值。</li>
-<li><strong>Max Active Command Status</strong> 預設 <strong>4096</strong>，範圍 <strong>1–65536</strong>，限制同一 Run 所有 Background 仍需追蹤的命令數，不限制累計命令數。</li>
+<li><strong>同時保留的命令狀態上限（Max Active Command Status）</strong> 預設 <strong>4096</strong>，範圍 <strong>1–65536</strong>，限制同一 Run 所有 Background 仍需追蹤的命令數，不限制累計命令數。</li>
 <li>這些設定（含必填 Buffer 設定）都會隨 Template 儲存。</li>
 <li>缺少必要設定的舊範本無法載入；請參閱<a href="guide-templates-and-settings.zh-TW.html">範本與偏好設定</a>。</li>
 </ul>
@@ -129,12 +129,12 @@
 <li><strong>Wait Next</strong>：等待 Step 開始後到達的第一筆事件；首筆無效即失敗。可等待尚在
   啟動的 Source，但 Source 已結束時立即失敗。</li>
 <li>
-<p><strong>Get Command Result</strong>：選擇先前的 <strong>Source BG Command Step</strong>，等待該命令
+<p><strong>取得命令結果（Get Command Result）</strong>：選擇先前的 <strong>來源背景命令步驟（Source BG Command Step）</strong>，等待該命令
   完成且結果就緒，再取得原生事件。在 Loop 中，來源必須已於適用的迭代執行；
   IF 分支跳過來源時 Get 會失敗，不會拿其他命令的結果替代。</p>
 </li>
 <li>
-<p>Get Steps 會將完整原生事件作為 Step Output，例如可在既有 Binding 或 Output 使用 Meters 的 <code>/value</code>：選擇 <strong>Previous step result</strong>、指定 Get Step，再從 <strong>結果</strong> 選擇常用欄位；其他欄位可透過 <strong>自訂指標…</strong> 輸入 <strong>JSON Pointer</strong>。</p>
+<p>Get Steps 會將完整原生事件作為 Step Output，例如可在既有 Binding 或 Output 使用 Meters 的 <code>/value</code>：選擇 <strong>先前步驟結果（Previous step result）</strong>、指定 Get Step，再從 <strong>結果</strong> 選擇常用欄位；其他欄位可透過 <strong>自訂指標…</strong> 輸入 <strong>JSON Pointer</strong>。</p>
 </li>
 <li>BG Command 本身不提供資料輸出；Get Command Result 依來源 Step 在內部配對該次命令。</li>
 <li>Latest／Next 也支援既有 Scopes 數值週期與 Serial RX 事件。</li>
@@ -143,7 +143,7 @@
 </ul>
 <h3 id="逾時及命令限制">逾時及命令限制</h3>
 <ul>
-<li><strong>Step timeout (ms)</strong> 可留白以使用 action timeout；整個 Step 共用一個期限。</li>
+<li><strong>步驟逾時（ms）（Step timeout (ms)）</strong> 可留白以使用 action timeout；整個 Step 共用一個期限。</li>
 <li>每個 Background 最多保留一筆待取結果，請先取用結果，再派送另一個需要結果的命令。</li>
 <li>Busy 或容量不足會直接失敗，不會排入佇列。</li>
 <li>已接受的命令稍後失敗時，Run 仍會失敗並開始清理，先前成功的派送 Step 不會改寫。無法確認派送結果時不會重送。</li>
@@ -167,7 +167,7 @@ Ring: [1][2][3][4] + 5 -&gt; [2][3][4][5]，移除 1
 <table>
 <thead>
 <tr>
-<th>Overflow Policy</th>
+<th>Overflow 政策（Overflow Policy）</th>
 <th>容量不足時</th>
 </tr>
 </thead>
@@ -204,9 +204,11 @@ Ring: [1][2][3][4] + 5 -&gt; [2][3][4][5]，移除 1
   兩個 Buffer Step 均不等待資料累積，沒有 Step timeout。</li>
 </ul>
 <h3 id="回傳結果">回傳結果</h3>
-<p>Get Buffer Data 回傳 <code>/count</code>（實際取得數量）、<code>/data</code>（完整原生 Event
-Array）與 <code>/status/...</code>（操作後快照）。Get Buffer Status 在根層級回傳同一組
-狀態欄位。可於 IF／ELSE、Assert、Output 或其他 Step 引用。</p>
+<ul>
+<li>Get Buffer Data 回傳 <code>/count</code>（實際取得數量）、<code>/data</code>（完整原生 Event Array）與 <code>/status/...</code>（操作後快照）。</li>
+<li>Get Buffer Status 在根層級回傳同一組狀態欄位。</li>
+<li>可於 IF／ELSE、Assert、Output 或其他 Step 引用。</li>
+</ul>
 <table>
 <thead>
 <tr>

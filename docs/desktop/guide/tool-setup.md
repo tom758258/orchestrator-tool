@@ -39,10 +39,9 @@ are not saved in the Template or local settings.
 
 ### Add and name an instance
 
-**Add Tool Instance** has a **Tool type (select from list)** dropdown that offers only Tool Types configured in Tools, including
-those with a Missing or Error status. With no configured Tool Type, adding an
-instance is disabled. Existing instances remain visible when their Tool Type
-is not locally configured, with a warning that disappears after configuration.
+- **Add Tool Instance** has a **Tool type (select from list)** dropdown that offers only Tool Types configured in Tools, including those with a Missing or Error status.
+- With no configured Tool Type, adding an instance is disabled.
+- Existing instances remain visible when their Tool Type is not locally configured, with a warning that disappears after configuration.
 
 - Expand any Tool Instance to edit **Display Name (optional)**. Leave it blank to use the default instance ID.
 - Names may include Chinese, English, numbers, and spaces, and different instances may share a name.
@@ -86,11 +85,11 @@ Choose whether to enable Background Streaming first. Foreground uses Single, one
 
 Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance.
 
-Measurement fields stay visible; inapplicable fields are disabled. The external
-meters-tool remains authoritative for the actual model capability and numeric
-limits. Desktop does not replace its capability database. In Simulation,
-capability choices come from the meter simulator profile rather than a saved
-Live meter identity. Live uses the saved identity when available.
+- Measurement fields stay visible; inapplicable fields are disabled.
+- The external meters-tool remains authoritative for the actual model capability and numeric limits.
+- Desktop does not replace its capability database.
+- In Simulation, capability choices come from the meter simulator profile rather than a saved Live meter identity.
+- Live uses the saved identity when available.
 
 ### Warning: Custom acquisition can lose data
 

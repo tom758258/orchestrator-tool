@@ -41,7 +41,10 @@ Worker ON and Worker OFF control the continuous RX source. Capture ON and Captur
 
 Serial RX Live Monitor keeps the Hex/Text received-data pane at a fixed height with its own scrollbar. Incoming data follows the bottom until you scroll up to inspect buffered bytes; scrolling back to the bottom resumes automatic following. Switching Hex/Text returns to the latest data. This is a bounded Monitor view, not a substitute for Capture.
 
-Choose Hex Bytes or Text (UTF-8) for display without modifying recorded raw bytes. Serial Background manual export supports CSV, XLSX and BIN. BIN writes only raw received bytes, in order, with no headers, delimiters or timestamps; it cannot export numeric Meters or Scopes Datasets. Streaming Background CSV remains optional and accepts a Serial display format.
+- Choose Hex Bytes or Text (UTF-8) for display without modifying recorded raw bytes.
+- Serial Background manual export supports CSV, XLSX and BIN.
+- BIN writes only raw received bytes, in order, with no headers, delimiters or timestamps; it cannot export numeric Meters or Scopes Datasets.
+- Streaming Background CSV remains optional and accepts a Serial display format.
 
 Serial does not offer numeric Charts. Worker shutdown validates stream termination, summary, EOF and exit status. Serial data quality remains unknown without stronger loss evidence; actual Worker and CSV errors still fail the run.
 
@@ -133,10 +136,10 @@ RX Delimiter is independent of TX Format and supports multi-byte Text or Hex in 
 - A status snapshot can confirm TX completion, but Get fails at its deadline if the native event is missing.
 - Completion does not mean the device replied or executed the transmitted command; Get Latest and Wait Next still return independent RX.
 
-Uncertain dispatch is never retried. If a Worker that attempted BG TX cannot be
-confirmed OFF, the application blocks reuse of the same COM/TCP endpoint by
-Foreground or Background. Verify the external Tool has safely stopped before
-restarting the application. Pure RX-only operation keeps its existing behavior.
-There is no Background Query, automatic TX/RX pairing or recovery screen.
+- Uncertain dispatch is never retried.
+- If a Worker that attempted BG TX cannot be confirmed OFF, the application blocks reuse of the same COM/TCP endpoint by Foreground or Background.
+- Verify the external Tool has safely stopped before restarting the application.
+- Pure RX-only operation keeps its existing behavior.
+- There is no Background Query, automatic TX/RX pairing or recovery screen.
 
 With FG/BG Data Buffer enabled, Get Buffer Data returns an Array of complete RX events, not a raw-byte FIFO or packet reassembly. See [Background Interaction Steps](background.md) for capacity and overflow rules.

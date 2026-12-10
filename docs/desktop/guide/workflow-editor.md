@@ -16,7 +16,7 @@
 | Category | Purpose | Detailed reference |
 | --- | --- | --- |
 | Workflow | Flow control and data processing | [Workflow Steps](../steps/workflow.md) |
-| Background Workflow | Start/stop Workers and Capture | [Background Streaming](background-streaming.md) |
+| Background Workflow | Start/stop Workers and Capture | [Background Streaming and Streaming CSV](background-streaming.md) |
 | FG/BG Interaction | Commands, results and buffers | [Background Interaction Steps](../steps/background.md) |
 | Meters | Meter measurements | [Meters Steps](../steps/meters.md) |
 | Powers | Power supply control and protection | [Powers Steps](../steps/powers.md) |

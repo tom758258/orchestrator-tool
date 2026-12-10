@@ -14,12 +14,12 @@
 | FG/BG Interaction 及 Data Buffer 設定 | 範本（即使停用也需保存必要設定） |
 | Chart definitions / settings | 選用；勾選 Save charts with template 才保存 |
 | 外部工具 EXE 路徑 | 本機 |
-| Live Resource、VISA Backend、上次識別的設備資訊 | 本機 |
+| 真實硬體資源（Live Resource）、VISA 後端（VISA Backend）、上次識別的設備資訊 | 本機 |
 | 語言、外觀、Step Display Density | 本機偏好 |
 | Simulation / Live 模式、Last Run、Run ID、已取得的結果 | 暫時保留 |
 | Data Buffer 的資料及狀態 | 暫時保留 |
 | 未選擇保存的圖表、Zoom／Pan 位置 | 暫時保留 |
-| Workflow Chart Options（Sampling、Preserve Significant Changes、Show Significant Change Markers、Fit Data） | 暫時保留 |
+| Workflow 圖表選項（Chart Options）（Sampling、Preserve Significant Changes、Show Significant Change Markers、Fit Data） | 暫時保留 |
 | 載入／錯誤狀態、對話框、匯出路徑、Powers 執行授權 | 不隨範本保存 |
 
 ### 將範本交給其他電腦

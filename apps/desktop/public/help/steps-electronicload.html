@@ -58,7 +58,7 @@
 <ol>
 <li>In <strong>Tools</strong>, register <code>electronicload-tool.exe</code> from the fully extracted Windows bundle. Keep all bundle files together.</li>
 <li>In <strong>Setup</strong>, add an Electronic Load Tool Instance. Multiple instances are supported.</li>
-<li>For protection, average, VON or Live Resources, see <a href="guide-tool-setup.html">Tool Setup</a>. Simulation needs no physical device.</li>
+<li>For protection, average, VON or Live Resources, see <a href="guide-tool-setup.html">Tool Setup and Instances</a>. Simulation needs no physical device.</li>
 <li>Add a Workflow step and choose its target instance in Properties.</li>
 </ol>
 <table>
@@ -245,7 +245,7 @@
 <h2 id="load-readback">Load Readback</h2>
 <p>Read active mode (<code>/active_mode</code>), function (<code>/function</code>), Input state (<code>/input_state</code>) and mode-specific configuration (<code>/configuration</code>). This read-only step does not change instrument settings.</p>
 <h2 id="load-protection-status">Load Protection Status</h2>
-<p>Read <code>/input_state</code>, protection condition (<code>/condition</code>) and settings (<code>/settings</code>). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in <a href="guide-tool-setup.html">Tool Setup</a>.</p>
+<p>Read <code>/input_state</code>, protection condition (<code>/condition</code>) and settings (<code>/settings</code>). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in <a href="guide-tool-setup.html">Tool Setup and Instances</a>.</p>
 <h2 id="simulation-example-and-data-output">Simulation example and data output</h2>
 <ol>
 <li>Add <strong>Load Set</strong> with a supported load mode and setpoint.</li>
@@ -257,7 +257,7 @@
 <h2 id="limits-and-safety">Limits and safety</h2>
 <ul>
 <li>Control instances or instances applying write settings must start with confirmed Input OFF. Read-only instances may observe an existing load and preserve its state.</li>
-<li>See <a href="guide-tool-setup.html">Tool Setup</a> for protection status, average count, VON and other manual operations.</li>
+<li>See <a href="guide-tool-setup.html">Tool Setup and Instances</a> for protection status, average count, VON and other manual operations.</li>
 <li>See <a href="guide-execution.html">Run Simulation and Live</a> for normal completion, Stop, failure cleanup and what to do if OFF is unconfirmed.</li>
 </ul>
   </main>

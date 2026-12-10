@@ -276,11 +276,13 @@ Double: 6000
 <p>Because the fields are resolved when the step runs, a Show Message inside a For
 or While loop always reports the current iteration, never a previous one.</p>
 <h2 id="string-process-and-byte-process">String Process and Byte Process</h2>
-<p>Both are Workflow steps with no Tool Instance requirement. Each data parameter
-can use Fixed value, Variable, or Previous step result. They do not provide
-inline Calculation, Elapsed time, or Timestamp sources. Their result is available
-as Value (JSON Pointer <code>/value</code>) to later steps. Neither step changes the source
-variable or creates an Output column.</p>
+<ul>
+<li>Both are Workflow steps with no Tool Instance requirement.</li>
+<li>Each data parameter can use Fixed value, Variable, or Previous step result.</li>
+<li>They do not provide inline Calculation, Elapsed time, or Timestamp sources.</li>
+<li>Their result is available as Value (JSON Pointer <code>/value</code>) to later steps.</li>
+<li>Neither step changes the source variable or creates an Output column.</li>
+</ul>
 <h3 id="edit-fixed-strings">Edit fixed strings</h3>
 <ul>
 <li>In Process Fixed value string fields, Enter inserts LF.</li>

@@ -36,7 +36,7 @@ The Meters, Powers and Scopes Windows packages can include multiple executables.
 
 Serial uses a different Windows package: `Serial Tool.exe` is its standalone Desktop; `serial-tool.exe` is its CLI/Worker. The package contains two standalone EXEs and notices, rather than the Python onedir layout.
 
-Electronic Load also uses the CLI/Worker EXE from its complete Windows distribution. Combined Live USB/ASRL discovery requires an updated executable supporting it; see [Tool Setup](tool-setup.md).
+Electronic Load also uses the CLI/Worker EXE from its complete Windows distribution. Combined Live USB/ASRL discovery requires an updated executable supporting it; see [Tool Setup and Instances](tool-setup.md).
 
 ## Extract and keep the full package
 

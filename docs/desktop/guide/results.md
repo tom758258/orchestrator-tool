@@ -44,11 +44,10 @@ Both sections put export controls in Export settings below Output Data. Foregrou
 
 Both share Auto, Fixed and Raw number display settings without changing stored data or export precision. Background statistics show only available dataset values; Scopes retains Valid/Invalid, while Serial RX shows event and byte counts. Foreground pages and background datasets are selected separately.
 
-Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor,
-and both Output sections' Summary and Output Data have independent `− / +`
-controls. All start expanded. Collapsing hides content without clearing settings,
-removing Charts, stopping Capture or pausing Monitor reception. Collapse state
-is not saved with Templates.
+- Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor, and both Output sections' Summary and Output Data have independent `− / +` controls.
+- All start expanded.
+- Collapsing hides content without clearing settings, removing Charts, stopping Capture or pausing Monitor reception.
+- Collapse state is not saved with Templates.
 
 When Charts is collapsed, **Save charts with template** and the chart count remain visible.
 
@@ -64,11 +63,10 @@ its Newer / Older paging are hidden until it is expanded.
 
 ### Read error feedback
 
-Failed runs and failed execution records show a short plain-language explanation
-first. The original error remains visible under **Technical details** for
-debugging. This extra explanation appears only for failures; successful and
-cancelled execution records keep the existing compact display. Instrument-specific
-SCPI/VISA details are preserved rather than reinterpreted by Desktop.
+- Failed runs and failed execution records show a short plain-language explanation first.
+- The original error remains visible under **Technical details** for debugging.
+- This extra explanation appears only for failures; successful and cancelled execution records keep the existing compact display.
+- Instrument-specific SCPI/VISA details are preserved rather than reinterpreted by Desktop.
 
 ## Messages
 

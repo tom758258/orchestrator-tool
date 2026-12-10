@@ -81,7 +81,7 @@
 </tr>
 <tr>
 <td>結果</td>
-<td>一筆量測資料；在 Previous step result 選擇 Value（數值）或 Unit（單位）</td>
+<td>一筆量測資料；在先前步驟結果（Previous step result）選擇數值（Value）或單位（Unit）</td>
 </tr>
 <tr>
 <td>失敗條件</td>
@@ -93,12 +93,16 @@
 <ol>
 <li>在 Setup 新增 Meters 實例，關閉 Background Streaming。</li>
 <li>在 Workflow 加入電表量測（Meter Measure），選擇實例。</li>
-<li>加入 Output，Value Source 選擇 Previous step result。</li>
+<li>加入輸出（Output），資料來源（Value Source）選擇先前步驟結果（Previous step result）。</li>
 <li>選擇電表量測步驟及數值（Value）結果，執行 Simulation。</li>
 <li>從 Output 頁籤查看該欄資料。</li>
 </ol>
-<p>電表量測步驟本身不會建立 Output 欄。若步驟失敗，請查看錯誤訊息；若需要多筆連續量測、Immediate 或 External 觸發，請閱讀<a href="guide-background-streaming.zh-TW.html">背景擷取</a>。同一實例不能同時用於前景及背景操作。</p>
-<p>儀器參數及資料遺失風險請參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>。</p>
+<ul>
+<li>電表量測步驟本身不會建立 Output 欄。</li>
+<li>若步驟失敗，請查看錯誤訊息；若需要多筆連續量測、Immediate 或 External 觸發，請閱讀<a href="guide-background-streaming.zh-TW.html">背景擷取</a>。</li>
+<li>同一實例不能同時用於前景及背景操作。</li>
+</ul>
+<p>儀器參數及資料遺失風險請參閱 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a>。</p>
   </main>
   <script>
     (() => {

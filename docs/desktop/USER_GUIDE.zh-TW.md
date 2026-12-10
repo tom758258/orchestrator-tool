@@ -25,14 +25,14 @@ Windows 發行包提供兩個使用者操作入口：
 
 - [快速開始](guide/getting-started.zh-TW.md)
 - [設定外部工具](guide/external-tools.zh-TW.md)
-- [Tool Setup 與 Instance](guide/tool-setup.zh-TW.md)，含手動讀取錯誤佇列
-- [Workflow 編輯器](guide/workflow-editor.zh-TW.md)
-- [Simulation 與 Live 執行](guide/execution.zh-TW.md)
+- [工具設定與實例](guide/tool-setup.zh-TW.md)，含手動讀取錯誤佇列
+- [工作流程編輯器](guide/workflow-editor.zh-TW.md)
+- [模擬與真實硬體執行](guide/execution.zh-TW.md)
 
 ### 基本操作與步驟參考
 
 - [輸入值與資料流](steps/input-values.zh-TW.md)
-- [Workflow 步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
+- [工作流程步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
 - [Scopes 步驟](steps/scopes.zh-TW.md)
@@ -41,8 +41,8 @@ Windows 發行包提供兩個使用者操作入口：
 
 ### 進階擷取
 
-- [Background Streaming 與 CSV](guide/background-streaming.zh-TW.md)
-- [Background 互動步驟（含選用 Data Buffer）](steps/background.zh-TW.md)
+- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)
+- [前景／背景互動步驟](steps/background.zh-TW.md)，含選用 Data Buffer
 
 ### 結果、範本與疑難排解
 

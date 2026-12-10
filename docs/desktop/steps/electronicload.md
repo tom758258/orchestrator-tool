@@ -10,7 +10,7 @@ Electronic Load supports Foreground Simulation and Live runs, not Background acq
 
 1. In **Tools**, register `electronicload-tool.exe` from the fully extracted Windows bundle. Keep all bundle files together.
 2. In **Setup**, add an Electronic Load Tool Instance. Multiple instances are supported.
-3. For protection, average, VON or Live Resources, see [Tool Setup](../guide/tool-setup.md). Simulation needs no physical device.
+3. For protection, average, VON or Live Resources, see [Tool Setup and Instances](../guide/tool-setup.md). Simulation needs no physical device.
 4. Add a Workflow step and choose its target instance in Properties.
 
 | Step | Main parameters | Result / purpose |
@@ -86,7 +86,7 @@ Read active mode (`/active_mode`), function (`/function`), Input state (`/input_
 
 ## Load Protection Status
 
-Read `/input_state`, protection condition (`/condition`) and settings (`/settings`). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in [Tool Setup](../guide/tool-setup.md).
+Read `/input_state`, protection condition (`/condition`) and settings (`/settings`). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in [Tool Setup and Instances](../guide/tool-setup.md).
 
 ## Simulation example and data output
 
@@ -99,5 +99,5 @@ Read `/input_state`, protection condition (`/condition`) and settings (`/setting
 ## Limits and safety
 
 - Control instances or instances applying write settings must start with confirmed Input OFF. Read-only instances may observe an existing load and preserve its state.
-- See [Tool Setup](../guide/tool-setup.md) for protection status, average count, VON and other manual operations.
+- See [Tool Setup and Instances](../guide/tool-setup.md) for protection status, average count, VON and other manual operations.
 - See [Run Simulation and Live](../guide/execution.md) for normal completion, Stop, failure cleanup and what to do if OFF is unconfirmed.

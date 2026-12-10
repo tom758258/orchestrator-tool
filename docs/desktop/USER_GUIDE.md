@@ -42,7 +42,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 ### Advanced acquisition
 
 - [Background Streaming and Streaming CSV](guide/background-streaming.md)
-- [Background Interaction Steps (including optional Data Buffer)](steps/background.md)
+- [Background Interaction Steps](steps/background.md), including optional Data Buffer
 
 ### Results, templates and troubleshooting
 

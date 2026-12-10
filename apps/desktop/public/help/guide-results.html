@@ -120,11 +120,12 @@ results and can be manually exported after execution stops.</p>
 </table>
 <p>Both sections put export controls in Export settings below Output Data. Foreground chooses a file or folder according to scope; Background always chooses a destination folder and exports the full selected or all datasets, not just the visible rows. Its export button names the chosen format.</p>
 <p>Both share Auto, Fixed and Raw number display settings without changing stored data or export precision. Background statistics show only available dataset values; Scopes retains Valid/Invalid, while Serial RX shows event and byte counts. Foreground pages and background datasets are selected separately.</p>
-<p>Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor,
-and both Output sections' Summary and Output Data have independent <code>− / +</code>
-controls. All start expanded. Collapsing hides content without clearing settings,
-removing Charts, stopping Capture or pausing Monitor reception. Collapse state
-is not saved with Templates.</p>
+<ul>
+<li>Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor, and both Output sections' Summary and Output Data have independent <code>− / +</code> controls.</li>
+<li>All start expanded.</li>
+<li>Collapsing hides content without clearing settings, removing Charts, stopping Capture or pausing Monitor reception.</li>
+<li>Collapse state is not saved with Templates.</li>
+</ul>
 <p>When Charts is collapsed, <strong>Save charts with template</strong> and the chart count remain visible.</p>
 <p><strong>Last Run Execution Results</strong> and <strong>Messages</strong> each have a <code>+ / −</code> control on
 the right of their heading. Both start expanded, and each collapses on its own
@@ -135,11 +136,12 @@ restores the same position in the result list.</p>
 Execution Mode badge, and the execution count summary. The execution list and
 its Newer / Older paging are hidden until it is expanded.</p>
 <h3 id="read-error-feedback">Read error feedback</h3>
-<p>Failed runs and failed execution records show a short plain-language explanation
-first. The original error remains visible under <strong>Technical details</strong> for
-debugging. This extra explanation appears only for failures; successful and
-cancelled execution records keep the existing compact display. Instrument-specific
-SCPI/VISA details are preserved rather than reinterpreted by Desktop.</p>
+<ul>
+<li>Failed runs and failed execution records show a short plain-language explanation first.</li>
+<li>The original error remains visible under <strong>Technical details</strong> for debugging.</li>
+<li>This extra explanation appears only for failures; successful and cancelled execution records keep the existing compact display.</li>
+<li>Instrument-specific SCPI/VISA details are preserved rather than reinterpreted by Desktop.</li>
+</ul>
 <h2 id="messages">Messages</h2>
 <table>
 <thead>

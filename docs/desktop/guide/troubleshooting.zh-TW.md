@@ -8,9 +8,9 @@
 | --- | --- |
 | 工具未設定或 EXE 被拒絕 | 正確的 CLI／Worker EXE、工具版本及相容性 |
 | Missing / Not a file | 執行檔是否已搬移 |
-| Live Resource 遺失／未儲存／重複 | Setup 的連線位址及 Save Resource |
+| 真實硬體資源（Live Resource）遺失／未儲存／重複 | Setup 的連線位址及儲存資源（Save Resource） |
 | Simulation 要求筆數 | Meters SIM Max Samples |
-| Electronic Load 找不到 ASRL | System VISA、授權的連接埠、支援合併搜尋的新版 EXE |
+| Electronic Load 找不到 ASRL | 系統 VISA（System VISA）、授權的連接埠、支援合併搜尋的新版 EXE |
 | Electronic Load 無法確認 OFF | 獨立確認實體狀態或使用切斷措施 |
 | 無法匯出 | 是否已結束執行且有可匯出的資料 |
 | CSV 失敗 | 錯誤詳情與輸出資料夾 |
@@ -28,7 +28,7 @@
 
 已儲存的路徑不存在，或指向的不是檔案。按 **變更路徑…（Change Path...）** 選擇目前的執行檔；程式不會自行搜尋替代檔案。
 
-### 未設定 Live Resource
+### 未設定真實硬體資源（Live Resource）
 
 在 **設定（Setup）** 為工作流程使用的工具實例選擇或輸入實體連線位址，並在真實硬體執行前儲存。
 
@@ -61,7 +61,8 @@ CSV 建立、寫入或最後寫入緩衝資料失敗，會使流程失敗並執�
 
 ### 缺少 WebView2
 
-在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。
+- 在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。
+- 如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。
 
 ### Electronic Load 找不到 ASRL 資源
 
@@ -71,7 +72,9 @@ CSV 建立、寫入或最後寫入緩衝資料失敗，會使流程失敗並執�
 
 ### Electronic Load 無法確認 OFF
 
-不要將 Stop 或 Worker 結束視為 OFF。請獨立確認負載的實體狀態，或使用獨立切斷措施。安全收尾回饋請參閱[模擬與真實硬體執行](execution.zh-TW.md)；保護與 VON 設定請參閱 [Tool Setup](tool-setup.zh-TW.md)。
+- 不要將 Stop 或 Worker 結束視為 OFF。
+- 請獨立確認負載的實體狀態，或使用獨立切斷措施。
+- 安全收尾回饋請參閱[模擬與真實硬體執行](execution.zh-TW.md)；保護與 VON 設定請參閱 [工具設定與實例](tool-setup.zh-TW.md)。
 
 ## 安全注意事項
 
