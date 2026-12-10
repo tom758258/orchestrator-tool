@@ -13,16 +13,16 @@
 
 ### 步驟分類與功能索引
 
-| 分類 | 步驟 |
-| --- | --- |
-| 工作流程（Workflow） | For 迴圈（For）、While 迴圈（While）、If／Else 分支（If / Else）、設定變數（Set Variable）、輸出（Output）、等待（Wait）、判斷條件（Assert）、顯示訊息（Show Message）、字串處理（String Process）、位元組處理（Byte Process）、陣列處理（Array Process） |
-| 背景工作流程（Background Workflow） | 背景 Worker ON（Background Worker ON）、背景 Worker OFF（Background Worker OFF）、背景擷取 ON（Background Capture ON）、背景擷取 OFF（Background Capture OFF） |
-| 前景／背景互動（FG/BG Interaction） | 背景命令（BG Command）、取得最新資料（Get Latest）、等待下一筆（Wait Next）、取得命令結果（Get Command Result）、取得 Buffer 資料（Get Buffer Data）、取得 Buffer 狀態（Get Buffer Status） |
-| Meters | 電表量測（Meter Measure） |
-| Powers | 設定電源輸出（Power Set Output）、開啟電源輸出（ON）（Power Output ON）、關閉電源輸出（OFF）（Power Output OFF）、電源量測（Power Measure）、電源保護狀態（Power Protection Status） |
-| Scopes | 示波器通道顯示（Scope Channel Display）、示波器通道刻度（Scope Channel Scale）、示波器通道偏移（Scope Channel Offset）、示波器水平軸刻度（Scope Horizontal Scale）、示波器水平軸位置（Scope Horizontal Position）、示波器邊緣觸發（Scope Edge Trigger）、示波器單次觸發等待（Scope Single Wait）、示波器量測（Scope Measure）、示波器擷取（Scope Capture）、示波器螢幕截圖（Scope Screenshot）、示波器自動調整（Scope AutoScale） |
-| Serial | Serial 傳送（Serial Send）、Serial 傳送檔案（Serial Send File）、Serial 接收（Serial Receive）、Serial 查詢（Serial Query） |
-| Electronic Load | 設定負載（Load Set）、開啟負載輸入（ON）（Load Input ON）、關閉負載輸入（OFF）（Load Input OFF）、電子負載量測（Load Measure）、負載輸入狀態（Load Input State）、負載設定回讀（Load Readback）、負載保護狀態（Load Protection Status） |
+| 分類 | 功能摘要 | 詳細說明 |
+| --- | --- | --- |
+| 工作流程（Workflow） | 流程控制與資料處理 | [工作流程步驟](../steps/workflow.zh-TW.md) |
+| 背景工作流程（Background Workflow） | 啟動／停止 Worker 與擷取 | [背景擷取](background-streaming.zh-TW.md) |
+| 前景／背景互動（FG/BG Interaction） | 命令、結果與 Buffer | [前景／背景互動步驟](../steps/background.zh-TW.md) |
+| Meters | 電表量測 | [Meters 步驟](../steps/meters.zh-TW.md) |
+| Powers | 電源控制與保護 | [Powers 步驟](../steps/powers.zh-TW.md) |
+| Scopes | 通道、觸發、量測與擷取 | [Scopes 步驟](../steps/scopes.zh-TW.md) |
+| Serial | 資料傳送與接收 | [Serial 步驟](../steps/serial.zh-TW.md) |
+| Electronic Load | 負載控制、量測與保護 | [Electronic Load 步驟](../steps/electronicload.zh-TW.md) |
 
 各步驟的用途及限制見對應章節。Output 是輸出資料欄位，不是電源供應器的 Power Output ON。
 

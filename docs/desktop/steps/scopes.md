@@ -24,7 +24,6 @@ Example setpoints are for illustrating Simulation, not recommendations for physi
 
 ### Setpoint sources
 
-- The Scopes group offers Channel Display, Channel Scale, Channel Offset, Horizontal Scale, Horizontal Position, Edge Trigger, Measure, Capture, Screenshot, and AutoScale.
 - Channel Scale, Channel Offset, Horizontal Scale, Horizontal Position, and Edge Trigger Level allow only numeric **Fixed value**, **Variable**, or **Calculation** setpoints.
 - Calculation operands are fixed numbers or variables, with Add, Subtract, Multiply, or Divide.
 - Templates enforce these restrictions; general Output, Set Variable, Assert, and While sources remain available.

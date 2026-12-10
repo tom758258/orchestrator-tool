@@ -13,16 +13,16 @@
 
 ### Step categories and reference index
 
-| Category | Steps |
-| --- | --- |
-| Workflow | For, While, If / Else, Set Variable, Output, Wait, Assert, Show Message, String Process, Byte Process, Array Process |
-| Background Workflow | Background Worker ON, Background Worker OFF, Background Capture ON, Background Capture OFF |
-| FG/BG Interaction | BG Command, Get Latest, Wait Next, Get Command Result, Get Buffer Data, Get Buffer Status |
-| Meters | Meter Measure |
-| Powers | Power Set Output, Power Output ON / OFF, Power Measure, Power Protection Status |
-| Scopes | Scope Channel Display, Scope Channel Scale, Scope Channel Offset, Scope Horizontal Scale, Scope Horizontal Position, Scope Edge Trigger, Scope Single Wait, Scope Measure, Scope Capture, Scope Screenshot, Scope AutoScale |
-| Serial | Serial Send, Serial Send File, Serial Receive, Serial Query |
-| Electronic Load | Load Set, Load Input ON, Load Input OFF, Load Measure, Load Input State, Load Readback, Load Protection Status |
+| Category | Purpose | Detailed reference |
+| --- | --- | --- |
+| Workflow | Flow control and data processing | [Workflow Steps](../steps/workflow.md) |
+| Background Workflow | Start/stop Workers and Capture | [Background Streaming](background-streaming.md) |
+| FG/BG Interaction | Commands, results and buffers | [Background Interaction Steps](../steps/background.md) |
+| Meters | Meter measurements | [Meters Steps](../steps/meters.md) |
+| Powers | Power supply control and protection | [Powers Steps](../steps/powers.md) |
+| Scopes | Channel, trigger, measurement and capture | [Scopes Steps](../steps/scopes.md) |
+| Serial | Transmit and receive data | [Serial Steps](../steps/serial.md) |
+| Electronic Load | Load control, measurement and protection | [Electronic Load Steps](../steps/electronicload.md) |
 
 See the corresponding step references for purposes and limitations. Output creates a data column, not a power supply output.
 

@@ -68,11 +68,11 @@ Both steps return the confirmed **Input State** (`/input_state`, ON or OFF), sel
 
 Read one set of numeric voltage, current and power values. Select the measurement field in **Previous Step Result**:
 
-| Field | Unit | Result path |
+| Result field (UI label) | Unit | Result path |
 | --- | --- | --- |
-| Voltage | V | `/voltage_v` |
-| Current | A | `/current_a` |
-| Power | W | `/power_w` |
+| Voltage (V) | V | `/voltage_v` |
+| Current (A) | A | `/current_a` |
+| Power (W) | W | `/power_w` |
 
 Power may be a recent reading acquired separately from voltage and current. A measurement step does not itself create an Output column.
 
@@ -92,7 +92,7 @@ Read `/input_state`, protection condition (`/condition`) and settings (`/setting
 
 1. Add **Load Set** with a supported load mode and setpoint.
 2. Add **Load Input ON**, then **Load Measure**.
-3. Add Output after the measurement. Choose Previous Step Result, select the measurement step and Voltage, Current or Power. Add a separate Output for each additional column.
+3. Add Output after the measurement. Choose Previous Step Result, select the measurement step and **Voltage (V)**, **Current (A)** or **Power (W)**. Add a separate Output for each additional column.
 4. Add **Load Input OFF** after Output.
 5. Run Simulation; inspect the data in Output, create a chart or export CSV.
 
