@@ -226,7 +226,7 @@ test('Electronic Load uses the common Workflow category, action names and Proper
   try {
     fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
     for (const [, , label] of actions) {
-      expect(screen.getByRole('button', { name: label, exact: true })).toBeTruthy()
+      expect(screen.getByRole('button', { name: label })).toBeTruthy()
     }
     expect(screen.getByRole('heading', { name: '電子負載量測 (Load Measure)' })).toBeTruthy()
   } finally {
