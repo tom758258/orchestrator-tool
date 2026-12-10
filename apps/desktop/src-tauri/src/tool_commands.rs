@@ -284,11 +284,10 @@ pub(super) async fn get_electronicload_capabilities(
 pub(super) async fn discover_electronicload_resources(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
-    usb: bool,
 ) -> Result<orchestrator_tool::adapters::electronicload::Discovery, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        orchestrator_tool::adapters::electronicload::discover(&load_desktop_config(&app)?, usb)
+        orchestrator_tool::adapters::electronicload::discover(&load_desktop_config(&app)?)
     })
     .await
     .map_err(|error| error.to_string());

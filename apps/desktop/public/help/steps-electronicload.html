@@ -67,9 +67,10 @@ Electronic Load instance in <strong>Setup</strong>. You can add more than one in
   displayed model range. <strong>Average Status</strong> and <strong>VON Status</strong> show the values
   read from the selected device or simulator without updating the Template.
   Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.</li>
-<li><strong>Live Device</strong> uses System VISA. Use <strong>Scan USB</strong> for USB responders or
-  <strong>List ASRL ports</strong> for passive enumeration. Select an address and use
-  <strong>Identify and Save Resource</strong>. Simulation does not require a physical
+<li><strong>Live Device</strong> uses System VISA only. <strong>List Resources</strong> identifies USB and
+  ASRL responders together; scan only authorized ports. Select an address and use
+  <strong>Save Resource</strong> to re-identify and save the supported device. Older executables
+  scan USB only; update the executable for USB and ASRL discovery. Simulation does not require a physical
   device. <strong>Read &amp; Drain Errors</strong> consumes queued errors when selected.
   If the read limit is reached, queue clearing remains unconfirmed.</li>
 </ul>
@@ -82,38 +83,38 @@ Electronic Load instance in <strong>Setup</strong>. You can add more than one in
 </thead>
 <tbody>
 <tr>
-<td>Set Load</td>
+<td>Load Set</td>
 <td>Select CC, CV, CR, CW or CR-LED. Select Range when applicable. CC can apply a pair of rise and fall slew rates. CR-LED requires Vdrop.</td>
 </tr>
 <tr>
-<td>Input ON</td>
+<td>Load Input ON</td>
 <td>Enable the load after confirming the Live Run.</td>
 </tr>
 <tr>
-<td>Input OFF</td>
+<td>Load Input OFF</td>
 <td>Disable the load and require OFF confirmation.</td>
 </tr>
 <tr>
-<td>Measure</td>
+<td>Load Measure</td>
 <td>Read voltage, current and power. Power may be a recent reading acquired separately.</td>
 </tr>
 <tr>
-<td>Input State</td>
+<td>Load Input State</td>
 <td>Read actual Input state.</td>
 </tr>
 <tr>
-<td>Readback</td>
+<td>Load Readback</td>
 <td>Read the active configuration.</td>
 </tr>
 <tr>
-<td>Protection Status</td>
+<td>Load Protection Status</td>
 <td>Read settings and condition while preserving the event queue.</td>
 </tr>
 </tbody>
 </table>
-<p>Start in Simulation with <strong>Set Load → Input ON → Measure → Input OFF</strong>.
+<p>Start in Simulation with <strong>Load Set → Load Input ON → Load Measure → Load Input OFF</strong>.
 Use <strong>Previous Step Result</strong> to select Voltage (V), Current (A), or Power (W)
-from Measure for an Output. Show the Output in the existing Chart or export
+from Load Measure for an Output. Show the Output in the existing Chart or export
 it to CSV.</p>
 <p>In Live, an instance with any control Action or applied setup must start with
 Input OFF. An instance used by read-only Actions can observe an existing load

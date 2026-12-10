@@ -34,7 +34,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Meters Steps](steps/meters.md)
 - [Powers Steps](steps/powers.md)
 - [Scopes Actions](steps/scopes.md)
-- [Electronic Load Actions](steps/electronicload.md)
+- [Electronic Load Actions](steps/electronicload.md) — common resource controls and Workflow action reference.
 - [Serial Background RX and Actions](steps/serial.md)
 
 ### Advanced acquisition

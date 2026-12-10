@@ -1,11 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { invoke } from '@tauri-apps/api/core'
+import loadCapabilities from '../../../tests/fixtures/electronicload/capabilities.json'
 import App from '../src/App'
 import ProcessEditor from '../src/ProcessEditor'
 import { useState } from 'react'
 import InputValueEditor, { ExpressionOperandEditor } from '../src/InputValueEditor'
 import { I18nProvider } from '../src/i18n/I18nProvider'
-import type { ProcessStep, WorkflowStep } from '../src/workflow'
+import type { InteractionStep, ProcessStep, WorkflowStep } from '../src/workflow'
+import { InteractionEditor } from '../src/InteractionEditor'
 import { createToolConfigurationFixture } from './support/toolConfigurationFixture'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn(), Channel: class {} }))
@@ -77,6 +80,35 @@ test('Step ID rename updates a saved Serial BG Send binding when switching comma
   const operation = saved.workflow.steps[1].operation
   expect(operation.bindings.tx_value).toEqual({ source: 'step-output', step_id: 'latest-new', pointer: '/value' })
   expect(operation.arguments.tx_value).toBe('unchanged')
+})
+
+test('FG/BG Serial TX and buffer count show localized earlier Load action names while preserving step IDs', () => {
+  const source: WorkflowStep = { type: 'tool-action', id: 'read-load', target: 'load-1', action: 'measure', arguments: {} }
+  const reference = { source: 'step-output' as const, step_id: source.id, pointer: '/voltage_v' }
+  const serial: InteractionStep = { type: 'bg-interaction', id: 'send', background_id: 'serial-bg', timeout_ms: null,
+    operation: { kind: 'command', command: 'serial-send', wait_for_completion: true,
+      arguments: { tx_format: 'text', tx_value: '' }, bindings: { tx_value: reference } } }
+  const buffer: InteractionStep = { type: 'bg-interaction', id: 'buffer', background_id: 'serial-bg', timeout_ms: null,
+    operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'count', count: reference } } }
+  const instances = [...serialBackgroundDraft.tool_instances, { id: 'load-1', tool: 'electronicload' as const, setup: {} }]
+  const view = (step: InteractionStep, language: 'en' | 'zh-TW') =>
+    <I18nProvider key={language} initialLanguage={language}><InteractionEditor step={step}
+      steps={[source, step]} instances={instances} backgrounds={serialBackgroundDraft.backgrounds ?? []}
+      disabled={false} savedCommands={{}} onSaveCommand={vi.fn()} onChange={vi.fn()} /></I18nProvider>
+  const { rerender } = render(view(serial, 'en'))
+  try {
+    for (const [language, name] of [['en', 'Load Measure'], ['zh-TW', '電子負載量測']] as const) {
+      for (const step of [serial, buffer]) {
+        rerender(view(step, language))
+        const option = screen.getByRole<HTMLOptionElement>('option', { name: `${name} (read-load)` })
+        expect(option.value).toBe('read-load')
+        expect(option.selected).toBe(true)
+        expect(screen.queryByRole('option', { name: 'read-load (read-load)' })).toBeNull()
+      }
+    }
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
 })
 
 test('numeric setpoint UI restricts sources and forwards a selected variable', () => {
@@ -160,6 +192,77 @@ test.each([0, 1, 2])('Workflow presets show their Palette description in Propert
     }
   }
 }, 30000)
+
+
+test('Electronic Load uses the common Workflow category, action names and Properties behavior', async () => {
+  const actions = [
+    ['set-load', 'Load Set', '設定負載'],
+    ['input-on', 'Load Input ON', '開啟負載輸入（ON）'],
+    ['input-off', 'Load Input OFF', '關閉負載輸入（OFF）'],
+    ['measure', 'Load Measure', '電子負載量測'],
+    ['input-state', 'Load Input State', '負載輸入狀態'],
+    ['readback', 'Load Readback', '負載設定回讀'],
+    ['protection-status', 'Load Protection Status', '負載保護狀態'],
+  ] as const
+  state.tools.push(toolStatus('electronicload'))
+  state.newDraft = {
+    ...original,
+    tool_instances: [...original.tool_instances, { id: 'load-1', tool: 'electronicload', setup: {} }],
+    workflow: {
+      ...original.workflow,
+      steps: actions.map<WorkflowStep>(([action]) => ({
+        type: 'tool-action', id: `load-${action}`, target: 'load-1', action,
+        arguments: action === 'set-load' ? { mode: 'CC', range: 'auto', current: 1 } : {},
+      })),
+    },
+  }
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === 'get_electronicload_capabilities' ? loadCapabilities : existing(command, args))
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand electronicload details' })
+  tab('Workflow')
+  const categories = within(screen.getByRole('region', { name: 'Step categories' }))
+  const category = categories.getByRole('button', { name: 'Electronic Load' })
+  expect(category.getAttribute('aria-expanded')).toBe('true')
+  expect(categories.getByRole('button', { name: 'Powers' }).getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(category)
+  expect(categories.queryByRole('button', { name: 'Load Set' })).toBeNull()
+  fireEvent.click(category)
+  const properties = within(screen.getByRole('region', { name: 'Properties' }))
+  for (const [index, [action, label]] of actions.entries()) {
+    const preset = categories.getByRole('button', { name: label })
+    const description = preset.getAttribute('title')?.split('\n')[1] ?? ''
+    expect(description).toBeTruthy()
+    expect(description).not.toMatch(/^steps\.hint\./)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Step ${index + 1}.*load-${action}$`) }))
+    expect(properties.getByRole('heading', { name: label })).toBeTruthy()
+    expect(properties.getAllByText(description)).toHaveLength(1)
+    expect(properties.queryByText('No editable properties are available for this step.')).toBeNull()
+    if (action === 'set-load') {
+      expect(properties.getByRole('combobox', { name: 'Mode' })).toBeTruthy()
+      expect(properties.queryByText('No editable parameters.')).toBeNull()
+    } else {
+      expect(properties.getAllByText('No editable parameters.')).toHaveLength(1)
+    }
+  }
+  fireEvent.click(categories.getByRole('button', { name: 'Load Measure' }))
+  click('Add Step')
+  expect(screen.getByRole('button', { name: /Step 8: Load Measure, load-measure-1$/ }).getAttribute('aria-pressed')).toBe('true')
+  const saved = await savedDraft()
+  expect(saved.workflow.steps.at(-1)).toEqual({
+    type: 'tool-action', id: 'load-measure-1', target: 'load-1', action: 'measure', arguments: {},
+  })
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
+    for (const [, , label] of actions) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy()
+    }
+    expect(screen.getByRole('heading', { name: '電子負載量測 (Load Measure)' })).toBeTruthy()
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
+}, 15000)
 
 test('all 21 Process operations show contextual help and a result type', () => {
   const literal = { source: 'literal' as const, value: '' }

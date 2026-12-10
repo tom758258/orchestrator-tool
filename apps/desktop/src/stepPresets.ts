@@ -183,7 +183,7 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
       prefix: `serial-${action}`, category: 'Serial', tool: 'serial' as const,
     })),
     ...LOAD_ACTIONS.map(action => ({
-      value: `electronicload-${action}` as const, label: t('load.' + action),
+      value: `electronicload-${action}` as const, label: t('steps.electronicload.' + action),
       prefix: `load-${action}`, category: 'Electronic Load', tool: 'electronicload' as const,
     })),
     ...SCOPES_ACTIONS.map(([action]) => ({ value: `scope-${action}` as StepPreset, label: t(`steps.scope.${action}`), prefix: `scope-${action}`, category: 'Scopes', tool: 'scopes' as const })),
@@ -208,7 +208,7 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
 }
 
 const TOOL_ACTION_LABEL_KEYS: Record<string, string> = {
-  ...Object.fromEntries(LOAD_ACTIONS.map(action => [`electronicload/${action}`, 'load.' + action])),
+  ...Object.fromEntries(LOAD_ACTIONS.map(action => [`electronicload/${action}`, 'steps.electronicload.' + action])),
   'serial/send': "app.serialSend",
   'serial/send-file': "app.serialSendFile",
   'serial/receive': "app.serialReceive",

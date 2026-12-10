@@ -22,6 +22,7 @@
 | Powers | Power Set Output、Power Output ON / OFF、Power Measure、Power Protection Status |
 | Scopes | Channel Display、Channel Scale、Channel Offset、Horizontal Scale、Horizontal Position、Edge Trigger、Single Wait、Measure、Capture、Screenshot、AutoScale |
 | Serial | Send、Send File、Receive、Query |
+| Electronic Load | 設定負載、開啟負載輸入（ON）、關閉負載輸入（OFF）、電子負載量測、負載輸入狀態、負載設定回讀、負載保護狀態 |
 
 各步驟的用途及限制見對應章節。Output 是輸出資料欄位，不是電源供應器的 Power Output ON。
 

@@ -232,6 +232,10 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 <td>UART 的 COM Port 或 TCP 的 Host / Port；詳見 <a href="steps-serial.zh-TW.html">Serial 步驟</a></td>
 </tr>
 <tr>
+<td>Electronic Load</td>
+<td>僅支援 System VISA，列出資源或手動輸入 USB/ASRL INSTR 位址</td>
+</tr>
+<tr>
 <td>Wavegen</td>
 <td>尚不支援工作流程執行</td>
 </tr>
@@ -244,7 +248,8 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 <li>按 <strong>儲存資源（Save Resource）</strong>；若要移除連線設定，使用 Clear Resource。</li>
 </ol>
 <h3 id="visa-backend-與未儲存的設定">VISA Backend 與未儲存的設定</h3>
-<p>每個支援 VISA 的工具實例可獨立選擇 <strong>System VISA</strong>（預設，包含舊版設定）或 <strong>PyVISA-py (@py)</strong>，再按 <strong>List Resources</strong>。</p>
+<p>Electronic Load 固定使用 System VISA。使用更新版 Electronic Load 執行檔時，列出資源會同時掃描 USB 與 ASRL INSTR 有回應的設備；舊版執行檔僅掃描 USB。僅掃描已授權的連接埠。儲存資源時會重新識別所選設備。</p>
+<p>每個 Meters、Powers、Scopes 實例可獨立選擇 <strong>System VISA</strong>（預設，包含舊版設定）或 <strong>PyVISA-py (@py)</strong>，再按 <strong>List Resources</strong>。</p>
 <ul>
 <li>切換後端會清除該實例的連線位址與設備識別草稿、探索結果、錯誤及舊 Powers Device Status，不影響其他實例。</li>
 <li>重新列出或輸入連線位址後，按 <strong>儲存資源（Save Resource）</strong> 才會一起保存後端、位址與設備資訊。不同後端的位址不會自動轉換或比對。</li>

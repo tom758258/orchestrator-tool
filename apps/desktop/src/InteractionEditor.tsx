@@ -4,6 +4,7 @@ import { allWorkflowSteps, inputScope, loopPath, type BackgroundConfig, type Int
 import { ProcessOperandEditor } from './InputValueEditor'
 import SerialActionEditor from './SerialActionEditor'
 import type { ToolInstance } from './toolSetup/types'
+import { stepLabel } from './stepPresets'
 
 export function InteractionSettingsEditor({ value, disabled, hasBackground, onChange }: {
   value: InteractionSettings; disabled: boolean; hasBackground: boolean
@@ -69,6 +70,7 @@ export function InteractionEditor({ step, steps, backgrounds, instances = [], di
   const supported = operation.kind !== 'command' || (tool === 'serial'
     ? operation.command !== 'software-trigger' : tool === 'meters' && operation.command === 'software-trigger')
   const { earlierSteps, earlierVariables } = inputScope(steps, step.id)
+  const labelStep = (value: WorkflowStep) => stepLabel(value, instances, t)
   const selectCommand = (command: 'software-trigger' | 'serial-send' | 'serial-send-file') => {
     if (operation.kind !== 'command') return
     onSaveCommand(operation)
@@ -105,7 +107,7 @@ export function InteractionEditor({ step, steps, backgrounds, instances = [], di
           action: operation.command === 'serial-send' ? 'send' : 'send-file', arguments: operation.arguments,
           ...(operation.bindings ? { bindings: operation.bindings } : {}) }}
         instances={instances} backgrounds={backgrounds} earlierSteps={earlierSteps} earlierVariables={earlierVariables}
-        disabled={disabled || !supported} stepLabel={value => value.id}
+        disabled={disabled || !supported} stepLabel={labelStep}
         onChange={value => onChange({ ...step, operation: { ...operation, arguments: value.arguments,
           bindings: value.bindings } })} />}
       <label className="step-property-field step-property-checkbox"><input aria-describedby={helpId + '-completion'} type="checkbox" checked={step.operation.wait_for_completion} onChange={event => {
@@ -132,7 +134,7 @@ export function InteractionEditor({ step, steps, backgrounds, instances = [], di
       <p id={helpId + '-selection'} className="value-source-help">{t(`interactionEditor.selectionHelp.${operation.selection.kind}`)}</p>
       {operation.selection.kind === 'count' && <ProcessOperandEditor label={t('interactionEditor.count')} help={t('interactionEditor.countHelp')} literalDefault={1}
         value={operation.selection.count} earlierSteps={earlierSteps} earlierVariables={earlierVariables}
-        instances={instances} backgrounds={backgrounds} stepLabel={item => item.id} disabled={disabled}
+        instances={instances} backgrounds={backgrounds} stepLabel={labelStep} disabled={disabled}
         onChange={count => onChange({ ...step, operation: { ...operation, selection: { kind: 'count', count } } })} />}
       <p className="value-source-help">{t('interactionEditor.bufferReadHelp')}</p>
       {tool === 'serial' && <p className="value-source-help">{t('interactionEditor.serialEventHelp')}</p>}

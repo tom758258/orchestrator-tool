@@ -237,6 +237,10 @@ loss.</p>
 <td>UART COM Port or TCP Host / Port; see <a href="steps-serial.html">Serial steps</a></td>
 </tr>
 <tr>
+<td>Electronic Load</td>
+<td>System VISA only; List Resources or enter a USB/ASRL INSTR address</td>
+</tr>
+<tr>
 <td>Wavegen</td>
 <td>Workflow execution is not supported</td>
 </tr>
@@ -249,7 +253,8 @@ loss.</p>
 <li>Select <strong>Save Resource</strong>; use Clear Resource to remove the saved connection.</li>
 </ol>
 <h3 id="visa-backend-and-unsaved-settings">VISA Backend and unsaved settings</h3>
-<p>Each supported instance has its own <strong>VISA Backend</strong>: <strong>System VISA</strong> (the
+<p>Electronic Load uses a fixed System VISA backend. With the updated Electronic Load executable, List Resources scans both USB and ASRL INSTR responders; older executables scan USB only. Scan only authorized ports. Save Resource re-identifies the selected device before saving.</p>
+<p>Each Meters, Powers or Scopes instance has its own <strong>VISA Backend</strong>: <strong>System VISA</strong> (the
 default, including older configurations) or <strong>PyVISA-py (@py)</strong>. Choose the
 backend before <strong>List Resources</strong>. Changing it immediately clears that
 instance's resource and identity drafts, discovery results and errors, and old

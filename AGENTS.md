@@ -29,6 +29,12 @@ These instructions define long-term, repository-specific boundaries for agents w
 - Do not add a pinned Rust toolchain, minimum Rust version, Tauri dependencies, async runtime, serialization framework, or other dependency until the implementation needs it.
 - Keep Core and CLI in the same Cargo package unless a real component boundary requires another package.
 
+## Desktop Tool Integration Consistency
+
+- Follow existing Desktop conventions for equivalent Tool operations: controls, labels, layout, default expansion, interaction flows, and feedback.
+- Reuse existing shared components and localization keys when their semantics match. Tool-specific CLI commands and checks alone do not justify different user-facing controls.
+- Keep justified functional, contractual, and safety differences. Compare the affected UI and Help with existing Tools before review; verify shared behavior and default states with proportional focused checks, not an exhaustive matrix.
+
 ## 5. Testing And Validation
 
 - Follow [Testing Guidelines](docs/testing-guidelines.md) for test selection,

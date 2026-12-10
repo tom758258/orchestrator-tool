@@ -279,9 +279,9 @@ function App() {
   // Snapshots of Chart Options captured when the current run started.
   const [runChartSampling, setRunChartSampling] = useState<ChartChangeSettings | null>(null)
   const [runChartFitData, setRunChartFitData] = useState(false)
-  const [expandedStepCategories, setExpandedStepCategories] = useState<Record<string, boolean>>({
-    Workflow: true, 'Background Workflow': true, 'FG/BG Interaction': true, Powers: true, Meters: true, Scopes: true, Serial: true,
-  })
+  const [expandedStepCategories, setExpandedStepCategories] = useState<Record<string, boolean>>(
+    () => Object.fromEntries(STEP_CATEGORIES.map(({ category }) => [category, true])),
+  )
   const [unavailableCategoriesExpanded, setUnavailableCategoriesExpanded] = useState(false)
   const [stepsExpanded, setStepsExpanded] = useState(true)
   const [selectedPaletteStep, setSelectedPaletteStep] = useState<StepPreset | null>(null)
@@ -355,7 +355,9 @@ function App() {
     key: string; models: Record<string, { status: 'ready'; channels: number[] } | { status: 'error' }>
   } | null>(null)
   const [discoveredResources, setDiscoveredResources] = useState<Record<string, LiveResourceCandidate[] | undefined>>({})
-  const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | null>>({})
+  const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | {
+    notice: 'load.discoveryIncomplete' | 'load.identificationFailed' | null; diagnostics: string
+  } | null>>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [toolConfigBusy, setToolConfigBusy] = useState<string | null>(null)
@@ -1499,7 +1501,7 @@ function App() {
     }
   }, [executionMode, t, toolConfigBusy, loadExecutableReady, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
 
-  const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
+  const handleListResources = useCallback(async (instance: ToolInstance) => {
     if (toolConfigBusy !== null || (instance.tool === 'electronicload' && !loadExecutableReady)) return
     const id = instance.id
     const backend = backendDrafts[id] ?? 'system'
@@ -1512,12 +1514,15 @@ function App() {
       let resources: LiveResourceCandidate[]
       if (instance.tool === 'electronicload') {
         const reply = await invoke<{ resources: LiveResourceCandidate[]; probe_errors: { resource: string; code: string }[] }>(
-          'discover_electronicload_resources', { usb: usb === true },
+          'discover_electronicload_resources',
         )
         resources = reply.resources
         if (reply.probe_errors.length && discoveryRequests.current[id] === request) {
-          setDiscoveryErrors(current => ({ ...current, [id]: reply.probe_errors.map(error =>
-            `${error.resource} (${error.code})`).join(' · ') }))
+          const incomplete = reply.probe_errors.some(error => error.code === 'discovery_budget_exhausted')
+          const diagnostics = reply.probe_errors.map(error => `${error.resource} (${error.code})`).join(' · ')
+          const notice = incomplete ? 'load.discoveryIncomplete'
+            : resources.length === 0 ? 'load.identificationFailed' : null
+          setDiscoveryErrors(current => ({ ...current, [id]: { notice, diagnostics } }))
         }
       } else {
         resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
@@ -2399,6 +2404,10 @@ function App() {
                   const executableKey = JSON.stringify([externalTool?.source, externalTool?.path, externalTool?.tool_version])
                   const loadTargetReady = tool === 'electronicload' ? loadResourceReady(id) : undefined
                   const discoveryAvailable = tool !== 'electronicload' || loadExecutableReady
+                  const discoveryError = discoveryErrors[id]
+                  const discoveryMessage = discoveryError && typeof discoveryError !== 'string'
+                    ? [discoveryError.notice ? t(discoveryError.notice) : '', discoveryError.diagnostics].filter(Boolean).join(' ')
+                    : discoveryError
                   const errorQueue = tool === 'serial' ? undefined : {
                     tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
                     toolRefreshRevision,
@@ -2417,7 +2426,7 @@ function App() {
                     resourceDraft={resourceDrafts[id]}
                     backendDraft={backendDrafts[id]}
                     discoveredResources={discoveryAvailable ? discoveredResources[id] : undefined}
-                    discoveryError={discoveryAvailable ? discoveryErrors[id] : undefined}
+                    discoveryError={discoveryAvailable ? discoveryMessage : undefined}
                     loading={loading}
                     workflowBusy={workflowBusy}
                     toolConfigBusy={toolConfigBusy}

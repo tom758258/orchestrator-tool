@@ -122,6 +122,7 @@ fn main() {
         .first()
         .is_some_and(|argument| argument == "--electronicload-tests")
     {
+        electronicload_tests::discovery_contract();
         electronicload_tests::safety_contract();
         return;
     }
@@ -292,6 +293,7 @@ fn main() {
         return;
     }
 
+    electronicload_tests::discovery_contract();
     electronicload_tests::safety_contract();
     valid_ready_starts_worker_session();
     interaction_tests::contract(false);

@@ -517,7 +517,8 @@ export default function StepPropertiesEditor({
             selectedAction !== 'powers/protection-status' &&
             selectedAction !== 'meters/measure' &&
             !selectedAction?.startsWith('scopes/') &&
-             !selectedAction?.startsWith('serial/') && (
+            !selectedAction?.startsWith('serial/') &&
+            !selectedAction?.startsWith('electronicload/') && (
               <p className="step-properties-empty">
                 {t("app.noEditablePropertiesAreAvailableForThisStep")}</p>
             )}
