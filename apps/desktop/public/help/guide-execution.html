@@ -191,8 +191,7 @@ be rejected and require a new confirmation.</p>
 <li>Scopes Shutdown does not reset or restore instrument settings.</li>
 </ul>
 <h2 id="powers-steps-and-safe-cleanup">Powers steps and safe cleanup</h2>
-<pre><code class="language-text">Run ends / fails -&gt; Safe-Off (started Powers instances)
-                 -&gt; Worker shutdown -&gt; Result
+<pre><code class="language-text">Run ends / fails -&gt; Safe-Off (started Powers instances) -&gt; Worker shutdown -&gt; Result
 </code></pre>
 <p>Powers Live steps include setting values and the <code>output-on</code> and
 <code>output-off</code> steps. Live Powers write authorization exists only for the

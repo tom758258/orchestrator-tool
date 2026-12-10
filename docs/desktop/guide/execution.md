@@ -97,8 +97,7 @@ be rejected and require a new confirmation.
 ## Powers steps and safe cleanup
 
 ```text
-Run ends / fails -> Safe-Off (started Powers instances)
-                 -> Worker shutdown -> Result
+Run ends / fails -> Safe-Off (started Powers instances) -> Worker shutdown -> Result
 ```
 
 Powers Live steps include setting values and the `output-on` and
