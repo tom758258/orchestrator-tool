@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html" aria-current="page">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -121,14 +121,13 @@ Unlimited While is allowed at root or inside If branches without For or
 While ancestors. Its body must be non-empty and may contain finite nested
 loops. It may not contain another Unlimited While.</p>
 <h3 id="simulation-sample-limit">Simulation sample limit</h3>
-<p>If Software Meters <strong>Measure</strong> is inside an Unlimited While and Simulation
-cannot determine the source size, <strong>Run Simulation</strong> shows a sample warning.
-Each affected instance starts at <strong>1,000 SIM Max Samples</strong>; enter a whole number
-from 1 to 1,000,000 or Cancel. These are source startup parameters for this run,
-not While iteration limits. They are not saved in Template, Setup or Steps and
-do not affect Live. Every new run starts with 1,000 again. If the source runs out
-while another Measure is requested, that Measure fails and cleanup runs; the
-Worker is not restarted. A Live Software Measure does not receive this SIM bound.</p>
+<ul>
+<li>If Software Meters <strong>Measure</strong> is inside an Unlimited While and Simulation cannot determine the source size, <strong>Run Simulation</strong> shows a sample warning.</li>
+<li>Each affected instance starts at <strong>1,000 SIM Max Samples</strong>; enter a whole number from 1 to 1,000,000 or Cancel.</li>
+<li>These are source startup parameters for this run, not While iteration limits.</li>
+<li>They are not saved in Template, Setup or Steps and do not affect Live. Every new run starts with 1,000 again.</li>
+<li>If the source runs out while another Measure is requested, that Measure fails and cleanup runs; the Worker is not restarted. A Live Software Measure does not receive this SIM bound.</li>
+</ul>
 <p>Foreground Meters uses Single in both Simulation and Live. To collect batches
 or use Immediate or External triggering, enable Background for that instance.</p>
 <h2 id="if-else-select-a-branch">If / Else: select a branch</h2>
@@ -139,13 +138,12 @@ or use Immediate or External triggering, enable Background for that instance.</p
           \         /
              Next
 </code></pre>
-<p>An If step evaluates its condition once and executes only its THEN or ELSE
-body. Select an If step and choose which branch receives new palette steps;
-drag and paste steps into either branch independently. Branch-local Variables
-and Step Outputs do not escape; changes to previously defined Variables
-remain available later. Outputs in either branch use the enclosing Page row
-scope, with unexecuted branch columns left empty. If does not create an
-additional row.</p>
+<ul>
+<li>An If step evaluates its condition once and executes only its THEN or ELSE body.</li>
+<li>Select an If step and choose which branch receives new palette steps; drag and paste steps into either branch independently.</li>
+<li>Branch-local Variables and Step Outputs do not escape; changes to previously defined Variables remain available later.</li>
+<li>Outputs in either branch use the enclosing Page row scope, with unexecuted branch columns left empty. If does not create an additional row.</li>
+</ul>
 <h2 id="stop-a-workflow-or-a-loop">Stop a workflow or a loop</h2>
 <table>
 <thead>
@@ -169,27 +167,25 @@ additional row.</p>
 <p><strong>Stop Workflow</strong> is available whenever Simulation or Live shows Running,
 including startup and workflows without loops. It stops the entire workflow:</p>
 <ol>
-<li>A running Wait ends early. Other actions, Worker startup, and Tool setup
+<li>A running Wait ends early. Other running steps, Worker startup, and Tool setup
    finish their current operation or reach their existing timeout.</li>
 <li>No subsequent ordinary step or loop iteration starts. Already committed
    rows, messages, and received Background samples are retained; uncommitted
    rows from an unfinished scope are discarded.</li>
-<li>Background Workers finish their bounded shutdown and final sample drain,
-   followed by Powers Safe-Off and Foreground Worker shutdown. The display stays
-   <strong>Stopping Workflow…</strong> until cleanup finishes. A failed stop request displays
-   an error and allows retry.</li>
+<li>For started Electronic Load instances, perform the applicable Input OFF safety cleanup first. Read-only instances keep their existing Input state; no extra OFF is sent after OFF is confirmed unless ON is attempted again. If communication, admission or OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff.</li>
+<li>Background Workers then finish their bounded shutdown and final sample drain, followed by Powers Safe-Off and Foreground Worker shutdown. See <a href="guide-execution.html">Run Simulation and Live</a> for the safety rules.</li>
 </ol>
+<p>The display stays <strong>Stopping Workflow…</strong> until cleanup finishes. A failed stop request displays an error and allows retry. Worker Stop or process exit alone does not confirm Input OFF.</p>
 <p>An effective early stop with successful cleanup ends as <strong>Run stopped</strong>, distinct
-from success and failure. A real action, data integrity, CSV, or cleanup error
+from success and failure. A real step execution, data integrity, CSV, or cleanup error
 still makes the run fail. A request arriving after the workflow has naturally
 finished does not change its successful result. Stop is not Pause or Resume.</p>
-<p>Background Dataset completeness and data quality are separate from the run
-status. An active finite Capture that ends below its target is <strong>incomplete</strong>;
-an active infinite Capture is also incomplete when stopped. Actual samples and
-partial CSV files remain available. Quality follows the Worker evidence, and
-previously completed Captures are not made incomplete by a later intentional
-shortfall. Stopping a Worker without an active Capture creates no Dataset.
-Missing termination evidence, sample gaps, overflow, and CSV errors remain failures.</p>
+<ul>
+<li>Background Dataset completeness and data quality are separate from the run status.</li>
+<li>An active finite Capture that ends below its target is <strong>incomplete</strong>; an active infinite Capture is also incomplete when stopped. Actual samples and partial CSV files remain available.</li>
+<li>Quality follows the Worker evidence, and previously completed Captures are not made incomplete by a later intentional shortfall. Stopping a Worker without an active Capture creates no Dataset.</li>
+<li>Missing termination evidence, sample gaps, overflow, and CSV errors remain failures.</li>
+</ul>
 <h3 id="stop-only-the-selected-loop">Stop only the selected loop</h3>
 <p>The separate <strong>Stop</strong> / <strong>Stop <Loop ID></strong> controls keep their graceful loop behavior:</p>
 <ol>
@@ -280,22 +276,23 @@ Double: 6000
 <p>Because the fields are resolved when the step runs, a Show Message inside a For
 or While loop always reports the current iteration, never a previous one.</p>
 <h2 id="string-process-and-byte-process">String Process and Byte Process</h2>
-<p>Both are Workflow steps with no Tool Instance requirement. Each data parameter
-can use Fixed value, Variable, or Previous step result. They do not provide
-inline Calculation, Elapsed time, or Timestamp sources. Their result is available
-as Value (JSON Pointer <code>/value</code>) to later steps. Neither step changes the source
-variable or creates an Output column.</p>
+<ul>
+<li>Both are Workflow steps with no Tool Instance requirement.</li>
+<li>Each data parameter can use Fixed value, Variable, or Previous step result.</li>
+<li>They do not provide inline Calculation, Elapsed time, or Timestamp sources.</li>
+<li>Their result is available as Value (JSON Pointer <code>/value</code>) to later steps.</li>
+<li>Neither step changes the source variable or creates an Output column.</li>
+</ul>
 <h3 id="edit-fixed-strings">Edit fixed strings</h3>
-<p>In Process Fixed value string fields, Enter inserts LF. The visible escape
-<code>\r</code> represents CR, <code>\n</code> represents LF, and <code>\\</code> represents a literal
-backslash. Other backslash sequences remain literal. A loaded CRLF is shown
-as <code>\r</code> followed by a line break, so CR and LF are not silently merged or
-lost. Select complete escapes when editing or copying those characters.
-Copy and cut transfer raw selected text; paste and external drops treat
-received text as raw. Dragging within or between Process string fields uses
-the displayed representation, including when dragging out to another app.
-The stored Template and Process values remain ordinary JSON strings; the
-1 MiB limit applies to the decoded UTF-8 string, not its editor representation.</p>
+<ul>
+<li>In Process Fixed value string fields, Enter inserts LF.</li>
+<li>The visible escape <code>\r</code> represents CR, <code>\n</code> represents LF, and <code>\\</code> represents a literal backslash. Other backslash sequences remain literal.</li>
+<li>A loaded CRLF is shown as <code>\r</code> followed by a line break, so CR and LF are not silently merged or lost.</li>
+<li>Select complete escapes when editing or copying those characters.</li>
+<li>Copy and cut transfer raw selected text; paste and external drops treat received text as raw.</li>
+<li>Dragging within or between Process string fields uses the displayed representation, including when dragging out to another app.</li>
+<li>The stored Template and Process values remain ordinary JSON strings; the 1 MiB limit applies to the decoded UTF-8 string, not its editor representation.</li>
+</ul>
 <p>Each input and output string is limited to 1 MiB (1,048,576 UTF-8 bytes).
 Exceeding this limit fails the step; data is not truncated. This limit does not
 change existing Variable, Serial RX, or Capture Dataset limits.</p>
@@ -427,14 +424,12 @@ output is uppercase without spaces; an unspaced Hex String represents at most
 </tr>
 </tbody>
 </table>
-<p>Hex to Number and Number to Hex additionally require Byte Order (MSB First
-(Big Endian) or LSB First (Little Endian)) and Number Format (Signed or
-Unsigned). Only these two numeric conversions are limited to 1–4 Bytes;
-Signed uses two's complement. Values must be integers in the selected range.
-Byte Order does not reverse bits within a byte. Invalid Hex, empty searches,
-wrong data types, non-integer indexes, out-of-range slices and numeric overflow
-fail without truncation. Invalid UTF-8 is the exception: Hex to Text succeeds
-with Null for valid Hex containing invalid UTF-8.</p>
+<ul>
+<li>Hex to Number and Number to Hex additionally require Byte Order (MSB First (Big Endian) or LSB First (Little Endian)) and Number Format (Signed or Unsigned).</li>
+<li>Only these two numeric conversions are limited to 1–4 Bytes; Signed uses two's complement. Values must be integers in the selected range. Byte Order does not reverse bits within a byte.</li>
+<li>Invalid Hex, empty searches, wrong data types, non-integer indexes, out-of-range slices and numeric overflow fail without truncation.</li>
+<li>Invalid UTF-8 is the exception: Hex to Text succeeds with Null for valid Hex containing invalid UTF-8.</li>
+</ul>
 <p>For example, the Serial RX Hex String <code>AA010CE400FF</code> can be passed to Hex to
 Number at Start Index 2, Byte Count 2, MSB First and Unsigned. Its <code>/value</code>
 is 3300; a later Calculation can divide it by 1000 to obtain 3.3.
@@ -442,18 +437,15 @@ For <code>1234</code>, MSB First returns 4660 and LSB First returns 13330.</p>
 <p>These steps process the data they receive. They do not assemble Serial RX
 events into frames, pair TX with RX, or change Serial Send capabilities.</p>
 <h2 id="array-process">Array Process</h2>
-<p>Array Process is a Workflow Step independent of FG/BG Interaction. Select an
-existing Array from <strong>Variable</strong> or <strong>Previous step result</strong>, for example
-Get Buffer Data <code>/data</code>. Fixed Value Array editing is not supported.
-<strong>Length</strong> returns the number of elements (0 for an empty Array). <strong>Get Item</strong>
-takes a zero-based integer Index, supplied as Fixed Value, Variable or Previous
-step result, and returns the original JSON value (including Null, Object or
-nested Array). Invalid input or index fails; the source is never modified.
-Use <code>/value</code> for the result or a nested pointer such as <code>/value/rx_hex</code>.
-To process a batch, set i=0, repeat While i is less than the batch count,
-use Get Item with Index i, process the item, and increment i with Calculation.
-There is no added global Array size limit. Existing String and Byte Process
-string limits still apply when those Steps receive an extracted string.</p>
+<ul>
+<li>Array Process is a Workflow Step independent of FG/BG Interaction.</li>
+<li>Select an existing Array from <strong>Variable</strong> or <strong>Previous step result</strong>, for example Get Buffer Data <code>/data</code>. Fixed Value Array editing is not supported.</li>
+<li><strong>Length</strong> returns the number of elements (0 for an empty Array).</li>
+<li><strong>Get Item</strong> takes a zero-based integer Index, supplied as Fixed Value, Variable or Previous step result, and returns the original JSON value (including Null, Object or nested Array). Invalid input or index fails; the source is never modified.</li>
+<li>Use <code>/value</code> for the result or a nested pointer such as <code>/value/rx_hex</code>.</li>
+<li>To process a batch, set i=0, repeat While i is less than the batch count, use Get Item with Index i, process the item, and increment i with Calculation. There is no added global Array size limit.</li>
+<li>Existing String and Byte Process string limits still apply when those Steps receive an extracted string.</li>
+</ul>
 <table>
 <thead>
 <tr>

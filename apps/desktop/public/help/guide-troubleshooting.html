@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -78,6 +78,14 @@
 <td>Meters SIM Max Samples</td>
 </tr>
 <tr>
+<td>Electronic Load ASRL not found</td>
+<td>System VISA, authorized ports, updated EXE supporting combined discovery</td>
+</tr>
+<tr>
+<td>Electronic Load OFF unconfirmed</td>
+<td>Independently verify the physical state or use a cutoff</td>
+</tr>
+<tr>
 <td>Export unavailable</td>
 <td>Run ended and exportable data exists</td>
 </tr>
@@ -115,10 +123,26 @@ Live run. Assign distinct resources.</p>
 <p>Enter the per-instance SIM Max Samples or Cancel. This does not change the
 Unlimited While. Custom modes are available only in Background.</p>
 <h3 id="manual-export-is-unavailable">Manual export is unavailable</h3>
-<p>Manual export requires the run to be finished and the selected export scope to
-contain committed rows. While a run is active, export stays disabled. A failed
-or incomplete run can export its already committed rows as partial results;
-zero-row selections remain unavailable.</p>
+<p>Wait for the run to finish, then check the export source:</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Foreground Output</td>
+<td>The selected scope must contain committed rows; zero-row selections cannot be exported. See <a href="guide-results-and-export.html">Output Data and Export</a>.</td>
+</tr>
+<tr>
+<td>Background Output</td>
+<td>Select a dataset or all datasets whose capture has ended; no foreground rows are required. BIN requires all selected datasets to be Serial; XLSX requires a valid samples-per-file value. See <a href="guide-background-streaming.html">Background acquisition and export</a>.</td>
+</tr>
+</tbody>
+</table>
+<p>Failed or incomplete runs can still export eligible partial results.</p>
 <h3 id="streaming-csv-failed">Streaming CSV failed</h3>
 <p>A CSV creation, write or final-flush error fails the run and triggers safety
 cleanup. Committed rows, received Background samples and partial CSV files
@@ -129,11 +153,20 @@ download page, install or repair the system runtime, then restart the
 application. If a Startup failed dialog appears after the availability check,
 keep its Details text for diagnosis and make sure Windows is supported and
 WebView2 is installed and up to date.</p>
+<h3 id="electronic-load-asrl-resource-not-found">Electronic Load ASRL resource not found</h3>
+<ul>
+<li>Verify System VISA and that the ports are authorized.</li>
+<li>Older EXEs scan USB only; use an updated EXE supporting combined USB/ASRL discovery.</li>
+<li>If discovery is incomplete, inspect the available results and error notice. Select a device and use <strong>Save Resource</strong> to identify it again.</li>
+</ul>
+<h3 id="electronic-load-off-unconfirmed">Electronic Load OFF unconfirmed</h3>
+<p>Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See <a href="guide-execution.html">Run Simulation and Live</a> for cleanup feedback and <a href="guide-tool-setup.html">Tool Setup and Instances</a> for protection and VON settings.</p>
 <h2 id="safety-notes">Safety notes</h2>
 <ul>
 <li>Live mode can affect connected hardware.</li>
 <li>Verify every Live Resource before confirmation.</li>
 <li>Powers output writes require Live confirmation and runtime authorization.</li>
+<li>Electronic Load control instances must start with confirmed Input OFF; Live Input ON requires run confirmation and explicit step dispatch. Prepare an independent cutoff.</li>
 <li>Run-level Powers <code>safe-off</code> is cleanup behavior; it does not replace the
   external tool's or instrument's safety requirements.</li>
 <li>For Meters DC Current with the 10 A terminal, verify the physical lead

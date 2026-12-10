@@ -12,7 +12,7 @@ External tools are separate programs. Orchestrator stores a path to each one and
 | [Powers](https://github.com/tom758258/powers-tool) | Power supply | `powers-tool.exe` |
 | [Scopes](https://github.com/tom758258/scopes-tool) | Oscilloscope | `scopes-tool.exe` |
 | [Serial](https://github.com/tom758258/serial-tool) | UART / TCP communication | `serial-tool.exe` |
-| Electronic Load | Foreground load control, measurement, and readback | `electronicload-tool.exe` |
+| [Electronic Load](https://github.com/tom758258/electronicload-tool) | Foreground load control, measurement, and readback | `electronicload-tool.exe` |
 | [Wavegen](https://github.com/tom758258/wavegen-tool) | Waveform generator | Workflow execution not supported yet. The separate project currently documents a Python CLI, not a standalone Windows release. |
 
 Choose only tools you need. Consult each project's release instructions for compatible versions and supported instruments. The file name alone is not proof of compatibility.
@@ -35,6 +35,8 @@ The Meters, Powers and Scopes Windows packages can include multiple executables.
 | `_internal/` | Shared Python runtime and dependencies |
 
 Serial uses a different Windows package: `Serial Tool.exe` is its standalone Desktop; `serial-tool.exe` is its CLI/Worker. The package contains two standalone EXEs and notices, rather than the Python onedir layout.
+
+Electronic Load also uses the CLI/Worker EXE from its complete Windows distribution. Combined Live USB/ASRL discovery requires an updated executable supporting it; see [Tool Setup and Instances](tool-setup.md).
 
 ## Extract and keep the full package
 

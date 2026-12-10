@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -63,68 +63,79 @@
 </thead>
 <tbody>
 <tr>
-<td>Fixed value</td>
+<td>固定值（Fixed value）</td>
 <td>直接輸入固定值</td>
 <td>3.3</td>
 </tr>
 <tr>
-<td>Variable</td>
+<td>變數（Variable）</td>
 <td>使用工作流程的變數</td>
 <td>voltage</td>
 </tr>
 <tr>
-<td>Previous step result</td>
+<td>先前步驟結果（Previous step result）</td>
 <td>使用較早且可引用的步驟結果</td>
 <td>Measure 量測值</td>
 </tr>
 <tr>
-<td>Calculation</td>
+<td>計算（Calculation）</td>
 <td>四則運算、比較或取整</td>
 <td>voltage × 2</td>
 </tr>
 <tr>
-<td>Elapsed time</td>
+<td>經過時間（Elapsed time）</td>
 <td>執行期間經過的時間</td>
 <td>10.5 秒</td>
 </tr>
 <tr>
-<td>Timestamp</td>
+<td>時間戳記（Timestamp）</td>
 <td>執行期間的日期時間</td>
 <td>2026-10-12T23:24:10.123+08:00</td>
 </tr>
 </tbody>
 </table>
-<p>Previous step result 提供較早的 Tool Action、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。通常在下拉選單選擇結果名稱即可，特殊欄位才需要自訂 JSON Pointer（資料路徑）。</p>
+<p>Previous step result 提供較早的工具步驟、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。</p>
+<p>通常在下拉選單選擇結果名稱即可，特殊欄位才需要自訂 JSON Pointer（資料路徑）。</p>
 <p>Calculation 的四則運算與比較使用兩個運算元；Round、Floor、Ceil、Trunc 使用一個。Round 的 0.5 中點遠離零；Trunc 朝零捨去小數。</p>
 <pre><code class="language-text">Measure -&gt; Set Variable: voltage -&gt; Output: voltage
   3.3 V           3.3                   3.3
 </code></pre>
 <p>這是資料流示意，並非實際量測結果。</p>
 <h2 id="資料型態與比較">資料型態與比較</h2>
-<p>Set Variable 會建立或更新 variables。Fixed value 支援 Number、String、Boolean、Null。
-Boolean 使用 True／False 選項；Null 不需額外輸入。String 的 "true" 與 "null" 是文字，
-並非 Boolean 或 Null。Previous step result 只能引用目前 lexical
-scope 中較早且可見的 step。Calculation 使用 arithmetic 與 comparison
-operators。Assert、While 與 If 提供 <code>==</code>、<code>!=</code>、<code>&gt;</code>、<code>&gt;=</code>、<code>&lt;</code>、<code>&lt;=</code>。
-Assert、While 與 If 的 Fixed value 皆可選 Number、String、Boolean、Null。
-Equality 不進行型別轉換，字串區分大小寫；arithmetic 與大小比較僅接受數值。
-缺少的 Variable 或 Result Path 是錯誤，不是 Null。
-Calculation 不是任意 nested expression tree。</p>
+<ul>
+<li>Set Variable 會建立或更新 variables。</li>
+<li>Fixed value 支援 Number、String、Boolean、Null。</li>
+<li>Boolean 使用 True／False 選項；Null 不需額外輸入。</li>
+<li>String 的 "true" 與 "null" 是文字，並非 Boolean 或 Null。</li>
+<li>Previous step result 只能引用目前 lexical scope 中較早且可見的 step。</li>
+<li>Calculation 使用 arithmetic 與 comparison operators。</li>
+<li>Assert、While 與 If 提供 <code>==</code>、<code>!=</code>、<code>&gt;</code>、<code>&gt;=</code>、<code>&lt;</code>、<code>&lt;=</code>。</li>
+<li>Assert、While 與 If 的 Fixed value 皆可選 Number、String、Boolean、Null。</li>
+<li>Equality 不進行型別轉換，字串區分大小寫；arithmetic 與大小比較僅接受數值。</li>
+<li>缺少的 Variable 或 Result Path 是錯誤，不是 Null。</li>
+<li>Calculation 不是任意 nested expression tree。</li>
+</ul>
 <h2 id="經過時間及日期時間">經過時間及日期時間</h2>
-<p>Output 的 <strong>Elapsed time</strong> 來源提供 <strong>Time Format</strong>：<strong>Seconds</strong>（預設）、
-<strong>Minutes:Seconds</strong>、<strong>Hours:Minutes:Seconds</strong> 與 <strong>Days (Decimal)</strong>。分鐘與小時
-可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示
-九位小數。例如 90061.123 秒可顯示為 1501:01.123、25:01:01.123 或 1.042374109 d。</p>
-<p><strong>Timestamp</strong> Output 的 <strong>Include Date</strong> 與 <strong>Include UTC Offset</strong> 預設勾選，
-顯示如 <code>2026-10-12T23:24:10.123+08:00</code>。取消任一選項只隱藏對應部分；底層保留
-完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。設定屬於各個 Output，Template
-儲存／載入及 Step 複製／貼上會保留；切換 Value Source 時清除舊時間設定。
-Set Variable 與 Tool Action 的時間來源維持原有行為。</p>
+<ul>
+<li>Output 的 <strong>經過時間（Elapsed time）</strong> 來源提供 <strong>時間格式（Time Format）</strong>：<strong>秒（Seconds）</strong>（預設）、 <strong>分:秒（Minutes:Seconds）</strong>、<strong>時:分:秒（Hours:Minutes:Seconds）</strong> 與 <strong>天（小數）（Days (Decimal)）</strong>。</li>
+<li>分鐘與小時可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示九位小數。</li>
+<li>
+<p>例如 90061.123 秒可顯示為 1501:01.123、25:01:01.123 或 1.042374109 d。</p>
+</li>
+<li>
+<p><strong>時間戳記（Timestamp）</strong> Output 的 <strong>包含日期（Include Date）</strong> 與 <strong>包含 UTC 時差（Include UTC Offset）</strong> 預設勾選，顯示如 <code>2026-10-12T23:24:10.123+08:00</code>。</p>
+</li>
+<li>取消任一選項只隱藏對應部分；底層保留完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。</li>
+<li>設定屬於各個 Output，Template 儲存／載入及 Step 複製／貼上會保留；切換資料來源（Value Source）時清除舊時間設定。</li>
+<li>Set Variable 與工具步驟的時間來源維持原有行為。</li>
+</ul>
 <h2 id="將結果加入資料表">將結果加入資料表</h2>
 <p>只有 Output step 會建立 ResultRow column；Input value 被引用本身不會使它成為
 result column。</p>
-<p>Get Buffer Data、Get Buffer Status 與 Array Process 的結果也可選為 Previous step result。
-Step 回傳的 Array 可存為 Variable，再由 Array Process 動態 Index 取得元素；不提供手動 Fixed Value Array 編輯器。</p>
+<ul>
+<li>Get Buffer Data、Get Buffer Status 與 Array Process 的結果也可選為 Previous step result。</li>
+<li>Step 回傳的 Array 可存為 Variable，再由 Array Process 動態 Index 取得元素；不提供手動 Fixed Value Array 編輯器。</li>
+</ul>
   </main>
   <script>
     (() => {

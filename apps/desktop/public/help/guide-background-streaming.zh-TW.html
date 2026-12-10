@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html" aria-current="page">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -94,7 +94,7 @@
 <th>Meters</th>
 <th>Scopes</th>
 <th>Serial</th>
-<th>Powers / Wavegen</th>
+<th>Powers / Electronic Load / Wavegen</th>
 </tr>
 </thead>
 <tbody>
@@ -113,14 +113,14 @@
 <td>不支援</td>
 </tr>
 <tr>
-<td>BG Command</td>
+<td>背景命令（BG Command）</td>
 <td>Software Simple</td>
 <td>不支援</td>
 <td>Send / Send File</td>
 <td>不支援</td>
 </tr>
 <tr>
-<td>Get Latest / Wait Next</td>
+<td>取得最新資料（Get Latest） / 等待下一筆（Wait Next）</td>
 <td>支援</td>
 <td>支援</td>
 <td>支援</td>
@@ -137,41 +137,54 @@
 </table>
 <p>Serial 的設定及通訊範例請參閱 <a href="steps-serial.zh-TW.html">Serial 步驟</a>。</p>
 <h3 id="啟用及設定背景來源">啟用及設定背景來源</h3>
-<p>在 <strong>Tool Setup</strong> 中，Meters、Scopes 或 Serial 實例可勾選
-<strong>Enable Background Streaming</strong>。Meters 提供六種背景量測模式；
-Scopes Background 支援唯讀的數值 Measure Cycle，不包含 Screenshot 或
-Waveform Capture。Powers 和 Wavegen 仍不支援 Background。
-背景 Instance 不可同時供前景 Tool Action 使用。切換用途時會保留既有步驟，
-請在執行前處理畫面提示的衝突；取消 Background 後，須選擇 Single 才能用於
-前景 Measure。同一次執行中的兩個 Instance 不可共用同一個 Live Resource。</p>
+<ul>
+<li>在 <strong>Tool Setup</strong> 中，Meters、Scopes 或 Serial 實例可勾選 <strong>Enable Background Streaming</strong>。</li>
+<li>Meters 提供六種背景量測模式； Scopes Background 支援唯讀的數值 Measure Cycle，不包含 Screenshot 或 Waveform Capture。</li>
+<li>Powers、Electronic Load 與 Wavegen 不支援 Background。</li>
+<li>背景 Instance 不可同時供前景工具步驟使用。</li>
+<li>切換用途時會保留既有步驟，請在執行前處理畫面提示的衝突；取消 Background 後，須選擇 Single 才能用於前景 Measure。</li>
+<li>同一次執行中的兩個 Instance 不可共用同一個 Live Resource。</li>
+</ul>
 <h3 id="scopes量測週期">Scopes：量測週期</h3>
-<p>來源可選 <strong>Finite</strong> 或 <strong>Infinite</strong>。Scopes 的 Finite <strong>Cycles</strong> 是完整量測
-Cycle 數量，每個 Cycle 可包含多個 Channel／Item 組合；Infinite 持續執行，
-直到 Worker OFF 或 Stop Workflow。<strong>Measure interval (seconds)</strong> 預設 1 秒，
-代表每個完整 Cycle 結束後的等待時間，不保證固定採樣率。在
-<strong>Measurements</strong> 新增或移除量測項目，依 Scopes capabilities 為每個項目
-選擇 <strong>Channel</strong> 與 <strong>Item</strong>；每項有內部穩定 ID。Cycle 內的項目依序讀取，
-不是同時量測。最終機型／項目／參數支援由 Scopes Tool 驗證。</p>
+<ul>
+<li>來源可選 <strong>Finite</strong> 或 <strong>Infinite</strong>。</li>
+<li>Scopes 的 Finite <strong>Cycles</strong> 是完整量測 Cycle 數量，每個 Cycle 可包含多個 Channel／Item 組合；Infinite 持續執行，直到 Worker OFF 或 Stop Workflow。</li>
+<li><strong>Measure interval (seconds)</strong> 預設 1 秒，代表每個完整 Cycle 結束後的等待時間，不保證固定採樣率。</li>
+<li>在 <strong>Measurements</strong> 新增或移除量測項目，依 Scopes capabilities 為每個項目選擇 <strong>Channel</strong> 與 <strong>Item</strong>；每項有內部穩定 ID。</li>
+<li>Cycle 內的項目依序讀取，不是同時量測。</li>
+<li>最終機型／項目／參數支援由 Scopes Tool 驗證。</li>
+</ul>
 <h3 id="meters筆數及觸發">Meters：筆數及觸發</h3>
-<p>Meters 的有限 Simple 模式設定 <strong>Max Samples</strong>；
-有限 Custom 模式設定 <strong>Trigger Count</strong>，每次觸發取得 <strong>Sample Count</strong> 筆。
-無限 Custom 必須明確勾選 <strong>Allow Buffer Overflow Risk</strong>。背景無限擷取
-不會套用隱藏的 Simulation 筆數上限。</p>
-<p><strong>Software</strong> 與 <strong>Software Custom</strong> 預設使用 <strong>Timer Interval (ms)</strong>，初始值為
-<strong>1000</strong>。來源就緒後送出第一次觸發；收到一筆讀值或完整一批 Custom 讀值後，
-等待指定間隔才送出下一次。這是完成量測後的等待時間，不保證固定取樣頻率。
-Capture OFF 後仍持續觸發，也可繼續更新 Live Monitor。Worker OFF、Stop Workflow、
-來源完成或失敗時停止觸發。觸發遭拒或量測逾時會使執行失敗，並保留已取得的資料。
-Software Simple 可勾選 <strong>Trigger with BG Command</strong>，改由 Workflow 命令觸發；
-使用前請先在 Workflow 啟用 FG/BG Interaction。</p>
-<p><strong>External</strong> 與 <strong>External Custom</strong> 在 Live 使用接入的實體觸發訊號；
-Simulation 會對支援的型號自動產生虛擬觸發，例如 34461A。34460A 不支援 External。
-Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發時序。</p>
+<ul>
+<li>Meters 的有限 Simple 模式設定 <strong>Max Samples</strong>；有限 Custom 模式設定 <strong>Trigger Count</strong>，每次觸發取得 <strong>Sample Count</strong> 筆。</li>
+<li>無限 Custom 必須明確勾選 <strong>Allow Buffer Overflow Risk</strong>。</li>
+<li>
+<p>背景無限擷取不會套用隱藏的 Simulation 筆數上限。</p>
+</li>
+<li>
+<p><strong>Software</strong> 與 <strong>Software Custom</strong> 預設使用 <strong>Timer Interval (ms)</strong>，初始值為 <strong>1000</strong>。</p>
+</li>
+<li>來源就緒後送出第一次觸發；收到一筆讀值或完整一批 Custom 讀值後，等待指定間隔才送出下一次。</li>
+<li>這是完成量測後的等待時間，不保證固定取樣頻率。</li>
+<li>Capture OFF 後仍持續觸發，也可繼續更新 Live Monitor。</li>
+<li>Worker OFF、Stop Workflow、來源完成或失敗時停止觸發。</li>
+<li>觸發遭拒或量測逾時會使執行失敗，並保留已取得的資料。</li>
+<li>
+<p>Software Simple 可勾選 <strong>Trigger with BG Command</strong>，改由 Workflow 命令觸發；使用前請先在 Workflow 啟用 FG/BG Interaction。</p>
+</li>
+<li>
+<p><strong>External</strong> 與 <strong>External Custom</strong> 在 Live 使用接入的實體觸發訊號； Simulation 會對支援的型號自動產生虛擬觸發，例如 34461A。</p>
+</li>
+<li>34460A 不支援 External。</li>
+<li>Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發時序。</li>
+</ul>
 <h3 id="選用即時監看">選用即時監看</h3>
-<p><strong>Live Monitor</strong> 可選，預設不勾選。Scopes Monitor 可用 <strong>Measurement</strong>
-選擇單一數值欄位繪圖，且獨立於 Capture；無效讀值不會當成 0 繪製。
-<a href="guide-tool-setup.zh-TW.html">Meters 量測設定</a> 的 Allow Risk 警告
-適用於背景 Custom 模式。Stop 無法恢復遺失的讀值；停止後請核對擷取筆數與資料品質。</p>
+<ul>
+<li><strong>Live Monitor</strong> 可選，預設不勾選。</li>
+<li>Scopes Monitor 可用 <strong>Measurement</strong> 選擇單一數值欄位繪圖，且獨立於 Capture；無效讀值不會當成 0 繪製。</li>
+<li><a href="guide-tool-setup.zh-TW.html">Meters 量測設定</a> 的 Allow Risk 警告適用於背景 Custom 模式。</li>
+<li>Stop 無法恢復遺失的讀值；停止後請核對擷取筆數與資料品質。</li>
+</ul>
 <h2 id="背景步驟與執行順序">背景步驟與執行順序</h2>
 <table>
 <thead>
@@ -182,25 +195,25 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
 </thead>
 <tbody>
 <tr>
-<td>Worker ON</td>
+<td>背景 Worker ON（Background Worker ON）</td>
 <td>啟動資料來源；可選同時 Capture ON</td>
 </tr>
 <tr>
-<td>Capture ON</td>
+<td>背景擷取 ON（Background Capture ON）</td>
 <td>開始一組新的 Dataset</td>
 </tr>
 <tr>
-<td>Capture OFF</td>
+<td>背景擷取 OFF（Background Capture OFF）</td>
 <td>完成該 Dataset，不停止 Worker</td>
 </tr>
 <tr>
-<td>Worker OFF</td>
+<td>背景 Worker OFF（Background Worker OFF）</td>
 <td>停止並釋放來源；可選同時 Capture OFF</td>
 </tr>
 </tbody>
 </table>
 <p>例如：Worker ON（同時 Capture ON）→ Wait → Capture OFF → Worker OFF（取消同時 Capture OFF）。有限來源必須遵守設定筆數；若需要提早結束，使用 Stop Workflow。</p>
-<p>加入以下 Workflow Actions，再於 Step Properties 選擇 Background：</p>
+<p>加入以下工作流程步驟，再於步驟屬性選擇 Background：</p>
 <ul>
 <li><strong>Worker ON</strong>：執行到該 Step 才啟動來源。Scopes 會先啟動等待狀態的
   Streaming Worker、完成現有 Scopes Setup，再開始 Measure Streaming。
@@ -213,93 +226,248 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
   會使執行失敗；若要提早結束並保留部分資料，請使用 <strong>停止工作流程（Stop Workflow）</strong>。</li>
 </ul>
 <h3 id="有限來源與停止限制">有限來源與停止限制</h3>
-<p>重複 ON/OFF 會造成 Step Error。有限來源自然結束時會接收尾端資料並完成
-Dataset。之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放
-來源；第二次明確 OFF 才會失敗。已結束的來源不能再 Capture ON，必須先
-Worker OFF 再重新 Worker ON。所有 Run 結束路徑（包含失敗）都會清理尚在
-執行的 Worker，同時保留原有 Powers Safe-Off 行為。</p>
+<ul>
+<li>重複 ON/OFF 會造成 Step Error。</li>
+<li>有限來源自然結束時會接收尾端資料並完成 Dataset。</li>
+<li>之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放來源；第二次明確 OFF 才會失敗。</li>
+<li>已結束的來源不能再 Capture ON，必須先 Worker OFF 再重新 Worker ON。</li>
+<li>所有 Run 結束路徑（包含失敗）都會清理尚在執行的 Worker，並執行適用的 Electronic Load Input OFF 安全收尾與 Powers Safe-Off。安全規則請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
+</ul>
 <p>選用的 FG/BG Data Buffer 與 Capture、Live Monitor 獨立。固定容量、
 FIFO／Ring 模式、Overflow 與讀取規則請見
-<a href="steps-background.zh-TW.html">Background 互動步驟</a>。</p>
+<a href="steps-background.zh-TW.html">前景／背景互動步驟</a>。</p>
 <h2 id="查看背景資料">查看背景資料</h2>
-<p><strong>輸出（Output）</strong> 同頁包含 <strong>圖表（Charts）</strong>、有啟用 Monitor 才顯示的 <strong>即時監視器（Live Monitors）</strong>、<strong>前景輸出（Foreground Output）</strong>、<strong>背景輸出（Background Output）</strong>，各自可收合。
-只有 Background 的 Run 也能使用 Charts 與 Background Output。該次 Last Run 有
-Background Binding 才顯示 Background Output；之後修改 Draft 不會隱藏既有結果。
-Background Output 的 Background／Capture Dataset 選擇控制其 Summary、Output Data 與匯出，
-與每張圖的選擇互相獨立。</p>
+<ul>
+<li><strong>輸出（Output）</strong> 同頁包含 <strong>圖表（Charts）</strong>、有啟用 Monitor 才顯示的 <strong>即時監視器（Live Monitors）</strong>、<strong>前景輸出（Foreground Output）</strong>、<strong>背景輸出（Background Output）</strong>，各自可收合。</li>
+<li>只有 Background 的 Run 也能使用 Charts 與 Background Output。</li>
+<li>該次 Last Run 有 Background Binding 才顯示 Background Output；之後修改 Draft 不會隱藏既有結果。</li>
+<li>Background Output 的 Background／Capture Dataset 選擇控制其 Summary、Output Data 與匯出，與每張圖的選擇互相獨立。</li>
+</ul>
+<p><strong>輸出來源與資料呈現</strong></p>
+<table>
+<thead>
+<tr>
+<th>項目</th>
+<th>前景輸出</th>
+<th>背景輸出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>來源（Source）</td>
+<td>輸出頁面（Output Page）、目前頁面編號與提示</td>
+<td>Background、擷取資料集（Capture Dataset）、Worker 狀態</td>
+</tr>
+<tr>
+<td>選擇影響</td>
+<td>摘要（Summary）、輸出資料（Output Data）、選定 Page 的匯出</td>
+<td>Summary、Output Data、匯出；不影響各圖表選擇</td>
+</tr>
+<tr>
+<td>匯出設定（Export settings）</td>
+<td>位於輸出資料（Output Data）下方；提示選擇檔案或資料夾</td>
+<td>位於 Output Data 下方；一律選擇資料夾，匯出按鈕顯示格式</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>背景數值 Summary 與 Output Data 使用與前景相同樣式的表格；Auto、Fixed、Raw 數值顯示共用設定，不改變儲存資料或匯出精度。</li>
+<li>Summary 僅顯示 Dataset 已有的統計值（Scopes 包含有效及無效筆數）；Serial RX 顯示事件數及位元組數。</li>
+<li>背景資料每頁 100 筆，獨立於前景 Output Pages；Dataset 超過 100 筆才顯示分頁控制。</li>
+<li>Background 與 Capture Dataset 在空間足夠時並排，窄視窗時換行。匯出完整選定或全部 Dataset，不只匯出可見資料列。</li>
+</ul>
 <h3 id="建立背景圖表">建立背景圖表</h3>
-<p>在 <strong>圖表（Charts）</strong> 的 <strong>Chart settings</strong> 中，先選擇 <strong>Ground</strong>（Foreground 或 Background），
-再透過 <strong>頁面（Page）</strong> 選擇前景 Output Page 或背景資料來源，最後按 <strong>新增圖表（+ Add Chart）</strong>。
-每張圖表以不同顏色的 Foreground／Background 標籤與 Page／Background ID 顯示來源。
-<strong>將圖表儲存於範本（Save charts with template）</strong> 與圖表數量顯示在 Charts 區域右上角。所有 Foreground Page 與
-Background 圖表集中顯示。每張 Background Chart 有 <strong>Export PNG</strong>、<strong>設定（Settings）</strong>、
-<strong>Source settings</strong>、<strong>Remove</strong>。<strong>Source settings</strong> 以唯讀方式顯示已選擇的 Background，
-主要提供 <strong>Capture Dataset</strong> 與 <strong>X-axis data</strong>（Elapsed Time／Timestamp／Sample Index）；
-Scopes 另外保留 <strong>Measurement</strong>。Background 來源在建立 Chart 時指定，
-若不再存在於目前 Draft 或 Last Run，可透過 <strong>Reassign source</strong> 選擇兩者皆有效的來源。
-選擇後立即套用，Chart 卡片仍顯示來源標籤與 <strong>Data summary</strong>。</p>
-<p>每張 Scopes Chart 只繪製單一欄位。若要比較不同項目，請使用多張 Chart，
-不要把不同單位混用同一條 Y 軸。</p>
-<p>Background 圖表可全部移除至零張。</p>
-<p>Settings 支援 Line、XY Scatter、Column、Area、Bar；執行中只有 Line 即時更新。</p>
-<p>Foreground 保留原有所有圖型。每張圖首次有資料時預選該 Background 最新的 Dataset，
-之後保持選擇，不因新增 Dataset 自動跳換；新 Run 會重新選取。沒有 Dataset 時顯示等待資料，
-不以 Monitor Samples 替代。</p>
+<ol>
+<li>在 <strong>圖表（Charts）</strong> 開啟 <strong>圖表設定（Chart settings）</strong>。</li>
+<li>將 <strong>前景／背景（Ground）</strong> 選為背景（Background）；若要繪製前景輸出頁面（Output Page），則選前景（Foreground）。</li>
+<li>在 <strong>頁面（Page）</strong> 選擇背景資料來源或前景輸出頁面（Output Page）。</li>
+<li>按 <strong>+ 新增圖表（+ Add Chart）</strong>。</li>
+</ol>
+<ul>
+<li>每張圖表顯示彩色的 Foreground／Background 來源標籤及 Page／Background ID。</li>
+<li>Charts 右上角顯示 <strong>將圖表儲存於範本（Save charts with template）</strong> 與共用圖表數量。</li>
+<li>前景及背景圖表集中依圖表編號排列，不因來源分組；背景圖表可全部移除至零張。</li>
+</ul>
+<p><strong>背景圖表操作</strong></p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>匯出 PNG（Export PNG）</td>
+<td>匯出圖表</td>
+</tr>
+<tr>
+<td>設定（Settings）</td>
+<td>設定圖型及顯示方式</td>
+</tr>
+<tr>
+<td>來源設定（Source settings）</td>
+<td>設定資料來源</td>
+</tr>
+<tr>
+<td>移除（Remove）</td>
+<td>移除圖表</td>
+</tr>
+</tbody>
+</table>
+<p><strong>來源設定（Source settings）</strong></p>
+<table>
+<thead>
+<tr>
+<th>欄位</th>
+<th>說明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>背景（Background）</td>
+<td>建立時指定，唯讀</td>
+</tr>
+<tr>
+<td>擷取資料集（Capture Dataset）</td>
+<td>選擇擷取資料集</td>
+</tr>
+<tr>
+<td>X 軸資料（X-axis data）</td>
+<td>經過時間（Elapsed Time）、時間戳記（Timestamp）或樣本索引（Sample Index）</td>
+</tr>
+<tr>
+<td>量測（Measurement）</td>
+<td>僅 Scopes 提供；每張圖只繪製單一量測欄位</td>
+</tr>
+<tr>
+<td>重新指定來源（Reassign source）</td>
+<td>原來源在目前 Draft 或 Last Run 中不再可用時，重新選擇兩者皆有效的背景（Background）</td>
+</tr>
+</tbody>
+</table>
+<p>變更立即套用，保留來源標籤與 <strong>資料摘要（Data summary）</strong>。不同量測單位請使用不同圖表，不混用同一條 Y 軸。</p>
+<p><strong>圖型及即時更新</strong></p>
+<table>
+<thead>
+<tr>
+<th>背景圖型</th>
+<th>執行中即時更新</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>折線圖（Line）</td>
+<td>支援</td>
+</tr>
+<tr>
+<td>XY 散佈圖（XY Scatter）</td>
+<td>不支援</td>
+</tr>
+<tr>
+<td>直條圖（Column）</td>
+<td>不支援</td>
+</tr>
+<tr>
+<td>面積圖（Area）</td>
+<td>不支援</td>
+</tr>
+<tr>
+<td>橫條圖（Bar）</td>
+<td>不支援</td>
+</tr>
+</tbody>
+</table>
+<p>Foreground 保留原有所有圖型。</p>
+<p><strong>Dataset 選擇規則</strong></p>
+<ul>
+<li>首次有資料時選擇該 Background 最新的 Dataset。</li>
+<li>新增 Dataset 不會自動切換目前選擇。</li>
+<li>新 Run 會重新選取。</li>
+<li>沒有 Dataset 時等待擷取資料，不以 Monitor Samples 替代。</li>
+</ul>
 <h3 id="圖表的資料量縮放與原始值">圖表的資料量、縮放與原始值</h3>
-<p>Background X 軸使用實際的 Elapsed Time（秒）、Timestamp 或 Sample Index；Hover 顯示
-實際繪製 Sample。抽樣時 Line／Area 保留峰值、谷值與端點；Scatter／Column／Bar 顯示代表性觀測值。
-<strong>Data summary</strong> 以 Total samples、In range、Plotted 顯示資料筆數及既有抽樣狀態。Line／Area／Column 的 Zoom
-會重新查詢可視範圍；Scatter／Bar 沒有 Zoom。Line 的 <strong>Settings → General → Show All Raw Data</strong>
-可完整顯示可視範圍內最多 <strong>25,000</strong> 筆 Samples；超限時不繪製資料，並提示縮小 Zoom 或關閉此選項。
-完整 Dataset 保存與 CSV／XLSX 匯出不受繪圖上限影響。</p>
-<p>Last Run 圖表在目前 Workflow 移除 Binding 後仍可查看與修改顯示設定，不會重建或改寫 Draft Binding。
-若啟用 <strong>將圖表儲存於範本（Save charts with template）</strong>，而圖表引用的 Background 已不在 Draft，Template Save
-會被阻止並指出需修正的圖表。可移除該圖、選擇有效來源，或關閉保存圖表設定。</p>
+<ul>
+<li>Background X 軸使用實際的 Elapsed Time（秒）、Timestamp 或 Sample Index；Hover 顯示實際繪製 Sample。</li>
+<li>抽樣時 Line／Area 保留峰值、谷值與端點；Scatter／Column／Bar 顯示代表性觀測值。</li>
+<li><strong>資料摘要（Data summary）</strong> 以 Total samples、In range、Plotted 顯示資料筆數及既有抽樣狀態。</li>
+<li>Line／Area／Column 的 Zoom 會重新查詢可視範圍；Scatter／Bar 沒有 Zoom。</li>
+<li>Line 的 <strong>Settings → General → Show All Raw Data</strong> 可完整顯示可視範圍內最多 <strong>25,000</strong> 筆 Samples；超限時不繪製資料，並提示縮小 Zoom 或關閉此選項。</li>
+<li>
+<p>完整 Dataset 保存與 CSV／XLSX 匯出不受繪圖上限影響。</p>
+</li>
+<li>
+<p>Last Run 圖表在目前 Workflow 移除 Binding 後仍可查看與修改顯示設定，不會重建或改寫 Draft Binding。</p>
+</li>
+<li>若啟用 <strong>將圖表儲存於範本（Save charts with template）</strong>，而圖表引用的 Background 已不在 Draft，Template Save 會被阻止並指出需修正的圖表。</li>
+<li>可移除該圖、選擇有效來源，或關閉保存圖表設定。</li>
+</ul>
 <h3 id="即時監看與資料品質">即時監看與資料品質</h3>
-<p>Setup 啟用 <strong>Live Monitor</strong> 後，<strong>即時監視器（Live Monitors）</strong> 會在 Charts 下方獨立顯示，
-使用與 Charts 相同的外框與內部卡片樣式，兩區可各自收合；沒有啟用 Monitor 時整區隱藏。
-每張 Monitor 使用精簡的 <strong>Monitor info</strong> 說明：數值 Monitor 為最新 1,000 筆 Worker Samples
-的緩衝上限，Serial RX 則為最近的有限長度 Bytes；兩者皆獨立於 Capture。</p>
-<p>數值 Monitor 保留原本 Line 外觀、Hover 與 Zoom，Capture OFF 時仍可更新；Worker OFF 後停止更新，
-新 Worker Runtime 會清空 Buffer。它沒有 Chart Settings、Add／Remove、Saved Chart、PNG、
-Dataset、Summary、CSV 或 XLSX，也不占圖表額度。</p>
-<p>Background Output 的 Summary 對 Meters
-顯示 Dataset 筆數、最小／最大／平均值、狀態與品質；Scopes 則依 <strong>Measurement</strong>
-分別顯示有效／無效數量與有效值的最小／最大／平均值。Scopes 的 Output Data 會顯示
-選定的多個量測欄位，無效值留空，並可將滑鼠移到欄位上查看無效原因。</p>
+<p>Setup 啟用 <strong>Live Monitor</strong> 後，<strong>即時監視器（Live Monitors）</strong> 會在 Charts 下方獨立顯示，使用與 Charts 相同的外框與內部卡片樣式，兩區可各自收合；沒有啟用 Monitor 時整區隱藏。</p>
+<p>每張 Monitor 使用精簡的 <strong>監視器資訊（Monitor info）</strong> 說明：數值 Monitor 為最新 1,000 筆 Worker Samples 的緩衝上限，Serial RX 則為最近的有限長度 Bytes；兩者皆獨立於 Capture。</p>
+<p>數值 Monitor 保留原本 Line 外觀、Hover 與 Zoom，Capture OFF 時仍可更新；Worker OFF 後停止更新，新 Worker Runtime 會清空 Buffer。</p>
+<p>它沒有 Chart Settings、Add／Remove、Saved Chart、PNG、 Dataset、Summary、CSV 或 XLSX，也不占圖表額度。</p>
+<p>Background Output 的 Summary 對 Meters 顯示 Dataset 筆數、最小／最大／平均值、狀態與品質；Scopes 則依 <strong>Measurement</strong> 分別顯示有效／無效數量與有效值的最小／最大／平均值。</p>
+<p>Scopes 的 Output Data 會顯示選定的多個量測欄位，無效值留空，並可將滑鼠移到欄位上查看無效原因。</p>
 <p><strong>Output Data</strong> 每頁 100 筆。
 <code>no_loss_detected</code> 代表 Tool 的證據範圍，並非零遺失保證。</p>
 <h3 id="資料保留與取用">資料保留與取用</h3>
-<p>Capture 邊界依接收事件的處理順序，不代表硬體採樣時刻。完整 Samples 保留於
-本次 Run 的記憶體；新 Run 或 <strong>清除上次執行（Clear Last Run）</strong> 會釋放，沒有 History 或 Recovery
-Store。Capture Dataset 的 Samples 不會直接提供給 Workflow Variables、Calculation、
-Assert 或 ResultRows；需透過 FG/BG Interaction Steps 取得背景資料。</p>
+<ul>
+<li>Capture 邊界依接收事件的處理順序，不代表硬體採樣時刻。</li>
+<li>完整 Samples 保留於本次 Run 的記憶體；新 Run 或 <strong>清除上次執行（Clear Last Run）</strong> 會釋放，沒有 History 或 Recovery Store。</li>
+<li>Capture Dataset 的 Samples 不會直接提供給 Workflow Variables、Calculation、 Assert 或 ResultRows；需透過 FG/BG Interaction Steps 取得背景資料。</li>
+</ul>
 <h2 id="背景-csv-與手動匯出">背景 CSV 與手動匯出</h2>
-<p><strong>CSV Export → Stream Background CSV during Capture</strong> 與前景 CSV 獨立。
-可選 All Backgrounds 或單一 Background，並各自選擇輸出資料夾；預設
-<code>&lt;application folder&gt;/data</code>。Scopes 的 <strong>Scopes CSV columns</strong> 可在 Run 前選擇
-<strong>Values + units</strong>（精簡）或 <strong>Values + units + validity + reason</strong>（含品質），
-後者會額外輸出每個 Measurement 的有效性及無效原因。兩種模式都不會把無效值
-寫成 0；Meters 原本的五欄 CSV 不變。每次 Capture 建立新 CSV；
-只使用 Monitor 不產生 CSV。所有啟用的 CSV 目的地適用下方失敗政策，並保留部分檔案。</p>
-<p>Run 結束後，<strong>Export Background</strong> 可將選定或全部 Dataset 匯出為 CSV 或
-XLSX，包含失敗 Run 已收到的部分資料。若選取 Scopes Dataset，可用
-<strong>Scopes export columns</strong> 在每次手動匯出時獨立選擇精簡或含品質格式，
-不必與 Streaming CSV 使用同一種格式；記憶體中的 Dataset 始終保留
-<code>value</code>、<code>unit</code>、<code>valid</code> 與 <code>reason</code>。超過 300,000 筆會顯示警告；XLSX
-每檔預設 300,000 筆，<strong>Samples per XLSX file</strong> 可調整為 1 到 1,048,575。
-較大的 Dataset 會分檔而不截斷。檔名避免覆寫 Streaming 或先前 Manual 檔案。
-Capture OFF 與 Run 結束都不會自動執行 Manual Export。</p>
+<ul>
+<li><strong>CSV Export → Stream Background CSV during Capture</strong> 與前景 CSV 獨立。</li>
+<li>可選 All Backgrounds 或單一 Background，並各自選擇輸出資料夾；預設 <code>&lt;application folder&gt;/data</code>。</li>
+<li>Scopes 的 <strong>Scopes CSV columns</strong> 可在 Run 前選擇 <strong>數值 + 單位（Values + units）</strong>（精簡）或 <strong>數值 + 單位 + 有效性 + 原因（Values + units + validity + reason）</strong>（含品質），後者會額外輸出每個 Measurement 的有效性及無效原因。</li>
+<li>兩種模式都不會把無效值寫成 0；Meters 原本的五欄 CSV 不變。</li>
+<li>每次 Capture 建立新 CSV；只使用 Monitor 不產生 CSV。</li>
+<li>所有啟用的 CSV 目的地適用下方失敗政策，並保留部分檔案。</li>
+</ul>
+<h3 id="手動匯出背景資料集">手動匯出背景資料集</h3>
+<p>Run 結束後，在背景輸出（Background Output）的匯出設定選擇資料集及格式。可匯出失敗 Run 已保留的部分 Dataset，不需要前景資料列。</p>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CSV</td>
+<td>選取的或所有已結束擷取的資料集</td>
+</tr>
+<tr>
+<td>XLSX</td>
+<td>同 CSV；每檔樣本數可調整</td>
+</tr>
+<tr>
+<td>BIN（Serial RX）</td>
+<td>所選資料集必須全部為 Serial；混合工具的選擇不可匯出 BIN。依接收順序寫入原始位元組，無標頭、分隔符或時間戳記。</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>選取目的資料夾，匯出完整 Dataset，而非僅目前顯示的資料列。</li>
+<li>本次 Run 有 Scopes Dataset 時，<strong>Scopes 匯出欄位（Scopes export columns）</strong> 可在每次手動匯出獨立選擇精簡或含品質格式；不必與 Streaming CSV 相同。</li>
+<li>記憶體中的 Dataset 始終保留 <code>value</code>、<code>unit</code>、<code>valid</code> 與 <code>reason</code>。</li>
+<li>XLSX 每檔預設 300,000 筆，<strong>每個 XLSX 檔案的樣本數（Samples per XLSX file）</strong> 可調整為 1 到 1,048,575。選取的 Dataset 超過 300,000 筆時顯示 XLSX 警告；較大的 Dataset 會分檔而不截斷。</li>
+<li>檔名避免覆寫 Streaming 或先前 Manual 檔案。</li>
+<li>Capture OFF 與 Run 結束都不會自動執行 Manual Export。</li>
+</ul>
 <h2 id="前景-streaming-csv">前景 Streaming CSV</h2>
-<p>Streaming CSV 在 Workflow 區域的 <strong>CSV Export</strong> panel 設定，和 run 完成後再做的
+<p>Streaming CSV 在 Workflow 區域的 <strong>CSV 匯出（CSV Export）</strong> panel 設定，和 run 完成後再做的
 manual export 不同。此區塊在程式啟動時預設收合，點擊標題可展開或收合；收合只會
 隱藏控制項，不會改變其設定值。</p>
 <p>前景 Streaming 至少需要一個 Output；Background Streaming 不受此限制。
 前景可選擇：</p>
 <ul>
-<li><strong>Selected Page</strong> — 選一個 Output Page，可選擇是否指定輸出資料夾。
-  Desktop 會自動產生 timestamped CSV 檔名。Run 開始後 Selected Page 會固定。</li>
-<li><strong>All Pages</strong> — 可選擇是否指定輸出資料夾。Desktop 會建立 timestamped
+<li><strong>選取的頁面（Selected Page）</strong> — 選一個 Output Page，可選擇是否指定輸出資料夾。
+  Desktop 會自動產生 timestamped CSV 檔名。Run 開始後選取的頁面（Selected Page）會固定。</li>
+<li><strong>所有頁面（All Pages）</strong> — 可選擇是否指定輸出資料夾。Desktop 會建立 timestamped
   destination directory，並為每個 Page 建立一份 CSV。</li>
 </ul>
 <p>若未指定輸出資料夾，Streaming 資料會儲存在應用程式所在目錄的 data 資料夾。</p>
@@ -309,10 +477,11 @@ manual export 不同。此區塊在程式啟動時預設收合，點擊標題可
 <li>Workflow execution 前建立並 flush header。</li>
 <li>只有 committed ResultRows 會寫入。</li>
 <li>每筆寫入的 row 都會 flush。</li>
-<li>CSV write 或 flush failure 會停止後續 streaming attempts，但 Workflow execution
-  會 Failed，停止後續普通 Steps，並執行 Background 與 Powers 安全 Cleanup。
-  建立或最後 flush 失敗也適用；這與 Graceful Loop Stop 獨立，保留 committed
-  rows、已收到的 Background Samples 與部分 CSV。</li>
+<li>已啟用的 CSV 若建立、寫入或最後 flush 失敗，Run 會失敗，停止後續串流寫入及普通步驟。</li>
+<li>對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF 安全收尾與 Powers Safe-Off。</li>
+<li>若在 Worker 啟動前已失敗，則不需派送 OFF。</li>
+<li>實機 Electronic Load 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施；請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
+<li>此失敗處理與 Graceful Loop Stop 獨立，保留已提交的資料列、已收到的 Background Samples 與部分 CSV。</li>
 <li>Workflow failure、Stop Workflow 或迴圈 Stop 後，已寫入的 committed CSV data 不會被刪除。</li>
 <li>Streaming 不產生 XLSX。</li>
 <li>Run 進行中會鎖定 streaming settings。</li>

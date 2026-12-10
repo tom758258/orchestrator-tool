@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -84,7 +84,7 @@
 <td><code>serial-tool.exe</code></td>
 </tr>
 <tr>
-<td>Electronic Load</td>
+<td><a href="https://github.com/tom758258/electronicload-tool">Electronic Load</a></td>
 <td>Foreground load control, measurement, and readback</td>
 <td><code>electronicload-tool.exe</code></td>
 </tr>
@@ -151,6 +151,7 @@
 </tbody>
 </table>
 <p>Serial uses a different Windows package: <code>Serial Tool.exe</code> is its standalone Desktop; <code>serial-tool.exe</code> is its CLI/Worker. The package contains two standalone EXEs and notices, rather than the Python onedir layout.</p>
+<p>Electronic Load also uses the CLI/Worker EXE from its complete Windows distribution. Combined Live USB/ASRL discovery requires an updated executable supporting it; see <a href="guide-tool-setup.html">Tool Setup and Instances</a>.</p>
 <h2 id="extract-and-keep-the-full-package">Extract and keep the full package</h2>
 <p>For a PyInstaller <code>onedir</code> package, the EXE needs the adjacent runtime directory. Extract the entire ZIP, keep all files and folders together, and select the CLI EXE in its original folder. Do not copy only the EXE into Orchestrator's directory. You do not need to open the external tool's Desktop or WebUI first.</p>
 <p>Example folder layout (not a required location or an exhaustive file list):</p>

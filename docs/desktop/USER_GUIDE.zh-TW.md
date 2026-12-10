@@ -13,7 +13,9 @@ Windows 發行包提供兩個使用者操作入口：
 | `orchestrator-tool.exe` | CLI 工程診斷：環境、外部工具 EXE、Manifest 與支援的 Worker 檢查。 |
 | `Orchestrator Tool.exe` | Desktop：建立及執行 Workflow、查看與匯出結果。 |
 
-一般使用者請直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。執行 `Orchestrator Tool.exe` 後，可按右上角 **Help** 開啟離線指南；CLI 的說明可在 Windows PowerShell 輸入 `.\orchestrator-tool.exe user-guide --lang zh-TW`。這兩個 EXE 由 Windows 建置流程放在同一個 `dist/windows-x64/` 資料夾；外部工具 EXE 須另外安裝。
+- Desktop：直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。按右上角 **使用說明（Help）** 開啟離線指南。
+- CLI 說明：在 Windows PowerShell 執行 `.\orchestrator-tool.exe user-guide --lang zh-TW`。
+- Windows 建置將兩個 EXE 放在 `dist/windows-x64/`；外部工具 EXE 須另外安裝。
 
 ## 使用指南章節
 
@@ -23,24 +25,24 @@ Windows 發行包提供兩個使用者操作入口：
 
 - [快速開始](guide/getting-started.zh-TW.md)
 - [設定外部工具](guide/external-tools.zh-TW.md)
-- [Tool Setup 與 Instance](guide/tool-setup.zh-TW.md)，含手動讀取錯誤佇列
-- [Workflow 編輯器](guide/workflow-editor.zh-TW.md)
-- [Simulation 與 Live 執行](guide/execution.zh-TW.md)
+- [工具設定與實例](guide/tool-setup.zh-TW.md)，含手動讀取錯誤佇列
+- [工作流程編輯器](guide/workflow-editor.zh-TW.md)
+- [模擬與真實硬體執行](guide/execution.zh-TW.md)
 
 ### 基本操作與步驟參考
 
 - [輸入值與資料流](steps/input-values.zh-TW.md)
-- [Workflow 步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
+- [工作流程步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
-- [Scopes 動作](steps/scopes.zh-TW.md)
-- [Electronic Load 動作](steps/electronicload.zh-TW.md) — 共用資源操作與 Workflow 動作說明。
-- [Serial Background RX 與動作](steps/serial.zh-TW.md)
+- [Scopes 步驟](steps/scopes.zh-TW.md)
+- [Serial 步驟](steps/serial.zh-TW.md)
+- [Electronic Load 步驟](steps/electronicload.zh-TW.md)
 
 ### 進階擷取
 
-- [Background Streaming 與 CSV](guide/background-streaming.zh-TW.md)
-- [Background 互動步驟（含選用 Data Buffer）](steps/background.zh-TW.md)
+- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)
+- [前景／背景互動步驟](steps/background.zh-TW.md)，含選用 Data Buffer
 
 ### 結果、範本與疑難排解
 

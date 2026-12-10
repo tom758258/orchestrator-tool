@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -84,7 +84,7 @@
 <td><code>serial-tool.exe</code></td>
 </tr>
 <tr>
-<td>Electronic Load</td>
+<td><a href="https://github.com/tom758258/electronicload-tool">Electronic Load</a></td>
 <td>前景負載控制、量測與回讀</td>
 <td><code>electronicload-tool.exe</code></td>
 </tr>
@@ -151,8 +151,13 @@
 </tbody>
 </table>
 <p>Serial 使用不同的 Windows 發行方式：<code>Serial Tool.exe</code> 為獨立 Desktop，<code>serial-tool.exe</code> 為 CLI／Worker。發行包包含兩個獨立 EXE 及授權文件，不是上述 Python onedir 結構。</p>
+<p>Electronic Load 也使用完整 Windows 發行包內的 CLI／Worker EXE。實體 USB／ASRL 合併搜尋需要支援該功能的新版執行檔；詳見 <a href="guide-tool-setup.zh-TW.html">工具設定與實例</a>。</p>
 <h2 id="完整解壓縮並保留資料夾">完整解壓縮並保留資料夾</h2>
-<p>如果外部工具使用 PyInstaller <code>onedir</code> 發行，EXE 需要同資料夾的執行環境。請完整解壓縮 ZIP、保留所有檔案及資料夾，再選取原本位置的 CLI 執行檔。不要只複製一個 EXE 到 Orchestrator 資料夾，也不需要先開啟外部工具的 Desktop 或 WebUI。</p>
+<ul>
+<li>如果外部工具使用 PyInstaller <code>onedir</code> 發行，EXE 需要同資料夾的執行環境。</li>
+<li>請完整解壓縮 ZIP、保留所有檔案及資料夾，再選取原本位置的 CLI 執行檔。</li>
+<li>不要只複製一個 EXE 到 Orchestrator 資料夾，也不需要先開啟外部工具的 Desktop 或 WebUI。</li>
+</ul>
 <p>以下為資料夾配置範例，並非強制路徑或完整檔案清單：</p>
 <pre><code class="language-text">D:/InstrumentTools/
   Orchestrator/

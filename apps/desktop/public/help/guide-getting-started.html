@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -60,8 +60,73 @@
         +-- Powers Tool  --&gt; power supply
         +-- Scopes Tool  --&gt; oscilloscope
         +-- Serial Tool  --&gt; UART / TCP device
+        +-- Electronic Load Tool --&gt; electronic load
 </code></pre>
 <p>This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead. Wavegen is a separate project; Workflow execution with Wavegen is not supported yet.</p>
+<h3 id="supported-tools">Supported tools</h3>
+<table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Simulation</th>
+<th>Live</th>
+<th>Foreground</th>
+<th>Background</th>
+<th>FG/BG Interaction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Meters</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Powers</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Scopes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Partial</td>
+</tr>
+<tr>
+<td>Serial</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Electronic Load</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Wavegen</td>
+<td>Not supported</td>
+<td>Not supported</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<p>This is software feature support, not validation of every physical model or connection. See <a href="guide-background-streaming.html">Background acquisition</a> for tool-specific features and limits.</p>
 <h2 id="what-you-need">What you need</h2>
 <table>
 <thead>
@@ -137,7 +202,7 @@
 </tr>
 <tr>
 <td>Step</td>
-<td>An action in a workflow, such as measuring, waiting or outputting data.</td>
+<td>A unit of execution in a workflow, such as measuring, waiting or outputting data.</td>
 </tr>
 <tr>
 <td>Template</td>
@@ -146,6 +211,30 @@
 <tr>
 <td>Worker</td>
 <td>An external tool process started by Orchestrator to perform instrument operations; no manual launch is needed.</td>
+</tr>
+<tr>
+<td>Properties / Sequence</td>
+<td>Edit the selected step's parameters / arrange workflow steps.</td>
+</tr>
+<tr>
+<td>Live Device / Live Resource</td>
+<td>Device settings section / the actual saved local connection.</td>
+</tr>
+<tr>
+<td>Foreground / Background</td>
+<td>Execute workflow steps in order / acquire data independently and continuously.</td>
+</tr>
+<tr>
+<td>Capture / Dataset</td>
+<td>Record background data / the data collected by one capture.</td>
+</tr>
+<tr>
+<td>Previous Step Result</td>
+<td>Use a field returned by an earlier step as a parameter or output value.</td>
+</tr>
+<tr>
+<td>Readback</td>
+<td>Read the instrument's current settings or state.</td>
 </tr>
 </tbody>
 </table>
@@ -184,7 +273,12 @@
 </tr>
 </tbody>
 </table>
-<p>One mode applies to the entire execution, not to individual Tool Instances. The mode label and the label on each instance show <strong>SIMULATION · NO HARDWARE I/O</strong> or <strong>LIVE · REAL HARDWARE</strong>. The selector is locked while a workflow or manual external operation is active. The choice is temporary; it is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.</p>
+<ul>
+<li>One mode applies to the entire execution, not to individual Tool Instances.</li>
+<li>The mode label and each instance show <strong>SIMULATION · NO HARDWARE I/O</strong> or <strong>LIVE · REAL HARDWARE</strong>.</li>
+<li>The selector is locked during a workflow or manual external operation.</li>
+<li>The choice is temporary and is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.</li>
+</ul>
 <p>For real instruments, read <a href="guide-execution.html">Run Simulation and Live</a> and its safety requirements before changing the mode.</p>
   </main>
   <script>

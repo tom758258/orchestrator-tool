@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -64,7 +64,11 @@
 <tr><td><code>Orchestrator Tool.exe</code></td><td>Desktop: author and run Workflows; inspect and export results.</td></tr>
 </tbody>
 </table>
-<p>For ordinary operation, open <code>Orchestrator Tool.exe</code>; there is no need to start the CLI first. Start <code>Orchestrator Tool.exe</code> and select <strong>Help</strong> in the upper-right corner for offline guidance. To open the CLI guide from Windows PowerShell, use <code>.\orchestrator-tool.exe user-guide --lang en</code>. The Windows build places both programs in <code>dist/windows-x64/</code>; install external Tool EXEs separately.</p>
+<ul>
+<li>Desktop: open <code>Orchestrator Tool.exe</code> directly; no CLI launch is needed. Select <strong>Help</strong> in the upper-right corner for offline guidance.</li>
+<li>CLI guide: run <code>.\orchestrator-tool.exe user-guide --lang en</code> in Windows PowerShell.</li>
+<li>The Windows build places both EXEs in <code>dist/windows-x64/</code>; install external Tool EXEs separately.</li>
+</ul>
 <h2 id="guide-chapters">Guide Chapters</h2>
 <p>Follow First use in order, complete a Simulation, then use the other sections as references.</p>
 <h3 id="first-use">First use</h3>
@@ -81,14 +85,14 @@
 <li><a href="steps-workflow.html">Workflow Steps</a>, including String Process, Byte Process fixed-string editing, and Array Process</li>
 <li><a href="steps-meters.html">Meters Steps</a></li>
 <li><a href="steps-powers.html">Powers Steps</a></li>
-<li><a href="steps-scopes.html">Scopes Actions</a></li>
-<li><a href="steps-electronicload.html">Electronic Load Actions</a> — common resource controls and Workflow action reference.</li>
-<li><a href="steps-serial.html">Serial Background RX and Actions</a></li>
+<li><a href="steps-scopes.html">Scopes Steps</a></li>
+<li><a href="steps-serial.html">Serial Steps</a></li>
+<li><a href="steps-electronicload.html">Electronic Load Steps</a></li>
 </ul>
 <h3 id="advanced-acquisition">Advanced acquisition</h3>
 <ul>
 <li><a href="guide-background-streaming.html">Background Streaming and Streaming CSV</a></li>
-<li><a href="steps-background.html">Background Interaction Steps (including optional Data Buffer)</a></li>
+<li><a href="steps-background.html">Background Interaction Steps</a>, including optional Data Buffer</li>
 </ul>
 <h3 id="results-templates-and-troubleshooting">Results, templates and troubleshooting</h3>
 <ul>

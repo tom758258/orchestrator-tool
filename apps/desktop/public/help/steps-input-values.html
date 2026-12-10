@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -94,35 +94,35 @@
 </tr>
 </tbody>
 </table>
-<p>Previous step result offers earlier Tool Actions, BG Get Latest / Wait Next / Get Command Result / Get Buffer Data / Get Buffer Status, and String / Byte / Array Process results. Usually choose a named result from the dropdown; use the custom JSON Pointer (data path) only for other fields.</p>
+<p>Previous step result offers earlier Tool Steps, BG Get Latest / Wait Next / Get Command Result / Get Buffer Data / Get Buffer Status, and String / Byte / Array Process results. Usually choose a named result from the dropdown; use the custom JSON Pointer (data path) only for other fields.</p>
 <p>Calculation uses two operands for arithmetic/comparison and one for Round, Floor, Ceil and Trunc. Round half values away from zero; Trunc removes fractions toward zero.</p>
 <pre><code class="language-text">Measure -&gt; Set Variable: voltage -&gt; Output: voltage
   3.3 V           3.3                   3.3
 </code></pre>
 <p>This is an example of data flow, not an actual measurement.</p>
 <h2 id="data-types-and-comparisons">Data types and comparisons</h2>
-<p>Set Variable steps create or update variables. Fixed value supports Number,
-String, Boolean, and Null. Boolean uses the True / False selection; Null needs
-no value field. String "true" and "null" are text, not Boolean or Null. A Previous step result can
-refer only to a step that is earlier and visible in the current lexical scope.
-Calculations use arithmetic and comparison operators. Assert, While, and If
-offer <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, and <code>&lt;=</code>. Their Fixed value operands support
-Number, String, Boolean, and Null. Equality compares JSON values without type
-coercion, with case-sensitive strings; arithmetic and ordering comparisons require
-numbers. A missing variable or result path is an error, not Null. A Calculation
-is not an arbitrary nested expression tree.</p>
+<ul>
+<li>Set Variable steps create or update variables. Fixed value supports Number, String, Boolean, and Null.</li>
+<li>Boolean uses the True / False selection; Null needs no value field. String "true" and "null" are text, not Boolean or Null.</li>
+<li>A Previous step result can refer only to a step that is earlier and visible in the current lexical scope. Calculations use arithmetic and comparison operators.</li>
+<li>Assert, While, and If offer <code>==</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, and <code>&lt;=</code>.</li>
+<li>Their Fixed value operands support Number, String, Boolean, and Null.</li>
+<li>Equality compares JSON values without type coercion, with case-sensitive strings; arithmetic and ordering comparisons require numbers. A missing variable or result path is an error, not Null. A Calculation is not an arbitrary nested expression tree.</li>
+</ul>
 <h2 id="elapsed-time-and-timestamps">Elapsed time and timestamps</h2>
-<p>For an Output with <strong>Elapsed time</strong>, <strong>Time Format</strong> offers <strong>Seconds</strong> (default),
-<strong>Minutes:Seconds</strong>, <strong>Hours:Minutes:Seconds</strong>, and <strong>Days (Decimal)</strong>. Minutes
-and hours accumulate beyond 60 minutes and 24 hours. Output Data shows three
-decimal places for seconds and nine for decimal days. For example, 90061.123
-seconds displays as 1501:01.123, 25:01:01.123, or 1.042374109 d.</p>
-<p>For a <strong>Timestamp</strong> Output, <strong>Include Date</strong> and <strong>Include UTC Offset</strong> default
-to enabled, displaying <code>2026-10-12T23:24:10.123+08:00</code>. Disable either option to
-hide its portion. This affects display only; the full date/time remains stored
-in fixed UTC+08:00, including across midnight. These settings belong to each
-Output and survive Template save/load and step copy/paste. Changing Value Source
-clears the old time settings. Set Variable and Tool Action time sources are unchanged.</p>
+<ul>
+<li>For an Output with <strong>Elapsed time</strong>, <strong>Time Format</strong> offers <strong>Seconds</strong> (default), <strong>Minutes:Seconds</strong>, <strong>Hours:Minutes:Seconds</strong>, and <strong>Days (Decimal)</strong>.</li>
+<li>Minutes and hours accumulate beyond 60 minutes and 24 hours.</li>
+<li>Output Data shows three decimal places for seconds and nine for decimal days.</li>
+<li>
+<p>For example, 90061.123 seconds displays as 1501:01.123, 25:01:01.123, or 1.042374109 d.</p>
+</li>
+<li>
+<p>For a <strong>Timestamp</strong> Output, <strong>Include Date</strong> and <strong>Include UTC Offset</strong> default to enabled, displaying <code>2026-10-12T23:24:10.123+08:00</code>. Disable either option to hide its portion.</p>
+</li>
+<li>This affects display only; the full date/time remains stored in fixed UTC+08:00, including across midnight.</li>
+<li>These settings belong to each Output and survive Template save/load and step copy/paste. Changing Value Source clears the old time settings. Set Variable and Tool Step time sources are unchanged.</li>
+</ul>
 <h2 id="include-values-in-output-data">Include values in output data</h2>
 <p>An Output step is what creates a ResultRow column. Values used as inputs do
 not become result columns merely because they were referenced.</p>

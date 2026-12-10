@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -120,11 +120,12 @@ results and can be manually exported after execution stops.</p>
 </table>
 <p>Both sections put export controls in Export settings below Output Data. Foreground chooses a file or folder according to scope; Background always chooses a destination folder and exports the full selected or all datasets, not just the visible rows. Its export button names the chosen format.</p>
 <p>Both share Auto, Fixed and Raw number display settings without changing stored data or export precision. Background statistics show only available dataset values; Scopes retains Valid/Invalid, while Serial RX shows event and byte counts. Foreground pages and background datasets are selected separately.</p>
-<p>Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor,
-and both Output sections' Summary and Output Data have independent <code>− / +</code>
-controls. All start expanded. Collapsing hides content without clearing settings,
-removing Charts, stopping Capture or pausing Monitor reception. Collapse state
-is not saved with Templates.</p>
+<ul>
+<li>Charts, optional Live Monitors, Foreground Output and Background Output, each Chart and Live Monitor, and both Output sections' Summary and Output Data have independent <code>− / +</code> controls.</li>
+<li>All start expanded.</li>
+<li>Collapsing hides content without clearing settings, removing Charts, stopping Capture or pausing Monitor reception.</li>
+<li>Collapse state is not saved with Templates.</li>
+</ul>
 <p>When Charts is collapsed, <strong>Save charts with template</strong> and the chart count remain visible.</p>
 <p><strong>Last Run Execution Results</strong> and <strong>Messages</strong> each have a <code>+ / −</code> control on
 the right of their heading. Both start expanded, and each collapses on its own
@@ -135,11 +136,12 @@ restores the same position in the result list.</p>
 Execution Mode badge, and the execution count summary. The execution list and
 its Newer / Older paging are hidden until it is expanded.</p>
 <h3 id="read-error-feedback">Read error feedback</h3>
-<p>Failed runs and failed execution records show a short plain-language explanation
-first. The original error remains visible under <strong>Technical details</strong> for
-debugging. This extra explanation appears only for failures; successful and
-cancelled execution records keep the existing compact display. Instrument-specific
-SCPI/VISA details are preserved rather than reinterpreted by Desktop.</p>
+<ul>
+<li>Failed runs and failed execution records show a short plain-language explanation first.</li>
+<li>The original error remains visible under <strong>Technical details</strong> for debugging.</li>
+<li>This extra explanation appears only for failures; successful and cancelled execution records keep the existing compact display.</li>
+<li>Instrument-specific SCPI/VISA details are preserved rather than reinterpreted by Desktop.</li>
+</ul>
 <h2 id="messages">Messages</h2>
 <table>
 <thead>
@@ -171,26 +173,17 @@ SCPI/VISA details are preserved rather than reinterpreted by Desktop.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Messages</strong> collects the text written by Show Message steps. It has three
-independent tabs, <strong>Message 1</strong>, <strong>Message 2</strong>, and <strong>Message 3</strong>, and a step
-chooses which one it writes to. Each tab lists its messages in the order the
-workflow produced them, oldest first, so a loop reads top to bottom. This is the
-opposite of <strong>Last Run Execution Results</strong> and <strong>Output Data</strong>, which are shown
-newest first. A message keeps its own line breaks. Switching tabs or collapsing
-the panel never discards a message.</p>
-<p>Because a loop can run many times, each tab keeps only its most recent 1,000
-messages. The summary line shows the total number of messages the run produced,
-so you can still see that older messages exist. While <strong>Messages</strong> is collapsed
-it does not reload the message list, but the run keeps collecting messages and
-updating the total, and the latest messages appear when you expand it again.</p>
-<p>One message is limited to 4,096 characters so a very long Output value cannot
-fill the panel. A longer message is shortened, marked with <code>…[truncated]</code>, and
-still ends with its own line break.</p>
+<ul>
+<li><strong>Messages</strong> collects the text written by Show Message steps; each step chooses its tab. Unlike Messages, Last Run Execution Results and Output Data are newest first.</li>
+<li>Messages retain their line breaks. Switching tabs or collapsing the panel never discards a message.</li>
+<li>While collapsed, the message list is not reloaded, but the run keeps collecting messages and updating the total; the latest messages appear when expanded.</li>
+<li>Longer messages are shortened to keep the panel usable, marked with <code>…[truncated]</code>, and still end with their own line break.</li>
+</ul>
 <p>Messages belong to the run that produced them. A run that ends normally, fails,
 or is stopped keeps the messages it already produced. Starting a new run clears
 the previous run's messages. <strong>Clear Last Run</strong>, a new Template, and opening a
 Template all clear them with the rest of the Last Run. Messages are not saved to
-disk and cannot be exported.</p>
+disk.</p>
   </main>
   <script>
     (() => {

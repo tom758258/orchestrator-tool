@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -86,34 +86,34 @@
 collapse or expand it. <strong>Tool Instance Summary</strong>, above Add Tool Instance, counts
 instances by Tool Type, including types not configured locally. Unused types
 are omitted, and the summary is hidden when there are no instances.</p>
-<p>Within each instance, tool settings come first, followed by <strong>Background
-Streaming</strong>, then <strong>Live Device</strong>, with separators around Background Streaming.
-Both sections have independent <strong>− / +</strong> controls. Background Streaming starts
-collapsed; Live Device starts expanded. Expand Background Streaming and select
-<strong>Enable Background Streaming</strong> to show the supported Background options.
-Unsupported Tool Types keep this checkbox disabled and show an explanation.
-Use Worker and Capture actions to control background streaming and data recording.</p>
+<ul>
+<li>Within each instance, tool settings come first, followed by <strong>Background Streaming</strong>, then <strong>Live Device</strong>, with separators around Background Streaming. Both sections have independent <strong>− / +</strong> controls.</li>
+<li>Background Streaming starts collapsed; Live Device starts expanded.</li>
+<li>Expand Background Streaming and select <strong>Enable Background Streaming</strong> to show the supported Background options.</li>
+<li>Unsupported Tool Types keep this checkbox disabled and show an explanation.</li>
+<li>Use Worker and Capture steps to control background streaming and data recording.</li>
+</ul>
 <p>Group and card expansion states persist while editing, switching tabs, or
 collapsing an outer instance. Successful <strong>New Template</strong> or <strong>Open Template</strong>
 restores the default states, including External Tools cards. These UI states
 are not saved in the Template or local settings.</p>
 <h3 id="add-and-name-an-instance">Add and name an instance</h3>
-<p><strong>Add Tool Instance</strong> has a <strong>Tool type (select from list)</strong> dropdown that offers only Tool Types configured in Tools, including
-those with a Missing or Error status. With no configured Tool Type, adding an
-instance is disabled. Existing instances remain visible when their Tool Type
-is not locally configured, with a warning that disappears after configuration.</p>
-<p>Expand any Tool Instance to edit <strong>Display Name
-(optional)</strong>. Leave it blank to use the default instance ID. Names may include
-Chinese, English, numbers, and spaces, and different instances may share a name.
-The Setup title and Workflow Target options update immediately; the original
-<strong>Instance ID</strong> remains visible, including when collapsed. Target options keep
-any available model and serial information. Sequence summaries that show a target
-also show its name and ID; action and parameter summaries keep their existing format.
-Names are saved with the Template and restored on loading. Leading and trailing
-spaces are trimmed on leaving the field or saving; clearing the name or entering
-only whitespace restores the ID. Editing is disabled while busy. Renaming does
-not change Workflow references, Simulation/Live mode, or saved Live Resources.
-Wavegen names can be saved even though its runtime actions are not yet supported.</p>
+<ul>
+<li><strong>Add Tool Instance</strong> has a <strong>Tool type (select from list)</strong> dropdown that offers only Tool Types configured in Tools, including those with a Missing or Error status.</li>
+<li>With no configured Tool Type, adding an instance is disabled.</li>
+<li>
+<p>Existing instances remain visible when their Tool Type is not locally configured, with a warning that disappears after configuration.</p>
+</li>
+<li>
+<p>Expand any Tool Instance to edit <strong>Display Name (optional)</strong>. Leave it blank to use the default instance ID.</p>
+</li>
+<li>Names may include Chinese, English, numbers, and spaces, and different instances may share a name.</li>
+<li>The Setup title and Workflow Target options update immediately; the original <strong>Instance ID</strong> remains visible, including when collapsed. Target options keep any available model and serial information.</li>
+<li>Sequence summaries that show a target also show its name and ID; step type and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.</li>
+<li>Leading and trailing spaces are trimmed on leaving the field or saving; clearing the name or entering only whitespace restores the ID. Editing is disabled while busy.</li>
+<li>Renaming does not change Workflow references, Simulation/Live mode, or saved Live Resources.</li>
+<li>Wavegen names can be saved even though its Workflow steps are not yet supported.</li>
+</ul>
 <p>Numeric fields use direct typing and native ArrowUp / ArrowDown stepping;
 spinner buttons are hidden.</p>
 <h2 id="meters-measurement-setup">Meters measurement setup</h2>
@@ -192,32 +192,36 @@ selected mode. The current Setup controls:</p>
 </tbody>
 </table>
 <p>Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance.</p>
-<p>Measurement fields stay visible; inapplicable fields are disabled. The external
-meters-tool remains authoritative for the actual model capability and numeric
-limits. Desktop does not replace its capability database. In Simulation,
-capability choices come from the meter simulator profile rather than a saved
-Live meter identity. Live uses the saved identity when available.</p>
+<ul>
+<li>Measurement fields stay visible; inapplicable fields are disabled.</li>
+<li>The external meters-tool remains authoritative for the actual model capability and numeric limits.</li>
+<li>Desktop does not replace its capability database.</li>
+<li>In Simulation, capability choices come from the meter simulator profile rather than a saved Live meter identity.</li>
+<li>Live uses the saved identity when available.</li>
+</ul>
 <h3 id="warning-custom-acquisition-can-lose-data">Warning: Custom acquisition can lose data</h3>
-<p>In a Custom mode, selecting <strong>Allow Buffer Overflow Risk</strong> explicitly accepts
-possible unrecoverable data loss. <strong>High Buffer Overflow Risk Accepted</strong> appears
-whenever it is selected, even below the memory limit or before capabilities are
-available. Samples can be lost whenever acquisition outpaces the Worker's
-draining of reading memory; lower NPLC can increase that risk. Conversely,
-planned readings above capacity may still be captured completely if draining
-keeps up. Exceeding the planned capacity alone does not confirm overflow.</p>
-<p>If a finite Custom acquisition loses samples, the Worker may keep waiting for
-missing samples after all planned triggers finish and may not finish naturally.
-This does not necessarily mean it has stopped responding: it may still accept
-existing Workflow or Worker Stop controls. Use those controls to end the
-operation as appropriate; Stop cannot recover lost data. These warnings apply
-in both Simulation and Live. The waiting behavior has been reproduced in
-Simulation; the same behavior has not been confirmed on physical instruments.</p>
-<p>Neither <code>summary.ok=true</code> nor process exit code 0 guarantees that all expected
-readings were captured. Check <strong>Captured</strong>, <strong>Expected Readings</strong>, <strong>Stop Reason</strong>
-and <strong>Data Integrity</strong> together. Allow Risk does not ensure overflow monitoring
-is active, and Meters Setup has no separate monitoring control. Without
-monitoring results, absence of a detected overflow is not evidence of no data
-loss.</p>
+<ul>
+<li>In a Custom mode, selecting <strong>Allow Buffer Overflow Risk</strong> explicitly accepts possible unrecoverable data loss.</li>
+<li><strong>High Buffer Overflow Risk Accepted</strong> appears whenever it is selected, even below the memory limit or before capabilities are available.</li>
+<li>Samples can be lost whenever acquisition outpaces the Worker's draining of reading memory; lower NPLC can increase that risk.</li>
+<li>
+<p>Conversely, planned readings above capacity may still be captured completely if draining keeps up. Exceeding the planned capacity alone does not confirm overflow.</p>
+</li>
+<li>
+<p>If a finite Custom acquisition loses samples, the Worker may keep waiting for missing samples after all planned triggers finish and may not finish naturally.</p>
+</li>
+<li>This does not necessarily mean it has stopped responding: it may still accept existing Workflow or Worker Stop controls.</li>
+<li>Use those controls to end the operation as appropriate; Stop cannot recover lost data. These warnings apply in both Simulation and Live.</li>
+<li>
+<p>The waiting behavior has been reproduced in Simulation; the same behavior has not been confirmed on physical instruments.</p>
+</li>
+<li>
+<p>Neither <code>summary.ok=true</code> nor process exit code 0 guarantees that all expected readings were captured.</p>
+</li>
+<li>Check <strong>Captured</strong>, <strong>Expected Readings</strong>, <strong>Stop Reason</strong> and <strong>Data Integrity</strong> together.</li>
+<li>Allow Risk does not ensure overflow monitoring is active, and Meters Setup has no separate monitoring control.</li>
+<li>Without monitoring results, absence of a detected overflow is not evidence of no data loss.</li>
+</ul>
 <h2 id="configure-live-resources">Configure Live Resources</h2>
 <p>A Live Resource is the real device address for an instance, stored locally. Last-known model and serial information is not a current connection check.</p>
 <table>
@@ -253,16 +257,22 @@ loss.</p>
 <li>Select <strong>Save Resource</strong>; use Clear Resource to remove the saved connection.</li>
 </ol>
 <h3 id="visa-backend-and-unsaved-settings">VISA Backend and unsaved settings</h3>
-<p>Electronic Load uses a fixed System VISA backend. With the updated Electronic Load executable, List Resources scans both USB and ASRL INSTR responders; older executables scan USB only. Scan only authorized ports. Save Resource re-identifies the selected device before saving.</p>
-<p>Each Meters, Powers or Scopes instance has its own <strong>VISA Backend</strong>: <strong>System VISA</strong> (the
-default, including older configurations) or <strong>PyVISA-py (@py)</strong>. Choose the
-backend before <strong>List Resources</strong>. Changing it immediately clears that
-instance's resource and identity drafts, discovery results and errors, and old
-Powers Device Status. Other instances are unaffected. The saved configuration
-stays unchanged until <strong>Save Resource</strong>, which saves the backend, resource and
-identity together. List resources again or enter a resource manually, then save;
-addresses from different backends are not converted or matched. Unsaved changes
-block Live runs and invalidate the previous Live Preflight result.</p>
+<p>Electronic Load uses a fixed System VISA backend.</p>
+<ul>
+<li><strong>List Resources</strong>: the updated executable discovers USB and ASRL INSTR responders together; older executables scan USB only.</li>
+<li>This explicit manual discovery sends identification queries to real ports even in Simulation editing mode. Scan only when all candidate ports are authorized.</li>
+<li>If discovery is incomplete, available results and the related notice or errors remain visible. If needed, enter a known authorized address manually.</li>
+<li>
+<p><strong>Save Resource</strong>: identifies the selected supported device again before saving.</p>
+</li>
+<li>
+<p>Each Meters, Powers or Scopes instance has its own <strong>VISA Backend</strong>: <strong>System VISA</strong> (the default, including older configurations) or <strong>PyVISA-py (@py)</strong>. Choose the backend before <strong>List Resources</strong>.</p>
+</li>
+<li>Changing it immediately clears that instance's resource and identity drafts, discovery results and errors, and old Powers Device Status. Other instances are unaffected.</li>
+<li>The saved configuration stays unchanged until <strong>Save Resource</strong>, which saves the backend, resource and identity together.</li>
+<li>List resources again or enter a resource manually, then save; addresses from different backends are not converted or matched.</li>
+<li>Unsaved changes block Live runs and invalidate the previous Live Preflight result.</li>
+</ul>
 <p>The backend is local to this machine and is not included in Templates.
 Simulation does not use it. If the selected backend is unavailable, discovery
 or connection fails with an error; Desktop does not switch backends automatically.</p>
@@ -271,32 +281,31 @@ not require or use them, but you may list, edit, and save one for a future Live
 run without switching Execution Mode. Desktop does not create a fake simulator
 resource in local configuration.</p>
 <h3 id="model-identity-and-capabilities">Model identity and capabilities</h3>
-<p>Powers discovery may provide a canonical model ID. Desktop saves it with the
-last-known local resource identity and queries <code>powers-tool capabilities
---model</code> offline to show available protection controls and channels. The Setup
-page does not connect to an instrument for this query. If the model ID or
-capabilities are unavailable in Live, select and save a supported Live
-Resource to enable new protection settings. In Simulation, Desktop queries
-powers-tool for the existing Powers simulator model, so Protection Setup does
-not require discovery or a saved resource. Existing Template settings remain
-visible when the current model does not support them.</p>
-<h3 id="read-drain-errors">Read &amp; Drain Errors</h3>
-<p>Open <strong>Live Device</strong> in a Powers, Meters, or Scopes instance and select
-<strong>Read &amp; Drain Errors</strong> in <strong>Error Queue</strong>. Meters requires a CLI with the
-<code>read-errors</code> command. Desktop checks the CLI and any known saved Meters model
-without connecting to the instrument. If you replace the Meters executable at
-the same path, select <strong>Refresh</strong> in <strong>Tools</strong> to check support again. In Live,
-save a discovered Scopes resource so Desktop can verify model support.</p>
 <ul>
-<li><strong>Simulation</strong> uses the Tool's simulator and displays <strong>NO HARDWARE I/O</strong>.</li>
-<li><strong>Live</strong> uses the saved Live Resource and VISA Backend, even if the Resource
-  fields show a draft. The confirmation identifies the saved address. Reading
-  removes the returned entries from the instrument's queue without issuing
-  <code>*CLS</code> or clearing other instrument status.</li>
+<li>Powers discovery may provide a canonical model ID.</li>
+<li>Desktop saves it with the last-known local resource identity and queries <code>powers-tool capabilities --model</code> offline to show available protection controls and channels. The Setup page does not connect to an instrument for this query.</li>
+<li>If the model ID or capabilities are unavailable in Live, select and save a supported Live Resource to enable new protection settings.</li>
+<li>In Simulation, Desktop queries powers-tool for the existing Powers simulator model, so Protection Setup does not require discovery or a saved resource.</li>
+<li>Existing Template settings remain visible when the current model does not support them.</li>
+</ul>
+<h3 id="read-drain-errors">Read &amp; Drain Errors</h3>
+<ul>
+<li>Open <strong>Live Device</strong> in a Meters, Powers, Scopes, or Electronic Load instance and select <strong>Read &amp; Drain Errors</strong> in <strong>Error Queue</strong>. Meters requires a CLI with the <code>read-errors</code> command.</li>
+<li>Desktop checks the CLI and any known saved Meters model without connecting to the instrument.</li>
+<li>If you replace the Meters executable at the same path, select <strong>Refresh</strong> in <strong>Tools</strong> to check support again.</li>
+<li>In Live, save a discovered Scopes resource so Desktop can verify model support.</li>
+<li>
+<p>Electronic Load Live diagnostics require a confirmed, available executable and a saved, identified, supported System VISA resource. Unsaved resource or model changes disable the operation; save the changes or restore the saved selection first.</p>
+</li>
+<li>
+<p><strong>Simulation</strong> uses the Tool's simulator and displays <strong>NO HARDWARE I/O</strong>.</p>
+</li>
+<li><strong>Live</strong> uses the saved Live Resource and VISA Backend. For Meters, Powers and Scopes, this remains the saved target even if the Resource fields show a draft. Electronic Load requires the current resource and model to match the saved selection, as described above.</li>
+<li>The Live confirmation identifies the saved address. Reading removes the returned entries from the instrument's queue without issuing <code>*CLS</code> or clearing other instrument status.</li>
 </ul>
 <p>All instances' buttons are disabled from Workflow start through stopping and
 cleanup. The diagnostic is manual and its results are shown only in Setup.</p>
-<p>The result lists original error codes and messages in read order.</p>
+<p>The result lists original error codes and messages in read order. Electronic Load uses one drain request with at most 20 reads (including the final empty-queue check) and retains available partial results.</p>
 <table>
 <thead>
 <tr>
@@ -325,23 +334,18 @@ cleanup. The diagnostic is manual and its results are shown only in Setup.</p>
 </table>
 <p>A connection failure during a read may mean the instrument removed an entry before returning it.</p>
 <h2 id="powers-protection-setup">Powers protection setup</h2>
-<p>Protection Setup is optional. Within a Powers Tool Instance, use <strong>+</strong> beside
-<strong>Protection Setup</strong> to expand the group, which starts collapsed. Protection
-fields and the Device area, including Device Status, Refresh Status, Protection
-Summary, channel protection status and clear actions, and related messages and
-results, expand and collapse together. Live Device, VISA Backend, Live Resource
-and resource discovery controls and messages, and Remove Tool Instance and its
-workflow reference restriction remain visible. Collapsing preserves protection
-settings, runtime status and operation results without reading or operating the
-instrument. Select
-<strong>Use Protection Setup</strong> to edit supported fields. This single checkbox applies
-to the whole instance; new instances start unchecked with all fields disabled.
-Selecting it alone does not store any protection data or checkbox state in the
-Template. All channels reported by powers-tool are shown in aligned rows,
-together with any channels already configured in the Template. Each row shows OVP Voltage, OCP,
-OCP Delay, and OCP Delay Trigger. Unsupported controls remain visible but are
-disabled. Existing unsupported values are displayed with a warning and preserved
-when saving; the external tool still validates actual model support and limits.</p>
+<ul>
+<li>Protection Setup is optional.</li>
+<li>Within a Powers Tool Instance, use <strong>+</strong> beside <strong>Protection Setup</strong> to expand the group, which starts collapsed.</li>
+<li>Protection fields and the Device area, including Device Status, Refresh Status, Protection Summary, channel protection status and clear actions, and related messages and results, expand and collapse together.</li>
+<li>Live Device, VISA Backend, Live Resource and resource discovery controls and messages, and Remove Tool Instance and its workflow reference restriction remain visible.</li>
+<li>Collapsing preserves protection settings, runtime status and operation results without reading or operating the instrument. Select <strong>Use Protection Setup</strong> to edit supported fields.</li>
+<li>This single checkbox applies to the whole instance; new instances start unchecked with all fields disabled.</li>
+<li>Selecting it alone does not store any protection data or checkbox state in the Template.</li>
+<li>All channels reported by powers-tool are shown in aligned rows, together with any channels already configured in the Template.</li>
+<li>Each row shows OVP Voltage, OCP, OCP Delay, and OCP Delay Trigger. Unsupported controls remain visible but are disabled.</li>
+<li>Existing unsupported values are displayed with a warning and preserved when saving; the external tool still validates actual model support and limits.</li>
+</ul>
 <h3 id="protection-fields">Protection fields</h3>
 <table>
 <thead>
@@ -370,95 +374,77 @@ when saving; the external tool still validates actual model support and limits.<
 </tbody>
 </table>
 <h3 id="clear-and-save-settings">Clear and save settings</h3>
-<p>An empty numeric field or <strong>Unchanged</strong> leaves that instrument setting unchanged
-and is not stored in the Template. Only configured channels and fields are saved.
-Existing Protection Setup opens with the checkbox checked. Clearing the last
-setting removes that channel's record; clearing all settings returns to an empty
-setup, unchecks <strong>Use Protection Setup</strong>, and disables the fields. Unchecking it
-also clears the entire Protection Setup and returns all fields to Unchanged.
-Channel rows stay visible according to capabilities; there are no Add Channel
-or Remove Channel controls. Protection Setup and Device Status tables show
-plain channel numbers under <strong>Channel</strong>; confirmations and clear plans use
-<strong>Channel 1</strong>. Workflow Sequence compact summaries retain <strong>CH1</strong>.</p>
+<ul>
+<li>An empty numeric field or <strong>Unchanged</strong> leaves that instrument setting unchanged and is not stored in the Template. Only configured channels and fields are saved. Existing Protection Setup opens with the checkbox checked.</li>
+<li>Clearing the last setting removes that channel's record; clearing all settings returns to an empty setup, unchecks <strong>Use Protection Setup</strong>, and disables the fields.</li>
+<li>Unchecking it also clears the entire Protection Setup and returns all fields to Unchanged.</li>
+<li>Channel rows stay visible according to capabilities; there are no Add Channel or Remove Channel controls.</li>
+<li>Protection Setup and Device Status tables show plain channel numbers under <strong>Channel</strong>; confirmations and clear plans use <strong>Channel 1</strong>. Workflow Sequence compact summaries retain <strong>CH1</strong>.</li>
+</ul>
 <h3 id="protection-setup-execution-order">Protection setup execution order</h3>
-<p>In both modes, a referenced Powers instance with Protection Setup requests
-Safe-Off, reads Protection Status, applies settings one channel at a time only
-when status is clear, then starts Workflow steps. A reported trip blocks the
-run; Orchestrator never clears it automatically. The final Safe-Off still runs.
-In Simulation these operations use powers-tool's simulate/planning contract,
-so they validate sequencing without real hardware I/O. To fail a Workflow on
-a trip detected during execution, add a <strong>Power Protection Status</strong> step
-followed by <strong>Assert</strong>.</p>
+<ul>
+<li>In both modes, a referenced Powers instance with Protection Setup requests Safe-Off, reads Protection Status, applies settings one channel at a time only when status is clear, then starts Workflow steps.</li>
+<li>A reported trip blocks the run; Orchestrator never clears it automatically. The final Safe-Off still runs.</li>
+<li>In Simulation these operations use powers-tool's simulate/planning contract, so they validate sequencing without real hardware I/O.</li>
+<li>To fail a Workflow on a trip detected during execution, add a <strong>Power Protection Status</strong> step followed by <strong>Assert</strong>.</li>
+</ul>
 <h3 id="live-safety-checks">Live safety checks</h3>
-<p>Before a Live run, every referenced supported Tool Instance must have a
-non-empty saved resource. Two referenced instances may not use the same resource in one
-run. Live confirmation displays each referenced instance and Tool Type, saved
-backend and resource, and available last-known identity. If the backend or
-resource changes after confirmation, the run is rejected and must be confirmed
-again.</p>
+<ul>
+<li>Before a Live run, every referenced supported Tool Instance must have a non-empty saved resource.</li>
+<li>Two referenced instances may not use the same resource in one run.</li>
+<li>Live confirmation displays each referenced instance and Tool Type, saved backend and resource, and available last-known identity.</li>
+<li>If the backend or resource changes after confirmation, the run is rejected and must be confirmed again.</li>
+</ul>
 <p>For a DC Current measurement using the <strong>10 A terminal</strong>, Live confirmation
 also asks you to verify that the physical leads are connected to the 10 A
 terminal.</p>
 <h2 id="powers-device-status-and-clearing-protection">Powers device status and clearing protection</h2>
-<p>Expand Protection Setup to show the <strong>Device</strong> area and <strong>Device Status</strong>.
-<strong>Live Device</strong> / Live Resource controls remain below it in both Simulation and
-Live modes, including when Protection Setup is collapsed. The execution mode
-badge appears in the Tool Instance heading.
-Device Status is runtime-only and is not
-saved in the Template. Opening Setup does not connect to a Worker and there is no
-background polling. A single <strong>Protection Summary</strong> panel groups aggregate
-Protection, OVP, and OCP. These and per-channel values show <strong>—</strong> until status is
-read, then show CLEAR / OK or TRIPPED as reported. Channel rows include offline
-model capabilities, existing Template settings, and channels returned by a
-successful <strong>Refresh Status</strong>, which also updates their values.
-Simulation uses the simulator channels without a saved Live Resource. Live uses
-the saved model identity without connecting to hardware to build the rows; if
-capabilities are unavailable, configured channels remain visible and no other
-channels are guessed before Refresh. Even without a saved model identity,
-a successful Refresh displays the actual returned channels and makes reported
-trip channels eligible for Clear Protection under the usual rules.
-Switching Execution Mode clears stale values back to <strong>—</strong>
-and shows the channels known for the selected mode.</p>
+<ul>
+<li>Expand Protection Setup to show the <strong>Device</strong> area and <strong>Device Status</strong>.</li>
+<li><strong>Live Device</strong> / Live Resource controls remain below it in both Simulation and Live modes, including when Protection Setup is collapsed. The execution mode badge appears in the Tool Instance heading. Device Status is runtime-only and is not saved in the Template.</li>
+<li>Opening Setup does not connect to a Worker and there is no background polling.</li>
+<li>A single <strong>Protection Summary</strong> panel groups aggregate Protection, OVP, and OCP.</li>
+<li>These and per-channel values show <strong>—</strong> until status is read, then show CLEAR / OK or TRIPPED as reported.</li>
+<li>Channel rows include offline model capabilities, existing Template settings, and channels returned by a successful <strong>Refresh Status</strong>, which also updates their values.</li>
+<li>Simulation uses the simulator channels without a saved Live Resource.</li>
+<li>Live uses the saved model identity without connecting to hardware to build the rows; if capabilities are unavailable, configured channels remain visible and no other channels are guessed before Refresh.</li>
+<li>Even without a saved model identity, a successful Refresh displays the actual returned channels and makes reported trip channels eligible for Clear Protection under the usual rules.</li>
+<li>Switching Execution Mode clears stale values back to <strong>—</strong> and shows the channels known for the selected mode.</li>
+</ul>
 <h3 id="simulation-generate-a-clear-plan">Simulation: generate a clear plan</h3>
-<p>In Simulation, Refresh Status starts the configured powers-tool simulate
-Worker and does not require a saved Live Resource. <strong>Generate Clear Plan...</strong>
-is available for every simulator-supported channel, even when status is not
-tripped. After confirmation, Orchestrator sends simulated Safe-Off All and
-<code>clear-protection</code> for the selected channel, then shuts down without rereading
-status. The result is shown as <strong>PLAN GENERATED · SIMULATION</strong> and <strong>NO HARDWARE
-I/O</strong>. <strong>Show Plan</strong> presents the target channel, Safe-Off first, protection clear,
-outputs remaining OFF, and no hardware I/O as a short operator preview. It does
-not display raw JSON or instrument commands. No real protection latch was changed.</p>
+<ul>
+<li>In Simulation, Refresh Status starts the configured powers-tool simulate Worker and does not require a saved Live Resource.</li>
+<li><strong>Generate Clear Plan...</strong> is available for every simulator-supported channel, even when status is not tripped.</li>
+<li>After confirmation, Orchestrator sends simulated Safe-Off All and <code>clear-protection</code> for the selected channel, then shuts down without rereading status.</li>
+<li>The result is shown as <strong>PLAN GENERATED · SIMULATION</strong> and <strong>NO HARDWARE I/O</strong>.</li>
+<li><strong>Show Plan</strong> presents the target channel, Safe-Off first, protection clear, outputs remaining OFF, and no hardware I/O as a short operator preview. It does not display raw JSON or instrument commands. No real protection latch was changed.</li>
+</ul>
 <h3 id="live-refresh-and-clear-protection">Live: refresh and clear protection</h3>
 <p>In Live, Refresh Status uses a temporary Powers connection and the saved Live
 Resource and backend. Unsaved Live Resource or backend changes must be saved before Refresh Status or
 Clear Protection can be used. Device Status prompts you to save the Live Resource
 in the controls below when no resource is saved or draft changes are unsaved.</p>
-<p>Each channel row has a fixed Action column. <strong>Generate Clear Plan...</strong> is enabled
-for simulator-supported channels when no operation is busy. In Live,
-<strong>Clear Protection...</strong> remains visible but disabled before Refresh Status and
-when the channel has no reported OVP or OCP trip. It becomes enabled for a reported
-trip when no Workflow or manual operation is busy, and always requires explicit
-confirmation. Orchestrator first performs
-Safe-Off All, clears only the selected channel protection latch, then rereads
-the full status. Clear Protection does not fix the cause of a trip and never
-turns an output back on. If the latch remains tripped, the status remains
-visible as unresolved; if the reread reports an output still ON, Desktop shows
-that state and a warning rather than hiding it or automatically changing it.</p>
+<ul>
+<li>Each channel row has a fixed Action column.</li>
+<li><strong>Generate Clear Plan...</strong> is enabled for simulator-supported channels when no operation is busy.</li>
+<li>In Live, <strong>Clear Protection...</strong> remains visible but disabled before Refresh Status and when the channel has no reported OVP or OCP trip.</li>
+<li>It becomes enabled for a reported trip when no Workflow or manual operation is busy, and always requires explicit confirmation.</li>
+<li>Orchestrator first performs Safe-Off All, clears only the selected channel protection latch, then rereads the full status.</li>
+<li>Clear Protection does not fix the cause of a trip and never turns an output back on.</li>
+<li>If the latch remains tripped, the status remains visible as unresolved; if the reread reports an output still ON, Desktop shows that state and a warning rather than hiding it or automatically changing it.</li>
+</ul>
 <p>Refresh Status and Clear Protection are unavailable while a Workflow or another
 manual external operation is active. If remote clear is unsupported for the model,
 clear the protection latch from the instrument front panel and then use
 <strong>Refresh Status</strong>.</p>
 <h2 id="scopes-acquisition-and-channel-setup">Scopes acquisition and channel setup</h2>
-<p>Scopes Setup is optional. New instances start with all settings <strong>Unchanged</strong>.
-<strong>Acquisition Setup</strong> and <strong>Channel Configuration</strong> start collapsed; use each
-heading's <strong>+ / −</strong> independently. Collapsing preserves settings, and Live
-Resource remains outside both groups.
-Choose Acquisition Type (Normal, Average, High Resolution, or Peak); Average
-Count is editable only with Average. Channel rows provide Input Coupling,
-Probe Ratio, Bandwidth Limit, Waveform Invert, and Channel Units. Only explicit
-settings are saved, applied, and read back. Blank values and Unchanged send no
-commands.</p>
+<ul>
+<li>Scopes Setup is optional. New instances start with all settings <strong>Unchanged</strong>.</li>
+<li><strong>Acquisition Setup</strong> and <strong>Channel Configuration</strong> start collapsed; use each heading's <strong>+ / −</strong> independently.</li>
+<li>Collapsing preserves settings, and Live Resource remains outside both groups.</li>
+<li>Choose Acquisition Type (Normal, Average, High Resolution, or Peak); Average Count is editable only with Average.</li>
+<li>Channel rows provide Input Coupling, Probe Ratio, Bandwidth Limit, Waveform Invert, and Channel Units. Only explicit settings are saved, applied, and read back. Blank values and Unchanged send no commands.</li>
+</ul>
 <h3 id="setup-fields">Setup fields</h3>
 <table>
 <thead>
@@ -500,17 +486,16 @@ commands.</p>
 </table>
 <p>Acquisition Setup contains the first two fields; Channel Configuration sets the remaining fields per channel. All fields default to Unchanged or blank; only explicitly selected values are saved and sent to the instrument. The tool supplies the actual supported limits.</p>
 <h3 id="model-support-readback-and-errors">Model support, readback and errors</h3>
-<p>The controls use offline Scopes capabilities. Simulation uses Scopes' default
-Keysight DSOX4024A profile. Live uses the canonical model ID saved with the
-selected Resource. Unknown or unavailable capability information disables new
-settings with an explanation. Unsupported fields remain visible and disabled;
-changing models preserves existing settings. Scopes validates actual model
-support and instrument limits when applying Setup. The run reports Setup FAIL
-if a readback fails, is missing, or differs from the requested value. The error
-identifies the instance and, for channel settings, the channel. Workflow steps
-start only after Setup succeeds. For example, if you set Channel 2 Waveform
-Invert to On and leave the other settings Unchanged, Setup verifies Channel 2
-inversion before the Workflow starts.</p>
+<ul>
+<li>The controls use offline Scopes capabilities. Simulation uses Scopes' default Keysight DSOX4024A profile.</li>
+<li>Live uses the canonical model ID saved with the selected Resource.</li>
+<li>Unknown or unavailable capability information disables new settings with an explanation.</li>
+<li>Unsupported fields remain visible and disabled; changing models preserves existing settings.</li>
+<li>Scopes validates actual model support and instrument limits when applying Setup.</li>
+<li>The run reports Setup FAIL if a readback fails, is missing, or differs from the requested value.</li>
+<li>The error identifies the instance and, for channel settings, the channel. Workflow steps start only after Setup succeeds.</li>
+<li>For example, if you set Channel 2 Waveform Invert to On and leave the other settings Unchanged, Setup verifies Channel 2 inversion before the Workflow starts.</li>
+</ul>
 <h2 id="serial-communication-setup">Serial communication setup</h2>
 <p>Choose UART (COM Port) or TCP Client in Communication Setup. Communication settings belong to the Template; COM Port or TCP Host/Port is stored locally in Live Device.</p>
 <table>
@@ -565,6 +550,90 @@ inversion before the Workflow starts.</p>
 </tbody>
 </table>
 <p>Match UART settings to the device. TCP has no discovery; Simulation needs no Host or Port. See <a href="steps-serial.html">Serial steps</a> for RX completion and timeout rules.</p>
+<h2 id="electronic-load-protection-and-auxiliary-setup">Electronic Load protection and auxiliary setup</h2>
+<p>After adding an Electronic Load Tool Instance, expand <strong>Protection Setup</strong> and <strong>Auxiliary Setup</strong> independently; both start collapsed. Live Device is a separate section. Collapsing does not clear settings; the Tool Instance summary shows configured protection, average and VON settings.</p>
+<h3 id="electronic-load-protection-settings">Electronic Load: protection settings</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Software overcurrent protection</td>
+<td>Enable, disable or keep the current setting</td>
+</tr>
+<tr>
+<td>Software current limit / delay</td>
+<td>Configure the current limit and delay</td>
+</tr>
+<tr>
+<td>Software power limit / delay</td>
+<td>Configure the power limit and delay</td>
+</tr>
+<tr>
+<td>Hardware power limit</td>
+<td>Configure the hardware power limit</td>
+</tr>
+</tbody>
+</table>
+<p>Only entered, applicable fields are applied at the start of a Run. Blank or Unchanged fields preserve instrument settings. Use the fields and ranges supported by the selected model.</p>
+<table>
+<thead>
+<tr>
+<th>Manual operation</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Protection Status</td>
+<td>Read protection settings and active conditions</td>
+</tr>
+<tr>
+<td>Clear Protection</td>
+<td>Requires explicit confirmation and Input OFF; the result shows Input and protection condition</td>
+</tr>
+</tbody>
+</table>
+<h3 id="electronic-load-auxiliary-settings">Electronic Load: auxiliary settings</h3>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Purpose and limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Average count</td>
+<td>Apply a whole number at Run start; use the displayed model range or leave blank to preserve the instrument setting</td>
+</tr>
+<tr>
+<td>Apply VON at Run setup</td>
+<td>Enable and configure VON threshold and VON latch; leave unset to preserve instrument settings</td>
+</tr>
+<tr>
+<td>Average Status</td>
+<td>Read the current average count without updating the Template</td>
+</tr>
+<tr>
+<td>VON Status</td>
+<td>Read current VON settings without updating the Template</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>Limit:</strong> Live VON requires Fixed CC and Input, Short, Transient and Timer OFF.</p>
+</blockquote>
+<ul>
+<li>Each manual query or clear in Simulation uses a fresh simulator. Saved write settings are applied at Run start.</li>
+<li>Protection Status, Clear Protection, Average Status and VON Status require a confirmed, available executable. In Live, save an identified, supported System VISA resource first; the current resource and model must match the saved selection. Unsaved changes disable these operations until saved or restored.</li>
+<li>See the shared Read &amp; Drain Errors section above for error diagnostics.</li>
+</ul>
+<p>Electronic Load supports Foreground steps only; Slow Rise and Input Timer control and Background acquisition are outside the integration. See <a href="guide-execution.html">Run Simulation and Live</a> for startup and cleanup safety and <a href="steps-electronicload.html">Electronic Load Steps</a> for parameters and examples.</p>
   </main>
   <script>
     (() => {

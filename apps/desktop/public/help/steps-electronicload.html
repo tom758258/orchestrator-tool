@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Electronic Load Actions</title>
+  <title>Electronic Load Steps</title>
   <script>
     (() => {
       const query = new URLSearchParams(location.search).get('theme');
@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html" aria-current="page">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html" aria-current="page">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -51,78 +51,215 @@
     <nav id="toc" aria-labelledby="toc-title"></nav>
   </aside>
   <main class="help-content" id="help-content">
-<h1>Electronic Load Actions</h1>
-<h2 id="configure-the-device">Configure the device</h2>
-<p>In <strong>Tools</strong>, choose Electronic Load and select <code>electronicload-tool.exe</code>
-from the extracted Windows bundle. Keep the full bundle together. Then add an
-Electronic Load instance in <strong>Setup</strong>. You can add more than one instance.</p>
-<ul>
-<li>Expand <strong>Protection Setup</strong> or <strong>Auxiliary Setup</strong> with <strong>+</strong>. The collapsed
-  Tool Instance shows which protection, average, and VON settings are configured.</li>
-<li><strong>Protection Setup</strong> applies only the settings you enter. Use <strong>Protection
-  Status</strong> to read the settings and active conditions. <strong>Clear Protection</strong>
-  requires confirmation and Input OFF and shows the resulting Input and condition.</li>
-<li><strong>Auxiliary Setup</strong> applies average count and VON at the start of a Run. Leave
-  them unset to keep the device settings. Enter a whole average count within the
-  displayed model range. <strong>Average Status</strong> and <strong>VON Status</strong> show the values
-  read from the selected device or simulator without updating the Template.
-  Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.</li>
-<li><strong>Live Device</strong> uses System VISA only. <strong>List Resources</strong> identifies USB and
-  ASRL responders together; scan only authorized ports. Select an address and use
-  <strong>Save Resource</strong> to re-identify and save the supported device. Older executables
-  scan USB only; update the executable for USB and ASRL discovery. Simulation does not require a physical
-  device. <strong>Read &amp; Drain Errors</strong> consumes queued errors when selected.
-  If the read limit is reached, queue clearing remains unconfirmed.</li>
-</ul>
+<h1>Electronic Load Steps</h1>
+<h2 id="electronic-load-steps-at-a-glance">Electronic Load steps at a glance</h2>
+<p>Electronic Load supports Foreground Simulation and Live runs, not Background acquisition or FG/BG Interaction.</p>
+<h3 id="before-use">Before use</h3>
+<ol>
+<li>In <strong>Tools</strong>, register <code>electronicload-tool.exe</code> from the fully extracted Windows bundle. Keep all bundle files together.</li>
+<li>In <strong>Setup</strong>, add an Electronic Load Tool Instance. Multiple instances are supported.</li>
+<li>For protection, average, VON or Live Resources, see <a href="guide-tool-setup.html">Tool Setup and Instances</a>. Simulation needs no physical device.</li>
+<li>Add a Workflow step and choose its target instance in Properties.</li>
+</ol>
 <table>
 <thead>
 <tr>
-<th>Action</th>
-<th>Use</th>
+<th>Step</th>
+<th>Main parameters</th>
+<th>Result / purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>Load Set</td>
-<td>Select CC, CV, CR, CW or CR-LED. Select Range when applicable. CC can apply a pair of rise and fall slew rates. CR-LED requires Vdrop.</td>
+<td>Mode, corresponding setpoint, applicable range</td>
+<td>Verified Fixed load configuration and Input State</td>
 </tr>
 <tr>
 <td>Load Input ON</td>
-<td>Enable the load after confirming the Live Run.</td>
+<td>None beyond target</td>
+<td>Enable and confirm ON; Input State</td>
 </tr>
 <tr>
 <td>Load Input OFF</td>
-<td>Disable the load and require OFF confirmation.</td>
+<td>None beyond target</td>
+<td>Disable and confirm OFF; Input State</td>
 </tr>
 <tr>
 <td>Load Measure</td>
-<td>Read voltage, current and power. Power may be a recent reading acquired separately.</td>
+<td>None beyond target</td>
+<td>Voltage, current and power</td>
 </tr>
 <tr>
 <td>Load Input State</td>
-<td>Read actual Input state.</td>
+<td>None beyond target</td>
+<td>Observe actual Input state</td>
 </tr>
 <tr>
 <td>Load Readback</td>
-<td>Read the active configuration.</td>
+<td>None beyond target</td>
+<td>Observe active load configuration</td>
 </tr>
 <tr>
 <td>Load Protection Status</td>
-<td>Read settings and condition while preserving the event queue.</td>
+<td>None beyond target</td>
+<td>Read settings and condition without consuming protection events</td>
 </tr>
 </tbody>
 </table>
-<p>Start in Simulation with <strong>Load Set → Load Input ON → Load Measure → Load Input OFF</strong>.
-Use <strong>Previous Step Result</strong> to select Voltage (V), Current (A), or Power (W)
-from Load Measure for an Output. Show the Output in the existing Chart or export
-it to CSV.</p>
-<p>In Live, an instance with any control Action or applied setup must start with
-Input OFF. An instance used by read-only Actions can observe an existing load
-and leaves its Input state as it was. CR-LED, Slow Rise, and Timer can restrict
-the available operations. The Tool reports incompatible settings. Check the
-source and DUT limits and have an independent cutoff before running live
-Input ON. If a Run reports unconfirmed OFF, use independent physical
-verification or cutoff.</p>
+<h2 id="load-set">Load Set</h2>
+<p>Choose a Fixed load mode using the modes and ranges supported by the model.</p>
+<table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Main setpoint</th>
+<th>Additional settings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CC</td>
+<td>Current</td>
+<td>Range, optional paired Rise / Fall slew</td>
+</tr>
+<tr>
+<td>CV</td>
+<td>Voltage</td>
+<td>Range</td>
+</tr>
+<tr>
+<td>CR</td>
+<td>Resistance</td>
+<td>Range</td>
+</tr>
+<tr>
+<td>CW</td>
+<td>Power</td>
+<td>No range required</td>
+</tr>
+<tr>
+<td>CR-LED</td>
+<td>Resistance</td>
+<td>Range, required Vdrop</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates use the following numeric value sources (see <a href="steps-input-values.html">Input Values and Data Flow</a>):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Value source</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed value</td>
+<td>Number only</td>
+</tr>
+<tr>
+<td>Variable</td>
+<td>Must resolve to a number</td>
+</tr>
+<tr>
+<td>Previous step result</td>
+<td>Select a numeric result field</td>
+</tr>
+<tr>
+<td>Calculation</td>
+<td>Arithmetic or Round, Floor, Ceil and Trunc; numeric operands only</td>
+</tr>
+<tr>
+<td>Elapsed time</td>
+<td>Numeric seconds</td>
+</tr>
+<tr>
+<td>Timestamp</td>
+<td>Not supported</td>
+</tr>
+</tbody>
+</table>
+<p>Comparison calculations and non-numeric values are not accepted. A dynamic value must resolve to a valid number at execution.</p>
+<ul>
+<li>CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.</li>
+<li>Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.</li>
+</ul>
+<p>After a successful Load Set, select <strong>Input State</strong> (<code>/input_state</code>) in <strong>Previous Step Result</strong>. The step also returns verified mode-specific settings; use Load Readback for a separate read of the active configuration.</p>
+<h2 id="load-input-on-off">Load Input ON / OFF</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load Input ON</td>
+<td>Explicitly request and confirm ON; Live requires confirmation of a Run containing that instance's ON step</td>
+</tr>
+<tr>
+<td>Load Input OFF</td>
+<td>Explicitly request and confirm OFF</td>
+</tr>
+</tbody>
+</table>
+<p>Both steps return the confirmed <strong>Input State</strong> (<code>/input_state</code>, ON or OFF), selectable in <strong>Previous Step Result</strong>. The steps perform their own confirmation; no additional Assert is required to confirm their execution.</p>
+<blockquote>
+<p><strong>Warning:</strong> Live Input ON is unavailable when CR-LED is enabled. Check source and DUT limits and prepare an independent cutoff. If OFF cannot be confirmed, do not assume Stop proves device safety.</p>
+</blockquote>
+<h2 id="load-measure">Load Measure</h2>
+<p>Read one set of numeric voltage, current and power values. Select the measurement field in <strong>Previous Step Result</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Result field (UI label)</th>
+<th>Unit</th>
+<th>Result path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Voltage (V)</td>
+<td>V</td>
+<td><code>/voltage_v</code></td>
+</tr>
+<tr>
+<td>Current (A)</td>
+<td>A</td>
+<td><code>/current_a</code></td>
+</tr>
+<tr>
+<td>Power (W)</td>
+<td>W</td>
+<td><code>/power_w</code></td>
+</tr>
+</tbody>
+</table>
+<p>Power may be a recent reading acquired separately from voltage and current. A measurement step does not itself create an Output column.</p>
+<h2 id="load-input-state">Load Input State</h2>
+<p>Observe actual Input state (<code>/input_state</code>) without changing it. Reference the result in If or Assert to check ON or OFF.</p>
+<h2 id="load-readback">Load Readback</h2>
+<p>Read active mode (<code>/active_mode</code>), function (<code>/function</code>), Input state (<code>/input_state</code>) and mode-specific configuration (<code>/configuration</code>). This read-only step does not change instrument settings.</p>
+<h2 id="load-protection-status">Load Protection Status</h2>
+<p>Read <code>/input_state</code>, protection condition (<code>/condition</code>) and settings (<code>/settings</code>). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in <a href="guide-tool-setup.html">Tool Setup and Instances</a>.</p>
+<h2 id="simulation-example-and-data-output">Simulation example and data output</h2>
+<ol>
+<li>Add <strong>Load Set</strong> with a supported load mode and setpoint.</li>
+<li>Add <strong>Load Input ON</strong>, then <strong>Load Measure</strong>.</li>
+<li>Add Output after the measurement. Choose Previous Step Result, select the measurement step and <strong>Voltage (V)</strong>, <strong>Current (A)</strong> or <strong>Power (W)</strong>. Add a separate Output for each additional column.</li>
+<li>Add <strong>Load Input OFF</strong> after Output.</li>
+<li>Run Simulation; inspect the data in Output, create a chart or export CSV.</li>
+</ol>
+<h2 id="limits-and-safety">Limits and safety</h2>
+<ul>
+<li>Control instances or instances applying write settings must start with confirmed Input OFF. Read-only instances may observe an existing load and preserve its state.</li>
+<li>See <a href="guide-tool-setup.html">Tool Setup and Instances</a> for protection status, average count, VON and other manual operations.</li>
+<li>See <a href="guide-execution.html">Run Simulation and Live</a> for normal completion, Stop, failure cleanup and what to do if OFF is unconfirmed.</li>
+</ul>
   </main>
   <script>
     (() => {

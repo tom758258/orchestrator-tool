@@ -12,7 +12,7 @@
 | [Powers](https://github.com/tom758258/powers-tool) | 電源供應器 | `powers-tool.exe` |
 | [Scopes](https://github.com/tom758258/scopes-tool) | 示波器 | `scopes-tool.exe` |
 | [Serial](https://github.com/tom758258/serial-tool) | UART／TCP 通訊 | `serial-tool.exe` |
-| Electronic Load | 前景負載控制、量測與回讀 | `electronicload-tool.exe` |
+| [Electronic Load](https://github.com/tom758258/electronicload-tool) | 前景負載控制、量測與回讀 | `electronicload-tool.exe` |
 | [Wavegen](https://github.com/tom758258/wavegen-tool) | 波形產生器 | 尚不支援工作流程執行；獨立專案目前說明 Python CLI，並未提供獨立 Windows 發行包的建置方式。 |
 
 只需準備你會使用的工具。相容版本及支援的儀器請以各專案發行說明為準；檔名正確不代表一定相容。
@@ -36,9 +36,13 @@ Meters、Powers、Scopes 的 Windows 發行包可能包含多個執行檔。只�
 
 Serial 使用不同的 Windows 發行方式：`Serial Tool.exe` 為獨立 Desktop，`serial-tool.exe` 為 CLI／Worker。發行包包含兩個獨立 EXE 及授權文件，不是上述 Python onedir 結構。
 
+Electronic Load 也使用完整 Windows 發行包內的 CLI／Worker EXE。實體 USB／ASRL 合併搜尋需要支援該功能的新版執行檔；詳見 [工具設定與實例](tool-setup.zh-TW.md)。
+
 ## 完整解壓縮並保留資料夾
 
-如果外部工具使用 PyInstaller `onedir` 發行，EXE 需要同資料夾的執行環境。請完整解壓縮 ZIP、保留所有檔案及資料夾，再選取原本位置的 CLI 執行檔。不要只複製一個 EXE 到 Orchestrator 資料夾，也不需要先開啟外部工具的 Desktop 或 WebUI。
+- 如果外部工具使用 PyInstaller `onedir` 發行，EXE 需要同資料夾的執行環境。
+- 請完整解壓縮 ZIP、保留所有檔案及資料夾，再選取原本位置的 CLI 執行檔。
+- 不要只複製一個 EXE 到 Orchestrator 資料夾，也不需要先開啟外部工具的 Desktop 或 WebUI。
 
 以下為資料夾配置範例，並非強制路徑或完整檔案清單：
 

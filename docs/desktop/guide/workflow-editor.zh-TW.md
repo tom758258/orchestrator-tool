@@ -1,4 +1,4 @@
-# Workflow 編輯器
+# 工作流程編輯器
 
 <!-- help-source -->
 
@@ -9,20 +9,20 @@
 | 步驟（Steps） | 選擇要加入的步驟 |
 | 序列（Sequence） | 查看執行順序、選取及移動 |
 | 屬性（Properties） | 設定選取步驟的參數 |
-| Workflow summary | 驗證、執行、停止與錯誤訊息 |
+| 工作流程摘要（Workflow summary） | 驗證、執行、停止與錯誤訊息 |
 
 ### 步驟分類與功能索引
 
-| 分類 | 步驟 |
-| --- | --- |
-| Workflow | For、While、If / Else、Set Variable、Output、Wait、Assert、Show Message、String Process、Byte Process、Array Process |
-| Background Workflow | Worker ON / OFF、Capture ON / OFF |
-| FG/BG Interaction | BG Command、Get Latest、Wait Next、Get Command Result、Get Buffer Data、Get Buffer Status |
-| Meters | 電表量測（Meter Measure） |
-| Powers | Power Set Output、Power Output ON / OFF、Power Measure、Power Protection Status |
-| Scopes | Channel Display、Channel Scale、Channel Offset、Horizontal Scale、Horizontal Position、Edge Trigger、Single Wait、Measure、Capture、Screenshot、AutoScale |
-| Serial | Send、Send File、Receive、Query |
-| Electronic Load | 設定負載、開啟負載輸入（ON）、關閉負載輸入（OFF）、電子負載量測、負載輸入狀態、負載設定回讀、負載保護狀態 |
+| 分類 | 功能摘要 | 詳細說明 |
+| --- | --- | --- |
+| 工作流程（Workflow） | 流程控制與資料處理 | [工作流程步驟](../steps/workflow.zh-TW.md) |
+| 背景工作流程（Background Workflow） | 啟動／停止 Worker 與擷取 | [背景擷取](background-streaming.zh-TW.md) |
+| 前景／背景互動（FG/BG Interaction） | 命令、結果與 Buffer | [前景／背景互動步驟](../steps/background.zh-TW.md) |
+| Meters | 電表量測 | [Meters 步驟](../steps/meters.zh-TW.md) |
+| Powers | 電源控制與保護 | [Powers 步驟](../steps/powers.zh-TW.md) |
+| Scopes | 通道、觸發、量測與擷取 | [Scopes 步驟](../steps/scopes.zh-TW.md) |
+| Serial | 資料傳送與接收 | [Serial 步驟](../steps/serial.zh-TW.md) |
+| Electronic Load | 負載控制、量測與保護 | [Electronic Load 步驟](../steps/electronicload.zh-TW.md) |
 
 各步驟的用途及限制見對應章節。Output 是輸出資料欄位，不是電源供應器的 Power Output ON。
 
@@ -51,35 +51,39 @@
 ### 新增步驟
 
 1. 在 **步驟（Steps）** 選擇類型；滑鼠停在按鈕上可查看完整名稱及功能。點擊只選取類型，不會立即新增。
-2. 確認 **ADDING STEP TO** 顯示的目標；**Set Target to Root** 只改變目標。
+2. 確認 **新增步驟至（ADDING STEP TO）** 顯示的目標；**將目標設為根層（Set Target to Root）** 只改變目標。
 3. 按 **新增步驟（Add Step）**。未選取類型時按鈕停用。
 4. 新步驟會保持選取，方便在屬性區編輯；類型選取則清除。建立或開啟範本也會清除類型選取。
 
-亦可直接把步驟類型拖曳至 **序列（Sequence）**，依放開位置新增，不使用 ADDING STEP TO 的目標。可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。放在無效位置不會新增。成功後選取新步驟、顯示屬性並清除類型選取。流程忙碌時不可拖曳新增。
+- 亦可直接把步驟類型拖曳至 **序列（Sequence）**，依放開位置新增，不使用「新增步驟至」的目標。
+- 可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。
+- 放在無效位置不會新增。
+- 成功後選取新步驟、顯示屬性並清除類型選取。
+- 流程忙碌時不可拖曳新增。
 
 ### 工作流程控制項
 
-**驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項
-位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。驗證、
-執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處
-查看詳細 run 錯誤。視窗較窄時控制項會換行。**清除工作流程（Clear Workflow）** 仍位於
-**序列（Sequence）** header。
+- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項位於工作流程摘要（Workflow summary）右上方，與範本及**步驟（Steps）**資訊並排。
+- 驗證、執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處查看詳細 run 錯誤。視窗較窄時控制項會換行。
+- **清除工作流程（Clear Workflow）** 仍位於 **序列（Sequence）** header。
 
 ### 顯示密度及收合
 
-**清除工作流程（Clear Workflow）** 右側的 **步驟顯示密度（Step Display Density）** 下拉選單提供
-**精簡（Compact）**、**標準（Standard）**（預設）及 **寬鬆（Comfortable）**。顯示密度儲存在本機，
-不同 Template 共用，不會修改 Workflow 資料。
+- **清除工作流程（Clear Workflow）** 右側的 **步驟顯示密度（Step Display Density）** 下拉選單提供 **精簡（Compact）**、**標準（Standard）**（預設）及 **寬鬆（Comfortable）**。
+- 顯示密度儲存在本機， 不同 Template 共用，不會修改 Workflow 資料。
 
-在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭；
-**IF** 的 **THEN**、**ELSE** 也能分別收合。Sequence 標題下方提供
-**全部展開（Expand All）** 與 **全部收合（Collapse All）**。收合時隱藏子 Steps，但保留數量及必要的
-選取、驗證警告、執行失敗提示。切換頁籤會保留目前收合狀態；新建或開啟 Template
-會全部展開。拖曳到收合的容器前須先展開；使用 **新增步驟（Add Step）** 成功新增後會展開目標。
+- 在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭； **IF** 的 **THEN**、**ELSE** 也能分別收合。
+- Sequence 標題下方提供 **全部展開（Expand All）** 與 **全部收合（Collapse All）**。
+- 收合時隱藏子 Steps，但保留數量及必要的選取、驗證警告、執行失敗提示。
+- 切換頁籤會保留目前收合狀態；新建或開啟 Template 會全部展開。
+- 拖曳到收合的容器前須先展開；使用 **新增步驟（Add Step）** 成功新增後會展開目標。
 
 ### 編輯後的錯誤訊息
 
-修改工作流程步驟、工具執行設定或背景設定時，摘要區會立即隱藏上次執行失敗或 Live 啟動錯誤。即使沒有修改，按 **驗證（Validate）** 也會隱藏舊回饋；驗證顯示自己的結果，**有效（Valid）** 不代表一定能成功執行。新執行失敗時仍顯示錯誤及 **Technical details**。只選取步驟、切換頁籤或調整顯示選項則保留目前錯誤。
+- 修改工作流程步驟、工具執行設定或背景設定時，摘要區會立即隱藏上次執行失敗或 Live 啟動錯誤。
+- 即使沒有修改，按 **驗證（Validate）** 也會隱藏舊回饋；驗證顯示自己的結果，**有效（Valid）** 不代表一定能成功執行。
+- 新執行失敗時仍顯示錯誤及 **Technical details**。
+- 只選取步驟、切換頁籤或調整顯示選項則保留目前錯誤。
 
 上述操作不會清除 Last Run：原本的狀態、診斷、執行記錄、已提交資料列、背景資料集及部分匯出仍保留。上次失敗在輸出頁仍是 Failed；Live Preflight 失敗是獨立回饋，代表真實硬體執行尚未開始。
 
@@ -120,11 +124,10 @@ Cut、Delete 與 Paste 會停用。
 
 ### 驗證與引用範圍
 
-**驗證（Validate）**、**執行模擬（Run Simulation）** 與 **執行真實硬體（Run Live）** 使用相同的 Core Template 驗證。
-失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，
-選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。
-修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。
-無效 Template 不會啟動 Worker。搬移後可使用 Validate 檢查引用與作用域：
-For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。
-在 Loop 內新建的一般變數限該次迭代使用；更新繼承變數的值則會保留。
-驗證會檢出可靜態確定無法取得的變數，需要實際值才能判斷的錯誤仍由執行期處理。
+- **驗證（Validate）**、**執行模擬（Run Simulation）** 與 **執行真實硬體（Run Live）** 使用相同的 Core Template 驗證。
+- 失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。
+- 修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。
+- 無效 Template 不會啟動 Worker。
+- 搬移後可使用 Validate 檢查引用與作用域： For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。
+- 在 Loop 內新建的一般變數限該次迭代使用；更新繼承變數的值則會保留。
+- 驗證會檢出可靜態確定無法取得的變數，需要實際值才能判斷的錯誤仍由執行期處理。
