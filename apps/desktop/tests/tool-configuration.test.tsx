@@ -184,8 +184,9 @@ test('Electronic Load cards preserve independent setups and expose their own Liv
   ]
   const change = vi.fn((next: ToolInstance[]) => { items = next })
   vi.mocked(invoke).mockResolvedValueOnce(loadCapabilities).mockResolvedValueOnce(loadCapabilities)
+  let executionMode: 'simulate' | 'live' = 'simulate'
   const view = () => <ToolSetupEditor value={items} steps={[]} onChange={change} disabled={false}
-    configuredToolTypes={['electronicload']} resourceIdentities={{}} executionMode="simulate"
+    configuredToolTypes={['electronicload']} resourceIdentities={{}} executionMode={executionMode}
     metersExecutableKey="" powersExecutableKey="" scopesExecutableKey="" loadExecutableKey="electronicload.exe"
     onBackgroundsChange={vi.fn()} renderResource={item => <h4>Live Device {item.id}</h4>}
     renderPowersDeviceStatus={() => null} />
@@ -215,6 +216,16 @@ test('Electronic Load cards preserve independent setups and expose their own Liv
   fireEvent.click(second.getByRole('button', { name: 'Expand load-2' }))
   expect((first.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('5')
   expect((second.getByRole('spinbutton', { name: average }) as HTMLInputElement).value).toBe('8')
+
+  // Without a confirmed Live model, do not imply that the Simulation range applies.
+  executionMode = 'live'
+  rerender(view())
+  const unknownAverage = first.getByRole<HTMLInputElement>('spinbutton', {
+    name: average, description: /whole number.*supported average count range is not yet available/,
+  })
+  expect([unknownAverage.min, unknownAverage.max, unknownAverage.step]).toEqual(['', '', '1'])
+  expect(unknownAverage.value).toBe('5')
+  expect(first.getByRole<HTMLButtonElement>('button', { name: 'Average Status' }).disabled).toBe(true)
 })
 
 test('Electronic Load manual operations require the selected resource to be saved and confirmed', async () => {
@@ -429,6 +440,8 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   let failRun = false
   let failIdentify = false
   let failClear = false
+  let failQueue = false
+  let sharedQueueReads = 0
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
@@ -450,6 +463,22 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
       if (operation === 'protection-clear') {
         if (failClear) throw new Error('Clear unavailable')
         return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
+      }
+    }
+    if (command === 'read_and_drain_errors') {
+      const { instanceId, confirmedResource } = args as { instanceId: string; confirmedResource: string }
+      expect(confirmedResource).toBe(state.resources[instanceId])
+      if (failQueue) throw new Error('Queue response lost')
+      if (instanceId === 'load-2') return {
+        status: 'drained', entries: [{ code: '-100', message: 'Different device queue' }], error: null,
+      }
+      const firstDrain = sharedQueueReads++ === 0
+      return {
+        status: firstDrain ? 'not_fully_drained' : 'drained',
+        entries: [{ code: '-100', message: firstDrain ? 'Shared queue first drain' : 'Shared queue remaining entry' }],
+        error: null,
+        read_evidence: { read_count: firstDrain ? 20 : 2, max_reads: 20,
+          empty_confirmed: !firstDrain, limit_reached: firstDrain },
       }
     }
     if (command === 'run_workflow_live') {
@@ -513,6 +542,35 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(await auxiliary(second).findByText('16')).toBeTruthy()
 
   await readPeer('2')
+  // Draining an aliased Live resource consumes the same physical queue.
+  await operate(second, 'Read & Drain Errors')
+  expect(await second.findByText('Different device queue')).toBeTruthy()
+  await operate(first, 'Read & Drain Errors')
+  expect(await first.findByText('Shared queue first drain')).toBeTruthy()
+  const beforeCancel = calls().filter(([command]) => command === 'read_and_drain_errors').length
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  await operate(peer, 'Read & Drain Errors')
+  expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(beforeCancel)
+  expect(first.getByText('Shared queue first drain')).toBeTruthy()
+  await operate(peer, 'Read & Drain Errors')
+  expect(await peer.findByText('Shared queue remaining entry')).toBeTruthy()
+  expect(first.queryByText('Shared queue first drain')).toBeNull()
+  expect(second.getByText('Different device queue')).toBeTruthy()
+  expect(auxiliary().getByText('2')).toBeTruthy()
+  expect(auxiliary(peer).getByText('2')).toBeTruthy()
+  expect(auxiliary(peer).getByText('2.50 V')).toBeTruthy()
+  expect(peerProtection().getByText('194')).toBeTruthy()
+
+  // A failed dispatch can still have consumed entries; do not keep peer evidence.
+  failQueue = true
+  await operate(first, 'Read & Drain Errors')
+  expect(await first.findByText(/Queue response lost/)).toBeTruthy()
+  expect(peer.queryByText('Shared queue remaining entry')).toBeNull()
+  expect(second.getByText('Different device queue')).toBeTruthy()
+  expect(auxiliary(peer).getByText('2')).toBeTruthy()
+  expect(peerProtection().getByText('194')).toBeTruthy()
+  failQueue = false
+
   // Clear affects only the shared device's protection evidence, not its auxiliary readings.
   vi.mocked(confirm).mockResolvedValueOnce(false)
   await operate(first, 'Clear Protection')

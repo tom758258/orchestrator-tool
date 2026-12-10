@@ -34,7 +34,7 @@ export function loadReadbackPeers(resources: Record<string, string>, targets: re
   return Object.entries(resources).filter(([, resource]) => resource.trim() && keys.has(loadReadbackResourceKey(resource))).map(([id]) => id)
 }
 
-export type LoadReadbackRevision = { all: number; protection: number }
+export type LoadReadbackRevision = { all: number; protection: number; queue: number }
 export type LoadSettingOperation = 'protection-status' | 'protection-clear' | 'average-status' | 'von-status'
 
 type ProtectionReadback = {

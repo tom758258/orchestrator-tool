@@ -337,15 +337,13 @@ function App() {
   const discoveryRequests = useRef<Record<string, number>>({})
   const [powersStatuses, setPowersStatuses] = useState<Record<string, PowersStatusState>>({})
   const [loadReadbackRevisions, setLoadReadbackRevisions] = useState<Record<string, LoadReadbackRevision>>({})
-  const invalidateLoadReadbacks = useCallback((ids: readonly string[], protectionOnly = false) => {
+  const invalidateLoadReadbacks = useCallback((ids: readonly string[], scope: keyof LoadReadbackRevision = 'all') => {
     if (!ids.length) return
     setLoadReadbackRevisions(current => {
       const next = { ...current }
       for (const id of new Set(ids)) {
-        const previous = next[id] ?? { all: 0, protection: 0 }
-        next[id] = protectionOnly
-          ? { ...previous, protection: previous.protection + 1 }
-          : { ...previous, all: previous.all + 1 }
+        const previous = next[id] ?? { all: 0, protection: 0, queue: 0 }
+        next[id] = { ...previous, [scope]: previous[scope] + 1 }
       }
       return next
     })
@@ -1452,6 +1450,12 @@ function App() {
         })
         if (!approved || runInFlightRef.current) return null
       }
+      if (toolId === 'electronicload' && executionMode === 'live') {
+        // Draining consumes a shared device queue, even if the reply is lost.
+        // Keep the requesting card's result and unrelated settings independent.
+        invalidateLoadReadbacks(loadReadbackPeers(savedResources, [savedResource])
+          .filter(id => id !== instanceId), 'queue')
+      }
       return await invoke<ErrorQueueResult>('read_and_drain_errors', {
         toolId, instanceId, executionMode,
         ...(toolId === 'electronicload' && executionMode === 'live'
@@ -1461,7 +1465,7 @@ function App() {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t, loadResourceReady])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, invalidateLoadReadbacks])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -1483,7 +1487,7 @@ function App() {
         // Keep this card mounted to receive its result; only peer protection
         // evidence is superseded, not their Average/VON readings.
         invalidateLoadReadbacks(loadReadbackPeers(savedResources, [confirmedResource])
-          .filter(id => id !== instanceId), true)
+          .filter(id => id !== instanceId), 'protection')
       }
       return await invoke('electronicload_settings_operation', {
         instanceId, executionMode, command, confirm: destructive, confirmedResource, confirmedModelId,
@@ -2398,7 +2402,7 @@ function App() {
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
-                      ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0] : [])]),
+                      ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0, loadReadbackRevisions[id]?.queue ?? 0] : [])]),
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
                     targetReady: loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,

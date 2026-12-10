@@ -32,6 +32,7 @@ export default {
   "load.averageHelp": "Leave blank to keep the instrument setting. Enter a whole number to apply at the start of a Run.",
   "load.averageRange": "This model supports {min}–{max}.",
   "load.averageMinimum": "This model supports counts of {min} or higher.",
+  "load.averageRangeUnknown": "The supported average count range is not yet available.",
   "load.auxiliaryReadback": "Auxiliary Readback",
   "load.currentAverage": "Current average count",
   "load.readbackHint": "Readback values are for reference and do not change the Template.",

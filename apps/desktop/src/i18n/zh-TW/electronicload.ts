@@ -32,6 +32,7 @@ export default {
   "load.averageHelp": "留空會保留儀器原有設定。若要在執行開始時套用，請輸入整數。",
   "load.averageRange": "此型號支援 {min}–{max}。",
   "load.averageMinimum": "此型號支援 {min} 以上的次數。",
+  "load.averageRangeUnknown": "尚未取得平均次數的支援範圍。",
   "load.auxiliaryReadback": "輔助設定回讀",
   "load.currentAverage": "目前平均次數",
   "load.readbackHint": "回讀值僅供參考，不會變更範本設定。",

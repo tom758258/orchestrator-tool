@@ -236,9 +236,11 @@ function AuxiliaryFields({ value, caps, onChange, onOperate, ...operationProps }
     </div>
     <p id={averageHelp} className="tool-setup-hint">
       {t('load.averageHelp')}{' '}
-      {averageLimit && (averageLimit.maximum === null
-        ? t('load.averageMinimum', { min: averageLimit.minimum })
-        : t('load.averageRange', { min: averageLimit.minimum, max: averageLimit.maximum }))}
+      {averageLimit
+        ? (averageLimit.maximum === null
+          ? t('load.averageMinimum', { min: averageLimit.minimum })
+          : t('load.averageRange', { min: averageLimit.minimum, max: averageLimit.maximum }))
+        : t('load.averageRangeUnknown')}
     </p>
     <label className="step-property-checkbox">
       <input type="checkbox" checked={value.von !== undefined} disabled={operationProps.disabled}
