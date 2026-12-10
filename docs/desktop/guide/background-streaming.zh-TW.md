@@ -39,32 +39,32 @@ Serial 的設定及通訊範例請參閱 [Serial 步驟](../steps/serial.zh-TW.m
 - 在 **Tool Setup** 中，Meters、Scopes 或 Serial 實例可勾選 **Enable Background Streaming**。
 - Meters 提供六種背景量測模式； Scopes Background 支援唯讀的數值 Measure Cycle，不包含 Screenshot 或 Waveform Capture。
 - Powers、Electronic Load 與 Wavegen 不支援 Background。
-- 背景 Instance 不可同時供前景工具步驟 使用。
-- 切換用途時會保留既有步驟， 請在執行前處理畫面提示的衝突；取消 Background 後，須選擇 Single 才能用於 前景 Measure。
+- 背景 Instance 不可同時供前景工具步驟使用。
+- 切換用途時會保留既有步驟，請在執行前處理畫面提示的衝突；取消 Background 後，須選擇 Single 才能用於前景 Measure。
 - 同一次執行中的兩個 Instance 不可共用同一個 Live Resource。
 
 ### Scopes：量測週期
 
 - 來源可選 **Finite** 或 **Infinite**。
-- Scopes 的 Finite **Cycles** 是完整量測 Cycle 數量，每個 Cycle 可包含多個 Channel／Item 組合；Infinite 持續執行， 直到 Worker OFF 或 Stop Workflow。
-- **Measure interval (seconds)** 預設 1 秒， 代表每個完整 Cycle 結束後的等待時間，不保證固定採樣率。
-- 在 **Measurements** 新增或移除量測項目，依 Scopes capabilities 為每個項目 選擇 **Channel** 與 **Item**；每項有內部穩定 ID。
-- Cycle 內的項目依序讀取， 不是同時量測。
+- Scopes 的 Finite **Cycles** 是完整量測 Cycle 數量，每個 Cycle 可包含多個 Channel／Item 組合；Infinite 持續執行，直到 Worker OFF 或 Stop Workflow。
+- **Measure interval (seconds)** 預設 1 秒，代表每個完整 Cycle 結束後的等待時間，不保證固定採樣率。
+- 在 **Measurements** 新增或移除量測項目，依 Scopes capabilities 為每個項目選擇 **Channel** 與 **Item**；每項有內部穩定 ID。
+- Cycle 內的項目依序讀取，不是同時量測。
 - 最終機型／項目／參數支援由 Scopes Tool 驗證。
 
 ### Meters：筆數及觸發
 
-- Meters 的有限 Simple 模式設定 **Max Samples**； 有限 Custom 模式設定 **Trigger Count**，每次觸發取得 **Sample Count** 筆。
+- Meters 的有限 Simple 模式設定 **Max Samples**；有限 Custom 模式設定 **Trigger Count**，每次觸發取得 **Sample Count** 筆。
 - 無限 Custom 必須明確勾選 **Allow Buffer Overflow Risk**。
-- 背景無限擷取 不會套用隱藏的 Simulation 筆數上限。
+- 背景無限擷取不會套用隱藏的 Simulation 筆數上限。
 
 - **Software** 與 **Software Custom** 預設使用 **Timer Interval (ms)**，初始值為 **1000**。
-- 來源就緒後送出第一次觸發；收到一筆讀值或完整一批 Custom 讀值後， 等待指定間隔才送出下一次。
+- 來源就緒後送出第一次觸發；收到一筆讀值或完整一批 Custom 讀值後，等待指定間隔才送出下一次。
 - 這是完成量測後的等待時間，不保證固定取樣頻率。
 - Capture OFF 後仍持續觸發，也可繼續更新 Live Monitor。
-- Worker OFF、Stop Workflow、 來源完成或失敗時停止觸發。
+- Worker OFF、Stop Workflow、來源完成或失敗時停止觸發。
 - 觸發遭拒或量測逾時會使執行失敗，並保留已取得的資料。
-- Software Simple 可勾選 **Trigger with BG Command**，改由 Workflow 命令觸發； 使用前請先在 Workflow 啟用 FG/BG Interaction。
+- Software Simple 可勾選 **Trigger with BG Command**，改由 Workflow 命令觸發；使用前請先在 Workflow 啟用 FG/BG Interaction。
 
 **External** 與 **External Custom** 在 Live 使用接入的實體觸發訊號；
 Simulation 會對支援的型號自動產生虛擬觸發，例如 34461A。34460A 不支援 External。
@@ -74,7 +74,7 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
 
 - **Live Monitor** 可選，預設不勾選。
 - Scopes Monitor 可用 **Measurement** 選擇單一數值欄位繪圖，且獨立於 Capture；無效讀值不會當成 0 繪製。
-- [Meters 量測設定](tool-setup.zh-TW.md) 的 Allow Risk 警告 適用於背景 Custom 模式。
+- [Meters 量測設定](tool-setup.zh-TW.md) 的 Allow Risk 警告適用於背景 Custom 模式。
 - Stop 無法恢復遺失的讀值；停止後請核對擷取筆數與資料品質。
 
 ## 背景步驟與執行順序
@@ -104,7 +104,7 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
 
 - 重複 ON/OFF 會造成 Step Error。
 - 有限來源自然結束時會接收尾端資料並完成 Dataset。
-- 之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放 來源；第二次明確 OFF 才會失敗。
+- 之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放來源；第二次明確 OFF 才會失敗。
 - 已結束的來源不能再 Capture ON，必須先 Worker OFF 再重新 Worker ON。
 - 所有 Run 結束路徑（包含失敗）都會清理尚在執行的 Worker，並執行適用的 Electronic Load Input OFF 安全收尾與 Powers Safe-Off。安全規則請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
 
@@ -117,7 +117,7 @@ FIFO／Ring 模式、Overflow 與讀取規則請見
 - **輸出（Output）** 同頁包含 **圖表（Charts）**、有啟用 Monitor 才顯示的 **即時監視器（Live Monitors）**、**前景輸出（Foreground Output）**、**背景輸出（Background Output）**，各自可收合。
 - 只有 Background 的 Run 也能使用 Charts 與 Background Output。
 - 該次 Last Run 有 Background Binding 才顯示 Background Output；之後修改 Draft 不會隱藏既有結果。
-- Background Output 的 Background／Capture Dataset 選擇控制其 Summary、Output Data 與匯出， 與每張圖的選擇互相獨立。
+- Background Output 的 Background／Capture Dataset 選擇控制其 Summary、Output Data 與匯出，與每張圖的選擇互相獨立。
 
 **輸出來源與資料呈現**
 
@@ -182,7 +182,7 @@ Foreground 保留原有所有圖型。
 
 ### 圖表的資料量、縮放與原始值
 
-- Background X 軸使用實際的 Elapsed Time（秒）、Timestamp 或 Sample Index；Hover 顯示 實際繪製 Sample。
+- Background X 軸使用實際的 Elapsed Time（秒）、Timestamp 或 Sample Index；Hover 顯示實際繪製 Sample。
 - 抽樣時 Line／Area 保留峰值、谷值與端點；Scatter／Column／Bar 顯示代表性觀測值。
 - **Data summary** 以 Total samples、In range、Plotted 顯示資料筆數及既有抽樣狀態。
 - Line／Area／Column 的 Zoom 會重新查詢可視範圍；Scatter／Bar 沒有 Zoom。
@@ -195,17 +195,17 @@ Foreground 保留原有所有圖型。
 
 ### 即時監看與資料品質
 
-Setup 啟用 **Live Monitor** 後，**即時監視器（Live Monitors）** 會在 Charts 下方獨立顯示， 使用與 Charts 相同的外框與內部卡片樣式，兩區可各自收合；沒有啟用 Monitor 時整區隱藏。
+Setup 啟用 **Live Monitor** 後，**即時監視器（Live Monitors）** 會在 Charts 下方獨立顯示，使用與 Charts 相同的外框與內部卡片樣式，兩區可各自收合；沒有啟用 Monitor 時整區隱藏。
 
 每張 Monitor 使用精簡的 **Monitor info** 說明：數值 Monitor 為最新 1,000 筆 Worker Samples 的緩衝上限，Serial RX 則為最近的有限長度 Bytes；兩者皆獨立於 Capture。
 
-數值 Monitor 保留原本 Line 外觀、Hover 與 Zoom，Capture OFF 時仍可更新；Worker OFF 後停止更新， 新 Worker Runtime 會清空 Buffer。
+數值 Monitor 保留原本 Line 外觀、Hover 與 Zoom，Capture OFF 時仍可更新；Worker OFF 後停止更新，新 Worker Runtime 會清空 Buffer。
 
 它沒有 Chart Settings、Add／Remove、Saved Chart、PNG、 Dataset、Summary、CSV 或 XLSX，也不占圖表額度。
 
 Background Output 的 Summary 對 Meters 顯示 Dataset 筆數、最小／最大／平均值、狀態與品質；Scopes 則依 **Measurement** 分別顯示有效／無效數量與有效值的最小／最大／平均值。
 
-Scopes 的 Output Data 會顯示 選定的多個量測欄位，無效值留空，並可將滑鼠移到欄位上查看無效原因。
+Scopes 的 Output Data 會顯示選定的多個量測欄位，無效值留空，並可將滑鼠移到欄位上查看無效原因。
 
 **Output Data** 每頁 100 筆。
 `no_loss_detected` 代表 Tool 的證據範圍，並非零遺失保證。
@@ -213,21 +213,31 @@ Scopes 的 Output Data 會顯示 選定的多個量測欄位，無效值留空�
 ### 資料保留與取用
 
 - Capture 邊界依接收事件的處理順序，不代表硬體採樣時刻。
-- 完整 Samples 保留於 本次 Run 的記憶體；新 Run 或 **清除上次執行（Clear Last Run）** 會釋放，沒有 History 或 Recovery Store。
+- 完整 Samples 保留於本次 Run 的記憶體；新 Run 或 **清除上次執行（Clear Last Run）** 會釋放，沒有 History 或 Recovery Store。
 - Capture Dataset 的 Samples 不會直接提供給 Workflow Variables、Calculation、 Assert 或 ResultRows；需透過 FG/BG Interaction Steps 取得背景資料。
 
 ## 背景 CSV 與手動匯出
 
 - **CSV Export → Stream Background CSV during Capture** 與前景 CSV 獨立。
 - 可選 All Backgrounds 或單一 Background，並各自選擇輸出資料夾；預設 `<application folder>/data`。
-- Scopes 的 **Scopes CSV columns** 可在 Run 前選擇 **Values + units**（精簡）或 **Values + units + validity + reason**（含品質）， 後者會額外輸出每個 Measurement 的有效性及無效原因。
-- 兩種模式都不會把無效值 寫成 0；Meters 原本的五欄 CSV 不變。
-- 每次 Capture 建立新 CSV； 只使用 Monitor 不產生 CSV。
+- Scopes 的 **Scopes CSV columns** 可在 Run 前選擇 **Values + units**（精簡）或 **Values + units + validity + reason**（含品質），後者會額外輸出每個 Measurement 的有效性及無效原因。
+- 兩種模式都不會把無效值寫成 0；Meters 原本的五欄 CSV 不變。
+- 每次 Capture 建立新 CSV；只使用 Monitor 不產生 CSV。
 - 所有啟用的 CSV 目的地適用下方失敗政策，並保留部分檔案。
 
-- Run 結束後，**Export Background** 可將選定或全部 Dataset 匯出為 CSV 或 XLSX，包含失敗 Run 已收到的部分資料。
-- 若選取 Scopes Dataset，可用 **Scopes export columns** 在每次手動匯出時獨立選擇精簡或含品質格式， 不必與 Streaming CSV 使用同一種格式；記憶體中的 Dataset 始終保留 `value`、`unit`、`valid` 與 `reason`。
-- 超過 300,000 筆會顯示警告；XLSX 每檔預設 300,000 筆，**Samples per XLSX file** 可調整為 1 到 1,048,575。 較大的 Dataset 會分檔而不截斷。
+### 手動匯出背景資料集
+
+Run 結束後，在背景輸出（Background Output）的匯出設定選擇資料集及格式。可匯出失敗 Run 已保留的部分 Dataset，不需要前景資料列。
+
+| 格式 | 限制 |
+| --- | --- |
+| CSV | 選取的或所有已結束擷取的資料集 |
+| XLSX | 同 CSV；每檔樣本數可調整 |
+| BIN（Serial RX） | 所選資料集必須全部為 Serial；混合工具的選擇不可匯出 BIN。依接收順序寫入原始位元組，無標頭、分隔符或時間戳記。 |
+
+- 選取目的資料夾，匯出完整 Dataset，而非僅目前顯示的資料列。
+- 本次 Run 有 Scopes Dataset 時，**Scopes 匯出欄位（Scopes export columns）** 可在每次手動匯出獨立選擇精簡或含品質格式；不必與 Streaming CSV 相同。記憶體中的 Dataset 始終保留 `value`、`unit`、`valid` 與 `reason`。
+- XLSX 每檔預設 300,000 筆，**每個 XLSX 檔案的樣本數（Samples per XLSX file）** 可調整為 1 到 1,048,575。選取的 Dataset 超過 300,000 筆時顯示 XLSX 警告；較大的 Dataset 會分檔而不截斷。
 - 檔名避免覆寫 Streaming 或先前 Manual 檔案。
 - Capture OFF 與 Run 結束都不會自動執行 Manual Export。
 

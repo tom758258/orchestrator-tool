@@ -13,7 +13,7 @@
 | Elapsed time | 執行期間經過的時間 | 10.5 秒 |
 | Timestamp | 執行期間的日期時間 | 2026-10-12T23:24:10.123+08:00 |
 
-Previous step result 提供較早的 工具步驟、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。
+Previous step result 提供較早的工具步驟、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。
 
 通常在下拉選單選擇結果名稱即可，特殊欄位才需要自訂 JSON Pointer（資料路徑）。
 
@@ -31,7 +31,7 @@ Measure -> Set Variable: voltage -> Output: voltage
 - Set Variable 會建立或更新 variables。
 - Fixed value 支援 Number、String、Boolean、Null。
 - Boolean 使用 True／False 選項；Null 不需額外輸入。
-- String 的 "true" 與 "null" 是文字， 並非 Boolean 或 Null。
+- String 的 "true" 與 "null" 是文字，並非 Boolean 或 Null。
 - Previous step result 只能引用目前 lexical scope 中較早且可見的 step。
 - Calculation 使用 arithmetic 與 comparison operators。
 - Assert、While 與 If 提供 `==`、`!=`、`>`、`>=`、`<`、`<=`。
@@ -43,13 +43,13 @@ Measure -> Set Variable: voltage -> Output: voltage
 ## 經過時間及日期時間
 
 - Output 的 **Elapsed time** 來源提供 **Time Format**：**Seconds**（預設）、 **Minutes:Seconds**、**Hours:Minutes:Seconds** 與 **Days (Decimal)**。
-- 分鐘與小時 可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示 九位小數。
+- 分鐘與小時可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示九位小數。
 - 例如 90061.123 秒可顯示為 1501:01.123、25:01:01.123 或 1.042374109 d。
 
-- **Timestamp** Output 的 **Include Date** 與 **Include UTC Offset** 預設勾選， 顯示如 `2026-10-12T23:24:10.123+08:00`。
-- 取消任一選項只隱藏對應部分；底層保留 完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。
+- **Timestamp** Output 的 **Include Date** 與 **Include UTC Offset** 預設勾選，顯示如 `2026-10-12T23:24:10.123+08:00`。
+- 取消任一選項只隱藏對應部分；底層保留完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。
 - 設定屬於各個 Output，Template 儲存／載入及 Step 複製／貼上會保留；切換 Value Source 時清除舊時間設定。
-- Set Variable 與 工具步驟 的時間來源維持原有行為。
+- Set Variable 與工具步驟的時間來源維持原有行為。
 
 ## 將結果加入資料表
 

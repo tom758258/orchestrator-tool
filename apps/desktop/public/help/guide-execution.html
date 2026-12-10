@@ -154,7 +154,8 @@ Template when it starts.</p>
 <li><strong>Live Preflight: Checking</strong> blocks Run while checking; <strong>Passed</strong> allows the existing Live confirmation flow.</li>
 <li><strong>Failed</strong> shows the known incompatibilities in red and blocks Run until corrected and checked successfully.</li>
 <li>Required capabilities or model IDs that cannot be obtained also block Live.</li>
-<li>Unused instances and unused optional capability fields do not block it.</li>
+<li>Capability and model checks apply only to referenced instances and required fields; unused optional capability fields do not block Live.</li>
+<li>Unsaved resource, backend or identity drafts block Desktop Live Preflight even for an unreferenced instance. Save or restore them before proceeding.</li>
 </ul>
 <h3 id="what-triggers-another-check">What triggers another check?</h3>
 <ul>
@@ -257,6 +258,31 @@ Safe-Off through powers-tool; it does not claim that real outputs were changed.<
 </tbody>
 </table>
 <p>These rules apply at normal completion, user Stop and failure. An unconfirmed explicit OFF also requires independent verification, even before any ON attempt. The original failure remains available; Worker Stop or process exit does not prove Input OFF.</p>
+<h3 id="check-cleanup-results">Check cleanup results</h3>
+<p>The Workflow summary reports each managed Electronic Load instance's cleanup result for the run:</p>
+<table>
+<thead>
+<tr>
+<th>UI message</th>
+<th>Meaning and response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Automatic Input OFF confirmed.</td>
+<td>Automatic OFF was confirmed.</td>
+</tr>
+<tr>
+<td>Automatic Input OFF was not required.</td>
+<td>No automatic OFF was needed; this does not mean Input is OFF (a read-only instance may remain ON).</td>
+</tr>
+<tr>
+<td>Input OFF unconfirmed; verify device safety independently.</td>
+<td>Do not assume safe shutdown. In Live, independently verify the physical state or use a cutoff; inspect the error details.</td>
+</tr>
+</tbody>
+</table>
+<p>A safety cleanup failure fails the run; an existing workflow failure remains available.</p>
 <p>Simulation checks workflow and cleanup behavior, not actual hardware shutdown. See <a href="steps-electronicload.html">Electronic Load Steps</a> for the steps and setup.</p>
   </main>
   <script>

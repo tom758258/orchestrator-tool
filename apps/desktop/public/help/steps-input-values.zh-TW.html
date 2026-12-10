@@ -94,7 +94,7 @@
 </tr>
 </tbody>
 </table>
-<p>Previous step result 提供較早的 工具步驟、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。</p>
+<p>Previous step result 提供較早的工具步驟、BG Get Latest／Wait Next／Get Command Result／Get Buffer Data／Get Buffer Status，以及 String／Byte／Array Process 結果。</p>
 <p>通常在下拉選單選擇結果名稱即可，特殊欄位才需要自訂 JSON Pointer（資料路徑）。</p>
 <p>Calculation 的四則運算與比較使用兩個運算元；Round、Floor、Ceil、Trunc 使用一個。Round 的 0.5 中點遠離零；Trunc 朝零捨去小數。</p>
 <pre><code class="language-text">Measure -&gt; Set Variable: voltage -&gt; Output: voltage
@@ -106,7 +106,7 @@
 <li>Set Variable 會建立或更新 variables。</li>
 <li>Fixed value 支援 Number、String、Boolean、Null。</li>
 <li>Boolean 使用 True／False 選項；Null 不需額外輸入。</li>
-<li>String 的 "true" 與 "null" 是文字， 並非 Boolean 或 Null。</li>
+<li>String 的 "true" 與 "null" 是文字，並非 Boolean 或 Null。</li>
 <li>Previous step result 只能引用目前 lexical scope 中較早且可見的 step。</li>
 <li>Calculation 使用 arithmetic 與 comparison operators。</li>
 <li>Assert、While 與 If 提供 <code>==</code>、<code>!=</code>、<code>&gt;</code>、<code>&gt;=</code>、<code>&lt;</code>、<code>&lt;=</code>。</li>
@@ -118,16 +118,16 @@
 <h2 id="經過時間及日期時間">經過時間及日期時間</h2>
 <ul>
 <li>Output 的 <strong>Elapsed time</strong> 來源提供 <strong>Time Format</strong>：<strong>Seconds</strong>（預設）、 <strong>Minutes:Seconds</strong>、<strong>Hours:Minutes:Seconds</strong> 與 <strong>Days (Decimal)</strong>。</li>
-<li>分鐘與小時 可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示 九位小數。</li>
+<li>分鐘與小時可累積超過 60 分鐘與 24 小時；Output Data 的秒數顯示三位小數，十進位天數顯示九位小數。</li>
 <li>
 <p>例如 90061.123 秒可顯示為 1501:01.123、25:01:01.123 或 1.042374109 d。</p>
 </li>
 <li>
-<p><strong>Timestamp</strong> Output 的 <strong>Include Date</strong> 與 <strong>Include UTC Offset</strong> 預設勾選， 顯示如 <code>2026-10-12T23:24:10.123+08:00</code>。</p>
+<p><strong>Timestamp</strong> Output 的 <strong>Include Date</strong> 與 <strong>Include UTC Offset</strong> 預設勾選，顯示如 <code>2026-10-12T23:24:10.123+08:00</code>。</p>
 </li>
-<li>取消任一選項只隱藏對應部分；底層保留 完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。</li>
+<li>取消任一選項只隱藏對應部分；底層保留完整 UTC+08:00 日期時間，跨午夜也不會丟失日期。</li>
 <li>設定屬於各個 Output，Template 儲存／載入及 Step 複製／貼上會保留；切換 Value Source 時清除舊時間設定。</li>
-<li>Set Variable 與 工具步驟 的時間來源維持原有行為。</li>
+<li>Set Variable 與工具步驟的時間來源維持原有行為。</li>
 </ul>
 <h2 id="將結果加入資料表">將結果加入資料表</h2>
 <p>只有 Output step 會建立 ResultRow column；Input value 被引用本身不會使它成為

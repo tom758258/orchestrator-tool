@@ -226,9 +226,19 @@ assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.
 - Each Capture creates a new CSV; Monitor-only operation creates none.
 - Every enabled CSV destination follows the failure policy below and keeps any partial files.
 
-- After the run, **Export Background** saves the selected or all Datasets as CSV or XLSX, including partial data from a failed run.
-- When a Scopes Dataset is present, **Scopes export columns** lets each manual export choose the same two formats independently of the format used during streaming; captured memory data always retains `value`, `unit`, `valid` and `reason`. More than 300,000 samples shows a warning.
-- XLSX defaults to 300,000 samples per file; edit **Samples per XLSX file** from 1 to 1,048,575. Larger Datasets split into new files without truncation.
+### Manual background dataset export
+
+After the run, use Export settings in Background Output to choose datasets and a format. Partial datasets retained from failed runs can be exported; foreground rows are not required.
+
+| Format | Limits |
+| --- | --- |
+| CSV | Selected dataset or all datasets whose capture has ended |
+| XLSX | Same as CSV; configurable samples per file |
+| BIN (Serial RX) | All selected datasets must be Serial; mixed-tool selections cannot use BIN. Writes raw bytes in receive order without headers, delimiters or timestamps. |
+
+- Choose a destination folder; export includes the complete datasets, not just visible rows.
+- When a Scopes Dataset is present in the run, **Scopes export columns** lets each manual export choose the same two formats independently of streaming; captured memory data always retains `value`, `unit`, `valid` and `reason`.
+- XLSX defaults to 300,000 samples per file; edit **Samples per XLSX file** from 1 to 1,048,575. A selected dataset above 300,000 samples shows an XLSX warning. Larger datasets split into new files without truncation.
 - Export names avoid overwriting streaming or previous manual files.
 - No Capture OFF or run completion automatically performs manual export.
 

@@ -48,13 +48,11 @@ Charts are session-only by default. Enable **Save charts with template** in the 
 
 | Operation or state | Chart behavior |
 | --- | --- |
-| Open a Template with saved charts, including a Background-only Template | Automatically check the option and restore valid Foreground / Background chart settings |
-| Open a Template without saved charts | Start with zero charts; choose a source and select **+ Add Chart** |
+| Open a Template with saved charts, including a Background-only Template | Replace current settings, automatically check the option and restore valid Foreground / Background chart settings; run Simulation directly without chart setup |
+| Open a Template without saved charts / create a blank Template | Clear current charts and start with zero charts and the option off; choose a source and select **+ Add Chart** |
 | Delete all charts | Run, Validate, Page changes and Save/Load do not recreate them |
 | Uncheck the option | Keep the current charts; the next Save Template omits charts |
-| Clear Last Run | Keep chart configuration while checked; unchecked session-only charts retain the previous clear behavior |
-
-Live Monitor works independently and uses no chart slot.
+| Clear Last Run | Remove Last Run data; keep chart configuration while checked, otherwise clear session charts |
 
 | Saved with the Template | Not saved with the Template |
 | --- | --- |
@@ -235,8 +233,4 @@ even before its first progress update. Until the new run's data is available,
 Line displays **Waiting for run data** without showing the previous run's plot
 or loading chart data. It then updates live, and **+ Add Chart** still creates a Line chart.
 
-- **Open Template** replaces the current Chart configuration with the Template's saved Charts.
-- If it has no saved Charts, no persisted Chart configuration is restored and **Save charts with template** is off.
-- After opening a Template with saved Charts, run Simulation directly to display the new results using those definitions and settings; no Chart setup is needed. A new blank Template clears the Chart configuration.
-- **Clear Last Run** removes Last Run data and clears session Charts when **Save charts with template** is off; when it is on, the Chart configuration is retained.
-- Chart settings become Template data only when **Save charts with template** is enabled.
+For Template changes and clearing results, see Save chart settings above.

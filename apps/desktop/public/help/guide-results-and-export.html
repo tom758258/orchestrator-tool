@@ -143,12 +143,12 @@ export.</p>
 </tr>
 </tbody>
 </table>
-<h3 id="export-scope-and-format">Export scope and format</h3>
-<p>Manual export is available from the Output area after the run is no longer
+<h3 id="foreground-export-scope-and-format">Foreground export scope and format</h3>
+<p>Foreground manual export is available from the Output area after the run is no longer
 active and the selected export scope contains committed Output rows. Failed or
 incomplete runs keep their failure/incomplete status and export those committed
 rows as partial results.</p>
-<p>Manual export defaults to <strong>XLSX</strong> each time the application starts. You can
+<p>Foreground manual export defaults to <strong>XLSX</strong> each time the application starts. You can
 switch between <strong>CSV</strong> and <strong>XLSX</strong> during the current session; this choice is not
 saved. Streaming CSV behavior is unchanged.</p>
 <p>Choose <strong>Run Page</strong> or <strong>All Run Pages</strong>, then choose <strong>CSV</strong> or <strong>XLSX</strong>:</p>
@@ -173,6 +173,7 @@ saved. Streaming CSV behavior is unchanged.</p>
 </tr>
 </tbody>
 </table>
+<p>Background datasets do not require foreground Output rows. See <a href="guide-background-streaming.html">Background acquisition and export</a> for CSV, XLSX and Serial BIN selection rules.</p>
 <h3 id="excel-time-and-storage-precision">Excel time and storage precision</h3>
 <ul>
 <li>All XLSX time formats use numeric cells suitable for calculations and plotting.</li>

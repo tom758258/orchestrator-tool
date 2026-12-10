@@ -170,8 +170,8 @@
 <p>亦可直接把步驟類型拖曳至 <strong>序列（Sequence）</strong>，依放開位置新增，不使用 ADDING STEP TO 的目標。可插入既有步驟前後、根流程末端、IF 的 THEN／ELSE 分支或 FOR／WHILE 的內容（包括空白區塊）。放在無效位置不會新增。成功後選取新步驟、顯示屬性並清除類型選取。流程忙碌時不可拖曳新增。</p>
 <h3 id="工作流程控制項">工作流程控制項</h3>
 <ul>
-<li><strong>驗證（Validate）</strong>、<strong>執行模擬／執行真實硬體（Run Simulation / Run Live）</strong>、<strong>停止工作流程（Stop Workflow）</strong> 與 active loop 的 <strong>Stop</strong> 控制項 位於 Workflow summary 右上方，與 <strong>Template</strong>、<strong>步驟（Steps）</strong> 資訊並排。</li>
-<li>驗證、 執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處 查看詳細 run 錯誤。 視窗較窄時控制項會換行。</li>
+<li><strong>驗證（Validate）</strong>、<strong>執行模擬／執行真實硬體（Run Simulation / Run Live）</strong>、<strong>停止工作流程（Stop Workflow）</strong> 與 active loop 的 <strong>Stop</strong> 控制項位於 Workflow summary 右上方，與 <strong>Template</strong>、<strong>步驟（Steps）</strong> 資訊並排。</li>
+<li>驗證、執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處查看詳細 run 錯誤。視窗較窄時控制項會換行。</li>
 <li><strong>清除工作流程（Clear Workflow）</strong> 仍位於 <strong>序列（Sequence）</strong> header。</li>
 </ul>
 <h3 id="顯示密度及收合">顯示密度及收合</h3>
@@ -181,7 +181,7 @@
 <ul>
 <li>在 <strong>序列（Sequence）</strong>，每個 <strong>FOR</strong>、<strong>WHILE</strong>、<strong>IF</strong> Step 都有獨立的展開／收合箭頭； <strong>IF</strong> 的 <strong>THEN</strong>、<strong>ELSE</strong> 也能分別收合。</li>
 <li>Sequence 標題下方提供 <strong>全部展開（Expand All）</strong> 與 <strong>全部收合（Collapse All）</strong>。</li>
-<li>收合時隱藏子 Steps，但保留數量及必要的 選取、驗證警告、執行失敗提示。</li>
+<li>收合時隱藏子 Steps，但保留數量及必要的選取、驗證警告、執行失敗提示。</li>
 <li>切換頁籤會保留目前收合狀態；新建或開啟 Template 會全部展開。</li>
 <li>拖曳到收合的容器前須先展開；使用 <strong>新增步驟（Add Step）</strong> 成功新增後會展開目標。</li>
 </ul>
@@ -270,7 +270,7 @@ Cut、Delete 與 Paste 會停用。</p>
 <h3 id="驗證與引用範圍">驗證與引用範圍</h3>
 <ul>
 <li><strong>驗證（Validate）</strong>、<strong>執行模擬（Run Simulation）</strong> 與 <strong>執行真實硬體（Run Live）</strong> 使用相同的 Core Template 驗證。</li>
-<li>失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示， 選取後可在 Properties 查看原因。 無法可靠定位的錯誤只顯示整體訊息。</li>
+<li>失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。</li>
 <li>修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。</li>
 <li>無效 Template 不會啟動 Worker。</li>
 <li>搬移後可使用 Validate 檢查引用與作用域： For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。</li>

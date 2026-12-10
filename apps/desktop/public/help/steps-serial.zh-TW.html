@@ -152,20 +152,59 @@
 </tr>
 </tbody>
 </table>
-<p>範例：使用 UART Simulation 的 loopback-v1 測試 Query，TX Text 輸入 OK，RX Fixed Length 設為 2 Bytes；預期讀回相同文字（需啟用 RX Text）。這是模擬資料，並非真實 MCU 回覆。</p>
+<p><strong>前景 Query 模擬範例</strong></p>
+<ol>
+<li>在 Setup 新增 Serial 實例，選擇 UART，保持 Background Streaming 關閉；若沿用前面的背景實例，先停用背景並處理既有背景步驟的衝突。</li>
+<li>在 Workflow 新增 Serial Query，指定該前景實例；TX Text 輸入 <code>OK</code>，RX Fixed Length 設為 2 Bytes，啟用 RX Text。</li>
+<li>執行 Simulation（使用 <code>loopback-v1</code>），預期讀回相同文字。這是模擬資料，並非真實 MCU 回覆。</li>
+</ol>
 <ul>
 <li>Serial Foreground 提供 Serial Send、Serial Send File、Serial Receive、Serial Query 四個步驟，使用一般非 Streaming Serial Worker。</li>
 <li>同一 Serial Tool Instance 不可同時作為 Foreground 與 Background。</li>
 <li>既有 Serial Background RX-only Capture／Monitor 不變。</li>
 </ul>
 <h3 id="tx-格式">TX 格式</h3>
+<p>Send／Query 的傳送資料來源（TX Data Source）必須解析為所選傳送格式的型別。</p>
+<table>
+<thead>
+<tr>
+<th>來源</th>
+<th>文字（UTF-8）</th>
+<th>單一位元組（整數輸入）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed value</td>
+<td>String</td>
+<td>非負整數</td>
+</tr>
+<tr>
+<td>Variable／Previous step result</td>
+<td>String</td>
+<td>Number</td>
+</tr>
+<tr>
+<td>Calculation</td>
+<td>不可直接傳送數值或布林結果</td>
+<td>數值四則運算或取整，不允許比較運算</td>
+</tr>
+<tr>
+<td>Elapsed time</td>
+<td>不可直接傳送（Number）</td>
+<td>秒數（Number）</td>
+</tr>
+<tr>
+<td>Timestamp</td>
+<td>ISO-8601 String</td>
+<td>不支援（String）</td>
+</tr>
+</tbody>
+</table>
 <ul>
-<li>Send／Query TX 可選 Text（僅接受 String，發送 UTF-8）或單一位元組（整數輸入；固定值須為非負整數，僅發送最低 8 bits）。</li>
-<li>例如在「單一位元組」模式輸入數值 4660，僅會發送 34。</li>
-<li>固定值若有小數，會在 Validate 時被拒絕。</li>
-<li>Variable／Calculation／Step Output 的動態數值在執行時先朝零捨去小數；轉換後為負數、型別錯誤或超出範圍時，該 Step Failed，且不傳送資料。</li>
-<li>支援 Fixed Value、Variable、前面 Step Output；Set Variable 的固定值可選 String。</li>
-<li>Text 不會將十六進位文字視為原始 Binary Bytes。</li>
+<li>Set Variable 的固定值可選 String。Text 不會將十六進位文字視為原始 Binary Bytes；RX Hex String 也不能直接當作多 Byte 原始 TX。</li>
+<li>單一位元組只送最低 8 bits：十進位 4660（<code>0x1234</code>）送出 <code>0x34</code>（十進位 52）。固定值若有小數，Validate 會拒絕。</li>
+<li>動態數值在執行時朝零截斷；轉換後為負數、型別錯誤或超出範圍時，步驟失敗且不傳送資料。</li>
 </ul>
 <h3 id="rx-接收完成條件">RX 接收完成條件</h3>
 <table>
@@ -184,7 +223,7 @@
 </tr>
 <tr>
 <td>Until Delimiter</td>
-<td>收到結束標記</td>
+<td>收到結束標記（結果包含標記）</td>
 <td>Receive / Query</td>
 </tr>
 <tr>
@@ -206,10 +245,8 @@
 <p>舊 Receive Template 預設 Single Read；舊 Query Template 預設 Until Delimiter。</p>
 </li>
 <li>
-<p>Receive 提供 Single Read（底層只讀取一次）、Until Delimiter（結果包含結束標記）、Fixed Length（累積達 Expected RX Bytes）、Idle Gap（達到資料靜默間隔）四種模式。</p>
+<p>第一次選擇 Fixed Length／Idle Gap 時，Expected RX Bytes／Idle Gap (ms) 預設空白，必須輸入正整數。</p>
 </li>
-<li>Query 提供 Delimiter、Fixed Length、Idle Gap，不提供 Single Read。</li>
-<li>第一次選擇 Fixed Length／Idle Gap 時，Expected RX Bytes／Idle Gap (ms) 預設空白，必須輸入正整數。</li>
 <li>Fixed Length 的 Expected RX Bytes 同時是目標與讀取上限；其他模式使用 Max RX Bytes（1～1048576，預設 1024），此值是上限而非必須讀滿的長度。</li>
 <li>Delimiter 或 Idle Gap 尚未完成就達上限時，Step Failed。</li>
 </ul>
@@ -235,8 +272,6 @@
 </li>
 <li>不會清空 OS／設備 RX 佇列；前一次延遲到達的資料可能被下一次 Receive／Query 讀到，使用者必須自行確認後續資料有效性。</li>
 <li>ReadLimitExceeded、斷線、其他 I/O 錯誤、Worker 失敗與 Action Deadline 到期仍會造成 Step Failed。</li>
-<li>Text TX 需要 String；單一位元組 TX 需要 Number 且只送最低 Byte。</li>
-<li>RX Hex String 不能直接當作多 Byte 原始 TX。</li>
 </ul>
 <h3 id="send-file-檔案及限制">Send File 檔案及限制</h3>
 <ul>
@@ -248,10 +283,10 @@
 <h2 id="背景-rx-執行中的-sendsend-file">背景 RX 執行中的 Send／Send File</h2>
 <ul>
 <li>啟用 <strong>FG/BG Interaction</strong>，加入 <strong>Worker ON</strong>，再新增指向 Serial Background 的 <strong>BG Command</strong>。</li>
-<li>Command 可選 <strong>Send</strong> 或 <strong>Send File</strong>；Text、單一位元組、 傳送資料來源、Calculation 與選檔沿用 Serial Foreground 規則。</li>
+<li>Command 可選 <strong>Send</strong> 或 <strong>Send File</strong>；Text、單一位元組、傳送資料來源、Calculation 與選檔沿用 Serial Foreground 規則。</li>
 <li>Send File 會在任何 Worker 啟動前預檢，包含 Loop 或 IF 內的命令。</li>
 <li>
-<p>Send／Send File 在同一 Worker、 同一 COM／TCP Session 執行，RX 持續接收；Capture 可保持 OFF，需保存 RX 才開啟。</p>
+<p>Send／Send File 在同一 Worker、同一 COM／TCP Session 執行，RX 持續接收；Capture 可保持 OFF，需保存 RX 才開啟。</p>
 </li>
 <li>
 <p>加入 <strong>Get Command Result</strong> 並選擇來源 BG Command，取得完整原生 <code>job_finished</code> 事件。</p>
@@ -259,14 +294,14 @@
 <li>Send 可用 <code>/result/tx_bytes</code>，Send File 可用 <code>/result/bytes_written</code>；BG Command 本身不提供資料。</li>
 <li>Status Snapshot 只能確認 TX 完成，若缺少原生事件，Get 會在自身期限到達時失敗。</li>
 <li>
-<p>完成不表示裝置已回覆或 已執行命令；Get Latest／Wait Next 仍取得獨立的 RX 事件。</p>
+<p>完成不表示裝置已回覆或已執行命令；Get Latest／Wait Next 仍取得獨立的 RX 事件。</p>
 </li>
 <li>
 <p>無法確認派送結果時不重送。</p>
 </li>
-<li>曾嘗試 BG TX 的 Worker 若無法確認 OFF，同一程序內 禁止 Foreground 或 Background 重用相同 COM／TCP Endpoint。</li>
-<li>重啟應用程式前， 請先確認外部 Tool 已安全停止。</li>
-<li>純 RX-only 維持原有行為；不提供 Background Query、 自動 TX／RX 配對或 Recovery 畫面。</li>
+<li>曾嘗試 BG TX 的 Worker 若無法確認 OFF，同一程序內禁止 Foreground 或 Background 重用相同 COM／TCP Endpoint。</li>
+<li>重啟應用程式前，請先確認外部 Tool 已安全停止。</li>
+<li>純 RX-only 維持原有行為；不提供 Background Query、自動 TX／RX 配對或 Recovery 畫面。</li>
 </ul>
 <p>啟用 FG/BG Data Buffer 時，可透過 Get Buffer Data 取得完整 RX Event Array；不提供原始 Bytes FIFO、封包組裝或 TX/RX 自動配對。容量與 Overflow 規則請見 <a href="steps-background.zh-TW.html">Background 互動步驟</a>。</p>
   </main>

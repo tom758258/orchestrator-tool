@@ -392,14 +392,36 @@ assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.
 <li>For Scopes, <strong>Scopes CSV columns</strong> selects <strong>Values + units</strong> or <strong>Values + units + validity + reason</strong> before Run; the latter includes per-Measurement quality fields.</li>
 <li>Both formats retain blank values for invalid measurements rather than writing zero. Meters retains its existing five-column CSV.</li>
 <li>Each Capture creates a new CSV; Monitor-only operation creates none.</li>
-<li>
-<p>Every enabled CSV destination follows the failure policy below and keeps any partial files.</p>
-</li>
-<li>
-<p>After the run, <strong>Export Background</strong> saves the selected or all Datasets as CSV or XLSX, including partial data from a failed run.</p>
-</li>
-<li>When a Scopes Dataset is present, <strong>Scopes export columns</strong> lets each manual export choose the same two formats independently of the format used during streaming; captured memory data always retains <code>value</code>, <code>unit</code>, <code>valid</code> and <code>reason</code>. More than 300,000 samples shows a warning.</li>
-<li>XLSX defaults to 300,000 samples per file; edit <strong>Samples per XLSX file</strong> from 1 to 1,048,575. Larger Datasets split into new files without truncation.</li>
+<li>Every enabled CSV destination follows the failure policy below and keeps any partial files.</li>
+</ul>
+<h3 id="manual-background-dataset-export">Manual background dataset export</h3>
+<p>After the run, use Export settings in Background Output to choose datasets and a format. Partial datasets retained from failed runs can be exported; foreground rows are not required.</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Limits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CSV</td>
+<td>Selected dataset or all datasets whose capture has ended</td>
+</tr>
+<tr>
+<td>XLSX</td>
+<td>Same as CSV; configurable samples per file</td>
+</tr>
+<tr>
+<td>BIN (Serial RX)</td>
+<td>All selected datasets must be Serial; mixed-tool selections cannot use BIN. Writes raw bytes in receive order without headers, delimiters or timestamps.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Choose a destination folder; export includes the complete datasets, not just visible rows.</li>
+<li>When a Scopes Dataset is present in the run, <strong>Scopes export columns</strong> lets each manual export choose the same two formats independently of streaming; captured memory data always retains <code>value</code>, <code>unit</code>, <code>valid</code> and <code>reason</code>.</li>
+<li>XLSX defaults to 300,000 samples per file; edit <strong>Samples per XLSX file</strong> from 1 to 1,048,575. A selected dataset above 300,000 samples shows an XLSX warning. Larger datasets split into new files without truncation.</li>
 <li>Export names avoid overwriting streaming or previous manual files.</li>
 <li>No Capture OFF or run completion automatically performs manual export.</li>
 </ul>

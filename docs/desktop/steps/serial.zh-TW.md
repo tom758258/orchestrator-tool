@@ -58,7 +58,11 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 | Serial 接收（Serial Receive） | RX 完成模式、長度／標記／間隔 | 回傳收到的資料；不發送。 |
 | Serial 查詢（Serial Query） | TX 資料及 RX 完成條件 | 先發送再接收；不支援 Single Read。 |
 
-範例：使用 UART Simulation 的 loopback-v1 測試 Query，TX Text 輸入 OK，RX Fixed Length 設為 2 Bytes；預期讀回相同文字（需啟用 RX Text）。這是模擬資料，並非真實 MCU 回覆。
+**前景 Query 模擬範例**
+
+1. 在 Setup 新增 Serial 實例，選擇 UART，保持 Background Streaming 關閉；若沿用前面的背景實例，先停用背景並處理既有背景步驟的衝突。
+2. 在 Workflow 新增 Serial Query，指定該前景實例；TX Text 輸入 `OK`，RX Fixed Length 設為 2 Bytes，啟用 RX Text。
+3. 執行 Simulation（使用 `loopback-v1`），預期讀回相同文字。這是模擬資料，並非真實 MCU 回覆。
 
 - Serial Foreground 提供 Serial Send、Serial Send File、Serial Receive、Serial Query 四個步驟，使用一般非 Streaming Serial Worker。
 - 同一 Serial Tool Instance 不可同時作為 Foreground 與 Background。
@@ -66,19 +70,26 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 
 ### TX 格式
 
-- Send／Query TX 可選 Text（僅接受 String，發送 UTF-8）或單一位元組（整數輸入；固定值須為非負整數，僅發送最低 8 bits）。
-- 例如在「單一位元組」模式輸入數值 4660，僅會發送 34。
-- 固定值若有小數，會在 Validate 時被拒絕。
-- Variable／Calculation／Step Output 的動態數值在執行時先朝零捨去小數；轉換後為負數、型別錯誤或超出範圍時，該 Step Failed，且不傳送資料。
-- 支援 Fixed Value、Variable、前面 Step Output；Set Variable 的固定值可選 String。
-- Text 不會將十六進位文字視為原始 Binary Bytes。
+Send／Query 的傳送資料來源（TX Data Source）必須解析為所選傳送格式的型別。
+
+| 來源 | 文字（UTF-8） | 單一位元組（整數輸入） |
+| --- | --- | --- |
+| Fixed value | String | 非負整數 |
+| Variable／Previous step result | String | Number |
+| Calculation | 不可直接傳送數值或布林結果 | 數值四則運算或取整，不允許比較運算 |
+| Elapsed time | 不可直接傳送（Number） | 秒數（Number） |
+| Timestamp | ISO-8601 String | 不支援（String） |
+
+- Set Variable 的固定值可選 String。Text 不會將十六進位文字視為原始 Binary Bytes；RX Hex String 也不能直接當作多 Byte 原始 TX。
+- 單一位元組只送最低 8 bits：十進位 4660（`0x1234`）送出 `0x34`（十進位 52）。固定值若有小數，Validate 會拒絕。
+- 動態數值在執行時朝零截斷；轉換後為負數、型別錯誤或超出範圍時，步驟失敗且不傳送資料。
 
 ### RX 接收完成條件
 
 | 模式 | 完成條件 | 適用步驟 |
 | --- | --- | --- |
 | Single Read | 底層讀取一次 | Receive |
-| Until Delimiter | 收到結束標記 | Receive / Query |
+| Until Delimiter | 收到結束標記（結果包含標記） | Receive / Query |
 | Fixed Length | 收滿指定 Bytes | Receive / Query |
 | Idle Gap | 收到資料後達靜默間隔 | Receive / Query |
 
@@ -86,8 +97,6 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 - Receive 完全不發送 TX；Query 先發送 TX 再接收。
 - 舊 Receive Template 預設 Single Read；舊 Query Template 預設 Until Delimiter。
 
-- Receive 提供 Single Read（底層只讀取一次）、Until Delimiter（結果包含結束標記）、Fixed Length（累積達 Expected RX Bytes）、Idle Gap（達到資料靜默間隔）四種模式。
-- Query 提供 Delimiter、Fixed Length、Idle Gap，不提供 Single Read。
 - 第一次選擇 Fixed Length／Idle Gap 時，Expected RX Bytes／Idle Gap (ms) 預設空白，必須輸入正整數。
 - Fixed Length 的 Expected RX Bytes 同時是目標與讀取上限；其他模式使用 Max RX Bytes（1～1048576，預設 1024），此值是上限而非必須讀滿的長度。
 - Delimiter 或 Idle Gap 尚未完成就達上限時，Step Failed。
@@ -111,8 +120,6 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 - 普通 Worker Receive／Query 遇到 Read Timeout 或 ReadLimitExceeded 時，只消費 Session Buffer 中已回報的 Partial RX，保留未回報的後續 Bytes。
 - 不會清空 OS／設備 RX 佇列；前一次延遲到達的資料可能被下一次 Receive／Query 讀到，使用者必須自行確認後續資料有效性。
 - ReadLimitExceeded、斷線、其他 I/O 錯誤、Worker 失敗與 Action Deadline 到期仍會造成 Step Failed。
-- Text TX 需要 String；單一位元組 TX 需要 Number 且只送最低 Byte。
-- RX Hex String 不能直接當作多 Byte 原始 TX。
 
 ### Send File 檔案及限制
 
@@ -124,18 +131,18 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 ## 背景 RX 執行中的 Send／Send File
 
 - 啟用 **FG/BG Interaction**，加入 **Worker ON**，再新增指向 Serial Background 的 **BG Command**。
-- Command 可選 **Send** 或 **Send File**；Text、單一位元組、 傳送資料來源、Calculation 與選檔沿用 Serial Foreground 規則。
+- Command 可選 **Send** 或 **Send File**；Text、單一位元組、傳送資料來源、Calculation 與選檔沿用 Serial Foreground 規則。
 - Send File 會在任何 Worker 啟動前預檢，包含 Loop 或 IF 內的命令。
-- Send／Send File 在同一 Worker、 同一 COM／TCP Session 執行，RX 持續接收；Capture 可保持 OFF，需保存 RX 才開啟。
+- Send／Send File 在同一 Worker、同一 COM／TCP Session 執行，RX 持續接收；Capture 可保持 OFF，需保存 RX 才開啟。
 
 - 加入 **Get Command Result** 並選擇來源 BG Command，取得完整原生 `job_finished` 事件。
 - Send 可用 `/result/tx_bytes`，Send File 可用 `/result/bytes_written`；BG Command 本身不提供資料。
 - Status Snapshot 只能確認 TX 完成，若缺少原生事件，Get 會在自身期限到達時失敗。
-- 完成不表示裝置已回覆或 已執行命令；Get Latest／Wait Next 仍取得獨立的 RX 事件。
+- 完成不表示裝置已回覆或已執行命令；Get Latest／Wait Next 仍取得獨立的 RX 事件。
 
 - 無法確認派送結果時不重送。
-- 曾嘗試 BG TX 的 Worker 若無法確認 OFF，同一程序內 禁止 Foreground 或 Background 重用相同 COM／TCP Endpoint。
-- 重啟應用程式前， 請先確認外部 Tool 已安全停止。
-- 純 RX-only 維持原有行為；不提供 Background Query、 自動 TX／RX 配對或 Recovery 畫面。
+- 曾嘗試 BG TX 的 Worker 若無法確認 OFF，同一程序內禁止 Foreground 或 Background 重用相同 COM／TCP Endpoint。
+- 重啟應用程式前，請先確認外部 Tool 已安全停止。
+- 純 RX-only 維持原有行為；不提供 Background Query、自動 TX／RX 配對或 Recovery 畫面。
 
 啟用 FG/BG Data Buffer 時，可透過 Get Buffer Data 取得完整 RX Event Array；不提供原始 Bytes FIFO、封包組裝或 TX/RX 自動配對。容量與 Overflow 規則請見 [Background 互動步驟](background.zh-TW.md)。

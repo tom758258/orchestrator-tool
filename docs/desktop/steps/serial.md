@@ -56,31 +56,41 @@ The Steps palette groups Background Worker ON/OFF and Background Capture ON/OFF 
 | Serial Receive | RX completion mode, length/delimiter/gap | Returns received data; no TX. |
 | Serial Query | TX data and RX completion condition | Sends then receives; Single Read is unavailable. |
 
-Example: use UART Simulation with loopback-v1, Query TX Text OK, and RX Fixed Length of 2 bytes. Expect the same text if RX Text is enabled. This is simulated data, not a real MCU reply.
+**Foreground Query Simulation example**
+
+1. Add a Serial instance in Setup, choose UART and leave Background Streaming off. If reusing the earlier background instance, disable Background and resolve conflicts with existing background steps first.
+2. Add Serial Query in Workflow and select that foreground instance. Enter `OK` as TX Text, choose RX Fixed Length of 2 bytes, and enable RX Text.
+3. Run Simulation (`loopback-v1`); expect the same text. This is simulated data, not a real MCU reply.
 
 Serial Foreground has four steps: Serial Send, Serial Send File, Serial Receive and Serial Query. These use an ordinary non-streaming Serial Worker. A Serial Tool Instance cannot be used for both Foreground and Background. The original Serial Background RX-only capture and monitoring are unchanged.
 
 ### TX format
 
-- Send and Query TX support Text (UTF-8 string) and Single Byte (Integer Input).
-- In Single Byte mode, a non-negative integer sends only its lowest eight bits. For example 4660 sends the single byte 34 in Single Byte mode. Fixed fractional Single Byte values fail validation.
-- Dynamic numeric Single Byte values are truncated toward zero before TX; negative results, invalid types and out-of-range values fail the consuming Step without sending.
-- Fixed values, Variables and earlier Step Outputs can be selected.
-- To build a string Variable, use Set Variable with the String fixed-value type. Text does not interpret a hexadecimal sequence as binary bytes.
+Send and Query **TX Data Source** must resolve to the type required by the selected TX format.
+
+| Source | Text (UTF-8) | Single Byte (Integer Input) |
+| --- | --- | --- |
+| Fixed value | String | Non-negative integer |
+| Variable / Previous step result | String | Number |
+| Calculation | Numeric or Boolean results cannot be sent directly | Numeric arithmetic or rounding; no comparisons |
+| Elapsed time | Not directly accepted (Number) | Seconds (Number) |
+| Timestamp | ISO-8601 String | Not supported (String) |
+
+- To build a string Variable, use Set Variable with the String fixed-value type. Text does not interpret hexadecimal text as binary bytes; RX Hex Strings cannot be sent as raw multi-byte TX.
+- Single Byte sends only the lowest eight bits: decimal 4660 (`0x1234`) sends `0x34` (decimal 52). Fixed fractional values fail validation.
+- Dynamic numbers are truncated toward zero at runtime; negative results, invalid types and out-of-range values fail the step without sending.
 
 ### RX completion modes
 
 | Mode | Completion condition | Step |
 | --- | --- | --- |
 | Single Read | One underlying read | Receive |
-| Until Delimiter | Delimiter received | Receive / Query |
+| Until Delimiter | Delimiter received (included in result) | Receive / Query |
 | Fixed Length | Expected byte count reached | Receive / Query |
 | Idle Gap | Silence after receiving data | Receive / Query |
 
 RX Delimiter is independent of TX Format and supports multi-byte Text or Hex in Until Delimiter mode. Text recognizes backslash-r, backslash-n and escaped backslash. Receive sends no TX; Query sends TX before RX. Existing Receive Templates default to Single Read, and existing Query Templates default to Until Delimiter.
 
-- Receive supports Single Read (one underlying read), Until Delimiter (including the delimiter), Fixed Length (accumulate exactly Expected RX Bytes), and Idle Gap (complete after an RX silence interval).
-- Query offers Delimiter, Fixed Length and Idle Gap, not Single Read.
 - Expected RX Bytes and Idle Gap (ms) are required positive integers and initially blank when selecting those modes. Fixed Length uses Expected RX Bytes as both target and bound.
 - Other modes use Max RX Bytes (1 through 1048576, default 1024), which is a limit, not a required count.
 - Exceeding this limit before Delimiter or Idle Gap completes fails the Step.
@@ -103,7 +113,6 @@ RX Delimiter is independent of TX Format and supports multi-byte Text or Hex in 
 - For ordinary Worker Receive/Query, Read Timeout and ReadLimitExceeded consume only the already reported partial RX from the Session buffer, retaining any unreported trailing bytes.
 - No OS/device RX queue is flushed; late data from a previous operation may be read by a later Receive/Query. The user must verify subsequent RX validity.
 - ReadLimitExceeded, disconnection, other I/O errors, Worker failure, and action deadline expiry still fail the Step.
-- Text TX requires a String; Single Byte TX requires a Number and sends only the low byte. RX Hex Strings cannot be sent as raw multi-byte TX.
 
 ### Send File paths and limits
 

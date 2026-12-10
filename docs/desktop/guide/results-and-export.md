@@ -46,14 +46,14 @@ export.
 | BIN | Export raw Serial Background RX bytes |
 | Save Template | Save workflow settings, not measured data |
 
-### Export scope and format
+### Foreground export scope and format
 
-Manual export is available from the Output area after the run is no longer
+Foreground manual export is available from the Output area after the run is no longer
 active and the selected export scope contains committed Output rows. Failed or
 incomplete runs keep their failure/incomplete status and export those committed
 rows as partial results.
 
-Manual export defaults to **XLSX** each time the application starts. You can
+Foreground manual export defaults to **XLSX** each time the application starts. You can
 switch between **CSV** and **XLSX** during the current session; this choice is not
 saved. Streaming CSV behavior is unchanged.
 
@@ -63,6 +63,8 @@ Choose **Run Page** or **All Run Pages**, then choose **CSV** or **XLSX**:
 | --- | --- | --- |
 | Run Page | One CSV for the selected Page | One worksheet for the selected Page |
 | All Run Pages | One CSV per Page in the chosen folder | One workbook with a worksheet per Page |
+
+Background datasets do not require foreground Output rows. See [Background acquisition and export](background-streaming.md) for CSV, XLSX and Serial BIN selection rules.
 
 ### Excel time and storage precision
 

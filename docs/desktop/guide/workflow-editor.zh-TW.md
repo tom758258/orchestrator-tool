@@ -59,8 +59,8 @@
 
 ### 工作流程控制項
 
-- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項 位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。
-- 驗證、 執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處 查看詳細 run 錯誤。 視窗較窄時控制項會換行。
+- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。
+- 驗證、執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處查看詳細 run 錯誤。視窗較窄時控制項會換行。
 - **清除工作流程（Clear Workflow）** 仍位於 **序列（Sequence）** header。
 
 ### 顯示密度及收合
@@ -71,7 +71,7 @@
 
 - 在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭； **IF** 的 **THEN**、**ELSE** 也能分別收合。
 - Sequence 標題下方提供 **全部展開（Expand All）** 與 **全部收合（Collapse All）**。
-- 收合時隱藏子 Steps，但保留數量及必要的 選取、驗證警告、執行失敗提示。
+- 收合時隱藏子 Steps，但保留數量及必要的選取、驗證警告、執行失敗提示。
 - 切換頁籤會保留目前收合狀態；新建或開啟 Template 會全部展開。
 - 拖曳到收合的容器前須先展開；使用 **新增步驟（Add Step）** 成功新增後會展開目標。
 
@@ -122,7 +122,7 @@ Cut、Delete 與 Paste 會停用。
 ### 驗證與引用範圍
 
 - **驗證（Validate）**、**執行模擬（Run Simulation）** 與 **執行真實硬體（Run Live）** 使用相同的 Core Template 驗證。
-- 失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示， 選取後可在 Properties 查看原因。 無法可靠定位的錯誤只顯示整體訊息。
+- 失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。
 - 修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。
 - 無效 Template 不會啟動 Worker。
 - 搬移後可使用 Validate 檢查引用與作用域： For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。

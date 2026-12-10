@@ -147,19 +147,20 @@
 <ul>
 <li>在 Execution Mode 選擇 <strong>真實硬體（Live）</strong> 後，同一個 Run control 會變成 <strong>執行真實硬體（Run Live）</strong>。</li>
 <li>Desktop 會自動依每個 referenced instance 已保存的型號 Capability，檢查 Powers、Scopes 與 Electronic Load 的 Workflow 固定參數及 Setup。</li>
-<li><strong>Live Preflight: Checking</strong> 表示檢查中， 此時不能 Run；<strong>Passed</strong> 才能進入既有的 Live confirmation 流程。</li>
-<li><strong>Failed</strong> 會以 紅色顯示已發現的不相容設定，修正並重新檢查成功前不能 Run。</li>
-<li>無法取得必要 Capability 或 Model ID 也會阻擋 Live；未使用的 instance 與未使用的選用 Capability 欄位不會阻擋。</li>
+<li><strong>Live Preflight: Checking</strong> 表示檢查中，此時不能 Run；<strong>Passed</strong> 才能進入既有的 Live confirmation 流程。</li>
+<li><strong>Failed</strong> 會以紅色顯示已發現的不相容設定，修正並重新檢查成功前不能 Run。</li>
+<li>無法取得必要 Capability 或 Model ID 也會阻擋 Live。型號與能力檢查只針對引用的實例及必要欄位；未使用的選用 Capability 欄位不會阻擋。</li>
+<li>未儲存的連線位址、後端或設備識別草稿會阻擋 Desktop Live Preflight，即使該實例未被流程引用。請先儲存或恢復原設定。</li>
 </ul>
 <h3 id="哪些變更會重新檢查">哪些變更會重新檢查？</h3>
 <ul>
 <li>更換 Template、修改 Workflow 參數或 Setup、保存 Resource／型號，或更換 Powers／Scopes／Electronic Load executable，都會使舊結果失效並重新檢查。</li>
 <li>Resource 或 identity draft 變更必須先保存。</li>
-<li>For／While／If 內的固定值也會檢查，但不執行迴圈；被 binding 覆蓋的值仍由 Worker 在執行時 驗證。</li>
+<li>For／While／If 內的固定值也會檢查，但不執行迴圈；被 binding 覆蓋的值仍由 Worker 在執行時驗證。</li>
 <li>Preflight 不會修改 Template 或自動替換成支援的通道、模式或量程。</li>
 <li>自動檢查不驗證 Workflow 引用或作用域；完整 Template 驗證只在 Validate 或 Run 執行。 Simulation 不受影響。</li>
 </ul>
-<p>後端在啟動 Worker、建立 Powers 當次執行的寫入授權 或替換 Last Run 前，會再次檢查
+<p>後端在啟動 Worker、建立 Powers 當次執行的寫入授權或替換 Last Run 前，會再次檢查
 當次已保存的設定。Preflight 拒絕執行時會保留原 Last Run、結果與 Output，並顯示為
 Preflight failure，不會呈現成已執行 Workflow 的 failure。</p>
 <h3 id="執行前確認">執行前確認</h3>
@@ -183,7 +184,7 @@ Powers write authorization 只存在於該次 Live run 的 runtime。</p>
 <li>Cleanup failure 會使 run failure；若原本已有 Workflow failure，仍保留原始 failure。</li>
 <li>Temporary runtime authorization file 只用於該次 run，並會 best-effort remove。</li>
 </ul>
-<p>明確的 Powers <code>output-off</code> 工具步驟 不會取代 run-level cleanup。Simulation
+<p>明確的 Powers <code>output-off</code> 工具步驟不會取代 run-level cleanup。Simulation
 會在相同 cleanup 位置透過 powers-tool 送出 simulated Safe-Off，但不宣稱真實
 outputs 已被改變。</p>
 <h2 id="electronic-load執行與安全收尾">Electronic Load：執行與安全收尾</h2>
@@ -242,6 +243,31 @@ outputs 已被改變。</p>
 </tbody>
 </table>
 <p>正常結束、使用者停止及執行失敗都適用上述規則。無法確認明確的 OFF（即使此前未嘗試 ON）也需要獨立確認。原始失敗原因會保留；Worker Stop 或程序結束不代表負載已 OFF。</p>
+<h3 id="查看安全收尾結果">查看安全收尾結果</h3>
+<p>工作流程摘要（Workflow Summary）會按實例顯示本次受管理的 Electronic Load 安全收尾結果：</p>
+<table>
+<thead>
+<tr>
+<th>畫面訊息</th>
+<th>意義與處置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自動關閉負載輸入已確認 OFF。</td>
+<td>已確認自動關閉。</td>
+</tr>
+<tr>
+<td>本次無須自動關閉負載輸入。</td>
+<td>不需自動派送 OFF；不代表負載一定為 OFF，例如純唯讀實例可能維持 ON。</td>
+</tr>
+<tr>
+<td>負載輸入 OFF 未確認，請獨立確認設備安全。</td>
+<td>不可視為安全關閉；實機須獨立確認實體狀態或使用切斷措施，並查看錯誤詳情。</td>
+</tr>
+</tbody>
+</table>
+<p>安全收尾失敗會使 Run 失敗；若已有流程失敗，原始原因仍會保留。</p>
 <p>模擬驗證流程與安全收尾邏輯，不代表實體負載已關閉。步驟及設定請參閱 <a href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>。</p>
   </main>
   <script>

@@ -30,7 +30,7 @@ Setup: Enable Background Streaming
 ### 啟用設定
 
 - Workflow 左側最下方、**Chart Options** 下方的 **FG/BG Interaction** 設定面板預設收合。
-- 沒有 Background Binding 時面板鎖定、隱藏設定內容； 在 Setup 啟用 Background Streaming 後，才能展開並勾選 **啟用前景／背景互動（Enable FG/BG Interaction）** 以解鎖互動 Steps。
+- 沒有 Background Binding 時面板鎖定、隱藏設定內容；在 Setup 啟用 Background Streaming 後，才能展開並勾選 **啟用前景／背景互動（Enable FG/BG Interaction）** 以解鎖互動 Steps。
 - 移除最後一個未被 Step 引用的 Background Binding 時會關閉 Interaction 與 Buffer，但保留命令容量數值。
 - **Max Active Command Status** 預設 **4096**，範圍 **1–65536**，限制同一 Run 所有 Background 仍需追蹤的命令數，不限制累計命令數。
 - 這些設定（含必填 Buffer 設定）都會隨 Template 儲存。
@@ -63,20 +63,20 @@ Setup: Enable Background Streaming
 ### 逾時及命令限制
 
 - **Step timeout (ms)** 可留白以使用 action timeout；整個 Step 共用一個期限。
-- 每個 Background 最多保留一筆待取結果，請先取用結果，再派送另一個需要結果的 命令。
+- 每個 Background 最多保留一筆待取結果，請先取用結果，再派送另一個需要結果的命令。
 - Busy 或容量不足會直接失敗，不會排入佇列。
-- 已接受的命令稍後失敗時，Run 仍會失敗並開始清理，先前成功的派送 Step 不會改寫。 無法確認派送結果時不會重送。
-- 若 IF 跳過 Get Command Result，結果仍保留至所在 Loop 當次迭代結束；Loop 外的 命令則保留至 Run 結束。
+- 已接受的命令稍後失敗時，Run 仍會失敗並開始清理，先前成功的派送 Step 不會改寫。無法確認派送結果時不會重送。
+- 若 IF 跳過 Get Command Result，結果仍保留至所在 Loop 當次迭代結束；Loop 外的命令則保留至 Run 結束。
 - 在同一範圍派送另一筆需要結果的命令前，請先取用該結果。
 
 ### 停止及安全收尾
 
-- 正常 Run 結束時，以一個 action timeout 等待尚未完成的命令；Worker OFF 在 自己的期限內等待必要命令與關閉。
-- 未讀結果不增加等待，既有有限筆數與擷取品質 規則仍適用。
+- 正常 Run 結束時，以一個 action timeout 等待尚未完成的命令；Worker OFF 在自己的期限內等待必要命令與關閉。
+- 未讀結果不增加等待，既有有限筆數與擷取品質規則仍適用。
 - Stop Workflow 採合作式清理，不額外等待普通命令。
-- Worker OFF 後 重新 ON 會使舊資料與結果引用失效。
-- 若無法確認關閉，同一資源即使改用計時觸發 或 Foreground 仍會被阻擋。
-- 重新啟動應用程式前，請先確認外部工具已停止； 重新啟動本身不代表已驗證關閉。
+- Worker OFF 後重新 ON 會使舊資料與結果引用失效。
+- 若無法確認關閉，同一資源即使改用計時觸發或 Foreground 仍會被阻擋。
+- 重新啟動應用程式前，請先確認外部工具已停止；重新啟動本身不代表已驗證關閉。
 
 ## Data Buffer（選用）
 
@@ -93,11 +93,11 @@ Ring: [1][2][3][4] + 5 -> [2][3][4][5]，移除 1
 
 Buffer 與 Capture、Live Monitor 獨立。實際容量為每個 Worker 最多 1,024 組且不超過 16 MiB。
 
-- 在同一個 FG/BG Interaction 面板啟用 **Enable Buffer（啟用 Buffer）**， 預設 OFF，必須先啟用 FG/BG Interaction。
+- 在同一個 FG/BG Interaction 面板啟用 **Enable Buffer（啟用 Buffer）**，預設 OFF，必須先啟用 FG/BG Interaction。
 - 選擇 FIFO／Ring Buffer 及 Overflow Policy（預設 Fail Run，或 Continue）。
-- 所有 Background 共用設定， 每個 Worker 各自保存固定最多 **1024 組 Event 與 16 MiB** （16,777,216 Bytes）。
+- 所有 Background 共用設定，每個 Worker 各自保存固定最多 **1024 組 Event 與 16 MiB** （16,777,216 Bytes）。
 - 容量以完整緊湊 JSON 的 UTF-8 Bytes（或序列化錯誤資訊） 計算，不是原始 Serial Bytes，也不是全域 RAM 上限。
-- FIFO 空間不足時丟棄新資料； Ring Buffer 依序移除最舊資料直到空間足夠。 單筆超限時拒絕該筆，不清除既有資料。 不截斷、不等待空間。
+- FIFO 空間不足時丟棄新資料； Ring Buffer 依序移除最舊資料直到空間足夠。單筆超限時拒絕該筆，不清除既有資料。不截斷、不等待空間。
 - Fail Run 即使 FG 正執行其他 Step 也通知既有失敗收尾； Continue 保留遺失狀態供 IF／ELSE 判斷。
 - Buffer Overflow 不會取代同一筆 Event 的致命處理錯誤或先前的失敗原因。
 - Capture、Latest、Next 與 Command Result 獨立；Buffer 遺失不等於 Capture 遺失。

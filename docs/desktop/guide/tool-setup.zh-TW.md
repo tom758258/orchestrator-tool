@@ -76,25 +76,25 @@ Meters 的 **Measurement Setup** 預設展開，可用 **− / +** 隱藏或顯�
 
 - Measurement 欄位會固定顯示；不適用的欄位會 disabled。
 - 實際 model capability 與 numeric limits 仍由 external meters-tool 最終驗證；Desktop 不會重新建立它的 capability database。
-- Simulation 會使用 meter simulator profile 的 capability， 不會受已保存的 Live meter identity 影響；Live 才使用已保存的 identity。
+- Simulation 會使用 meter simulator profile 的 capability，不會受已保存的 Live meter identity 影響；Live 才使用已保存的 identity。
 
 ### 警告：Custom 量測可能遺失資料
 
-- 在 Custom 模式勾選 **Allow Buffer Overflow Risk**，表示明確接受可能無法恢復的 資料遺失。
-- 勾選後即會顯示 **High Buffer Overflow Risk Accepted**，即使預期筆數 未超限或尚未取得能力資料也一樣。
-- 只要擷取速度超過 Worker 排空讀值記憶體的速度， 就可能遺失 Samples；較低 NPLC 可能提高此風險。
-- 反之，即使預期筆數超過容量， 只要及時排空，仍可能完整取得資料。
+- 在 Custom 模式勾選 **Allow Buffer Overflow Risk**，表示明確接受可能無法恢復的資料遺失。
+- 勾選後即會顯示 **High Buffer Overflow Risk Accepted**，即使預期筆數未超限或尚未取得能力資料也一樣。
+- 只要擷取速度超過 Worker 排空讀值記憶體的速度，就可能遺失 Samples；較低 NPLC 可能提高此風險。
+- 反之，即使預期筆數超過容量，只要及時排空，仍可能完整取得資料。
 - 預期超限本身不代表已發生 Overflow。
 
-- 有限 Custom 擷取若遺失 Samples，即使所有預定 Trigger 已完成，Worker 仍可能 持續等待不足的 Samples，無法自然結束。
+- 有限 Custom 擷取若遺失 Samples，即使所有預定 Trigger 已完成，Worker 仍可能持續等待不足的 Samples，無法自然結束。
 - 這不一定代表程式已無法回應：Worker 仍可能接受既有 Workflow 或 Worker Stop 控制。
 - 請依需要使用這些控制結束作業； Stop 無法恢復已遺失的資料。
 - 這些警告適用於 Simulation 與 Live。
-- 持續等待的現象 已在 Simulation 重現，尚未確認實體儀器是否有相同行為。
+- 持續等待的現象已在 Simulation 重現，尚未確認實體儀器是否有相同行為。
 
 - `summary.ok=true` 或 Process Exit Code 0 都不保證取得全部預期讀值。
 - 請一起核對 **Captured**、**Expected Readings**、**Stop Reason** 與 **Data Integrity**。
-- Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立的監測 控制項。
+- Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立的監測控制項。
 - 沒有監測結果時，未偵測到 Overflow 不能作為沒有資料遺失的證據。
 
 ## 設定實體儀器連線
@@ -141,8 +141,8 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 - 展開 Meters、Powers、Scopes 或 Electronic Load 實例的 **即時裝置（Live Device）**，在 **錯誤佇列** 按下 **讀取並排空錯誤佇列**。
 - Meters 需要支援 `read-errors` 命令的 CLI。
 - Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。
-- 若在同一路徑更換 Meters 執行檔， 請在 **工具（Tools）** 選擇 **重新整理（Refresh）**，重新確認支援。
-- Live 模式下， 請選取並儲存搜尋到的 Scopes 資源，以便 Desktop 確認型號支援。
+- 若在同一路徑更換 Meters 執行檔，請在 **工具（Tools）** 選擇 **重新整理（Refresh）**，重新確認支援。
+- Live 模式下，請選取並儲存搜尋到的 Scopes 資源，以便 Desktop 確認型號支援。
 - Electronic Load 的實機診斷需要已確認可用的執行檔，以及已儲存、識別成功且受支援的 System VISA 資源。連線位址或型號有未儲存的變更時，操作會停用；請先儲存變更或恢復已儲存的選擇。
 
 - **Simulation** 使用對應 Tool 的模擬器，結果顯示 **NO HARDWARE I/O**。
@@ -180,12 +180,12 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 
 ### 清除與儲存設定
 
-- 數值欄位留白或選擇 **Unchanged** 表示保留儀器原有設定，不會寫入 Template。 只保存有設定的通道與欄位。
+- 數值欄位留白或選擇 **Unchanged** 表示保留儀器原有設定，不會寫入 Template。只保存有設定的通道與欄位。
 - 開啟既有 Protection Setup 時，核取方塊會自動勾選。
-- 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup， 取消勾選 **Use Protection Setup** 並停用欄位。
+- 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup，取消勾選 **Use Protection Setup** 並停用欄位。
 - 取消勾選也會清除整個 Protection Setup，所有欄位回到 Unchanged。
 - 通道列仍依 capability 顯示，不提供新增或移除 channel 的控制項。
-- Protection Setup 與 Device Status 表格的 **Channel** 欄只顯示 通道數字；確認訊息與 clear plan 使用 **Channel 1**。
+- Protection Setup 與 Device Status 表格的 **Channel** 欄只顯示通道數字；確認訊息與 clear plan 使用 **Channel 1**。
 - Workflow Sequence 的 compact summary 保留 **CH1**。
 
 ### 保護設定執行順序
@@ -262,10 +262,10 @@ Acquisition Setup 包含前兩項；Channel Configuration 按通道設定其餘�
 - 控制項使用 Scopes 提供的離線 capabilities。
 - Simulation 使用 Scopes 預設的 Keysight DSOX4024A profile；Live 使用所選 Resource 一起保存的 canonical model ID。
 - 資訊未知或不可取得時，會停用新的設定並顯示原因。
-- 不支援的欄位仍顯示但反灰； 切換型號會保留既有值。
+- 不支援的欄位仍顯示但反灰；切換型號會保留既有值。
 - 實際型號支援與儀器限制由 Scopes 在套用 Setup 時驗證。
 - 回讀失敗、缺少資料或與要求的值不符時，執行結果會顯示 Setup FAIL。
-- 錯誤會指出 instance， 若為通道設定也會指出 channel。
+- 錯誤會指出 instance，若為通道設定也會指出 channel。
 - Setup 成功後才會開始執行 Workflow Step。
 - 例如將通道 2 的 Waveform Invert 設為 On，其餘維持 Unchanged，Setup 會先回讀確認通道 2 已反相，再開始 Workflow。
 

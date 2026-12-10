@@ -56,7 +56,8 @@ Template when it starts.
 - **Live Preflight: Checking** blocks Run while checking; **Passed** allows the existing Live confirmation flow.
 - **Failed** shows the known incompatibilities in red and blocks Run until corrected and checked successfully.
 - Required capabilities or model IDs that cannot be obtained also block Live.
-- Unused instances and unused optional capability fields do not block it.
+- Capability and model checks apply only to referenced instances and required fields; unused optional capability fields do not block Live.
+- Unsaved resource, backend or identity drafts block Desktop Live Preflight even for an unreferenced instance. Save or restore them before proceeding.
 
 ### What triggers another check?
 
@@ -134,5 +135,17 @@ Safe-Off through powers-tool; it does not claim that real outputs were changed.
 | Communication, admission or OFF cannot be confirmed | Do not assume safe shutdown; independently verify the physical state or use a cutoff |
 
 These rules apply at normal completion, user Stop and failure. An unconfirmed explicit OFF also requires independent verification, even before any ON attempt. The original failure remains available; Worker Stop or process exit does not prove Input OFF.
+
+### Check cleanup results
+
+The Workflow summary reports each managed Electronic Load instance's cleanup result for the run:
+
+| UI message | Meaning and response |
+| --- | --- |
+| Automatic Input OFF confirmed. | Automatic OFF was confirmed. |
+| Automatic Input OFF was not required. | No automatic OFF was needed; this does not mean Input is OFF (a read-only instance may remain ON). |
+| Input OFF unconfirmed; verify device safety independently. | Do not assume safe shutdown. In Live, independently verify the physical state or use a cutoff; inspect the error details. |
+
+A safety cleanup failure fails the run; an existing workflow failure remains available.
 
 Simulation checks workflow and cleanup behavior, not actual hardware shutdown. See [Electronic Load Steps](../steps/electronicload.md) for the steps and setup.

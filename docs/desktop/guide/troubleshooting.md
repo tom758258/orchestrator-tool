@@ -55,10 +55,14 @@ Unlimited While. Custom modes are available only in Background.
 
 ### Manual export is unavailable
 
-Manual export requires the run to be finished and the selected export scope to
-contain committed rows. While a run is active, export stays disabled. A failed
-or incomplete run can export its already committed rows as partial results;
-zero-row selections remain unavailable.
+Wait for the run to finish, then check the export source:
+
+| Source | What to check |
+| --- | --- |
+| Foreground Output | The selected scope must contain committed rows; zero-row selections cannot be exported. See [Output Data and Export](results-and-export.md). |
+| Background Output | Select a dataset or all datasets whose capture has ended; no foreground rows are required. BIN requires all selected datasets to be Serial; XLSX requires a valid samples-per-file value. See [Background acquisition and export](background-streaming.md). |
+
+Failed or incomplete runs can still export eligible partial results.
 
 ### Streaming CSV failed
 
@@ -82,7 +86,7 @@ WebView2 is installed and up to date.
 
 ### Electronic Load OFF unconfirmed
 
-Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See [Electronic Load Steps](../steps/electronicload.md) for protection and VON restrictions.
+Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See [Run Simulation and Live](execution.md) for cleanup feedback and [Tool Setup](tool-setup.md) for protection and VON settings.
 
 ## Safety notes
 

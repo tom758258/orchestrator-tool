@@ -80,21 +80,13 @@ SCPI/VISA details are preserved rather than reinterpreted by Desktop.
 | Message length | Up to 4,096 characters; longer values are truncated |
 | Export | Not available |
 
-- **Messages** collects the text written by Show Message steps.
-- It has three independent tabs, **Message 1**, **Message 2**, and **Message 3**, and a step chooses which one it writes to.
-- Each tab lists its messages in the order the workflow produced them, oldest first, so a loop reads top to bottom.
-- This is the opposite of **Last Run Execution Results** and **Output Data**, which are shown newest first. A message keeps its own line breaks. Switching tabs or collapsing the panel never discards a message.
-
-- Because a loop can run many times, each tab keeps only its most recent 1,000 messages.
-- The summary line shows the total number of messages the run produced, so you can still see that older messages exist.
-- While **Messages** is collapsed it does not reload the message list, but the run keeps collecting messages and updating the total, and the latest messages appear when you expand it again.
-
-One message is limited to 4,096 characters so a very long Output value cannot
-fill the panel. A longer message is shortened, marked with `…[truncated]`, and
-still ends with its own line break.
+- **Messages** collects the text written by Show Message steps; each step chooses its tab. Unlike Messages, Last Run Execution Results and Output Data are newest first.
+- Messages retain their line breaks. Switching tabs or collapsing the panel never discards a message.
+- While collapsed, the message list is not reloaded, but the run keeps collecting messages and updating the total; the latest messages appear when expanded.
+- Longer messages are shortened to keep the panel usable, marked with `…[truncated]`, and still end with their own line break.
 
 Messages belong to the run that produced them. A run that ends normally, fails,
 or is stopped keeps the messages it already produced. Starting a new run clears
 the previous run's messages. **Clear Last Run**, a new Template, and opening a
 Template all clear them with the rest of the Last Run. Messages are not saved to
-disk and cannot be exported.
+disk.

@@ -12,7 +12,7 @@
 | [Powers](https://github.com/tom758258/powers-tool) | 電源供應器 | `powers-tool.exe` |
 | [Scopes](https://github.com/tom758258/scopes-tool) | 示波器 | `scopes-tool.exe` |
 | [Serial](https://github.com/tom758258/serial-tool) | UART／TCP 通訊 | `serial-tool.exe` |
-| Electronic Load | 前景負載控制、量測與回讀 | `electronicload-tool.exe` |
+| [Electronic Load](https://github.com/tom758258/electronicload-tool) | 前景負載控制、量測與回讀 | `electronicload-tool.exe` |
 | [Wavegen](https://github.com/tom758258/wavegen-tool) | 波形產生器 | 尚不支援工作流程執行；獨立專案目前說明 Python CLI，並未提供獨立 Windows 發行包的建置方式。 |
 
 只需準備你會使用的工具。相容版本及支援的儀器請以各專案發行說明為準；檔名正確不代表一定相容。

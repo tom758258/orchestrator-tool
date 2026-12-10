@@ -118,9 +118,9 @@ root 或沒有 For／While 祖先的 If 分支內。Body 不可為空，可包�
 loops，但不可再包含另一個 Unlimited While。</p>
 <h3 id="模擬量測筆數限制">模擬量測筆數限制</h3>
 <ul>
-<li>Software Meters <strong>Measure</strong> 位於 Unlimited While，且 Simulation 無法預先推導 來源大小時，<strong>執行模擬（Run Simulation）</strong> 會顯示 Sample 警告。</li>
+<li>Software Meters <strong>Measure</strong> 位於 Unlimited While，且 Simulation 無法預先推導來源大小時，<strong>執行模擬（Run Simulation）</strong> 會顯示 Sample 警告。</li>
 <li>每個受影響 Instance 的 <strong>SIM Max Samples</strong> 預設 1,000，可輸入 1 到 1,000,000 的整數或按 Cancel。</li>
-<li>這是本次來源的啟動參數，不是 While 次數限制；不保存至 Template、Setup 或 Step，也不影響 Live。 每次新 Run 重新預設 1,000。</li>
+<li>這是本次來源的啟動參數，不是 While 次數限制；不保存至 Template、Setup 或 Step，也不影響 Live。每次新 Run 重新預設 1,000。</li>
 <li>來源耗盡後若流程仍要求 Measure，該 Step 會失敗並執行 Cleanup，不會重啟 Worker。</li>
 <li>Live Software Measure 不會套用這個 Simulation 上限。</li>
 </ul>
@@ -136,7 +136,7 @@ loops，但不可再包含另一個 Unlimited While。</p>
 </code></pre>
 <ul>
 <li>If step 每次只判斷一次 condition，只執行 THEN 或 ELSE。</li>
-<li>選取 If 後可 指定新增 Steps 的分支，也可獨立拖曳及貼上。</li>
+<li>選取 If 後可指定新增 Steps 的分支，也可獨立拖曳及貼上。</li>
 <li>分支新建的 Variables 與 Step Outputs 不會外露；更新既有 Variable 的值則會保留。</li>
 <li>分支 Output 沿用外層 Page Row Scope，未執行的分支欄位保持空白，If 不額外新增 Row。</li>
 </ul>
@@ -176,7 +176,7 @@ loops，但不可再包含另一個 Unlimited While。</p>
 完成，晚到的停止請求不會改變成功結果。Stop 不提供暫停或繼續執行功能。</p>
 <ul>
 <li>Background Dataset 的完整性與品質，分別依實際資料及 Worker 證據判定。</li>
-<li>停止時仍在進行的有限筆數 Capture 若未達目標，會標為 <strong>incomplete</strong>； 無限筆數 Capture 停止時也會標為 incomplete。</li>
+<li>停止時仍在進行的有限筆數 Capture 若未達目標，會標為 <strong>incomplete</strong>；無限筆數 Capture 停止時也會標為 incomplete。</li>
 <li>真實 Samples 與部分 CSV 均會保留。</li>
 <li>先前已完成的 Capture 不會因後續刻意提早停止而被改為 incomplete。</li>
 <li>沒有啟用 Capture 的 Worker 停止時不會建立 Dataset。</li>
@@ -269,15 +269,15 @@ Double: 6000
 <li>這兩個 Workflow Step 不需要 Tool Instance。</li>
 <li>每個資料參數均可使用 Fixed value、 Variable 或 Previous step result，不提供內嵌 Calculation、Elapsed time 或 Timestamp。</li>
 <li>結果可由後續 Step 選擇 Value（JSON Pointer <code>/value</code>）取得。</li>
-<li>不修改來源 Variable， 也不自動建立 Output 欄位。</li>
+<li>不修改來源 Variable，也不自動建立 Output 欄位。</li>
 </ul>
 <h3 id="編輯固定字串">編輯固定字串</h3>
 <ul>
 <li>Process 的 Fixed value 字串欄位中，Enter 輸入 LF；畫面上的 <code>\r</code> 表示 CR、 <code>\n</code> 表示 LF、<code>\\</code> 表示原本的反斜線，其他反斜線組合保持文字原樣。</li>
 <li>載入的 CRLF 顯示為 <code>\r</code> 加上一個換行，避免 CR 與 LF 被無聲合併或遺失。</li>
 <li>編輯或複製這類字元時，請選取完整的跳脫表示。</li>
-<li>複製與剪下傳出原始文字， 貼上與外部拖入按接收到的原始文字處理。</li>
-<li>Process 字串欄位內或欄位之間拖曳 使用畫面上的表示方式，拖出至其他程式亦為畫面表示。</li>
+<li>複製與剪下傳出原始文字，貼上與外部拖入按接收到的原始文字處理。</li>
+<li>Process 字串欄位內或欄位之間拖曳使用畫面上的表示方式，拖出至其他程式亦為畫面表示。</li>
 <li>Template 與 Process 仍使用原本的 JSON 字串；1 MiB 限制適用於解碼後的 UTF-8 字串，而非編輯器顯示長度。</li>
 </ul>
 <p>每個輸入與輸出字串最多為 1 MiB（1,048,576 個 UTF-8 Bytes）。超出限制時 Step
@@ -411,9 +411,9 @@ Double: 6000
 </table>
 <ul>
 <li>Hex to Number／Number to Hex 另需設定 Byte Order：MSB First (Big Endian) 或 LSB First (Little Endian)，及 Number Format：Signed 或 Unsigned。</li>
-<li>只有這兩項數值 轉換限制為 1～4 Bytes；Signed 使用二補數。 數值必須是選定範圍內的整數。</li>
+<li>只有這兩項數值轉換限制為 1～4 Bytes；Signed 使用二補數。數值必須是選定範圍內的整數。</li>
 <li>Byte Order 不反轉單一 Byte 內的 Bit。</li>
-<li>無效 Hex、空搜尋、型態錯誤、非整數索引、 超出範圍與數值溢位均使 Step 失敗，不截斷資料。</li>
+<li>無效 Hex、空搜尋、型態錯誤、非整數索引、超出範圍與數值溢位均使 Step 失敗，不截斷資料。</li>
 <li>Hex to Text 遇到合法 Hex 但無效 UTF-8 時例外地成功回傳 Null。</li>
 </ul>
 <p>例如 Serial RX Hex String <code>AA010CE400FF</code> 可交給 Hex to Number，Start Index 2、 Byte Count 2、MSB First、Unsigned；<code>/value</code> 為 3300，後續 Calculation 除以 1000 可得到 3.3。</p>
@@ -424,11 +424,11 @@ Double: 6000
 <ul>
 <li>Array Process 是獨立於 FG/BG Interaction 的 Workflow Step。</li>
 <li>從 <strong>Variable</strong> 或 <strong>Previous step result</strong> 選取既有 Array，例如 Get Buffer Data 的 <code>/data</code>；不提供 Fixed Value Array 編輯器。</li>
-<li><strong>Length</strong> 回傳組數（空 Array 回傳 0）；<strong>Get Item</strong> 使用從 0 開始的整數 Index， 來源可選 Fixed Value、Variable、Previous step result，保留元素原有 JSON 型態 （包含 Null、Object、巢狀 Array）。</li>
+<li><strong>Length</strong> 回傳組數（空 Array 回傳 0）；<strong>Get Item</strong> 使用從 0 開始的整數 Index，來源可選 Fixed Value、Variable、Previous step result，保留元素原有 JSON 型態 （包含 Null、Object、巢狀 Array）。</li>
 <li>無效輸入或 Index 使 Step 失敗，不修改來源。</li>
 <li>結果可用 <code>/value</code> 或 <code>/value/rx_hex</code> 等巢狀指標引用。</li>
-<li>逐筆處理時可設定 i=0，以 While 判斷 i 小於取得筆數，使用 Get Item 的 Index i， 處理該筆後以 Calculation 將 i 加 1。</li>
-<li>不新增全域 Array 大小限制； 取出的字串交給 String／Byte Process 時仍適用原有字串限制。</li>
+<li>逐筆處理時可設定 i=0，以 While 判斷 i 小於取得筆數，使用 Get Item 的 Index i，處理該筆後以 Calculation 將 i 加 1。</li>
+<li>不新增全域 Array 大小限制；取出的字串交給 String／Byte Process 時仍適用原有字串限制。</li>
 </ul>
 <table>
 <thead>
