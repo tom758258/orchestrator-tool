@@ -43,10 +43,7 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
         );
         print!("{CAPABILITIES}");
     } else if args.first().is_some_and(|arg| arg == "list-resources") {
-        assert_eq!(
-            &args[1..],
-            ["--json", "--live-only"].map(OsString::from)
-        );
+        assert_eq!(&args[1..], ["--json", "--live-only"].map(OsString::from));
         assert!(matches!(scenario, "discovery" | "old-discovery"));
         let supported = |resource: &str, transport: &str| {
             json!({
