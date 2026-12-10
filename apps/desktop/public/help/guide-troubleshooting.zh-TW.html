@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -78,6 +78,14 @@
 <td>Meters SIM Max Samples</td>
 </tr>
 <tr>
+<td>Electronic Load 找不到 ASRL</td>
+<td>System VISA、授權的連接埠、支援合併搜尋的新版 EXE</td>
+</tr>
+<tr>
+<td>Electronic Load 無法確認 OFF</td>
+<td>獨立確認實體狀態或使用切斷措施</td>
+</tr>
+<tr>
 <td>無法匯出</td>
 <td>是否已結束執行且有可匯出的資料</td>
 </tr>
@@ -111,11 +119,20 @@
 <p>CSV 建立、寫入或最後寫入緩衝資料失敗，會使流程失敗並執行安全收尾。已提交的資料列、收到的背景樣本及部分 CSV 仍可查看及手動匯出。</p>
 <h3 id="缺少-webview2">缺少 WebView2</h3>
 <p>在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。</p>
+<h3 id="electronic-load-找不到-asrl-資源">Electronic Load 找不到 ASRL 資源</h3>
+<ul>
+<li>確認使用 System VISA，且連接埠已獲授權。</li>
+<li>舊版 EXE 只搜尋 USB；使用支援合併 USB／ASRL 搜尋的新版 EXE。</li>
+<li>若搜尋未完整完成，先查看已取得的結果及錯誤提示。選取設備後按 <strong>儲存資源（Save Resource）</strong> 重新識別。</li>
+</ul>
+<h3 id="electronic-load-無法確認-off">Electronic Load 無法確認 OFF</h3>
+<p>不要將 Stop 或 Worker 結束視為 OFF。請獨立確認負載的實體狀態，或使用獨立切斷措施。保護條件與 VON 等限制請參閱 <a href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>。</p>
 <h2 id="安全注意事項">安全注意事項</h2>
 <ul>
 <li>真實硬體（Live）模式可能影響已連線的設備。</li>
 <li>確認執行前，逐一核對實體連線資源。</li>
 <li>Powers 的輸出寫入需要 Live 確認及該次執行的授權。</li>
+<li>Electronic Load 控制型實例必須從已確認的 Input OFF 開始；實機 Input ON 需要執行確認及步驟派送。備妥獨立切斷措施。</li>
 <li>流程層級的 Powers <code>safe-off</code> 是安全收尾措施，不能取代外部工具或儀器本身的安全要求。</li>
 <li>Meters 使用 10 A 端子量測直流電流時，確認實體導線接對端子後再確認 Live。</li>
 <li>儀器專屬的限制與安全行為仍由各外部工具負責。</li>

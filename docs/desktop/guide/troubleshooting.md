@@ -10,6 +10,8 @@
 | Missing / Not a file | Whether the executable moved |
 | Live Resource missing/unsaved/duplicate | Setup address and Save Resource |
 | Simulation asks for sample count | Meters SIM Max Samples |
+| Electronic Load ASRL not found | System VISA, authorized ports, updated EXE supporting combined discovery |
+| Electronic Load OFF unconfirmed | Independently verify the physical state or use a cutoff |
 | Export unavailable | Run ended and exportable data exists |
 | Streaming CSV failed | Error details and destination folder |
 | Application cannot start | WebView2 Runtime and startup details |
@@ -72,11 +74,22 @@ application. If a Startup failed dialog appears after the availability check,
 keep its Details text for diagnosis and make sure Windows is supported and
 WebView2 is installed and up to date.
 
+### Electronic Load ASRL resource not found
+
+- Verify System VISA and that the ports are authorized.
+- Older EXEs scan USB only; use an updated EXE supporting combined USB/ASRL discovery.
+- If discovery is incomplete, inspect the available results and error notice. Select a device and use **Save Resource** to identify it again.
+
+### Electronic Load OFF unconfirmed
+
+Do not treat Stop or Worker exit as OFF. Independently verify the physical load state or use an independent cutoff. See [Electronic Load Steps](../steps/electronicload.md) for protection and VON restrictions.
+
 ## Safety notes
 
 - Live mode can affect connected hardware.
 - Verify every Live Resource before confirmation.
 - Powers output writes require Live confirmation and runtime authorization.
+- Electronic Load control instances must start with confirmed Input OFF; Live Input ON requires run confirmation and explicit step dispatch. Prepare an independent cutoff.
 - Run-level Powers `safe-off` is cleanup behavior; it does not replace the
   external tool's or instrument's safety requirements.
 - For Meters DC Current with the 10 A terminal, verify the physical lead

@@ -1,49 +1,87 @@
-# Electronic Load Actions
+# Electronic Load Steps
 
 <!-- help-source -->
 
-## Configure the device
+## Electronic Load steps at a glance
 
-In **Tools**, choose Electronic Load and select `electronicload-tool.exe`
-from the extracted Windows bundle. Keep the full bundle together. Then add an
-Electronic Load instance in **Setup**. You can add more than one instance.
+Electronic Load supports Foreground Simulation and Live runs, not Background acquisition or FG/BG Interaction.
 
-- Expand **Protection Setup** or **Auxiliary Setup** with **+**. The collapsed
-  Tool Instance shows which protection, average, and VON settings are configured.
-- **Protection Setup** applies only the settings you enter. Use **Protection
-  Status** to read the settings and active conditions. **Clear Protection**
-  requires confirmation and Input OFF and shows the resulting Input and condition.
-- **Auxiliary Setup** applies average count and VON at the start of a Run. Leave
-  them unset to keep the device settings. Enter a whole average count within the
-  displayed model range. **Average Status** and **VON Status** show the values
-  read from the selected device or simulator without updating the Template.
-  Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.
-- **Live Device** uses System VISA only. **List Resources** identifies USB and
-  ASRL responders together; scan only authorized ports. Select an address and use
-  **Save Resource** to re-identify and save the supported device. Older executables
-  scan USB only; update the executable for USB and ASRL discovery. Simulation does not require a physical
-  device. **Read & Drain Errors** consumes queued errors when selected.
-  If the read limit is reached, queue clearing remains unconfirmed.
+### Before use
 
-| Action | Use |
+1. In **Tools**, register `electronicload-tool.exe` from the fully extracted Windows bundle. Keep all bundle files together.
+2. In **Setup**, add an Electronic Load Tool Instance. Multiple instances are supported.
+3. For protection, average, VON or Live Resources, see [Tool Setup](../guide/tool-setup.md). Simulation needs no physical device.
+4. Add a Workflow step and choose its target instance in Properties.
+
+| Step | Main parameters | Result / purpose |
+| --- | --- | --- |
+| Load Set | Mode, corresponding setpoint, applicable range | Set and verify Fixed load configuration |
+| Load Input ON | None beyond target | Enable and confirm ON |
+| Load Input OFF | None beyond target | Disable and confirm OFF |
+| Load Measure | None beyond target | Voltage, current and power |
+| Load Input State | None beyond target | Observe actual Input state |
+| Load Readback | None beyond target | Observe active load configuration |
+| Load Protection Status | None beyond target | Read settings and condition without consuming protection events |
+
+## Load Set
+
+Choose a Fixed load mode using the modes and ranges supported by the model.
+
+| Mode | Main setpoint | Additional settings |
+| --- | --- | --- |
+| CC | Current | Range, optional paired Rise / Fall slew |
+| CV | Voltage | Range |
+| CR | Resistance | Range |
+| CW | Power | No range required |
+| CR-LED | Resistance | Range, required Vdrop |
+
+- Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates accept numeric bindings (see [Input Values and Data Flow](input-values.md)).
+- CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.
+- Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.
+
+## Load Input ON / OFF
+
+| Step | Behavior |
 | --- | --- |
-| Load Set | Select CC, CV, CR, CW or CR-LED. Select Range when applicable. CC can apply a pair of rise and fall slew rates. CR-LED requires Vdrop. |
-| Load Input ON | Enable the load after confirming the Live Run. |
-| Load Input OFF | Disable the load and require OFF confirmation. |
-| Load Measure | Read voltage, current and power. Power may be a recent reading acquired separately. |
-| Load Input State | Read actual Input state. |
-| Load Readback | Read the active configuration. |
-| Load Protection Status | Read settings and condition while preserving the event queue. |
+| Load Input ON | Explicitly request and confirm ON; Live requires confirmation of a Run containing that instance's ON step |
+| Load Input OFF | Explicitly request and confirm OFF |
 
-Start in Simulation with **Load Set → Load Input ON → Load Measure → Load Input OFF**.
-Use **Previous Step Result** to select Voltage (V), Current (A), or Power (W)
-from Load Measure for an Output. Show the Output in the existing Chart or export
-it to CSV.
+> **Warning:** Live Input ON is unavailable when CR-LED is enabled. Check source and DUT limits and prepare an independent cutoff. If OFF cannot be confirmed, do not assume Stop proves device safety.
 
-In Live, an instance with any control Action or applied setup must start with
-Input OFF. An instance used by read-only Actions can observe an existing load
-and leaves its Input state as it was. CR-LED, Slow Rise, and Timer can restrict
-the available operations. The Tool reports incompatible settings. Check the
-source and DUT limits and have an independent cutoff before running live
-Input ON. If a Run reports unconfirmed OFF, use independent physical
-verification or cutoff.
+## Load Measure
+
+Read one set of numeric voltage, current and power values. Select the measurement field in **Previous Step Result**:
+
+| Field | Unit | Result path |
+| --- | --- | --- |
+| Voltage | V | `/voltage_v` |
+| Current | A | `/current_a` |
+| Power | W | `/power_w` |
+
+Power may be a recent reading acquired separately from voltage and current. A measurement step does not itself create an Output column.
+
+## Load Input State
+
+Observe actual Input state (`/input_state`) without changing it. Reference the result in If or Assert to check ON or OFF.
+
+## Load Readback
+
+Read active mode (`/active_mode`), function (`/function`), Input state (`/input_state`) and mode-specific configuration (`/configuration`). This read-only step does not change instrument settings.
+
+## Load Protection Status
+
+Read `/input_state`, protection condition (`/condition`) and settings (`/settings`). This step does not clear protection or consume protection events; a protection condition is distinct from step execution failure. For explicit clearing, see the manual operation in [Tool Setup](../guide/tool-setup.md).
+
+## Simulation example and data output
+
+1. Add **Load Set** with a supported load mode and setpoint.
+2. Add **Load Input ON**, then **Load Measure**.
+3. Add Output after the measurement. Choose Previous Step Result, select the measurement step and Voltage, Current or Power. Add a separate Output for each additional column.
+4. Add **Load Input OFF** after Output.
+5. Run Simulation; inspect the data in Output, create a chart or export CSV.
+
+## Limits and safety
+
+- Control instances or instances applying write settings must start with confirmed Input OFF. Read-only instances may observe an existing load and preserve its state.
+- See [Tool Setup](../guide/tool-setup.md) for protection status, average count, VON and other manual operations.
+- See [Run Simulation and Live](../guide/execution.md) for normal completion, Stop, failure cleanup and what to do if OFF is unconfirmed.

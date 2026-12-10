@@ -13,9 +13,23 @@ Orchestrator Tool (Desktop)
         +-- Powers Tool  --> power supply
         +-- Scopes Tool  --> oscilloscope
         +-- Serial Tool  --> UART / TCP device
+        +-- Electronic Load Tool --> electronic load
 ```
 
 This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead. Wavegen is a separate project; Workflow execution with Wavegen is not supported yet.
+
+### Supported tools
+
+| Tool | Simulation | Live | Foreground | Background | FG/BG Interaction |
+| --- | --- | --- | --- | --- | --- |
+| Meters | Yes | Yes | Yes | Yes | Yes |
+| Powers | Yes | Yes | Yes | No | No |
+| Scopes | Yes | Yes | Yes | Yes | Partial |
+| Serial | Yes | Yes | Yes | Yes | Yes |
+| Electronic Load | Yes | Yes | Yes | No | No |
+| Wavegen | Not supported | Not supported | No | No | No |
+
+This is software feature support, not validation of every physical model or connection. See [Background acquisition](background-streaming.md) for tool-specific features and limits.
 
 ## What you need
 
@@ -45,9 +59,15 @@ The application does not install WebView2 or external tools. If WebView2 is miss
 | --- | --- |
 | Tool Type | Instrument category, such as Meters. Configure its EXE path once. |
 | Tool Instance | A named set of instrument settings used by a workflow. A type can have multiple instances. |
-| Step | An action in a workflow, such as measuring, waiting or outputting data. |
+| Step | A unit of execution in a workflow, such as measuring, waiting or outputting data. |
 | Template | Reusable tool settings and workflow steps, without local EXE paths or measurement results. |
 | Worker | An external tool process started by Orchestrator to perform instrument operations; no manual launch is needed. |
+| Properties / Sequence | Edit the selected step's parameters / arrange workflow steps. |
+| Live Device / Live Resource | Device settings section / the actual saved local connection. |
+| Foreground / Background | Execute workflow steps in order / acquire data independently and continuously. |
+| Capture / Dataset | Record background data / the data collected by one capture. |
+| Previous Step Result | Use a field returned by an earlier step as a parameter or output value. |
+| Readback | Read the instrument's current settings or state. |
 
 ## Your first Simulation
 
@@ -76,6 +96,9 @@ If an instrument category is unavailable, check whether you added the matching T
 | Simulation | Test the workflow without physical hardware I/O. Default at startup and after New or Open Template. |
 | Live | Operate real hardware after saving resources and confirming the run. |
 
-One mode applies to the entire execution, not to individual Tool Instances. The mode label and the label on each instance show **SIMULATION · NO HARDWARE I/O** or **LIVE · REAL HARDWARE**. The selector is locked while a workflow or manual external operation is active. The choice is temporary; it is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.
+- One mode applies to the entire execution, not to individual Tool Instances.
+- The mode label and each instance show **SIMULATION · NO HARDWARE I/O** or **LIVE · REAL HARDWARE**.
+- The selector is locked during a workflow or manual external operation.
+- The choice is temporary and is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.
 
 For real instruments, read [Run Simulation and Live](execution.md) and its safety requirements before changing the mode.

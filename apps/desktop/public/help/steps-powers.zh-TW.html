@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html" aria-current="page">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -53,6 +53,7 @@
   <main class="help-content" id="help-content">
 <h1>Powers 步驟</h1>
 <h2 id="電源供應器步驟總覽">電源供應器步驟總覽</h2>
+<p>Powers 支援前景模擬與真實硬體步驟，不支援背景擷取。請先在 Tools 設定執行檔、於 Setup 新增實例；詳細保護及連線設定請參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>。</p>
 <table>
 <thead>
 <tr>
@@ -63,27 +64,27 @@
 </thead>
 <tbody>
 <tr>
-<td>Power Set Output</td>
+<td>設定電源輸出（Power Set Output）</td>
 <td>Channel、Voltage (V)／Current Limit (A)，至少一項</td>
 <td>設定電壓或電流限制，不會開啟輸出。</td>
 </tr>
 <tr>
-<td>Power Output ON</td>
+<td>開啟電源輸出（ON）（Power Output ON）</td>
 <td>Channel</td>
 <td>開啟選定通道輸出。</td>
 </tr>
 <tr>
-<td>Power Output OFF</td>
+<td>關閉電源輸出（OFF）（Power Output OFF）</td>
 <td>Channel</td>
 <td>關閉選定通道輸出。</td>
 </tr>
 <tr>
-<td>Power Measure</td>
+<td>電源量測（Power Measure）</td>
 <td>Channel</td>
 <td>回傳 Voltage、Current；不改設定。</td>
 </tr>
 <tr>
-<td>Power Protection Status</td>
+<td>電源保護狀態（Power Protection Status）</td>
 <td>All 或 Specific channel</td>
 <td>回傳三個保護觸發 Boolean；不清除。</td>
 </tr>
@@ -91,52 +92,56 @@
 </table>
 <p>各步驟先選擇目標 Powers 實例。參數不合法、型號不支援或 Worker 回報錯誤會使步驟失敗；保護狀態本身不等於步驟失敗，若要在觸發時停止流程，使用下文的 Assert 範例。</p>
 <h3 id="選擇通道">選擇通道</h3>
-<p><strong>Power Set Output</strong>、<strong>Power Output ON</strong>、
-<strong>Power Output OFF</strong>、<strong>Power Measure</strong>，以及 <strong>Power Protection Status</strong> 的 <strong>Specific channel</strong>
-共用 Channel 下拉選單。選單僅列出目標 instance 的 capabilities 已確認支援的
-通道，顯示為 <strong>CH1</strong>、<strong>CH2</strong> 等。Simulation 使用模擬器通道；Live 使用 Setup
-中已儲存 Resource 所辨識的型號。切換目標 instance、Execution Mode 或 Powers
-執行檔時，可選通道也會更新。</p>
-<p>載入中、缺少 Live 型號、capabilities 查詢失敗或通道清單為空時，會顯示提示並
-停用固定通道選擇。已儲存但不在支援清單內的通道仍會顯示，標示為不支援或
-無法確認，儲存及重新載入時也會保留。既有 Channel binding 顯示為
-<strong>Bound channel (preserved)</strong>。只有明確選擇支援的固定通道，才會取代原通道值
-或其 binding；capabilities 不會自動改寫它。</p>
-<h2 id="power-set-output">Power Set Output</h2>
-<p>加入 <strong>Power Set Output</strong> 可設定通道的 Voltage、Current Limit，或同時設定兩者。
-Channel 為必填；兩個設定值至少須選取一項。使用 <strong>Set Voltage</strong> 與
-<strong>Set Current Limit</strong> 核取方塊加入或移除設定值；取消勾選會維持儀器該項設定不變。
-輸入欄位顯示 <strong>Voltage (V)</strong> 與 <strong>Current Limit (A)</strong>。
-Power Set Output 的設定值只允許數值 <strong>Fixed value</strong>、
-<strong>Variable</strong> 或 <strong>Calculation</strong>。Calculation 的運算元只允許固定數值或變數，
-運算子只允許 Add、Subtract、Multiply 或 Divide。設定值不能使用 Previous step result、
-Elapsed time、Timestamp 或比較計算；Template 也會驗證這些限制。
-變數解析後仍必須是數值，否則 Powers action validation 會失敗。
-<strong>Current Limit</strong> 是電源供應器的輸出電流限制設定值，單位為 A，並非強制輸出的
-電流值。此步驟僅設定 setpoints；需要啟用輸出時，另加 <strong>Power Output ON</strong>。</p>
-<h2 id="power-output-on-off">Power Output ON / OFF</h2>
+<ul>
+<li><strong>Power Set Output</strong>、<strong>Power Output ON</strong>、 <strong>Power Output OFF</strong>、<strong>Power Measure</strong>，以及 <strong>Power Protection Status</strong> 的 <strong>Specific channel</strong> 共用 Channel 下拉選單。</li>
+<li>選單僅列出目標 instance 的 capabilities 已確認支援的 通道，顯示為 <strong>CH1</strong>、<strong>CH2</strong> 等。</li>
+<li>Simulation 使用模擬器通道；Live 使用 Setup 中已儲存 Resource 所辨識的型號。</li>
+<li>
+<p>切換目標 instance、Execution Mode 或 Powers 執行檔時，可選通道也會更新。</p>
+</li>
+<li>
+<p>載入中、缺少 Live 型號、capabilities 查詢失敗或通道清單為空時，會顯示提示並 停用固定通道選擇。</p>
+</li>
+<li>已儲存但不在支援清單內的通道仍會顯示，標示為不支援或 無法確認，儲存及重新載入時也會保留。</li>
+<li>既有 Channel binding 顯示為 <strong>Bound channel (preserved)</strong>。</li>
+<li>只有明確選擇支援的固定通道，才會取代原通道值 或其 binding；capabilities 不會自動改寫它。</li>
+</ul>
+<h2 id="設定電源輸出power-set-output">設定電源輸出（Power Set Output）</h2>
+<ul>
+<li>加入 <strong>Power Set Output</strong> 可設定通道的 Voltage、Current Limit，或同時設定兩者。</li>
+<li>Channel 為必填；兩個設定值至少須選取一項。</li>
+<li>使用 <strong>Set Voltage</strong> 與 <strong>Set Current Limit</strong> 核取方塊加入或移除設定值；取消勾選會維持儀器該項設定不變。</li>
+<li>輸入欄位顯示 <strong>Voltage (V)</strong> 與 <strong>Current Limit (A)</strong>。</li>
+<li>Power Set Output 的設定值只允許數值 <strong>Fixed value</strong>、 <strong>Variable</strong> 或 <strong>Calculation</strong>。</li>
+<li>Calculation 的運算元只允許固定數值或變數， 運算子只允許 Add、Subtract、Multiply 或 Divide。</li>
+<li>設定值不能使用 Previous step result、 Elapsed time、Timestamp 或比較計算；Template 也會驗證這些限制。</li>
+<li>變數解析後仍必須是數值，否則 Powers action validation 會失敗。</li>
+<li><strong>Current Limit</strong> 是電源供應器的輸出電流限制設定值，單位為 A，並非強制輸出的 電流值。</li>
+<li>此步驟僅設定 setpoints；需要啟用輸出時，另加 <strong>Power Output ON</strong>。</li>
+</ul>
+<h2 id="開啟關閉電源輸出power-output-on-off">開啟／關閉電源輸出（Power Output ON / OFF）</h2>
 <p>選擇目標 Powers 實例與支援的 Channel。ON 開啟該通道輸出，OFF 關閉。設定電壓或電流限制不會自動開啟輸出。真實硬體操作須先確認接線與安全限制，並完成 Live 確認。</p>
 <p>模擬範例：Power Set Output → Power Output ON → Power Measure → Power Output OFF。真實硬體須依設備限制選擇安全設定值，流程結束後的 Safe-Off 仍會執行。</p>
-<h2 id="power-measure">Power Measure</h2>
-<p>加入 <strong>Power Measure</strong> 可對指定通道量測一次實際 Voltage（V）與 Current（A）。
-此唯讀步驟使用固定 Channel 下拉選單，不會啟用輸出或修改 setpoints。
-後續 Output、Assert、Calculation 可透過 Step Output 選取 <strong>Voltage</strong> 或
-<strong>Current</strong>；數值 JSON Pointer 分別為 <code>/data/measurements/voltage</code> 與
-<code>/data/measurements/current</code>。此功能僅供 Foreground Workflow 使用，不啟動
-Background Streaming。若沒有新增 Output step，量測結果不會自動成為 Result column。</p>
-<h2 id="power-protection-status">Power Protection Status</h2>
-<p>加入 <strong>Power Protection Status</strong> 可讀取 protection trip 狀態，不會改變儀器設定。
-Channel 可選 <strong>All</strong>，或選擇 <strong>Specific channel</strong> 後從 Channel 下拉選單指定通道。
-主動從 All 切換至 Specific 時，會選取第一個支援的通道。capabilities 不可用或
-未提供通道時，Specific 無法選取，並保留 All；既有 Specific 值仍會保留。
-結果提供 <strong>Protection Tripped</strong>、
-<strong>Over Voltage Tripped</strong> 與 <strong>Over Current Tripped</strong>。只要過電壓或過電流
-protection 任一觸發，Protection Tripped 即為 true。實際型號支援由 Powers Tool
-驗證。</p>
-<p>若 trip 時需要讓 Workflow 失敗，請在 Power Protection Status 後加入 <strong>Assert</strong>：
-左側選 <strong>Previous step result → Protection Tripped</strong>，運算子選 <code>==</code>，右側選
-<strong>Boolean → False</strong>。Status 本身不會停止 Workflow、清除 protection 或修改電源
-供應器。</p>
+<h2 id="電源量測power-measure">電源量測（Power Measure）</h2>
+<ul>
+<li>加入 <strong>Power Measure</strong> 可對指定通道量測一次實際 Voltage（V）與 Current（A）。</li>
+<li>此唯讀步驟使用固定 Channel 下拉選單，不會啟用輸出或修改 setpoints。</li>
+<li>後續 Output、Assert、Calculation 可透過 Step Output 選取 <strong>Voltage</strong> 或 <strong>Current</strong>；數值 JSON Pointer 分別為 <code>/data/measurements/voltage</code> 與 <code>/data/measurements/current</code>。</li>
+<li>此功能僅供 Foreground Workflow 使用，不啟動 Background Streaming。</li>
+<li>若沒有新增 Output step，量測結果不會自動成為 Result column。</li>
+</ul>
+<h2 id="電源保護狀態power-protection-status">電源保護狀態（Power Protection Status）</h2>
+<ul>
+<li>加入 <strong>Power Protection Status</strong> 可讀取 protection trip 狀態，不會改變儀器設定。</li>
+<li>Channel 可選 <strong>All</strong>，或選擇 <strong>Specific channel</strong> 後從 Channel 下拉選單指定通道。</li>
+<li>主動從 All 切換至 Specific 時，會選取第一個支援的通道。</li>
+<li>capabilities 不可用或 未提供通道時，Specific 無法選取，並保留 All；既有 Specific 值仍會保留。</li>
+<li>結果提供 <strong>Protection Tripped</strong>、 <strong>Over Voltage Tripped</strong> 與 <strong>Over Current Tripped</strong>。</li>
+<li>只要過電壓或過電流 protection 任一觸發，Protection Tripped 即為 true。</li>
+<li>實際型號支援由 Powers Tool 驗證。</li>
+</ul>
+<p>若 trip 時需要讓 Workflow 失敗，請在 Power Protection Status 後加入 <strong>Assert</strong>： 左側選 <strong>Previous step result → Protection Tripped</strong>，運算子選 <code>==</code>，右側選 <strong>Boolean → False</strong>。</p>
+<p>Status 本身不會停止 Workflow、清除 protection 或修改電源 供應器。</p>
 <p>在 IF／ELSE 中，三個 Protection Status 結果都是 Boolean：true 代表對應保護已觸發，false 代表未觸發。比較的另一側請選 Boolean；選取 Result 欄位不會自動修改比較值。</p>
   </main>
   <script>

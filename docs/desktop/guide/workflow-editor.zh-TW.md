@@ -15,14 +15,14 @@
 
 | 分類 | 步驟 |
 | --- | --- |
-| Workflow | For、While、If / Else、Set Variable、Output、Wait、Assert、Show Message、String Process、Byte Process、Array Process |
-| Background Workflow | Worker ON / OFF、Capture ON / OFF |
-| FG/BG Interaction | BG Command、Get Latest、Wait Next、Get Command Result、Get Buffer Data、Get Buffer Status |
+| 工作流程（Workflow） | For、While、If / Else、Set Variable、Output、Wait、Assert、Show Message、String Process、Byte Process、Array Process |
+| 背景工作流程（Background Workflow） | Worker ON / OFF、Capture ON / OFF |
+| 前景／背景互動（FG/BG Interaction） | BG Command、Get Latest、Wait Next、Get Command Result、Get Buffer Data、Get Buffer Status |
 | Meters | 電表量測（Meter Measure） |
-| Powers | Power Set Output、Power Output ON / OFF、Power Measure、Power Protection Status |
-| Scopes | Channel Display、Channel Scale、Channel Offset、Horizontal Scale、Horizontal Position、Edge Trigger、Single Wait、Measure、Capture、Screenshot、AutoScale |
-| Serial | Send、Send File、Receive、Query |
-| Electronic Load | 設定負載、開啟負載輸入（ON）、關閉負載輸入（OFF）、電子負載量測、負載輸入狀態、負載設定回讀、負載保護狀態 |
+| Powers | 設定電源輸出（Power Set Output）、開啟電源輸出（ON）（Power Output ON）、關閉電源輸出（OFF）（Power Output OFF）、電源量測（Power Measure）、電源保護狀態（Power Protection Status） |
+| Scopes | 示波器通道顯示（Scope Channel Display）、示波器通道刻度（Scope Channel Scale）、示波器通道偏移（Scope Channel Offset）、示波器水平軸刻度（Scope Horizontal Scale）、示波器水平軸位置（Scope Horizontal Position）、示波器邊緣觸發（Scope Edge Trigger）、示波器單次觸發等待（Scope Single Wait）、示波器量測（Scope Measure）、示波器擷取（Scope Capture）、示波器螢幕截圖（Scope Screenshot）、示波器自動調整（Scope AutoScale） |
+| Serial | Serial 傳送（Serial Send）、Serial 傳送檔案（Serial Send File）、Serial 接收（Serial Receive）、Serial 查詢（Serial Query） |
+| Electronic Load | 設定負載（Load Set）、開啟負載輸入（ON）（Load Input ON）、關閉負載輸入（OFF）（Load Input OFF）、電子負載量測（Load Measure）、負載輸入狀態（Load Input State）、負載設定回讀（Load Readback）、負載保護狀態（Load Protection Status） |
 
 各步驟的用途及限制見對應章節。Output 是輸出資料欄位，不是電源供應器的 Power Output ON。
 
@@ -59,11 +59,9 @@
 
 ### 工作流程控制項
 
-**驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項
-位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。驗證、
-執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處
-查看詳細 run 錯誤。視窗較窄時控制項會換行。**清除工作流程（Clear Workflow）** 仍位於
-**序列（Sequence）** header。
+- **驗證（Validate）**、**執行模擬／執行真實硬體（Run Simulation / Run Live）**、**停止工作流程（Stop Workflow）** 與 active loop 的 **Stop** 控制項 位於 Workflow summary 右上方，與 **Template**、**步驟（Steps）** 資訊並排。
+- 驗證、 執行中、Stop 與 run 失敗回饋顯示在控制項下方、Builder 上方，並可在該處 查看詳細 run 錯誤。 視窗較窄時控制項會換行。
+- **清除工作流程（Clear Workflow）** 仍位於 **序列（Sequence）** header。
 
 ### 顯示密度及收合
 
@@ -71,15 +69,18 @@
 **精簡（Compact）**、**標準（Standard）**（預設）及 **寬鬆（Comfortable）**。顯示密度儲存在本機，
 不同 Template 共用，不會修改 Workflow 資料。
 
-在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭；
-**IF** 的 **THEN**、**ELSE** 也能分別收合。Sequence 標題下方提供
-**全部展開（Expand All）** 與 **全部收合（Collapse All）**。收合時隱藏子 Steps，但保留數量及必要的
-選取、驗證警告、執行失敗提示。切換頁籤會保留目前收合狀態；新建或開啟 Template
-會全部展開。拖曳到收合的容器前須先展開；使用 **新增步驟（Add Step）** 成功新增後會展開目標。
+- 在 **序列（Sequence）**，每個 **FOR**、**WHILE**、**IF** Step 都有獨立的展開／收合箭頭； **IF** 的 **THEN**、**ELSE** 也能分別收合。
+- Sequence 標題下方提供 **全部展開（Expand All）** 與 **全部收合（Collapse All）**。
+- 收合時隱藏子 Steps，但保留數量及必要的 選取、驗證警告、執行失敗提示。
+- 切換頁籤會保留目前收合狀態；新建或開啟 Template 會全部展開。
+- 拖曳到收合的容器前須先展開；使用 **新增步驟（Add Step）** 成功新增後會展開目標。
 
 ### 編輯後的錯誤訊息
 
-修改工作流程步驟、工具執行設定或背景設定時，摘要區會立即隱藏上次執行失敗或 Live 啟動錯誤。即使沒有修改，按 **驗證（Validate）** 也會隱藏舊回饋；驗證顯示自己的結果，**有效（Valid）** 不代表一定能成功執行。新執行失敗時仍顯示錯誤及 **Technical details**。只選取步驟、切換頁籤或調整顯示選項則保留目前錯誤。
+- 修改工作流程步驟、工具執行設定或背景設定時，摘要區會立即隱藏上次執行失敗或 Live 啟動錯誤。
+- 即使沒有修改，按 **驗證（Validate）** 也會隱藏舊回饋；驗證顯示自己的結果，**有效（Valid）** 不代表一定能成功執行。
+- 新執行失敗時仍顯示錯誤及 **Technical details**。
+- 只選取步驟、切換頁籤或調整顯示選項則保留目前錯誤。
 
 上述操作不會清除 Last Run：原本的狀態、診斷、執行記錄、已提交資料列、背景資料集及部分匯出仍保留。上次失敗在輸出頁仍是 Failed；Live Preflight 失敗是獨立回饋，代表真實硬體執行尚未開始。
 
@@ -120,11 +121,10 @@ Cut、Delete 與 Paste 會停用。
 
 ### 驗證與引用範圍
 
-**驗證（Validate）**、**執行模擬（Run Simulation）** 與 **執行真實硬體（Run Live）** 使用相同的 Core Template 驗證。
-失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，
-選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。
-修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。
-無效 Template 不會啟動 Worker。搬移後可使用 Validate 檢查引用與作用域：
-For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。
-在 Loop 內新建的一般變數限該次迭代使用；更新繼承變數的值則會保留。
-驗證會檢出可靜態確定無法取得的變數，需要實際值才能判斷的錯誤仍由執行期處理。
+- **驗證（Validate）**、**執行模擬（Run Simulation）** 與 **執行真實硬體（Run Live）** 使用相同的 Core Template 驗證。
+- 失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示， 選取後可在 Properties 查看原因。 無法可靠定位的錯誤只顯示整體訊息。
+- 修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。
+- 無效 Template 不會啟動 Worker。
+- 搬移後可使用 Validate 檢查引用與作用域： For 變數不能在 Body 外使用，除非該外層作用域原本已有該變數值。
+- 在 Loop 內新建的一般變數限該次迭代使用；更新繼承變數的值則會保留。
+- 驗證會檢出可靜態確定無法取得的變數，需要實際值才能判斷的錯誤仍由執行期處理。

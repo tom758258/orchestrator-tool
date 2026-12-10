@@ -58,14 +58,11 @@ loops. It may not contain another Unlimited While.
 
 ### Simulation sample limit
 
-If Software Meters **Measure** is inside an Unlimited While and Simulation
-cannot determine the source size, **Run Simulation** shows a sample warning.
-Each affected instance starts at **1,000 SIM Max Samples**; enter a whole number
-from 1 to 1,000,000 or Cancel. These are source startup parameters for this run,
-not While iteration limits. They are not saved in Template, Setup or Steps and
-do not affect Live. Every new run starts with 1,000 again. If the source runs out
-while another Measure is requested, that Measure fails and cleanup runs; the
-Worker is not restarted. A Live Software Measure does not receive this SIM bound.
+- If Software Meters **Measure** is inside an Unlimited While and Simulation cannot determine the source size, **Run Simulation** shows a sample warning.
+- Each affected instance starts at **1,000 SIM Max Samples**; enter a whole number from 1 to 1,000,000 or Cancel.
+- These are source startup parameters for this run, not While iteration limits.
+- They are not saved in Template, Setup or Steps and do not affect Live. Every new run starts with 1,000 again.
+- If the source runs out while another Measure is requested, that Measure fails and cleanup runs; the Worker is not restarted. A Live Software Measure does not receive this SIM bound.
 
 Foreground Meters uses Single in both Simulation and Live. To collect batches
 or use Immediate or External triggering, enable Background for that instance.
@@ -81,13 +78,10 @@ or use Immediate or External triggering, enable Background for that instance.
              Next
 ```
 
-An If step evaluates its condition once and executes only its THEN or ELSE
-body. Select an If step and choose which branch receives new palette steps;
-drag and paste steps into either branch independently. Branch-local Variables
-and Step Outputs do not escape; changes to previously defined Variables
-remain available later. Outputs in either branch use the enclosing Page row
-scope, with unexecuted branch columns left empty. If does not create an
-additional row.
+- An If step evaluates its condition once and executes only its THEN or ELSE body.
+- Select an If step and choose which branch receives new palette steps; drag and paste steps into either branch independently.
+- Branch-local Variables and Step Outputs do not escape; changes to previously defined Variables remain available later.
+- Outputs in either branch use the enclosing Page row scope, with unexecuted branch columns left empty. If does not create an additional row.
 
 ## Stop a workflow or a loop
 
@@ -116,13 +110,10 @@ from success and failure. A real action, data integrity, CSV, or cleanup error
 still makes the run fail. A request arriving after the workflow has naturally
 finished does not change its successful result. Stop is not Pause or Resume.
 
-Background Dataset completeness and data quality are separate from the run
-status. An active finite Capture that ends below its target is **incomplete**;
-an active infinite Capture is also incomplete when stopped. Actual samples and
-partial CSV files remain available. Quality follows the Worker evidence, and
-previously completed Captures are not made incomplete by a later intentional
-shortfall. Stopping a Worker without an active Capture creates no Dataset.
-Missing termination evidence, sample gaps, overflow, and CSV errors remain failures.
+- Background Dataset completeness and data quality are separate from the run status.
+- An active finite Capture that ends below its target is **incomplete**; an active infinite Capture is also incomplete when stopped. Actual samples and partial CSV files remain available.
+- Quality follows the Worker evidence, and previously completed Captures are not made incomplete by a later intentional shortfall. Stopping a Worker without an active Capture creates no Dataset.
+- Missing termination evidence, sample gaps, overflow, and CSV errors remain failures.
 
 ### Stop only the selected loop
 
@@ -206,16 +197,13 @@ variable or creates an Output column.
 
 ### Edit fixed strings
 
-In Process Fixed value string fields, Enter inserts LF. The visible escape
-`\r` represents CR, `\n` represents LF, and `\\` represents a literal
-backslash. Other backslash sequences remain literal. A loaded CRLF is shown
-as `\r` followed by a line break, so CR and LF are not silently merged or
-lost. Select complete escapes when editing or copying those characters.
-Copy and cut transfer raw selected text; paste and external drops treat
-received text as raw. Dragging within or between Process string fields uses
-the displayed representation, including when dragging out to another app.
-The stored Template and Process values remain ordinary JSON strings; the
-1 MiB limit applies to the decoded UTF-8 string, not its editor representation.
+- In Process Fixed value string fields, Enter inserts LF.
+- The visible escape `\r` represents CR, `\n` represents LF, and `\\` represents a literal backslash. Other backslash sequences remain literal.
+- A loaded CRLF is shown as `\r` followed by a line break, so CR and LF are not silently merged or lost.
+- Select complete escapes when editing or copying those characters.
+- Copy and cut transfer raw selected text; paste and external drops treat received text as raw.
+- Dragging within or between Process string fields uses the displayed representation, including when dragging out to another app.
+- The stored Template and Process values remain ordinary JSON strings; the 1 MiB limit applies to the decoded UTF-8 string, not its editor representation.
 
 Each input and output string is limited to 1 MiB (1,048,576 UTF-8 bytes).
 Exceeding this limit fails the step; data is not truncated. This limit does not
@@ -262,14 +250,10 @@ output is uppercase without spaces; an unspaced Hex String represents at most
 | Hex to Text | — | UTF-8 String or Null if bytes are not valid UTF-8 |
 | Text to Hex | — (Input is String) | UTF-8 bytes as Hex String |
 
-Hex to Number and Number to Hex additionally require Byte Order (MSB First
-(Big Endian) or LSB First (Little Endian)) and Number Format (Signed or
-Unsigned). Only these two numeric conversions are limited to 1–4 Bytes;
-Signed uses two's complement. Values must be integers in the selected range.
-Byte Order does not reverse bits within a byte. Invalid Hex, empty searches,
-wrong data types, non-integer indexes, out-of-range slices and numeric overflow
-fail without truncation. Invalid UTF-8 is the exception: Hex to Text succeeds
-with Null for valid Hex containing invalid UTF-8.
+- Hex to Number and Number to Hex additionally require Byte Order (MSB First (Big Endian) or LSB First (Little Endian)) and Number Format (Signed or Unsigned).
+- Only these two numeric conversions are limited to 1–4 Bytes; Signed uses two's complement. Values must be integers in the selected range. Byte Order does not reverse bits within a byte.
+- Invalid Hex, empty searches, wrong data types, non-integer indexes, out-of-range slices and numeric overflow fail without truncation.
+- Invalid UTF-8 is the exception: Hex to Text succeeds with Null for valid Hex containing invalid UTF-8.
 
 For example, the Serial RX Hex String `AA010CE400FF` can be passed to Hex to
 Number at Start Index 2, Byte Count 2, MSB First and Unsigned. Its `/value`
@@ -281,18 +265,13 @@ events into frames, pair TX with RX, or change Serial Send capabilities.
 
 ## Array Process
 
-Array Process is a Workflow Step independent of FG/BG Interaction. Select an
-existing Array from **Variable** or **Previous step result**, for example
-Get Buffer Data `/data`. Fixed Value Array editing is not supported.
-**Length** returns the number of elements (0 for an empty Array). **Get Item**
-takes a zero-based integer Index, supplied as Fixed Value, Variable or Previous
-step result, and returns the original JSON value (including Null, Object or
-nested Array). Invalid input or index fails; the source is never modified.
-Use `/value` for the result or a nested pointer such as `/value/rx_hex`.
-To process a batch, set i=0, repeat While i is less than the batch count,
-use Get Item with Index i, process the item, and increment i with Calculation.
-There is no added global Array size limit. Existing String and Byte Process
-string limits still apply when those Steps receive an extracted string.
+- Array Process is a Workflow Step independent of FG/BG Interaction.
+- Select an existing Array from **Variable** or **Previous step result**, for example Get Buffer Data `/data`. Fixed Value Array editing is not supported.
+- **Length** returns the number of elements (0 for an empty Array).
+- **Get Item** takes a zero-based integer Index, supplied as Fixed Value, Variable or Previous step result, and returns the original JSON value (including Null, Object or nested Array). Invalid input or index fails; the source is never modified.
+- Use `/value` for the result or a nested pointer such as `/value/rx_hex`.
+- To process a batch, set i=0, repeat While i is less than the batch count, use Get Item with Index i, process the item, and increment i with Calculation. There is no added global Array size limit.
+- Existing String and Byte Process string limits still apply when those Steps receive an extracted string.
 
 
 | Array Process operation | Result |

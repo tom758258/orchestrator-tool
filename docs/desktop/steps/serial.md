@@ -1,4 +1,4 @@
-# Serial Background RX and Actions
+# Serial Steps
 
 <!-- help-source -->
 
@@ -13,7 +13,10 @@ TX means transmit, RX means receive. Serial supports UART (COM Port) and raw TCP
 
 ## Background RX and communication setup
 
-Register `serial-tool.exe` in Tools. In Setup, add a Serial Tool Instance, set the serial line parameters, and select Enable Background Streaming. Background Simulation uses Serial Tool's `periodic-rx-v1` to generate RX without TX (approximately one 4-byte counter every 100 ms). Foreground Simulation continues to use `loopback-v1`. Live uses a saved COM Port or TCP endpoint and requires explicit confirmation.
+- Register `serial-tool.exe` in Tools.
+- In Setup, add a Serial Tool Instance, set the serial line parameters, and select Enable Background Streaming.
+- Background Simulation uses Serial Tool's `periodic-rx-v1` to generate RX without TX (approximately one 4-byte counter every 100 ms). Foreground Simulation continues to use `loopback-v1`.
+- Live uses a saved COM Port or TCP endpoint and requires explicit confirmation.
 
 ### UART and TCP
 
@@ -24,7 +27,13 @@ Register `serial-tool.exe` in Tools. In Setup, add a Serial Tool Instance, set t
 
 Use Save Resource for the local connection address.
 
-Serial supports UART (COM Port) and raw TCP Client in the same Tool Instance. Choose Transport in **Communication Setup**, which starts expanded. Use **− / +** to hide or show Transport and its UART or TCP settings; Background Streaming and Live Device stay visible. UART and TCP timeout settings are both retained in the Template when switching. For TCP Live, enter TCP Host and TCP Port under Live Device and Save Resource. COM ports and TCP endpoints are stored locally, not in Templates. TCP Simulation needs no host or device port, and TCP has no List Ports discovery.
+- Serial supports UART (COM Port) and raw TCP Client in the same Tool Instance.
+- Choose Transport in **Communication Setup**, which starts expanded.
+- Use **− / +** to hide or show Transport and its UART or TCP settings; Background Streaming and Live Device stay visible.
+- UART and TCP timeout settings are both retained in the Template when switching.
+- For TCP Live, enter TCP Host and TCP Port under Live Device and Save Resource.
+- COM ports and TCP endpoints are stored locally, not in Templates.
+- TCP Simulation needs no host or device port, and TCP has no List Ports discovery.
 
 ### Start receiving, capture and inspect
 
@@ -42,10 +51,10 @@ The Steps palette groups Background Worker ON/OFF and Background Capture ON/OFF 
 
 | Step | Main parameters | Result and limits |
 | --- | --- | --- |
-| Send | TX format and data | Sends text or one byte; no receive. |
-| Send File | Absolute file path | Sends unchanged file contents; missing file blocks startup or fails the step. |
-| Receive | RX completion mode, length/delimiter/gap | Returns received data; no TX. |
-| Query | TX data and RX completion condition | Sends then receives; Single Read is unavailable. |
+| Serial Send | TX format and data | Sends text or one byte; no receive. |
+| Serial Send File | Absolute file path | Sends unchanged file contents; missing file blocks startup or fails the step. |
+| Serial Receive | RX completion mode, length/delimiter/gap | Returns received data; no TX. |
+| Serial Query | TX data and RX completion condition | Sends then receives; Single Read is unavailable. |
 
 Example: use UART Simulation with loopback-v1, Query TX Text OK, and RX Fixed Length of 2 bytes. Expect the same text if RX Text is enabled. This is simulated data, not a real MCU reply.
 
@@ -53,7 +62,11 @@ Serial Foreground has four actions: Serial Send, Serial Send File, Serial Receiv
 
 ### TX format
 
-Send and Query TX support Text (UTF-8 string) and Single Byte (Integer Input). In Single Byte mode, a non-negative integer sends only its lowest eight bits. For example 4660 sends the single byte 34 in Single Byte mode. Fixed fractional Single Byte values fail validation. Dynamic numeric Single Byte values are truncated toward zero before TX; negative results, invalid types and out-of-range values fail the consuming Step without sending. Fixed values, Variables and earlier Step Outputs can be selected. To build a string Variable, use Set Variable with the String fixed-value type. Text does not interpret a hexadecimal sequence as binary bytes.
+- Send and Query TX support Text (UTF-8 string) and Single Byte (Integer Input).
+- In Single Byte mode, a non-negative integer sends only its lowest eight bits. For example 4660 sends the single byte 34 in Single Byte mode. Fixed fractional Single Byte values fail validation.
+- Dynamic numeric Single Byte values are truncated toward zero before TX; negative results, invalid types and out-of-range values fail the consuming Step without sending.
+- Fixed values, Variables and earlier Step Outputs can be selected.
+- To build a string Variable, use Set Variable with the String fixed-value type. Text does not interpret a hexadecimal sequence as binary bytes.
 
 ### RX completion modes
 
@@ -66,37 +79,50 @@ Send and Query TX support Text (UTF-8 string) and Single Byte (Integer Input). I
 
 RX Delimiter is independent of TX Format and supports multi-byte Text or Hex in Until Delimiter mode. Text recognizes backslash-r, backslash-n and escaped backslash. Receive sends no TX; Query sends TX before RX. Existing Receive Templates default to Single Read, and existing Query Templates default to Until Delimiter.
 
-Receive supports Single Read (one underlying read), Until Delimiter (including the delimiter), Fixed Length (accumulate exactly Expected RX Bytes), and Idle Gap (complete after an RX silence interval). Query offers Delimiter, Fixed Length and Idle Gap, not Single Read. Expected RX Bytes and Idle Gap (ms) are required positive integers and initially blank when selecting those modes. Fixed Length uses Expected RX Bytes as both target and bound. Other modes use Max RX Bytes (1 through 1048576, default 1024), which is a limit, not a required count. Exceeding this limit before Delimiter or Idle Gap completes fails the Step.
+- Receive supports Single Read (one underlying read), Until Delimiter (including the delimiter), Fixed Length (accumulate exactly Expected RX Bytes), and Idle Gap (complete after an RX silence interval).
+- Query offers Delimiter, Fixed Length and Idle Gap, not Single Read.
+- Expected RX Bytes and Idle Gap (ms) are required positive integers and initially blank when selecting those modes. Fixed Length uses Expected RX Bytes as both target and bound.
+- Other modes use Max RX Bytes (1 through 1048576, default 1024), which is a limit, not a required count.
+- Exceeding this limit before Delimiter or Idle Gap completes fails the Step.
 
 ### Received result
 
-A completed read retains raw `/rx_hex` (Hex String), `/rx_bytes` (Number), `/outcome = completed` and `/timed_out = false`. When **Enable RX Text (UTF-8)** is checked, the Step also returns `/rx_text` (String or null), with the delimiter included. Invalid UTF-8 produces null without changing RX success; `/rx_hex` and `/rx_bytes` stay available. IF/ELSE, Assert and Set Variable can use the result pointers. Workflow does not automatically parse individual binary bytes.
+- A completed read retains raw `/rx_hex` (Hex String), `/rx_bytes` (Number), `/outcome = completed` and `/timed_out = false`.
+- When **Enable RX Text (UTF-8)** is checked, the Step also returns `/rx_text` (String or null), with the delimiter included.
+- Invalid UTF-8 produces null without changing RX success; `/rx_hex` and `/rx_bytes` stay available. IF/ELSE, Assert and Set Variable can use the result pointers. Workflow does not automatically parse individual binary bytes.
 
 ### Timeout, partial data and errors
 
-Receive/Query use the UART `timeout_ms` or TCP `io_timeout_ms` configured in Serial Setup. Idle Gap uses Read Timeout to await the first byte, then independently waits the configured idle interval after the latest RX. Delimiter and Fixed Length continue until their conditions are satisfied or a read timeout occurs; there is no separate overall RX timeout. A confirmed Read Timeout produces `/outcome = timeout`, `/timed_out = true`, `/partial_rx_hex` and `/partial_rx_bytes` when **Fail on Read Timeout** is unchecked. When UTF-8 output is enabled, it additionally returns `/partial_rx_text` (String or null). Checking Fail on Read Timeout fails the Workflow Step instead. A timeout result does not establish a complete reply or a passed MCU test.
+- Receive/Query use the UART `timeout_ms` or TCP `io_timeout_ms` configured in Serial Setup.
+- Idle Gap uses Read Timeout to await the first byte, then independently waits the configured idle interval after the latest RX.
+- Delimiter and Fixed Length continue until their conditions are satisfied or a read timeout occurs; there is no separate overall RX timeout.
+- A confirmed Read Timeout produces `/outcome = timeout`, `/timed_out = true`, `/partial_rx_hex` and `/partial_rx_bytes` when **Fail on Read Timeout** is unchecked.
+- When UTF-8 output is enabled, it additionally returns `/partial_rx_text` (String or null). Checking Fail on Read Timeout fails the Workflow Step instead.
+- A timeout result does not establish a complete reply or a passed MCU test.
 
-For ordinary Worker Receive/Query, Read Timeout and ReadLimitExceeded consume only the already reported partial RX from the Session buffer, retaining any unreported trailing bytes. No OS/device RX queue is flushed; late data from a previous operation may be read by a later Receive/Query. The user must verify subsequent RX validity. ReadLimitExceeded, disconnection, other I/O errors, Worker failure, and action deadline expiry still fail the Step. Text TX requires a String; Single Byte TX requires a Number and sends only the low byte. RX Hex Strings cannot be sent as raw multi-byte TX.
+- For ordinary Worker Receive/Query, Read Timeout and ReadLimitExceeded consume only the already reported partial RX from the Session buffer, retaining any unreported trailing bytes.
+- No OS/device RX queue is flushed; late data from a previous operation may be read by a later Receive/Query. The user must verify subsequent RX validity.
+- ReadLimitExceeded, disconnection, other I/O errors, Worker failure, and action deadline expiry still fail the Step.
+- Text TX requires a String; Single Byte TX requires a Number and sends only the low byte. RX Hex Strings cannot be sent as raw multi-byte TX.
 
 ### Send File paths and limits
 
-Serial Send File stores an absolute worker-local file path in the Template. Missing files generate a nonblocking warning on Template load; invalid or missing files block Run before any Worker starts. A file can still disappear during execution; runtime errors then fail the Step. The Serial Worker command run-sequence, Background Query and Workflow raw-byte FIFO are not available as Orchestrator actions.
+- Serial Send File stores an absolute worker-local file path in the Template.
+- Missing files generate a nonblocking warning on Template load; invalid or missing files block Run before any Worker starts.
+- A file can still disappear during execution; runtime errors then fail the Step.
+- The Serial Worker command run-sequence, Background Query and Workflow raw-byte FIFO are not available as Orchestrator actions.
 
 ## Send / Send File while background RX runs
 
-Enable **FG/BG Interaction**, add **Worker ON**, then add a **BG Command** for
-the Serial Background. Select **Send** or **Send File**. Text, Single Byte, TX Data Source,
-Calculation and file selection use the same rules as Serial Foreground. Send File
-is checked before any Worker starts, including when nested in a Loop or IF.
-Send and Send File use the same Worker and COM/TCP session while RX continues.
-Capture may stay OFF; enable it to retain RX data.
+- Enable **FG/BG Interaction**, add **Worker ON**, then add a **BG Command** for the Serial Background. Select **Send** or **Send File**.
+- Text, Single Byte, TX Data Source, Calculation and file selection use the same rules as Serial Foreground.
+- Send File is checked before any Worker starts, including when nested in a Loop or IF.
+- Send and Send File use the same Worker and COM/TCP session while RX continues. Capture may stay OFF; enable it to retain RX data.
 
-Add **Get Command Result** and select the source BG Command. It returns the
-complete native `job_finished` event: use `/result/tx_bytes` for Send or
-`/result/bytes_written` for Send File. BG Command itself returns no data.
-A status snapshot can confirm TX completion, but Get fails at its deadline if the
-native event is missing. Completion does not mean the device replied or executed
-the transmitted command; Get Latest and Wait Next still return independent RX.
+- Add **Get Command Result** and select the source BG Command.
+- It returns the complete native `job_finished` event: use `/result/tx_bytes` for Send or `/result/bytes_written` for Send File. BG Command itself returns no data.
+- A status snapshot can confirm TX completion, but Get fails at its deadline if the native event is missing.
+- Completion does not mean the device replied or executed the transmitted command; Get Latest and Wait Next still return independent RX.
 
 Uncertain dispatch is never retried. If a Worker that attempted BG TX cannot be
 confirmed OFF, the application blocks reuse of the same COM/TCP endpoint by

@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.html">Workflow Steps</a>
 <a class="help-page" href="steps-meters.html">Meters Steps</a>
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
-<a class="help-page" href="steps-scopes.html">Scopes Actions</a>
-<a class="help-page" href="steps-electronicload.html">Electronic Load Actions</a>
-<a class="help-page" href="steps-serial.html">Serial Background RX and Actions</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
 <a class="help-page" href="steps-background.html">Background Interaction Steps</a>
@@ -171,18 +171,19 @@ SCPI/VISA details are preserved rather than reinterpreted by Desktop.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Messages</strong> collects the text written by Show Message steps. It has three
-independent tabs, <strong>Message 1</strong>, <strong>Message 2</strong>, and <strong>Message 3</strong>, and a step
-chooses which one it writes to. Each tab lists its messages in the order the
-workflow produced them, oldest first, so a loop reads top to bottom. This is the
-opposite of <strong>Last Run Execution Results</strong> and <strong>Output Data</strong>, which are shown
-newest first. A message keeps its own line breaks. Switching tabs or collapsing
-the panel never discards a message.</p>
-<p>Because a loop can run many times, each tab keeps only its most recent 1,000
-messages. The summary line shows the total number of messages the run produced,
-so you can still see that older messages exist. While <strong>Messages</strong> is collapsed
-it does not reload the message list, but the run keeps collecting messages and
-updating the total, and the latest messages appear when you expand it again.</p>
+<ul>
+<li><strong>Messages</strong> collects the text written by Show Message steps.</li>
+<li>It has three independent tabs, <strong>Message 1</strong>, <strong>Message 2</strong>, and <strong>Message 3</strong>, and a step chooses which one it writes to.</li>
+<li>Each tab lists its messages in the order the workflow produced them, oldest first, so a loop reads top to bottom.</li>
+<li>
+<p>This is the opposite of <strong>Last Run Execution Results</strong> and <strong>Output Data</strong>, which are shown newest first. A message keeps its own line breaks. Switching tabs or collapsing the panel never discards a message.</p>
+</li>
+<li>
+<p>Because a loop can run many times, each tab keeps only its most recent 1,000 messages.</p>
+</li>
+<li>The summary line shows the total number of messages the run produced, so you can still see that older messages exist.</li>
+<li>While <strong>Messages</strong> is collapsed it does not reload the message list, but the run keeps collecting messages and updating the total, and the latest messages appear when you expand it again.</li>
+</ul>
 <p>One message is limited to 4,096 characters so a very long Output value cannot
 fill the panel. A longer message is shortened, marked with <code>…[truncated]</code>, and
 still ends with its own line break.</p>

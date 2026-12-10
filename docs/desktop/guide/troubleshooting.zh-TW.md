@@ -10,6 +10,8 @@
 | Missing / Not a file | 執行檔是否已搬移 |
 | Live Resource 遺失／未儲存／重複 | Setup 的連線位址及 Save Resource |
 | Simulation 要求筆數 | Meters SIM Max Samples |
+| Electronic Load 找不到 ASRL | System VISA、授權的連接埠、支援合併搜尋的新版 EXE |
+| Electronic Load 無法確認 OFF | 獨立確認實體狀態或使用切斷措施 |
 | 無法匯出 | 是否已結束執行且有可匯出的資料 |
 | CSV 失敗 | 錯誤詳情與輸出資料夾 |
 | 無法開啟程式 | WebView2 Runtime 及啟動錯誤詳情 |
@@ -54,11 +56,22 @@ CSV 建立、寫入或最後寫入緩衝資料失敗，會使流程失敗並執�
 
 在啟動警告按 Yes 開啟 Microsoft 官方下載頁，安裝或修復 WebView2 Runtime 後重新啟動程式。如果檢查通過後仍顯示 Startup failed，請保留 Details 的錯誤資訊，確認 Windows 受支援且 WebView2 已安裝並更新。
 
+### Electronic Load 找不到 ASRL 資源
+
+- 確認使用 System VISA，且連接埠已獲授權。
+- 舊版 EXE 只搜尋 USB；使用支援合併 USB／ASRL 搜尋的新版 EXE。
+- 若搜尋未完整完成，先查看已取得的結果及錯誤提示。選取設備後按 **儲存資源（Save Resource）** 重新識別。
+
+### Electronic Load 無法確認 OFF
+
+不要將 Stop 或 Worker 結束視為 OFF。請獨立確認負載的實體狀態，或使用獨立切斷措施。保護條件與 VON 等限制請參閱 [Electronic Load 步驟](../steps/electronicload.zh-TW.md)。
+
 ## 安全注意事項
 
 - 真實硬體（Live）模式可能影響已連線的設備。
 - 確認執行前，逐一核對實體連線資源。
 - Powers 的輸出寫入需要 Live 確認及該次執行的授權。
+- Electronic Load 控制型實例必須從已確認的 Input OFF 開始；實機 Input ON 需要執行確認及步驟派送。備妥獨立切斷措施。
 - 流程層級的 Powers `safe-off` 是安全收尾措施，不能取代外部工具或儀器本身的安全要求。
 - Meters 使用 10 A 端子量測直流電流時，確認實體導線接對端子後再確認 Live。
 - 儀器專屬的限制與安全行為仍由各外部工具負責。

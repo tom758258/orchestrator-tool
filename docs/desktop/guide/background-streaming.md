@@ -24,7 +24,7 @@ Capture OFF is not Worker OFF. The Worker and Monitor may continue after Capture
 
 ### Supported background features
 
-| Feature | Meters | Scopes | Serial | Powers / Wavegen |
+| Feature | Meters | Scopes | Serial | Powers / Electronic Load / Wavegen |
 | --- | --- | --- | --- | --- |
 | Background source | Supported | Numeric measurements | RX | No |
 | Capture / Monitor | Yes | Yes | Yes | No |
@@ -36,25 +36,19 @@ For Serial settings and communication examples, see [Serial steps](../steps/seri
 
 ### Enable and configure a background source
 
-In **Tool Setup**, select **Enable Background Streaming** for a Meters, Scopes, or Serial Tool Instance. Meters offers six acquisition modes. Scopes Background
-captures read-only numeric Measure cycles, not screenshots or waveforms.
-Powers and Wavegen do not support Background.
-A Background instance cannot also be used by foreground Tool actions. Existing
-steps are retained when switching roles; resolve the displayed conflict before
-running. Turning off Background while another mode is selected requires choosing
-Single before using foreground Measure. Two instances cannot share one Live
-resource in a run.
+- In **Tool Setup**, select **Enable Background Streaming** for a Meters, Scopes, or Serial Tool Instance. Meters offers six acquisition modes.
+- Scopes Background captures read-only numeric Measure cycles, not screenshots or waveforms. Powers, Electronic Load and Wavegen do not support Background.
+- A Background instance cannot also be used by foreground Tool Steps.
+- Existing steps are retained when switching roles; resolve the displayed conflict before running.
+- Turning off Background while another mode is selected requires choosing Single before using foreground Measure. Two instances cannot share one Live resource in a run.
 
 ### Scopes: measurement cycles
 
-Choose **Finite** or **Infinite**. For Scopes, Finite **Cycles** counts
-complete measurement cycles, each containing all selected Channel/Item pairs;
-Infinite continues until Worker OFF or Stop Workflow. Set **Measure interval
-(seconds)** (default 1) as the wait **after** a complete cycle, not a precise
-sample rate. In **Measurements**, add or remove rows and select each **Channel**
-and **Item** from the Scopes capabilities. Each row has an internal stable
-Measurement ID. Individual measurements in a cycle are read sequentially.
-Scopes validates supported items and channel/model parameters when starting.
+- Choose **Finite** or **Infinite**.
+- For Scopes, Finite **Cycles** counts complete measurement cycles, each containing all selected Channel/Item pairs; Infinite continues until Worker OFF or Stop Workflow.
+- Set **Measure interval (seconds)** (default 1) as the wait **after** a complete cycle, not a precise sample rate.
+- In **Measurements**, add or remove rows and select each **Channel** and **Item** from the Scopes capabilities. Each row has an internal stable Measurement ID. Individual measurements in a cycle are read sequentially.
+- Scopes validates supported items and channel/model parameters when starting.
 
 ### Meters: sample counts and triggers
 
@@ -63,13 +57,11 @@ Custom modes use **Trigger Count**, with **Sample Count** readings per trigger.
 Infinite Custom requires explicit **Allow Buffer Overflow Risk**. Infinite
 Background acquisition has no hidden Simulation sample limit.
 
-**Software** and **Software Custom** use **Timer Interval (ms)** by default, initially
-**1000**. The first trigger is sent when the source is ready. After one reading
-or a complete Custom batch arrives, Orchestrator waits the selected interval
-before the next trigger. This is a delay between completed measurements, not a
-fixed sampling frequency. Capture OFF leaves triggering and optional Live Monitor
-running. Worker OFF, Stop Workflow, source completion or failure stops triggering.
-A rejected trigger or measurement timeout fails the run and preserves available data.
+- **Software** and **Software Custom** use **Timer Interval (ms)** by default, initially **1000**. The first trigger is sent when the source is ready.
+- After one reading or a complete Custom batch arrives, Orchestrator waits the selected interval before the next trigger.
+- This is a delay between completed measurements, not a fixed sampling frequency. Capture OFF leaves triggering and optional Live Monitor running.
+- Worker OFF, Stop Workflow, source completion or failure stops triggering.
+- A rejected trigger or measurement timeout fails the run and preserves available data.
 
 For Software Simple, **Trigger with BG Command** replaces this timer with
 Workflow commands; enable FG/BG Interaction in Workflow before using it.
@@ -81,11 +73,10 @@ Simulation does not verify physical trigger timing.
 
 ### Optional Live Monitor
 
-**Live Monitor** is optional and starts unchecked. For Scopes, the Monitor has a
-**Measurement** selector and plots one numeric field at a time, independently
-of Capture; an invalid reading is not plotted as zero. The Allow Risk warning in
-[Meters measurement setup](tool-setup.md) applies to Custom Background sources. Lost readings cannot
-be recovered by Stop; check captured counts and data quality after stopping.
+- **Live Monitor** is optional and starts unchecked.
+- For Scopes, the Monitor has a **Measurement** selector and plots one numeric field at a time, independently of Capture; an invalid reading is not plotted as zero.
+- The Allow Risk warning in [Meters measurement setup](tool-setup.md) applies to Custom Background sources.
+- Lost readings cannot be recovered by Stop; check captured counts and data quality after stopping.
 
 ## Background steps and execution order
 
@@ -114,12 +105,11 @@ Add these Workflow actions and select the Background in Step Properties:
 
 ### Finite sources and stop limits
 
-Repeated ON/OFF is a Step error. A finite source automatically retains its tail
-and finishes its Dataset. The first subsequent Capture OFF acknowledges that
-automatic finish; the first Worker OFF releases the source. A second explicit
-OFF fails. An ended source cannot Capture ON again until Worker OFF and a new
-Worker ON. Every run also cleans up remaining Workers, including on failure,
-while preserving the existing Powers Safe-Off behavior.
+- Repeated ON/OFF is a Step error.
+- A finite source automatically retains its tail and finishes its Dataset.
+- The first subsequent Capture OFF acknowledges that automatic finish; the first Worker OFF releases the source. A second explicit OFF fails.
+- An ended source cannot Capture ON again until Worker OFF and a new Worker ON.
+- Every run also cleans up remaining Workers, including on failure, while preserving the existing Powers Safe-Off behavior.
 
 The optional FG/BG Data Buffer is independent of Capture and Live Monitor. See
 [Background Interaction Steps](../steps/background.md) for its fixed capacity,
@@ -127,57 +117,77 @@ FIFO/Ring modes, overflow and read rules.
 
 ## Inspect background data
 
-**Output** contains **Charts**, optional **Live Monitors**, **Foreground Output**,
-and **Background Output** as separate expandable sections. Background-only runs can use
-Charts and Background Output. Background Output appears only when the Last Run
-had Background bindings; changing the current Draft does not hide those results.
-Its Background and Capture Dataset selectors control its Summary, Output Data
-and export, independently of each Chart's selection.
+- **Output** contains **Charts**, optional **Live Monitors**, **Foreground Output**, and **Background Output** as separate expandable sections. Background-only runs can use Charts and Background Output.
+- Background Output appears only when the Last Run had Background bindings; changing the current Draft does not hide those results.
+- Its Background and Capture Dataset selectors control its Summary, Output Data and export, independently of each Chart's selection.
 
 Foreground Output has a Source card with an Output Page selector, the current page number, and short guidance. Changing the Output Page updates its Summary, Output Data, and selected-page export. Background Output has a Source card for its Background and Capture Dataset selectors and Worker status. Both outputs place their export options under Export settings below Output Data.
 
-Background numeric Summary and Output Data use the same styled tables as Foreground. Background numeric values share the Auto, Fixed, and Raw Number display setting, without changing stored data or export precision. Background Summary shows only statistics already present in the Dataset, including Scopes valid and invalid counts; Serial RX shows event and byte counts instead. Background still reads 100 rows per page, independently of Foreground Output Pages.
+- Background numeric Summary and Output Data use the same styled tables as Foreground.
+- Background numeric values share the Auto, Fixed, and Raw Number display setting, without changing stored data or export precision.
+- Background Summary shows only statistics already present in the Dataset, including Scopes valid and invalid counts; Serial RX shows event and byte counts instead.
+- Background still reads 100 rows per page, independently of Foreground Output Pages.
 
-Background Source places Background and Capture Dataset side by side when space permits and wraps them on narrow windows. Pagination controls appear only for Datasets exceeding 100 rows and use the standard action-button style. Foreground Export settings explains whether the selected option opens a file or folder picker; Background Export settings always selects a destination folder and exports the complete selected or all Datasets, not just the visible rows. The Background export button shows the chosen format.
+- Background Source places Background and Capture Dataset side by side when space permits and wraps them on narrow windows.
+- Pagination controls appear only for Datasets exceeding 100 rows and use the standard action-button style.
+- Foreground Export settings explains whether the selected option opens a file or folder picker; Background Export settings always selects a destination folder and exports the complete selected or all Datasets, not just the visible rows. The Background export button shows the chosen format.
 
 ### Create background charts
 
-In **Charts**, use **Chart settings** to choose **Ground** (Foreground or Background),
-then **Page** (a Foreground Output Page or Background source), and select **Add Chart**.
-Each Chart displays a colored Foreground or Background source label and its Page or
-Background ID. The **Save charts with template** option and shared chart count appear
-at the top-right of Charts. All Foreground Pages and Background Charts appear together in Chart number order, regardless of source.
+1. Open **Chart settings** in **Charts**.
+2. Choose Background for **Ground**; choose Foreground instead for a foreground Output Page.
+3. Select the Background source or Foreground Output Page in **Page**.
+4. Select **Add Chart**.
 
-Each Background Chart offers **Export PNG**, **Settings**, **Source settings**, and **Remove**.
-**Source settings** shows the selected Background as read-only and offers
-**Capture Dataset** and **X-axis data** (Elapsed Time, Timestamp or Sample Index).
-Scopes adds a **Measurement** selector. The Background source is chosen when the
-Chart is created; when unavailable in the current Draft or Last Run, use
-**Reassign source** to select a valid Background present in both. Changes apply
-immediately, and the Chart card retains its source badge and **Data summary**.
+- Each chart displays a colored Foreground or Background source label and its Page or Background ID.
+- The **Save charts with template** option and shared chart count appear at the top right of Charts.
+- Foreground and Background charts appear together in chart number order, regardless of source. Background charts can be removed down to zero.
 
-Each Scopes Chart selects
-one Measurement field; use
-multiple Charts to plot different measurements rather than combining different
-units on one axis.
+**Background chart operations**
 
-Background Charts can be removed down to zero. Choose Line, XY Scatter, Column,
-Area or Bar in Settings; only Line updates during a run. Foreground retains all
-its existing chart types. Each Chart initially selects the latest available
-Dataset for its Background and then keeps that selection, even if newer Datasets
-arrive. Each new run chooses afresh. With no Dataset, the Chart waits for captured
-data and never substitutes Monitor samples.
+| Operation | Purpose |
+| --- | --- |
+| Export PNG | Export the chart |
+| Settings | Configure chart type and presentation |
+| Source settings | Configure the data source |
+| Remove | Remove the chart |
+
+**Source settings**
+
+| Field | Description |
+| --- | --- |
+| Background | Selected at creation; read-only |
+| Capture Dataset | Choose captured data |
+| X-axis data | Elapsed Time, Timestamp or Sample Index |
+| Measurement | Scopes only; one measurement field per chart |
+| Reassign source | When the original source is unavailable in the current Draft or Last Run, select a valid Background present in both |
+
+Changes apply immediately; the card keeps its source label and **Data summary**. Use separate charts for measurements with different units rather than mixing units on one Y-axis.
+
+**Chart types and live updates**
+
+| Background chart type | Updates during a run |
+| --- | --- |
+| Line | Yes |
+| XY Scatter, Column, Area, Bar | No |
+
+Foreground retains all existing chart types.
+
+**Dataset selection rules**
+
+- Initially choose the latest available Dataset for the Background.
+- Newer Datasets do not change the current selection.
+- Each new Run selects afresh.
+- With no Dataset, wait for captured data; never substitute Monitor samples.
 
 ### Chart sample count, zoom and raw data
 
-Background X uses actual Elapsed Time in seconds, Timestamp, or Sample Index.
-Hover identifies an actual displayed sample. Line/Area retain peaks, troughs and
-endpoints when sampled; Scatter/Column/Bar show representative observations.
-**Data summary** shows Total samples, In range and Plotted, with the current sampling status. Line/Area/Column
-Zoom requests detail for the visible range; Scatter/Bar have no Zoom controls.
-Line **Settings → General → Show All Raw Data** displays all visible samples up
-to **25,000**. Above this limit the Chart shows no points and asks you to narrow
-Zoom or turn the option off. Full Dataset storage and CSV/XLSX export are unchanged.
+- Background X uses actual Elapsed Time in seconds, Timestamp, or Sample Index. Hover identifies an actual displayed sample.
+- Line/Area retain peaks, troughs and endpoints when sampled; Scatter/Column/Bar show representative observations.
+- **Data summary** shows Total samples, In range and Plotted, with the current sampling status.
+- Line/Area/Column Zoom requests detail for the visible range; Scatter/Bar have no Zoom controls.
+- Line **Settings → General → Show All Raw Data** displays all visible samples up to **25,000**.
+- Above this limit the Chart shows no points and asks you to narrow Zoom or turn the option off. Full Dataset storage and CSV/XLSX export are unchanged.
 
 Last Run Charts remain viewable and editable after removing their binding from
 the current Workflow. Display settings never recreate or modify Draft bindings.
@@ -187,24 +197,20 @@ Remove that Chart, select a valid source, or turn off saving Charts.
 
 ### Live Monitors and data quality
 
-When enabled in Setup, **Live Monitors** appears immediately below Charts as a
-separate expandable framed section with matching inner cards. Charts and
-Live Monitors collapse independently; without any enabled Monitor, the section
-is hidden. Each monitor has a compact **Monitor info** section: numeric monitors
-describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe
-their bounded-byte buffer. Both operate independently of Capture. Numeric
+- When enabled in Setup, **Live Monitors** appears immediately below Charts as a separate expandable framed section with matching inner cards.
+- Charts and Live Monitors collapse independently; without any enabled Monitor, the section is hidden.
+- Each monitor has a compact **Monitor info** section: numeric monitors describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe their bounded-byte buffer. Both operate independently of Capture. Numeric
 
 monitors retain Line appearance, Hover and Zoom, and continue updating while
 Capture is OFF. Worker OFF stops updates; restarting a Worker clears its
 Monitor. It has no Chart Settings, Add/Remove, saved Chart, PNG, Dataset, Summary,
 CSV or XLSX, and consumes no Chart slot.
 
-Summary in Background Output shows Dataset
-count/min/max/average, status and quality for Meters. For Scopes, it shows
-valid/invalid counts and min/max/average **per Measurement field**. The Scopes
-Output Data table displays the selected fields and leaves invalid values blank,
-with the reason available on hover. **Output Data** uses pages of 100 rows.
-`no_loss_detected` describes the Tool's evidence, not a zero-loss guarantee.
+- Summary in Background Output shows Dataset count/min/max/average, status and quality for Meters.
+- For Scopes, it shows valid/invalid counts and min/max/average **per Measurement field**.
+- The Scopes Output Data table displays the selected fields and leaves invalid values blank, with the reason available on hover.
+- **Output Data** uses pages of 100 rows.
+- `no_loss_detected` describes the Tool's evidence, not a zero-loss guarantee.
 
 ### Data retention and access
 
@@ -216,25 +222,17 @@ assertions or ResultRows; use FG/BG Interaction Steps to obtain Background data.
 
 ## Background CSV and manual export
 
-**CSV Export → Stream Background CSV during Capture** is independent of
-foreground CSV. Choose All Backgrounds or one Background and its output folder.
-The default is `<application folder>/data`. For Scopes, **Scopes CSV columns**
-selects **Values + units** or **Values + units + validity + reason** before
-Run; the latter includes per-Measurement quality fields. Both formats retain
-blank values for invalid measurements rather than writing zero. Meters retains
-its existing five-column CSV. Each Capture creates a new CSV;
-Monitor-only operation creates none. Every enabled CSV destination follows the
-failure policy below and keeps any partial files.
+- **CSV Export → Stream Background CSV during Capture** is independent of foreground CSV. Choose All Backgrounds or one Background and its output folder. The default is `<application folder>/data`.
+- For Scopes, **Scopes CSV columns** selects **Values + units** or **Values + units + validity + reason** before Run; the latter includes per-Measurement quality fields.
+- Both formats retain blank values for invalid measurements rather than writing zero. Meters retains its existing five-column CSV.
+- Each Capture creates a new CSV; Monitor-only operation creates none.
+- Every enabled CSV destination follows the failure policy below and keeps any partial files.
 
-After the run, **Export Background** saves the selected or all Datasets as CSV
-or XLSX, including partial data from a failed run. When a Scopes Dataset is
-present, **Scopes export columns** lets each manual export choose the same
-two formats independently of the format used during streaming; captured memory
-data always retains `value`, `unit`, `valid` and `reason`. More than
-300,000 samples shows a warning. XLSX defaults to 300,000 samples per file; edit **Samples per
-XLSX file** from 1 to 1,048,575. Larger Datasets split into new files without
-truncation. Export names avoid overwriting streaming or previous manual files.
-No Capture OFF or run completion automatically performs manual export.
+- After the run, **Export Background** saves the selected or all Datasets as CSV or XLSX, including partial data from a failed run.
+- When a Scopes Dataset is present, **Scopes export columns** lets each manual export choose the same two formats independently of the format used during streaming; captured memory data always retains `value`, `unit`, `valid` and `reason`. More than 300,000 samples shows a warning.
+- XLSX defaults to 300,000 samples per file; edit **Samples per XLSX file** from 1 to 1,048,575. Larger Datasets split into new files without truncation.
+- Export names avoid overwriting streaming or previous manual files.
+- No Capture OFF or run completion automatically performs manual export.
 
 ## Foreground Streaming CSV
 

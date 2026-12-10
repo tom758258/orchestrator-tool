@@ -32,13 +32,11 @@ The current template requires explicit FG/BG Buffer settings even when disabled.
 
 ## Language and appearance
 
-The globe button near **Appearance** shows **English** or **繁體中文**. Click it
-once to switch the entire Desktop immediately without losing your edits, run, or
-results. Your choice is remembered on this computer. On first launch, Traditional
-Chinese WebView languages (`zh-TW` or `zh-Hant`) select Traditional Chinese;
-other languages use English. Language and appearance are independent preferences
-and are not saved in Templates or exported data. Names and values you enter,
-technical identifiers, and original diagnostic details retain their contents.
+- The globe button near **Appearance** shows **English** or **繁體中文**.
+- Click it once to switch the entire Desktop immediately without losing your edits, run, or results. Your choice is remembered on this computer.
+- On first launch, Traditional Chinese WebView languages (`zh-TW` or `zh-Hant`) select Traditional Chinese; other languages use English.
+- Language and appearance are independent preferences and are not saved in Templates or exported data.
+- Names and values you enter, technical identifiers, and original diagnostic details retain their contents.
 
 **Help** opens the offline guide in the current Desktop language. After changing
 language or appearance, click **Help** again to update its existing window.

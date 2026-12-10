@@ -74,29 +74,28 @@ Meters 的 **Measurement Setup** 預設展開，可用 **− / +** 隱藏或顯�
 
 取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。
 
-Measurement 欄位會固定顯示；不適用的欄位會 disabled。實際 model capability 與 numeric
-limits 仍由 external meters-tool 最終驗證；Desktop 不會重新建立它的
-capability database。Simulation 會使用 meter simulator profile 的 capability，
-不會受已保存的 Live meter identity 影響；Live 才使用已保存的 identity。
+- Measurement 欄位會固定顯示；不適用的欄位會 disabled。
+- 實際 model capability 與 numeric limits 仍由 external meters-tool 最終驗證；Desktop 不會重新建立它的 capability database。
+- Simulation 會使用 meter simulator profile 的 capability， 不會受已保存的 Live meter identity 影響；Live 才使用已保存的 identity。
 
 ### 警告：Custom 量測可能遺失資料
 
-在 Custom 模式勾選 **Allow Buffer Overflow Risk**，表示明確接受可能無法恢復的
-資料遺失。勾選後即會顯示 **High Buffer Overflow Risk Accepted**，即使預期筆數
-未超限或尚未取得能力資料也一樣。只要擷取速度超過 Worker 排空讀值記憶體的速度，
-就可能遺失 Samples；較低 NPLC 可能提高此風險。反之，即使預期筆數超過容量，
-只要及時排空，仍可能完整取得資料。預期超限本身不代表已發生 Overflow。
+- 在 Custom 模式勾選 **Allow Buffer Overflow Risk**，表示明確接受可能無法恢復的 資料遺失。
+- 勾選後即會顯示 **High Buffer Overflow Risk Accepted**，即使預期筆數 未超限或尚未取得能力資料也一樣。
+- 只要擷取速度超過 Worker 排空讀值記憶體的速度， 就可能遺失 Samples；較低 NPLC 可能提高此風險。
+- 反之，即使預期筆數超過容量， 只要及時排空，仍可能完整取得資料。
+- 預期超限本身不代表已發生 Overflow。
 
-有限 Custom 擷取若遺失 Samples，即使所有預定 Trigger 已完成，Worker 仍可能
-持續等待不足的 Samples，無法自然結束。這不一定代表程式已無法回應：Worker
-仍可能接受既有 Workflow 或 Worker Stop 控制。請依需要使用這些控制結束作業；
-Stop 無法恢復已遺失的資料。這些警告適用於 Simulation 與 Live。持續等待的現象
-已在 Simulation 重現，尚未確認實體儀器是否有相同行為。
+- 有限 Custom 擷取若遺失 Samples，即使所有預定 Trigger 已完成，Worker 仍可能 持續等待不足的 Samples，無法自然結束。
+- 這不一定代表程式已無法回應：Worker 仍可能接受既有 Workflow 或 Worker Stop 控制。
+- 請依需要使用這些控制結束作業； Stop 無法恢復已遺失的資料。
+- 這些警告適用於 Simulation 與 Live。
+- 持續等待的現象 已在 Simulation 重現，尚未確認實體儀器是否有相同行為。
 
-`summary.ok=true` 或 Process Exit Code 0 都不保證取得全部預期讀值。請一起核對
-**Captured**、**Expected Readings**、**Stop Reason** 與 **Data Integrity**。
-Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立的監測
-控制項。沒有監測結果時，未偵測到 Overflow 不能作為沒有資料遺失的證據。
+- `summary.ok=true` 或 Process Exit Code 0 都不保證取得全部預期讀值。
+- 請一起核對 **Captured**、**Expected Readings**、**Stop Reason** 與 **Data Integrity**。
+- Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立的監測 控制項。
+- 沒有監測結果時，未偵測到 Overflow 不能作為沒有資料遺失的證據。
 
 ## 設定實體儀器連線
 
@@ -116,7 +115,12 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 
 ### VISA Backend 與未儲存的設定
 
-Electronic Load 固定使用 System VISA。使用更新版 Electronic Load 執行檔時，列出資源會同時掃描 USB 與 ASRL INSTR 有回應的設備；舊版執行檔僅掃描 USB。僅掃描已授權的連接埠。儲存資源時會重新識別所選設備。
+Electronic Load 固定使用 System VISA。
+
+- **列出資源（List Resources）**：新版執行檔合併搜尋 USB 與 ASRL INSTR 有回應的設備；舊版僅搜尋 USB。
+- 即使編輯模式為模擬，此手動搜尋仍向真實連接埠送出識別查詢。請確認所有候選連接埠均已獲授權。
+- 搜尋若未完整完成，已取得的結果仍會保留，並顯示相關提示或錯誤。必要時可手動輸入已知且已獲授權的位址。
+- **儲存資源（Save Resource）**：重新識別所選受支援的設備後保存。
 
 每個 Meters、Powers、Scopes 實例可獨立選擇 **System VISA**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **List Resources**。
 
@@ -134,11 +138,12 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 
 ### 讀取並排空錯誤佇列（Read & Drain Errors）
 
-展開 Powers、Meters 或 Scopes 實例的 **即時裝置（Live Device）**，在
-**錯誤佇列** 按下 **讀取並排空錯誤佇列**。Meters 需要支援 `read-errors` 命令的 CLI。
-Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。若在同一路徑更換 Meters 執行檔，
-請在 **工具（Tools）** 選擇 **重新整理（Refresh）**，重新確認支援。Live 模式下，
-請選取並儲存搜尋到的 Scopes 資源，以便 Desktop 確認型號支援。
+- 展開 Meters、Powers、Scopes 或 Electronic Load 實例的 **即時裝置（Live Device）**，在 **錯誤佇列** 按下 **讀取並排空錯誤佇列**。
+- Meters 需要支援 `read-errors` 命令的 CLI。
+- Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。
+- 若在同一路徑更換 Meters 執行檔， 請在 **工具（Tools）** 選擇 **重新整理（Refresh）**，重新確認支援。
+- Live 模式下， 請選取並儲存搜尋到的 Scopes 資源，以便 Desktop 確認型號支援。
+- Electronic Load 的實機診斷也需要已儲存且識別成功的受支援資源。
 
 - **Simulation** 使用對應 Tool 的模擬器，結果顯示 **NO HARDWARE I/O**。
 - **Live** 使用已儲存的 Live Resource 及 VISA Backend，即使 Resource 欄位目前
@@ -148,7 +153,7 @@ Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。若在同一路�
 從 Workflow 啟動到停止與收尾完成，所有實例的按鈕都會停用。此診斷須手動操作，
 結果僅顯示於 Setup。
 
-結果依讀取順序顯示原始錯誤代碼及訊息。
+結果依讀取順序顯示原始錯誤代碼及訊息。Electronic Load 使用一次排空請求，最多讀取 20 次（包含最後確認為空的讀取），並保留可取得的部分結果。
 
 | 結果 | 意義 |
 | --- | --- |
@@ -176,14 +181,13 @@ Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。若在同一路�
 
 ### 清除與儲存設定
 
-數值欄位留白或選擇 **Unchanged** 表示保留儀器原有設定，不會寫入 Template。
-只保存有設定的通道與欄位。開啟既有 Protection Setup 時，核取方塊會自動勾選。
-清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup，
-取消勾選 **Use Protection Setup** 並停用欄位。取消勾選也會清除整個 Protection
-Setup，所有欄位回到 Unchanged。通道列仍依 capability 顯示，不提供新增或移除
-channel 的控制項。Protection Setup 與 Device Status 表格的 **Channel** 欄只顯示
-通道數字；確認訊息與 clear plan 使用 **Channel 1**。Workflow Sequence 的 compact
-summary 保留 **CH1**。
+- 數值欄位留白或選擇 **Unchanged** 表示保留儀器原有設定，不會寫入 Template。 只保存有設定的通道與欄位。
+- 開啟既有 Protection Setup 時，核取方塊會自動勾選。
+- 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup， 取消勾選 **Use Protection Setup** 並停用欄位。
+- 取消勾選也會清除整個 Protection Setup，所有欄位回到 Unchanged。
+- 通道列仍依 capability 顯示，不提供新增或移除 channel 的控制項。
+- Protection Setup 與 Device Status 表格的 **Channel** 欄只顯示 通道數字；確認訊息與 clear plan 使用 **Channel 1**。
+- Workflow Sequence 的 compact summary 保留 **CH1**。
 
 ### 保護設定執行順序
 
@@ -215,7 +219,9 @@ Meters 直流電流使用 **10 A terminal** 時，還須確認實體導線接在
 
 在 Simulation 按 Refresh Status，會啟動已設定的 powers-tool 模擬 Worker，不需 Live Resource。沒有操作執行中時，每個模擬器支援的通道皆可使用 **Generate Clear Plan...**，不要求保護已觸發。
 
-確認後，程式送出模擬 Safe-Off All 及所選通道的 `clear-protection`，直接關閉 Worker，不重新讀取狀態。結果顯示 **PLAN GENERATED · SIMULATION** 與 **NO HARDWARE I/O**。**Show Plan** 顯示目標通道、先關閉輸出、清除保護、輸出維持關閉及無硬體 I/O；不顯示原始 JSON 或儀器指令，也不會改變真實保護狀態。
+- 確認後，程式送出模擬 Safe-Off All 及所選通道的 `clear-protection`，直接關閉 Worker，不重新讀取狀態。
+- 結果顯示 **PLAN GENERATED · SIMULATION** 與 **NO HARDWARE I/O**。
+- **Show Plan** 顯示目標通道、先關閉輸出、清除保護、輸出維持關閉及無硬體 I/O；不顯示原始 JSON 或儀器指令，也不會改變真實保護狀態。
 
 ### 真實硬體：讀取及清除保護
 
@@ -230,14 +236,13 @@ Meters 直流電流使用 **10 A terminal** 時，還須確認實體導線接在
 
 ## Scopes：示波器設定
 
-Scopes Setup 為選用設定。新的 instance 所有欄位都是 **Unchanged**。
-**Acquisition Setup** 與 **Channel Configuration** 預設收合，可分別使用標題旁的
-**+ / −** 獨立操作。收合會保留設定，Live Resource 維持在兩個群組之外。
-**擷取類型（Acquisition Type）** 可選 **一般（Normal）**、**平均（Average）**、
-**高解析度（High Resolution）** 或 **峰值偵測（Peak）**；只有選擇 **平均（Average）**
-時才能編輯 Average Count。各通道列提供 Input Coupling、Probe Ratio、Bandwidth
-Limit、Waveform Invert 與 Channel Units。只保存、套用及回讀明確指定的值；留白或選擇
-Unchanged 不會送出命令。
+- Scopes Setup 為選用設定。
+- 新的 instance 所有欄位都是 **Unchanged**。
+- **Acquisition Setup** 與 **Channel Configuration** 預設收合，可分別使用標題旁的 **+ / −** 獨立操作。
+- 收合會保留設定，Live Resource 維持在兩個群組之外。
+- **擷取類型（Acquisition Type）** 可選 **一般（Normal）**、**平均（Average）**、 **高解析度（High Resolution）** 或 **峰值偵測（Peak）**；只有選擇 **平均（Average）** 時才能編輯 Average Count。
+- 各通道列提供 Input Coupling、Probe Ratio、Bandwidth Limit、Waveform Invert 與 Channel Units。
+- 只保存、套用及回讀明確指定的值；留白或選擇 Unchanged 不會送出命令。
 
 ### 設定項目對照
 
@@ -255,14 +260,15 @@ Acquisition Setup 包含前兩項；Channel Configuration 按通道設定其餘�
 
 ### 型號、回讀確認及錯誤
 
-控制項使用 Scopes 提供的離線 capabilities。Simulation 使用 Scopes 預設的
-Keysight DSOX4024A profile；Live 使用所選 Resource 一起保存的 canonical model ID。
-資訊未知或不可取得時，會停用新的設定並顯示原因。不支援的欄位仍顯示但反灰；
-切換型號會保留既有值。實際型號支援與儀器限制由 Scopes 在套用 Setup 時驗證。
-回讀失敗、缺少資料或與要求的值不符時，執行結果會顯示 Setup FAIL。錯誤會指出 instance，
-若為通道設定也會指出 channel。Setup 成功後才會開始執行 Workflow Step。
-例如將通道 2 的 Waveform Invert 設為 On，其餘維持 Unchanged，Setup 會先回讀確認通道 2
-已反相，再開始 Workflow。
+- 控制項使用 Scopes 提供的離線 capabilities。
+- Simulation 使用 Scopes 預設的 Keysight DSOX4024A profile；Live 使用所選 Resource 一起保存的 canonical model ID。
+- 資訊未知或不可取得時，會停用新的設定並顯示原因。
+- 不支援的欄位仍顯示但反灰； 切換型號會保留既有值。
+- 實際型號支援與儀器限制由 Scopes 在套用 Setup 時驗證。
+- 回讀失敗、缺少資料或與要求的值不符時，執行結果會顯示 Setup FAIL。
+- 錯誤會指出 instance， 若為通道設定也會指出 channel。
+- Setup 成功後才會開始執行 Workflow Step。
+- 例如將通道 2 的 Waveform Invert 設為 On，其餘維持 Unchanged，Setup 會先回讀確認通道 2 已反相，再開始 Workflow。
 
 ## Serial：通訊設定
 
@@ -280,3 +286,40 @@ Keysight DSOX4024A profile；Live 使用所選 Resource 一起保存的 canonica
 | TCP | I/O Timeout (ms) | 通訊 I/O 逾時，正整數；預設顯示 1000。 |
 
 UART 參數應與設備一致；TCP 不提供探索，模擬不需要 Host 或 Port。詳細接收完成條件及逾時規則見 [Serial 步驟](../steps/serial.zh-TW.md)。
+
+## Electronic Load：保護與輔助設定
+
+新增 Electronic Load 工具實例後，可分別展開預設收合的 **保護設定（Protection Setup）** 與 **輔助設定（Auxiliary Setup）**。即時裝置（Live Device）是獨立區塊。收合不會清空設定，工具實例摘要顯示已配置的保護、平均次數與 VON。
+
+### Electronic Load 保護設定
+
+| 欄位 | 用途 |
+| --- | --- |
+| 軟體過電流保護（Software overcurrent protection） | 選擇是否啟用，或保留原設定 |
+| 軟體電流上限／延遲（Software current limit / delay） | 設定電流限制與延遲 |
+| 軟體功率上限／延遲（Software power limit / delay） | 設定功率限制與延遲 |
+| 硬體功率上限（Hardware power limit） | 設定硬體功率限制 |
+
+僅在執行開始時套用已填寫且適用的欄位；留空或保留原設定不會改變設備原有值。依目前型號支援的欄位與範圍設定。
+
+| 手動操作 | 行為 |
+| --- | --- |
+| 保護狀態（Protection Status） | 查看保護設定與目前作用中的保護條件 |
+| 清除保護（Clear Protection） | 需明確確認且負載輸入為 OFF；結果顯示 Input 與保護條件 |
+
+### Electronic Load 輔助設定
+
+| 設定 | 用途及限制 |
+| --- | --- |
+| 平均次數（Average count） | 在執行開始時套用整數；遵守畫面顯示的型號範圍，留空則保留設備原設定 |
+| 執行前套用 VON（Apply VON at Run setup） | 啟用後設定 VON 閾值（VON threshold）與 VON 鎖定（VON latch）；未設定則保留設備原值 |
+| 平均次數狀態（Average Status） | 讀取目前平均次數，不更新範本 |
+| VON 狀態（VON Status） | 讀取目前 VON 設定，不更新範本 |
+
+> **限制：** 實機 VON 要求 Fixed CC，且 Input、Short、Transient、Timer 皆為 OFF。
+
+手動查詢或清除在模擬模式下各使用新的模擬器；範本中的寫入設定在執行開始時套用。實機手動操作前須先儲存識別成功的資源。讀取並排空錯誤請參閱本章共用說明。
+
+Electronic Load 目前僅支援前景步驟；Slow Rise、Input Timer 控制及背景擷取不在整合範圍。
+
+執行前及結束後的安全規則請參閱[模擬與真實硬體執行](execution.zh-TW.md)；步驟參數與範例請參閱 [Electronic Load 步驟](../steps/electronicload.zh-TW.md)。

@@ -13,7 +13,9 @@ The Windows release provides two user-facing executables:
 | `orchestrator-tool.exe` | CLI engineering diagnostics: environment, external EXEs, manifests and supported Worker checks. |
 | `Orchestrator Tool.exe` | Desktop: author and run Workflows; inspect and export results. |
 
-For ordinary operation, open `Orchestrator Tool.exe`; there is no need to start the CLI first. Start `Orchestrator Tool.exe` and select **Help** in the upper-right corner for offline guidance. To open the CLI guide from Windows PowerShell, use `.\orchestrator-tool.exe user-guide --lang en`. The Windows build places both programs in `dist/windows-x64/`; install external Tool EXEs separately.
+- Desktop: open `Orchestrator Tool.exe` directly; no CLI launch is needed. Select **Help** in the upper-right corner for offline guidance.
+- CLI guide: run `.\orchestrator-tool.exe user-guide --lang en` in Windows PowerShell.
+- The Windows build places both EXEs in `dist/windows-x64/`; install external Tool EXEs separately.
 
 ## Guide Chapters
 
@@ -33,9 +35,9 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Workflow Steps](steps/workflow.md), including String Process, Byte Process fixed-string editing, and Array Process
 - [Meters Steps](steps/meters.md)
 - [Powers Steps](steps/powers.md)
-- [Scopes Actions](steps/scopes.md)
-- [Electronic Load Actions](steps/electronicload.md) — common resource controls and Workflow action reference.
-- [Serial Background RX and Actions](steps/serial.md)
+- [Scopes Steps](steps/scopes.md)
+- [Serial Steps](steps/serial.md)
+- [Electronic Load Steps](steps/electronicload.md)
 
 ### Advanced acquisition
 

@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Scopes 動作</title>
+  <title>Scopes 步驟</title>
   <script>
     (() => {
       const query = new URLSearchParams(location.search).get('theme');
@@ -35,9 +35,9 @@
 <a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
 <a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
-<a class="help-page" href="steps-scopes.zh-TW.html" aria-current="page">Scopes 動作</a>
-<a class="help-page" href="steps-electronicload.zh-TW.html">電子負載動作</a>
-<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html" aria-current="page">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
 <a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
@@ -51,8 +51,9 @@
     <nav id="toc" aria-labelledby="toc-title"></nav>
   </aside>
   <main class="help-content" id="help-content">
-<h1>Scopes 動作</h1>
+<h1>Scopes 步驟</h1>
 <h2 id="scopes-步驟總覽">Scopes 步驟總覽</h2>
+<p>Scopes 支援前景模擬與真實硬體步驟，以及唯讀背景數值量測。先在 Tools 設定執行檔、於 Setup 新增實例；設定與連線請參閱 <a href="guide-tool-setup.zh-TW.html">Tool Setup</a>，背景量測請參閱<a href="guide-background-streaming.zh-TW.html">背景擷取</a>。</p>
 <table>
 <thead>
 <tr>
@@ -63,57 +64,57 @@
 </thead>
 <tbody>
 <tr>
-<td>Channel Display</td>
+<td>示波器通道顯示（Scope Channel Display）</td>
 <td>Channel、On／Off</td>
 <td>設定並回讀確認通道顯示；例如開啟 CH1。</td>
 </tr>
 <tr>
-<td>Channel Scale</td>
+<td>示波器通道刻度（Scope Channel Scale）</td>
 <td>Channel、V/div</td>
 <td>設定垂直刻度並回讀；例如 CH1、1 V/div。</td>
 </tr>
 <tr>
-<td>Channel Offset</td>
+<td>示波器通道偏移（Scope Channel Offset）</td>
 <td>Channel、V</td>
 <td>設定垂直偏移並回讀；例如 CH1、0 V。</td>
 </tr>
 <tr>
-<td>Horizontal Scale</td>
+<td>示波器水平軸刻度（Scope Horizontal Scale）</td>
 <td>s/div</td>
 <td>設定時間刻度並回讀；例如 0.001 s/div。</td>
 </tr>
 <tr>
-<td>Horizontal Position</td>
+<td>示波器水平軸位置（Scope Horizontal Position）</td>
 <td>s</td>
 <td>設定水平位置並回讀；例如 0 s。</td>
 </tr>
 <tr>
-<td>Edge Trigger</td>
+<td>示波器邊緣觸發（Scope Edge Trigger）</td>
 <td>Source Channel、Slope、Level</td>
 <td>設定並回讀觸發條件；例如 CH1、Positive、0 V。</td>
 </tr>
 <tr>
-<td>Single Wait</td>
+<td>示波器單次觸發等待（Scope Single Wait）</td>
 <td>Trigger Timeout、Poll Interval</td>
 <td>回傳觸發結果；逾時可由 Timed Out 判斷。</td>
 </tr>
 <tr>
-<td>Measure</td>
+<td>示波器量測（Scope Measure）</td>
 <td>Channel、Measurement Item</td>
 <td>回傳 Value、Unit、Channel、Item、Valid；例如 CH1、Vp-p。</td>
 </tr>
 <tr>
-<td>Capture</td>
+<td>示波器擷取（Scope Capture）</td>
 <td>Channels、Points</td>
 <td>儲存波形 CSV 和 metadata JSON；例如選 CH1 與支援的取樣點數。</td>
 </tr>
 <tr>
-<td>Screenshot</td>
+<td>示波器螢幕截圖（Scope Screenshot）</td>
 <td>Image Format</td>
 <td>儲存示波器畫面；例如選支援的 PNG。</td>
 </tr>
 <tr>
-<td>AutoScale</td>
+<td>示波器自動調整（Scope AutoScale）</td>
 <td>Source Channels、Acquire Mode、Channels Mode（選用）</td>
 <td>等待自動調整完成；僅支援指定 Keysight 型號。</td>
 </tr>
@@ -121,88 +122,106 @@
 </table>
 <p>上述設定值只是模擬操作示例，不是實體儀器的推薦值。先選擇目標 Scopes 實例；通道、型號支援及參數限制見下文。設定步驟回讀不符會失敗；儀器或 Worker 錯誤也會使步驟失敗。Single Wait 的正常逾時及 Measure 的有效性例外另見各節。</p>
 <h3 id="設定值來源">設定值來源</h3>
-<p>Scopes 群組提供 Channel Display、Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、
-Horizontal Position（示波器水平軸位置）、Edge Trigger、Measure、Capture、Screenshot 與 AutoScale。
-Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、Horizontal Position（示波器水平軸位置）與 Edge Trigger Level
-只允許數值 <strong>Fixed value</strong>、<strong>Variable</strong> 或 <strong>Calculation</strong> 設定值。
-Calculation 的運算元只允許固定數值或變數，運算子只允許 Add、Subtract、Multiply
-或 Divide。Template 也會驗證這些限制；一般 Output、Set Variable、Assert 與 While
-仍保有原有來源能力。Measure 的 Value、Unit、Channel 與 Item 可供 Output 或 Assert 使用。
-這五個 Scopes 設定值皆為必填，須提供固定數值或 binding。</p>
+<ul>
+<li>Scopes 群組提供 Channel Display、Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、 Horizontal Position（示波器水平軸位置）、Edge Trigger、Measure、Capture、Screenshot 與 AutoScale。</li>
+<li>Channel Scale、Channel Offset、Horizontal Scale（示波器水平軸刻度）、Horizontal Position（示波器水平軸位置）與 Edge Trigger Level 只允許數值 <strong>Fixed value</strong>、<strong>Variable</strong> 或 <strong>Calculation</strong> 設定值。</li>
+<li>Calculation 的運算元只允許固定數值或變數，運算子只允許 Add、Subtract、Multiply 或 Divide。</li>
+<li>Template 也會驗證這些限制；一般 Output、Set Variable、Assert 與 While 仍保有原有來源能力。</li>
+<li>Measure 的 Value、Unit、Channel 與 Item 可供 Output 或 Assert 使用。</li>
+<li>這五個 Scopes 設定值皆為必填，須提供固定數值或 binding。</li>
+</ul>
 <h3 id="設定後回讀確認">設定後回讀確認</h3>
-<p>Channel Display、Channel Scale、Channel Offset、Horizontal Scale、Horizontal Position
-與 Edge Trigger 會在套用設定後回讀。回讀失敗、缺少資料或超出容差時，Step 會回報 FAIL。
-若值不符，錯誤會顯示要求值、回讀值及適用的數值容差。驗證成功時，Result 取自原始 Set 命令。
-Set 與 Query 各自使用既有 Timeout。</p>
+<ul>
+<li>Channel Display、Channel Scale、Channel Offset、Horizontal Scale、Horizontal Position 與 Edge Trigger 會在套用設定後回讀。</li>
+<li>回讀失敗、缺少資料或超出容差時，Step 會回報 FAIL。</li>
+<li>若值不符，錯誤會顯示要求值、回讀值及適用的數值容差。</li>
+<li>驗證成功時，Result 取自原始 Set 命令。</li>
+<li>Set 與 Query 各自使用既有 Timeout。</li>
+</ul>
 <p>TDS2024B 與 TBS1052B 的 Edge Trigger Level 採用 ±0.05 V 絕對容差，設定值接近零時也適用。
 例如設定 1.00 V 時，回讀 1.04 V 會通過，回讀 1.06 V 會失敗。Source Channel 與 Slope
 仍須完全一致。</p>
-<h2 id="scope-measure量測與有效性">Scope Measure：量測與有效性</h2>
-<p>Foreground Measure 另提供 Valid（<code>/valid</code>）供 IF／ELSE 判斷。取得有效數值時為
-<code>true</code>；僅在確認是無效量測 sentinel、且儀器狀態正常時，Step 仍會成功完成並回傳
-<code>/valid</code> = <code>false</code>、<code>/value</code> = <code>null</code>。在 IF／ELSE 選 Previous step result →
-Valid，與 Boolean false 比較。其他無效回應、儀器或 Worker 錯誤以及取消仍會使
-Step 失敗。無效量測不代表儀器完全沒有波形，Orchestrator 也不會自動重試。</p>
+<h2 id="示波器量測scope-measure量測與有效性">示波器量測（Scope Measure）：量測與有效性</h2>
+<ul>
+<li>Foreground Measure 另提供 Valid（<code>/valid</code>）供 IF／ELSE 判斷。</li>
+<li>取得有效數值時為 <code>true</code>；僅在確認是無效量測 sentinel、且儀器狀態正常時，Step 仍會成功完成並回傳 <code>/valid</code> = <code>false</code>、<code>/value</code> = <code>null</code>。</li>
+<li>在 IF／ELSE 選 Previous step result → Valid，與 Boolean false 比較。</li>
+<li>其他無效回應、儀器或 Worker 錯誤以及取消仍會使 Step 失敗。</li>
+<li>無效量測不代表儀器完全沒有波形，Orchestrator 也不會自動重試。</li>
+</ul>
 <h3 id="型號支援的選項">型號支援的選項</h3>
-<p><strong>Measurement Item</strong>、Trigger <strong>Slope</strong> 與 Capture <strong>Points</strong> 都是依目前 Scopes
-Capabilities 提供的固定下拉選單。量測項目與斜率儲存 canonical 字串；Measurement Item
-顯示時將第一個英文字母大寫，<code>vpp</code> 顯示為 <strong>Vp-p</strong>，儲存值仍為 <code>vpp</code>。Points 儲存
-數字，不能使用 binding。Simulation 使用預設型號；Live 使用目標的 canonical model ID。
-切換模式、型號、目標 instance 或執行檔會重新載入選項。載入中、Capabilities 無法取得
-或清單為空時會停用選擇。設定不合法或無法確認時，必須明確重新選擇；選項不會自動改寫
-已儲存值。最終型號支援仍由 Scopes 驗證。
-Job 排入佇列後，要等 Scopes 回報 terminal result 才算完成。</p>
-<h2 id="scope-single-wait單次觸發">Scope Single Wait：單次觸發</h2>
-<p><strong>Scope Single Wait（單次觸發等待）</strong> 啟動單次擷取，並在有限時間內等待觸發完成。
-<strong>Trigger Timeout (ms)</strong> 預設為 <strong>5000</strong>，<strong>Poll Interval (ms)</strong> 預設為 <strong>100</strong>；
-兩者只能是固定正整數，且 Poll Interval 不可大於 Trigger Timeout。
-此 Action 不提供 Force Trigger 選項。已確認的正常觸發逾時會作為成功 Step，
-可利用 <code>/outcome</code> = <code>timeout</code> 或 <code>/timed_out</code> = <code>true</code> 進行既有的 IF／ELSE 判斷。
-儀器、Worker 或取消等真正錯誤仍使 Step 失敗。觸發逾時不代表擷取成功，
-Orchestrator 也不會自動強制觸發、停止擷取或重設儀器。</p>
+<ul>
+<li><strong>Measurement Item</strong>、Trigger <strong>Slope</strong> 與 Capture <strong>Points</strong> 都是依目前 Scopes Capabilities 提供的固定下拉選單。</li>
+<li>量測項目與斜率儲存 canonical 字串；Measurement Item 顯示時將第一個英文字母大寫，<code>vpp</code> 顯示為 <strong>Vp-p</strong>，儲存值仍為 <code>vpp</code>。</li>
+<li>Points 儲存 數字，不能使用 binding。</li>
+<li>Simulation 使用預設型號；Live 使用目標的 canonical model ID。</li>
+<li>切換模式、型號、目標 instance 或執行檔會重新載入選項。</li>
+<li>載入中、Capabilities 無法取得 或清單為空時會停用選擇。</li>
+<li>設定不合法或無法確認時，必須明確重新選擇；選項不會自動改寫 已儲存值。 最終型號支援仍由 Scopes 驗證。</li>
+<li>Job 排入佇列後，要等 Scopes 回報 terminal result 才算完成。</li>
+</ul>
+<h2 id="示波器單次觸發等待scope-single-wait">示波器單次觸發等待（Scope Single Wait）</h2>
+<ul>
+<li><strong>Scope Single Wait（單次觸發等待）</strong> 啟動單次擷取，並在有限時間內等待觸發完成。</li>
+<li><strong>Trigger Timeout (ms)</strong> 預設為 <strong>5000</strong>，<strong>Poll Interval (ms)</strong> 預設為 <strong>100</strong>； 兩者只能是固定正整數，且 Poll Interval 不可大於 Trigger Timeout。</li>
+<li>此步驟不提供 Force Trigger 選項。</li>
+<li>已確認的正常觸發逾時會作為成功 Step， 可利用 <code>/outcome</code> = <code>timeout</code> 或 <code>/timed_out</code> = <code>true</code> 進行既有的 IF／ELSE 判斷。</li>
+<li>儀器、Worker 或取消等真正錯誤仍使 Step 失敗。</li>
+<li>觸發逾時不代表擷取成功， Orchestrator 也不會自動強制觸發、停止擷取或重設儀器。</li>
+</ul>
 <p>選取 Single Wait 的 Result 欄位後，會顯示資料型別與比較值：Outcome 是 String（natural＝正常完成觸發，timeout＝等待逾時）；Timed Out 與 Capture Allowed 是 Boolean（true 或 false）。IF／ELSE 的另一側請選相同型別；選取欄位不會自動修改比較值。</p>
 <h2 id="選擇通道_1">選擇通道</h2>
-<p>Channel Display、Channel Scale、Channel Offset 與 Measure 使用固定的 <strong>Channel</strong>
-下拉選單；Edge Trigger 使用 <strong>Source Channel</strong>。選項依 Scopes 離線 Capabilities
-顯示為 <strong>CH1</strong>、<strong>CH2</strong> 等。Simulation 使用模擬器通道；Live 使用目標 instance
-已識別的型號。切換模式、目標 instance、Live 型號或 Scopes 執行檔時，會重新載入選項。
-載入中、缺少 Live 型號、查詢失敗或沒有支援通道時，會停用新的固定選擇並顯示提示。
-已儲存但不支援的值仍會顯示，儲存與重新載入時也會保留。既有 Channel binding
-會保留並顯示提示；只有明確選擇支援的固定通道，才會取代原值並移除該 binding。
-其他 bindings 保持不變。</p>
-<h2 id="scope-capture選擇擷取通道">Scope Capture：選擇擷取通道</h2>
-<p>Capture 的 <strong>Channels</strong> 使用依 Capabilities 提供的 <strong>CH1</strong>、<strong>CH2</strong> 等核取方塊。
-可選擇一個或多個通道，最後一個已選通道無法取消勾選。已儲存但不支援的通道或
-無效舊值會保留並顯示提示，所有核取方塊顯示為未勾選；勾選支援通道後，才以有效
-選擇取代原資料。既有 Channel binding 同樣保留，直到明確選擇固定通道才會取代。
-載入 Capabilities 或切換型號不會自動改寫已儲存通道。</p>
-<h2 id="scope-autoscale自動調整">Scope AutoScale：自動調整</h2>
-<p><strong>Scope AutoScale</strong> 僅支援 Keysight 的 Foreground Step（DSOX2004A、DSOX3024A、DSOX4024A、DSOX4034A）。
-Source Channels、Acquire Mode（Normal／Current）及 Channels Mode（All／Displayed）均為選填；
-未指定的項目不會傳給 Scopes Tool，取消全部 Source Channels 勾選即省略此參數。
-AutoScale 可能改變通道顯示與刻度、Timebase、Trigger 等儀器狀態；Orchestrator 不會自動還原。
-使用 Background Measure Streaming 時，應在 Worker ON 前完成必要的 Scopes Setup；
-Streaming 啟動後不能在同一 Worker 執行 AutoScale。Step 必須等 Async Job 完成才算成功；
-若指定來源命令遭拒，Scopes Tool 可能回報改用不指定來源的 AutoScale Fallback。
-Simulation 僅驗證命令流程，不代表已完成真實波形縮放。</p>
-<h2 id="scope-screenshot圖片格式">Scope Screenshot：圖片格式</h2>
+<ul>
+<li>Channel Display、Channel Scale、Channel Offset 與 Measure 使用固定的 <strong>Channel</strong> 下拉選單；Edge Trigger 使用 <strong>Source Channel</strong>。</li>
+<li>選項依 Scopes 離線 Capabilities 顯示為 <strong>CH1</strong>、<strong>CH2</strong> 等。</li>
+<li>Simulation 使用模擬器通道；Live 使用目標 instance 已識別的型號。</li>
+<li>切換模式、目標 instance、Live 型號或 Scopes 執行檔時，會重新載入選項。</li>
+<li>載入中、缺少 Live 型號、查詢失敗或沒有支援通道時，會停用新的固定選擇並顯示提示。</li>
+<li>已儲存但不支援的值仍會顯示，儲存與重新載入時也會保留。</li>
+<li>既有 Channel binding 會保留並顯示提示；只有明確選擇支援的固定通道，才會取代原值並移除該 binding。 其他 bindings 保持不變。</li>
+</ul>
+<h2 id="示波器擷取scope-capture選擇擷取通道">示波器擷取（Scope Capture）：選擇擷取通道</h2>
+<ul>
+<li>Capture 的 <strong>Channels</strong> 使用依 Capabilities 提供的 <strong>CH1</strong>、<strong>CH2</strong> 等核取方塊。</li>
+<li>可選擇一個或多個通道，最後一個已選通道無法取消勾選。</li>
+<li>已儲存但不支援的通道或 無效舊值會保留並顯示提示，所有核取方塊顯示為未勾選；勾選支援通道後，才以有效 選擇取代原資料。</li>
+<li>既有 Channel binding 同樣保留，直到明確選擇固定通道才會取代。</li>
+<li>載入 Capabilities 或切換型號不會自動改寫已儲存通道。</li>
+</ul>
+<h2 id="示波器自動調整scope-autoscale">示波器自動調整（Scope AutoScale）</h2>
+<ul>
+<li><strong>Scope AutoScale</strong> 僅支援 Keysight 的 Foreground Step（DSOX2004A、DSOX3024A、DSOX4024A、DSOX4034A）。</li>
+<li>Source Channels、Acquire Mode（Normal／Current）及 Channels Mode（All／Displayed）均為選填； 未指定的項目不會傳給 Scopes Tool，取消全部 Source Channels 勾選即省略此參數。</li>
+<li>AutoScale 可能改變通道顯示與刻度、Timebase、Trigger 等儀器狀態；Orchestrator 不會自動還原。</li>
+<li>使用 Background Measure Streaming 時，應在 Worker ON 前完成必要的 Scopes Setup； Streaming 啟動後不能在同一 Worker 執行 AutoScale。</li>
+<li>Step 必須等 Async Job 完成才算成功； 若指定來源命令遭拒，Scopes Tool 可能回報改用不指定來源的 AutoScale Fallback。</li>
+<li>Simulation 僅驗證命令流程，不代表已完成真實波形縮放。</li>
+</ul>
+<h2 id="示波器螢幕截圖scope-screenshot圖片格式">示波器螢幕截圖（Scope Screenshot）：圖片格式</h2>
 <p>Screenshot 的 <strong>Image Format</strong> 依 Scopes 離線 Capabilities 控制：Simulation 使用
 預設型號，Live 使用已保存的裝置型號。不支援的格式仍顯示，但無法選取。切換型號時，
 已保存但不支援的格式會保留並顯示警告。若無法取得 Capabilities，編輯器會顯示原因，
 並停用新的格式選擇。</p>
 <h2 id="scopes-file-output儲存檔案">Scopes File Output：儲存檔案</h2>
-<p>左側 Workflow 的 <strong>Scopes File Output</strong> 需要目前 Template 中至少有一個 Scopes
-Tool Instance。沒有時，標題會灰化並顯示鎖頭與 <strong>No Scopes Tool Instance. Add one in Setup.</strong>，
-無法展開，內部設定也會隱藏。新增第一個 Scopes instance 後解鎖；移除最後一個後
-再次鎖定。載入 Template 時會依其中的 instances 更新鎖定狀態。Simulation 與 Live
-採用相同條件，不需要已保存的 Live Resource。鎖定或解鎖會保留已選資料夾及
-展開／收合狀態，並與 Scopes step 分類各自獨立。</p>
-<p>解鎖後可展開 <strong>Scopes File Output</strong>。<strong>選取資料夾（Select Folder）</strong> 選擇 Capture 與
-Screenshot 共用的資料夾；<strong>使用預設值（Use Default）</strong> 回到 <strong>Orchestrator application folder / data</strong>。
-此選擇只屬於本機 runtime state，不保存至 Template。Capture 產生 CSV 與 metadata
-JSON；Screenshot 產生所選格式的圖片。每次執行，包括 loop iteration 與後續 run，
-都會取得新的絕對檔案路徑，不覆蓋既有檔案。Job 失敗或缺少必要檔案會使 step 失敗。
-此區塊與匯出 Workflow Output rows 的 CSV Export 分開。</p>
+<ul>
+<li>左側 Workflow 的 <strong>Scopes File Output</strong> 需要目前 Template 中至少有一個 Scopes Tool Instance。</li>
+<li>沒有時，標題會灰化並顯示鎖頭與 <strong>No Scopes Tool Instance. Add one in Setup.</strong>， 無法展開，內部設定也會隱藏。</li>
+<li>新增第一個 Scopes instance 後解鎖；移除最後一個後 再次鎖定。</li>
+<li>載入 Template 時會依其中的 instances 更新鎖定狀態。</li>
+<li>Simulation 與 Live 採用相同條件，不需要已保存的 Live Resource。</li>
+<li>
+<p>鎖定或解鎖會保留已選資料夾及 展開／收合狀態，並與 Scopes step 分類各自獨立。</p>
+</li>
+<li>
+<p>解鎖後可展開 <strong>Scopes File Output</strong>。</p>
+</li>
+<li><strong>選取資料夾（Select Folder）</strong> 選擇 Capture 與 Screenshot 共用的資料夾；<strong>使用預設值（Use Default）</strong> 回到 <strong>Orchestrator application folder / data</strong>。</li>
+<li>此選擇只屬於本機 runtime state，不保存至 Template。</li>
+<li>Capture 產生 CSV 與 metadata JSON；Screenshot 產生所選格式的圖片。</li>
+<li>每次執行，包括 loop iteration 與後續 run， 都會取得新的絕對檔案路徑，不覆蓋既有檔案。</li>
+<li>Job 失敗或缺少必要檔案會使 step 失敗。</li>
+<li>此區塊與匯出 Workflow Output rows 的 CSV Export 分開。</li>
+</ul>
   </main>
   <script>
     (() => {

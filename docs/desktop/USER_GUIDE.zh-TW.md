@@ -13,7 +13,9 @@ Windows 發行包提供兩個使用者操作入口：
 | `orchestrator-tool.exe` | CLI 工程診斷：環境、外部工具 EXE、Manifest 與支援的 Worker 檢查。 |
 | `Orchestrator Tool.exe` | Desktop：建立及執行 Workflow、查看與匯出結果。 |
 
-一般使用者請直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。執行 `Orchestrator Tool.exe` 後，可按右上角 **Help** 開啟離線指南；CLI 的說明可在 Windows PowerShell 輸入 `.\orchestrator-tool.exe user-guide --lang zh-TW`。這兩個 EXE 由 Windows 建置流程放在同一個 `dist/windows-x64/` 資料夾；外部工具 EXE 須另外安裝。
+- Desktop：直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。按右上角 **使用說明（Help）** 開啟離線指南。
+- CLI 說明：在 Windows PowerShell 執行 `.\orchestrator-tool.exe user-guide --lang zh-TW`。
+- Windows 建置將兩個 EXE 放在 `dist/windows-x64/`；外部工具 EXE 須另外安裝。
 
 ## 使用指南章節
 
@@ -33,9 +35,9 @@ Windows 發行包提供兩個使用者操作入口：
 - [Workflow 步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
-- [Scopes 動作](steps/scopes.zh-TW.md)
-- [Electronic Load 動作](steps/electronicload.zh-TW.md) — 共用資源操作與 Workflow 動作說明。
-- [Serial Background RX 與動作](steps/serial.zh-TW.md)
+- [Scopes 步驟](steps/scopes.zh-TW.md)
+- [Serial 步驟](steps/serial.zh-TW.md)
+- [Electronic Load 步驟](steps/electronicload.zh-TW.md)
 
 ### 進階擷取
 

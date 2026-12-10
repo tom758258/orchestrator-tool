@@ -4,6 +4,8 @@
 
 ## Meter Measure: one reading
 
+Meters supports Foreground Simulation and Live measurement, and Background acquisition. Meter Measure is its single Foreground step.
+
 Meter Measure triggers a single measurement for the selected Meters Tool Instance and obtains one reading. Configure the measurement type and range in Setup rather than repeating them in each step.
 
 | Item | Meaning |
