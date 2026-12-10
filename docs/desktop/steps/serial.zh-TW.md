@@ -119,7 +119,7 @@ Steps Palette 將 Background Worker ON/OFF 與 Background Capture ON/OFF 獨立�
 - Serial Send File 將 Worker 本機絕對路徑儲存於 Template。
 - Template 載入時缺檔會提示但不阻止載入；Run 前有缺失或無效路徑時阻止啟動任何 Worker。
 - 執行中檔案消失仍由 Worker 回報 Step Failed。
-- 不提供 Serial run-sequence Workflow Action、Background Query 或 Workflow 原始 Bytes FIFO。
+- 不提供 Serial run-sequence 工作流程步驟、Background Query 或 Workflow 原始 Bytes FIFO。
 
 ## 背景 RX 執行中的 Send／Send File
 

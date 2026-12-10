@@ -147,7 +147,7 @@
 </tbody>
 </table>
 <p>Example: use UART Simulation with loopback-v1, Query TX Text OK, and RX Fixed Length of 2 bytes. Expect the same text if RX Text is enabled. This is simulated data, not a real MCU reply.</p>
-<p>Serial Foreground has four actions: Serial Send, Serial Send File, Serial Receive and Serial Query. These use an ordinary non-streaming Serial Worker. A Serial Tool Instance cannot be used for both Foreground and Background. The original Serial Background RX-only capture and monitoring are unchanged.</p>
+<p>Serial Foreground has four steps: Serial Send, Serial Send File, Serial Receive and Serial Query. These use an ordinary non-streaming Serial Worker. A Serial Tool Instance cannot be used for both Foreground and Background. The original Serial Background RX-only capture and monitoring are unchanged.</p>
 <h3 id="tx-format">TX format</h3>
 <ul>
 <li>Send and Query TX support Text (UTF-8 string) and Single Byte (Integer Input).</li>
@@ -224,7 +224,7 @@
 <li>Serial Send File stores an absolute worker-local file path in the Template.</li>
 <li>Missing files generate a nonblocking warning on Template load; invalid or missing files block Run before any Worker starts.</li>
 <li>A file can still disappear during execution; runtime errors then fail the Step.</li>
-<li>The Serial Worker command run-sequence, Background Query and Workflow raw-byte FIFO are not available as Orchestrator actions.</li>
+<li>The Serial Worker command run-sequence, Background Query and Workflow raw-byte FIFO are not available as Orchestrator Workflow steps.</li>
 </ul>
 <h2 id="send-send-file-while-background-rx-runs">Send / Send File while background RX runs</h2>
 <ul>

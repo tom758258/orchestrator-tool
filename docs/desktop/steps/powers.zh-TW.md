@@ -37,7 +37,7 @@ Powers 支援前景模擬與真實硬體步驟，不支援背景擷取。請先�
 - Power Set Output 的設定值只允許數值 **Fixed value**、 **Variable** 或 **Calculation**。
 - Calculation 的運算元只允許固定數值或變數， 運算子只允許 Add、Subtract、Multiply 或 Divide。
 - 設定值不能使用 Previous step result、 Elapsed time、Timestamp 或比較計算；Template 也會驗證這些限制。
-- 變數解析後仍必須是數值，否則 Powers action validation 會失敗。
+- 變數解析後仍必須是數值，否則 Powers 步驟的參數驗證會失敗。
 - **Current Limit** 是電源供應器的輸出電流限制設定值，單位為 A，並非強制輸出的 電流值。
 - 此步驟僅設定 setpoints；需要啟用輸出時，另加 **Power Output ON**。
 

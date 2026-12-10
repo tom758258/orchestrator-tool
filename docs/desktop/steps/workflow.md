@@ -95,7 +95,7 @@ or use Immediate or External triggering, enable Background for that instance.
 **Stop Workflow** is available whenever Simulation or Live shows Running,
 including startup and workflows without loops. It stops the entire workflow:
 
-1. A running Wait ends early. Other actions, Worker startup, and Tool setup
+1. A running Wait ends early. Other running steps, Worker startup, and Tool setup
    finish their current operation or reach their existing timeout.
 2. No subsequent ordinary step or loop iteration starts. Already committed
    rows, messages, and received Background samples are retained; uncommitted
@@ -106,7 +106,7 @@ including startup and workflows without loops. It stops the entire workflow:
    an error and allows retry.
 
 An effective early stop with successful cleanup ends as **Run stopped**, distinct
-from success and failure. A real action, data integrity, CSV, or cleanup error
+from success and failure. A real step execution, data integrity, CSV, or cleanup error
 still makes the run fail. A request arriving after the workflow has naturally
 finished does not change its successful result. Stop is not Pause or Resume.
 

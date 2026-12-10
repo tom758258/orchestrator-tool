@@ -30,7 +30,7 @@ are omitted, and the summary is hidden when there are no instances.
 - Background Streaming starts collapsed; Live Device starts expanded.
 - Expand Background Streaming and select **Enable Background Streaming** to show the supported Background options.
 - Unsupported Tool Types keep this checkbox disabled and show an explanation.
-- Use Worker and Capture actions to control background streaming and data recording.
+- Use Worker and Capture steps to control background streaming and data recording.
 
 Group and card expansion states persist while editing, switching tabs, or
 collapsing an outer instance. Successful **New Template** or **Open Template**
@@ -47,10 +47,10 @@ is not locally configured, with a warning that disappears after configuration.
 - Expand any Tool Instance to edit **Display Name (optional)**. Leave it blank to use the default instance ID.
 - Names may include Chinese, English, numbers, and spaces, and different instances may share a name.
 - The Setup title and Workflow Target options update immediately; the original **Instance ID** remains visible, including when collapsed. Target options keep any available model and serial information.
-- Sequence summaries that show a target also show its name and ID; action and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.
+- Sequence summaries that show a target also show its name and ID; step type and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.
 - Leading and trailing spaces are trimmed on leaving the field or saving; clearing the name or entering only whitespace restores the ID. Editing is disabled while busy.
 - Renaming does not change Workflow references, Simulation/Live mode, or saved Live Resources.
-- Wavegen names can be saved even though its runtime actions are not yet supported.
+- Wavegen names can be saved even though its Workflow steps are not yet supported.
 
 Numeric fields use direct typing and native ArrowUp / ArrowDown stepping;
 spinner buttons are hidden.
@@ -163,13 +163,11 @@ resource in local configuration.
 - Desktop checks the CLI and any known saved Meters model without connecting to the instrument.
 - If you replace the Meters executable at the same path, select **Refresh** in **Tools** to check support again.
 - In Live, save a discovered Scopes resource so Desktop can verify model support.
-- Electronic Load Live diagnostics also require a saved, identified, supported resource.
+- Electronic Load Live diagnostics require a confirmed, available executable and a saved, identified, supported System VISA resource. Unsaved resource or model changes disable the operation; save the changes or restore the saved selection first.
 
 - **Simulation** uses the Tool's simulator and displays **NO HARDWARE I/O**.
-- **Live** uses the saved Live Resource and VISA Backend, even if the Resource
-  fields show a draft. The confirmation identifies the saved address. Reading
-  removes the returned entries from the instrument's queue without issuing
-  `*CLS` or clearing other instrument status.
+- **Live** uses the saved Live Resource and VISA Backend. For Meters, Powers and Scopes, this remains the saved target even if the Resource fields show a draft. Electronic Load requires the current resource and model to match the saved selection, as described above.
+- The Live confirmation identifies the saved address. Reading removes the returned entries from the instrument's queue without issuing `*CLS` or clearing other instrument status.
 
 All instances' buttons are disabled from Workflow start through stopping and
 cleanup. The diagnostic is manual and its results are shown only in Setup.
@@ -355,6 +353,8 @@ Only entered, applicable fields are applied at the start of a Run. Blank or Unch
 
 > **Limit:** Live VON requires Fixed CC and Input, Short, Transient and Timer OFF.
 
-Each manual query or clear in Simulation uses a fresh simulator. Saved write settings are applied at Run start. Save an identified resource before Live manual operations. See the shared Read & Drain Errors section above for error diagnostics.
+- Each manual query or clear in Simulation uses a fresh simulator. Saved write settings are applied at Run start.
+- Protection Status, Clear Protection, Average Status and VON Status require a confirmed, available executable. In Live, save an identified, supported System VISA resource first; the current resource and model must match the saved selection. Unsaved changes disable these operations until saved or restored.
+- See the shared Read & Drain Errors section above for error diagnostics.
 
 Electronic Load supports Foreground steps only; Slow Rise and Input Timer control and Background acquisition are outside the integration. See [Run Simulation and Live](execution.md) for startup and cleanup safety and [Electronic Load Steps](../steps/electronicload.md) for parameters and examples.

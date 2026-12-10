@@ -89,7 +89,7 @@ Simulation does not verify physical trigger timing.
 
 Example: Worker ON (Capture ON enabled) → Wait → Capture OFF → Worker OFF (simultaneous Capture OFF disabled). Respect the configured finite count; use Stop Workflow if you need to end early.
 
-Add these Workflow actions and select the Background in Step Properties:
+Add these Workflow steps and select the Background in Step Properties:
 
 - **Worker ON** starts its source at that Step. For Scopes, it launches the
   streaming Worker, applies existing Scopes Setup while the stream waits, then
@@ -199,12 +199,10 @@ Remove that Chart, select a valid source, or turn off saving Charts.
 
 - When enabled in Setup, **Live Monitors** appears immediately below Charts as a separate expandable framed section with matching inner cards.
 - Charts and Live Monitors collapse independently; without any enabled Monitor, the section is hidden.
-- Each monitor has a compact **Monitor info** section: numeric monitors describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe their bounded-byte buffer. Both operate independently of Capture. Numeric
-
-monitors retain Line appearance, Hover and Zoom, and continue updating while
-Capture is OFF. Worker OFF stops updates; restarting a Worker clears its
-Monitor. It has no Chart Settings, Add/Remove, saved Chart, PNG, Dataset, Summary,
-CSV or XLSX, and consumes no Chart slot.
+- Each monitor has a compact **Monitor info** section: numeric monitors describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe their bounded-byte buffer. Both operate independently of Capture.
+- Numeric monitors retain Line appearance, Hover and Zoom, and continue updating while Capture is OFF.
+- Worker OFF stops updates; restarting a Worker clears its Monitor.
+- A Monitor has no Chart Settings, Add/Remove, saved Chart, PNG, Dataset, Summary, CSV or XLSX, and consumes no Chart slot.
 
 - Summary in Background Output shows Dataset count/min/max/average, status and quality for Meters.
 - For Scopes, it shows valid/invalid counts and min/max/average **per Measurement field**.

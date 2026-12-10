@@ -205,7 +205,7 @@ Simulation does not verify physical trigger timing.</p>
 </tbody>
 </table>
 <p>Example: Worker ON (Capture ON enabled) → Wait → Capture OFF → Worker OFF (simultaneous Capture OFF disabled). Respect the configured finite count; use Stop Workflow if you need to end early.</p>
-<p>Add these Workflow actions and select the Background in Step Properties:</p>
+<p>Add these Workflow steps and select the Background in Step Properties:</p>
 <ul>
 <li><strong>Worker ON</strong> starts its source at that Step. For Scopes, it launches the
   streaming Worker, applies existing Scopes Setup while the stream waits, then
@@ -366,14 +366,15 @@ Remove that Chart, select a valid source, or turn off saving Charts.</p>
 <ul>
 <li>When enabled in Setup, <strong>Live Monitors</strong> appears immediately below Charts as a separate expandable framed section with matching inner cards.</li>
 <li>Charts and Live Monitors collapse independently; without any enabled Monitor, the section is hidden.</li>
-<li>Each monitor has a compact <strong>Monitor info</strong> section: numeric monitors describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe their bounded-byte buffer. Both operate independently of Capture. Numeric</li>
-</ul>
-<p>monitors retain Line appearance, Hover and Zoom, and continue updating while
-Capture is OFF. Worker OFF stops updates; restarting a Worker clears its
-Monitor. It has no Chart Settings, Add/Remove, saved Chart, PNG, Dataset, Summary,
-CSV or XLSX, and consumes no Chart slot.</p>
-<ul>
-<li>Summary in Background Output shows Dataset count/min/max/average, status and quality for Meters.</li>
+<li>Each monitor has a compact <strong>Monitor info</strong> section: numeric monitors describe the latest-1,000-Worker-sample buffer, while Serial RX monitors describe their bounded-byte buffer. Both operate independently of Capture.</li>
+<li>Numeric monitors retain Line appearance, Hover and Zoom, and continue updating while Capture is OFF.</li>
+<li>Worker OFF stops updates; restarting a Worker clears its Monitor.</li>
+<li>
+<p>A Monitor has no Chart Settings, Add/Remove, saved Chart, PNG, Dataset, Summary, CSV or XLSX, and consumes no Chart slot.</p>
+</li>
+<li>
+<p>Summary in Background Output shows Dataset count/min/max/average, status and quality for Meters.</p>
+</li>
 <li>For Scopes, it shows valid/invalid counts and min/max/average <strong>per Measurement field</strong>.</li>
 <li>The Scopes Output Data table displays the selected fields and leaves invalid values blank, with the reason available on hover.</li>
 <li><strong>Output Data</strong> uses pages of 100 rows.</li>

@@ -91,7 +91,7 @@ are omitted, and the summary is hidden when there are no instances.</p>
 <li>Background Streaming starts collapsed; Live Device starts expanded.</li>
 <li>Expand Background Streaming and select <strong>Enable Background Streaming</strong> to show the supported Background options.</li>
 <li>Unsupported Tool Types keep this checkbox disabled and show an explanation.</li>
-<li>Use Worker and Capture actions to control background streaming and data recording.</li>
+<li>Use Worker and Capture steps to control background streaming and data recording.</li>
 </ul>
 <p>Group and card expansion states persist while editing, switching tabs, or
 collapsing an outer instance. Successful <strong>New Template</strong> or <strong>Open Template</strong>
@@ -106,10 +106,10 @@ is not locally configured, with a warning that disappears after configuration.</
 <li>Expand any Tool Instance to edit <strong>Display Name (optional)</strong>. Leave it blank to use the default instance ID.</li>
 <li>Names may include Chinese, English, numbers, and spaces, and different instances may share a name.</li>
 <li>The Setup title and Workflow Target options update immediately; the original <strong>Instance ID</strong> remains visible, including when collapsed. Target options keep any available model and serial information.</li>
-<li>Sequence summaries that show a target also show its name and ID; action and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.</li>
+<li>Sequence summaries that show a target also show its name and ID; step type and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.</li>
 <li>Leading and trailing spaces are trimmed on leaving the field or saving; clearing the name or entering only whitespace restores the ID. Editing is disabled while busy.</li>
 <li>Renaming does not change Workflow references, Simulation/Live mode, or saved Live Resources.</li>
-<li>Wavegen names can be saved even though its runtime actions are not yet supported.</li>
+<li>Wavegen names can be saved even though its Workflow steps are not yet supported.</li>
 </ul>
 <p>Numeric fields use direct typing and native ArrowUp / ArrowDown stepping;
 spinner buttons are hidden.</p>
@@ -290,15 +290,13 @@ resource in local configuration.</p>
 <li>If you replace the Meters executable at the same path, select <strong>Refresh</strong> in <strong>Tools</strong> to check support again.</li>
 <li>In Live, save a discovered Scopes resource so Desktop can verify model support.</li>
 <li>
-<p>Electronic Load Live diagnostics also require a saved, identified, supported resource.</p>
+<p>Electronic Load Live diagnostics require a confirmed, available executable and a saved, identified, supported System VISA resource. Unsaved resource or model changes disable the operation; save the changes or restore the saved selection first.</p>
 </li>
 <li>
 <p><strong>Simulation</strong> uses the Tool's simulator and displays <strong>NO HARDWARE I/O</strong>.</p>
 </li>
-<li><strong>Live</strong> uses the saved Live Resource and VISA Backend, even if the Resource
-  fields show a draft. The confirmation identifies the saved address. Reading
-  removes the returned entries from the instrument's queue without issuing
-  <code>*CLS</code> or clearing other instrument status.</li>
+<li><strong>Live</strong> uses the saved Live Resource and VISA Backend. For Meters, Powers and Scopes, this remains the saved target even if the Resource fields show a draft. Electronic Load requires the current resource and model to match the saved selection, as described above.</li>
+<li>The Live confirmation identifies the saved address. Reading removes the returned entries from the instrument's queue without issuing <code>*CLS</code> or clearing other instrument status.</li>
 </ul>
 <p>All instances' buttons are disabled from Workflow start through stopping and
 cleanup. The diagnostic is manual and its results are shown only in Setup.</p>
@@ -625,7 +623,11 @@ clear the protection latch from the instrument front panel and then use
 <blockquote>
 <p><strong>Limit:</strong> Live VON requires Fixed CC and Input, Short, Transient and Timer OFF.</p>
 </blockquote>
-<p>Each manual query or clear in Simulation uses a fresh simulator. Saved write settings are applied at Run start. Save an identified resource before Live manual operations. See the shared Read &amp; Drain Errors section above for error diagnostics.</p>
+<ul>
+<li>Each manual query or clear in Simulation uses a fresh simulator. Saved write settings are applied at Run start.</li>
+<li>Protection Status, Clear Protection, Average Status and VON Status require a confirmed, available executable. In Live, save an identified, supported System VISA resource first; the current resource and model must match the saved selection. Unsaved changes disable these operations until saved or restored.</li>
+<li>See the shared Read &amp; Drain Errors section above for error diagnostics.</li>
+</ul>
 <p>Electronic Load supports Foreground steps only; Slow Rise and Input Timer control and Background acquisition are outside the integration. See <a href="guide-execution.html">Run Simulation and Live</a> for startup and cleanup safety and <a href="steps-electronicload.html">Electronic Load Steps</a> for parameters and examples.</p>
   </main>
   <script>

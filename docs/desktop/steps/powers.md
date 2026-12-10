@@ -35,7 +35,7 @@ Select the target Powers instance first. Invalid parameters, unsupported model o
 - Power Set Output allows only numeric **Fixed value**, **Variable**, or **Calculation** setpoints.
 - Calculation operands allow only fixed numbers or variables, with Add, Subtract, Multiply, or Divide.
 - Previous step result, Elapsed time, Timestamp, and comparison calculations are unavailable for setpoints. Templates enforce these restrictions.
-- Resolved variables must still be numeric or Powers action validation fails.
+- Resolved variables must still be numeric or the Powers step fails parameter validation.
 - **Current Limit** is the power supply output current-limit setpoint, expressed in A, not a forced output current. This step only configures the setpoints. Use **Power Output ON** separately to enable the output.
 
 ## Power Output ON / OFF

@@ -209,7 +209,7 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
 </tbody>
 </table>
 <p>例如：Worker ON（同時 Capture ON）→ Wait → Capture OFF → Worker OFF（取消同時 Capture OFF）。有限來源必須遵守設定筆數；若需要提早結束，使用 Stop Workflow。</p>
-<p>加入以下 Workflow Actions，再於 Step Properties 選擇 Background：</p>
+<p>加入以下工作流程步驟，再於步驟屬性選擇 Background：</p>
 <ul>
 <li><strong>Worker ON</strong>：執行到該 Step 才啟動來源。Scopes 會先啟動等待狀態的
   Streaming Worker、完成現有 Scopes Setup，再開始 Measure Streaming。
