@@ -42,6 +42,44 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
             ["--model", "itech-it8812c", "--json"].map(OsString::from)
         );
         print!("{CAPABILITIES}");
+    } else if args.first().is_some_and(|arg| arg == "list-resources") {
+        assert_eq!(
+            &args[1..],
+            ["--json", "--live-only", "--include-asrl"].map(OsString::from)
+        );
+        if scenario == "old-discovery" {
+            println!(
+                "{}",
+                json!({"ok":false,"command":"list-resources","mode":"live","error":{
+                    "code":"argument_error","message":"unrecognized arguments: --include-asrl"
+                }})
+            );
+            process::exit(2);
+        }
+        assert_eq!(scenario, "discovery");
+        let supported = |resource: &str, transport: &str| {
+            json!({
+                "resource":resource,"transport":transport,"backend":"system",
+                "manufacturer":"ITECH","model":"IT8812C","canonical_model":"IT8812C",
+                "model_id":"itech-it8812c","identity_status":"identified","product_supported":true
+            })
+        };
+        let mut unsupported = supported("ASRL5::INSTR", "asrl");
+        unsupported["product_supported"] = json!(false);
+        unsupported["model_id"] = Value::Null;
+        let resources = [
+            supported("USB0::0x0001::0x0002::LOAD1::INSTR", "usb"),
+            supported("ASRL4::INSTR", "asrl"),
+            unsupported,
+            supported("ASRL7::INSTR", "usb"),
+        ];
+        println!(
+            "{}",
+            json!({"ok":true,"command":"list-resources","mode":"live","result":{
+                "backend":"system","live_only":true,"count":resources.len(),"resources":resources,
+                "probe_errors":[{"resource":"ASRL6::INSTR","code":"probe_failed"}]
+            }})
+        );
     } else {
         assert_eq!(
             args,
@@ -221,6 +259,29 @@ fn load_specs(
     let mut config = Config::default();
     config.set_executable_path(&ToolId::electronicload(), executable);
     prepare_worker_launch_specs(template, ExecutionMode::Simulate, root, &config)
+}
+
+pub(super) fn discovery_contract() {
+    let root = env::temp_dir().join(format!("orchestrator-load-discovery-{}", process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let mut config = Config::default();
+    let executable = executable_for(&root, "discovery");
+    config.set_executable_path(&ToolId::electronicload(), &executable);
+    let result = orchestrator_tool::adapters::electronicload::discover(&config).unwrap();
+    assert_eq!(result.resources.len(), 3);
+    assert_eq!(result.resources[0].transport.as_deref(), Some("usb"));
+    assert_eq!(result.resources[1].resource, "ASRL4::INSTR");
+    assert_eq!(result.resources[1].product_supported, Some(true));
+    assert_eq!(result.resources[2].product_supported, Some(false));
+    assert_eq!(result.probe_errors[0]["resource"], "ASRL6::INSTR");
+
+    let executable = executable_for(&root, "old-discovery");
+    config.set_executable_path(&ToolId::electronicload(), &executable);
+    let error = orchestrator_tool::adapters::electronicload::discover(&config)
+        .err()
+        .expect("old CLI must fail without falling back to a separate scan");
+    assert!(error.contains("Update Electronic Load") && error.contains("--include-asrl"));
+    fs::remove_dir_all(root).unwrap();
 }
 
 pub(super) fn safety_contract() {

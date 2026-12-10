@@ -25,7 +25,7 @@ type Props = {
   onTcpHostChange: (instanceId: string, host: string) => void
   onTcpPortChange: (instanceId: string, port: string) => void
   onResourceDraftChange: (instanceId: string, resource: string) => void
-  onListResources: (instance: LiveDeviceInstance, usb?: boolean) => void | Promise<void>
+  onListResources: (instance: LiveDeviceInstance) => void | Promise<void>
   onSaveResource: (instanceId: string, clear: boolean) => void | Promise<void>
   onResourceCandidateSelect: (instanceId: string, resource: string) => void
 }
@@ -67,14 +67,13 @@ export default function LiveDeviceSetup({
     </div>
     <p className="tool-setup-hint">{t("app.storedLocallyNotIncludedInTemplateSaveResourceTo")}</p>
     {executionMode === 'simulate' && <p className="tool-setup-hint">{t("app.storedForLiveModeCurrentExecutionModeIsSimulation")}</p>}
-    {isLoad && <p>{t('load.systemVisa')}</p>}
-    {instance.tool !== 'serial' && !isLoad && <label className="step-property-field">
+    {instance.tool !== 'serial' && <label className="step-property-field">
       <span className="step-property-label">{t("app.vISABackend")}</span>
-      <select value={backendDraft ?? 'system'}
-        disabled={toolConfigBusy !== null || workflowBusy || loading || powersOperationBusy !== null}
+      <select value={isLoad ? 'system' : backendDraft ?? 'system'}
+        disabled={isLoad || toolConfigBusy !== null || workflowBusy || loading || powersOperationBusy !== null}
         onChange={event => onBackendChange(id, event.target.value as VisaBackend)}>
         <option value="system">{t("app.systemVISA")}</option>
-        <option value="@py">{t("app.pyVISAPyPy")}</option>
+        {!isLoad && <option value="@py">{t("app.pyVISAPyPy")}</option>}
       </select>
     </label>}
     {instance.tool === 'serial' && instance.setup.transport === 'tcp' ? <>
@@ -106,13 +105,10 @@ export default function LiveDeviceSetup({
         className="action-button"
         type="button"
         disabled={toolConfigBusy !== null || workflowBusy || loading || loadExecutableBlocked}
-        onClick={() => void onListResources(instance, isLoad ? true : undefined)}
+        onClick={() => void onListResources(instance)}
       >
-        {isLoad ? t('load.scanUsb') : instance.tool === 'serial' ? t('app.listPorts') : t('app.listResources')}
+        {instance.tool === 'serial' ? t('app.listPorts') : t('app.listResources')}
       </button>}
-      {isLoad && <button className="action-button" type="button"
-        disabled={toolConfigBusy !== null || workflowBusy || loading || loadExecutableBlocked}
-        onClick={() => void onListResources(instance, false)}>{t('load.listAsrl')}</button>}
       <button
         className="action-button"
         type="button"

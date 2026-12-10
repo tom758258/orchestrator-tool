@@ -1499,7 +1499,7 @@ function App() {
     }
   }, [executionMode, t, toolConfigBusy, loadExecutableReady, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
 
-  const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
+  const handleListResources = useCallback(async (instance: ToolInstance) => {
     if (toolConfigBusy !== null || (instance.tool === 'electronicload' && !loadExecutableReady)) return
     const id = instance.id
     const backend = backendDrafts[id] ?? 'system'
@@ -1512,7 +1512,7 @@ function App() {
       let resources: LiveResourceCandidate[]
       if (instance.tool === 'electronicload') {
         const reply = await invoke<{ resources: LiveResourceCandidate[]; probe_errors: { resource: string; code: string }[] }>(
-          'discover_electronicload_resources', { usb: usb === true },
+          'discover_electronicload_resources',
         )
         resources = reply.resources
         if (reply.probe_errors.length && discoveryRequests.current[id] === request) {

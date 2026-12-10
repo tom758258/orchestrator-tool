@@ -1032,15 +1032,21 @@ pub struct DiscoveredResource {
     pub product_supported: Option<bool>,
 }
 
-pub fn discover(config: &Config, usb: bool) -> Result<Discovery, String> {
+pub fn discover(config: &Config) -> Result<Discovery, String> {
     let executable = configured_executable(config)?;
-    let args = if usb { vec!["--live-only"] } else { vec![] };
-    let result = cli_result(executable, "list-resources", &args)?;
+    let result = cli_result(executable, "list-resources", &["--live-only", "--include-asrl"])
+        .map_err(|error| {
+            if error.contains("argument_error") && error.contains("--include-asrl") {
+                format!("Update Electronic Load to a version supporting --include-asrl: {error}")
+            } else {
+                error
+            }
+        })?;
     let resources = result["resources"]
         .as_array()
         .ok_or("Missing Electronic Load resource list")?;
     if result["backend"] != "system"
-        || result["live_only"] != usb
+        || result["live_only"] != true
         || result["count"].as_u64() != Some(resources.len() as u64)
     {
         return Err("Invalid Electronic Load resource results".into());
@@ -1058,15 +1064,14 @@ pub fn discover(config: &Config, usb: bool) -> Result<Discovery, String> {
     for value in resources {
         let row: DiscoveredResource = serde_json::from_value(value.clone())
             .map_err(|error| format!("Invalid Electronic Load resource: {error}"))?;
-        let expected = if usb { "usb" } else { "asrl" };
+        let Some(transport) = live_transport(&row.resource) else {
+            continue;
+        };
         if row.backend == "system"
-            && row.transport.as_deref() == Some(expected)
-            && live_transport(&row.resource) == Some(expected)
-            && if usb {
-                row.identity_status == "identified"
-            } else {
-                row.identity_status == "not_identified" && row.product_supported.is_none()
-            }
+            && row.transport.as_deref() == Some(transport)
+            && row.identity_status == "identified"
+            && row.product_supported.is_some()
+            && (row.product_supported != Some(true) || valid_identity(value))
         {
             rows.push(row);
         }

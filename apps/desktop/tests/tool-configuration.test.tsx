@@ -289,9 +289,9 @@ test('Electronic Load manual operations require the selected resource to be save
     await waitFor(() => expect(drain().disabled).toBe(false))
   }
   await readQueueA()
-  fireEvent.click(operation('Scan USB'))
+  fireEvent.click(operation('List Resources'))
   await card.findByRole('combobox', { name: 'Discovered Resources' })
-  await waitFor(() => expect(operation('Scan USB').disabled).toBe(false))
+  await waitFor(() => expect(operation('List Resources').disabled).toBe(false))
   const expectUnconfirmed = () => {
     for (const name of names) expect(operation(name).disabled).toBe(true)
     expect(drain().disabled).toBe(true)
@@ -723,10 +723,10 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
       if (command === 'get_electronicload_capabilities') return loadCapabilities
       if (command === 'electronicload_settings_operation') return { average_count: failRefresh ? 8 : 2 }
       if (command === 'read_and_drain_errors') return { status: 'drained', entries: [{ code: '-100', message: queueMessage }], error: null }
-      if (command === 'discover_electronicload_resources') return (args as { usb: boolean }).usb ? {
+      if (command === 'discover_electronicload_resources') return {
         resources: [{ ...identity, resource: freshDiscovery ? newCandidate : oldCandidate, product_supported: true }],
         probe_errors: freshDiscovery ? [] : [{ resource: probeResource, code: 'probe_failed' }],
-      } : { resources: [], probe_errors: [] }
+      }
       if (command === 'remove_live_resource') {
         delete state.resources['load-1']
         delete state.identities['load-1']
@@ -780,10 +780,10 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     if (mutation === 'clear' || mutation === 'identify') {
       fireEvent.click(card.getByRole('button', { name: mutation === 'clear' ? 'Clear Resource' : 'Save Resource' }))
     } else {
-      fireEvent.click(operation('Scan USB'))
+      fireEvent.click(operation('List Resources'))
       expect(await card.findByRole('option', { name: /OLDLOAD/ })).toBeTruthy()
       expect(await card.findByText(probeDiagnostic)).toBeTruthy()
-      await waitFor(() => expect(operation('Scan USB').disabled).toBe(false))
+      await waitFor(() => expect(operation('List Resources').disabled).toBe(false))
       tab('Tools')
       click('Expand electronicload details')
       // Cancelling the path picker is not a configuration mutation.
@@ -815,7 +815,7 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
       expect(card.getByText(/Electronic Load executable is not confirmed or unavailable/)).toBeTruthy()
       expect(card.queryByText('Save the Live Resource first.')).toBeNull()
       const before = calls().filter(([command]) => command === 'discover_electronicload_resources' || command === 'identify_and_save_electronicload_resource').length
-      for (const name of ['Scan USB', 'List ASRL ports', 'Save Resource']) {
+      for (const name of ['List Resources', 'Save Resource']) {
         expect(operation(name).disabled).toBe(true)
         fireEvent.click(operation(name))
       }
@@ -852,16 +852,14 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     expect(card.queryByText(/Electronic Load executable is not confirmed or unavailable/)).toBeNull()
     expect(card.queryByRole('combobox', { name: 'Discovered Resources' })).toBeNull()
     expect(card.queryByText(probeDiagnostic)).toBeNull()
-    for (const [name, usb] of [['Scan USB', true], ['List ASRL ports', false]] as const) {
-      await waitFor(() => expect(operation(name).disabled).toBe(false))
-      fireEvent.click(operation(name))
-      await waitFor(() => expect(invoke).toHaveBeenCalledWith('discover_electronicload_resources', { usb }))
-      await waitFor(() => expect(operation(name).disabled).toBe(false))
-      if (usb && executableMutation) {
-        expect(await card.findByRole('option', { name: /NEWLOAD/ })).toBeTruthy()
-        expect(card.queryByRole('option', { name: /OLDLOAD/ })).toBeNull()
-        expect(card.queryByText(probeDiagnostic)).toBeNull()
-      }
+    await waitFor(() => expect(operation('List Resources').disabled).toBe(false))
+    fireEvent.click(operation('List Resources'))
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('discover_electronicload_resources'))
+    await waitFor(() => expect(operation('List Resources').disabled).toBe(false))
+    if (executableMutation) {
+      expect(await card.findByRole('option', { name: /NEWLOAD/ })).toBeTruthy()
+      expect(card.queryByRole('option', { name: /OLDLOAD/ })).toBeNull()
+      expect(card.queryByText(probeDiagnostic)).toBeNull()
     }
     queueMessage = 'new queue evidence'
     await readQueue(queueMessage)
@@ -880,18 +878,23 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
   }, 15000,
 )
 
-test('Electronic Load USB discovery distinguishes empty results, failed probes, and partial success', async () => {
+test('Electronic Load USB and ASRL discovery distinguishes empty results, failed probes, and partial success', async () => {
   state.tools.push(toolStatus('electronicload'))
   state.newDraft = { ...original, tool_instances: [{ id: 'load-1', tool: 'electronicload', setup: {} }] }
   const resource = 'USB0::0x1234::0x5678::LOAD1::INSTR'
+  const asrl = 'ASRL4::INSTR'
+  const unsupported = 'ASRL5::INSTR'
   const failedResource = 'USB0::0x1234::0x5678::<redacted>::INSTR'
   const probeError = { resource: failedResource, code: 'probe_failed' }
   const emptyDiscovery = { resources: [], probe_errors: [] }
   const replies = [
     emptyDiscovery,
     { resources: [], probe_errors: [probeError] },
-    { resources: [{ resource, manufacturer: 'ITECH', model: 'IT8812C', model_id: 'itech-it8812c',
-      product_supported: true }], probe_errors: [probeError] },
+    { resources: [
+      ...[resource, asrl].map(address => ({ resource: address, manufacturer: 'ITECH', model: 'IT8812C',
+        model_id: 'itech-it8812c', product_supported: true })),
+      { resource: unsupported, manufacturer: 'Other', model: 'Unknown', model_id: null, product_supported: false },
+    ], probe_errors: [probeError] },
     emptyDiscovery,
   ]
   const existing = vi.mocked(invoke).getMockImplementation()!
@@ -909,8 +912,11 @@ test('Electronic Load USB discovery distinguishes empty results, failed probes, 
   tab('Setup')
   click('Live')
   const card = instance('load-1')
+  const backend = card.getByRole<HTMLSelectElement>('combobox', { name: 'VISA Backend' })
+  expect(backend.disabled).toBe(true)
+  expect(Array.from(backend.options, option => option.value)).toEqual(['system'])
   const scan = async () => {
-    const button = card.getByRole<HTMLButtonElement>('button', { name: 'Scan USB' })
+    const button = card.getByRole<HTMLButtonElement>('button', { name: 'List Resources' })
     await waitFor(() => expect(button.disabled).toBe(false))
     fireEvent.click(button)
   }
@@ -929,7 +935,9 @@ test('Electronic Load USB discovery distinguishes empty results, failed probes, 
   await scan()
   expect(await card.findByText(diagnostic)).toBeTruthy()
   const candidates = await card.findByRole('combobox', { name: 'Discovered Resources' })
-  expect((within(candidates).getByRole('option', { name: /ITECH IT8812C/ }) as HTMLOptionElement).value).toBe(resource)
+  expect(within(candidates).getByRole<HTMLOptionElement>('option', { name: /LOAD1/ }).value).toBe(resource)
+  expect(within(candidates).getByRole<HTMLOptionElement>('option', { name: /ASRL4::INSTR/ }).value).toBe(asrl)
+  expect(within(candidates).getByRole<HTMLOptionElement>('option', { name: /ASRL5::INSTR/ }).disabled).toBe(true)
   expect(within(candidates).queryByRole('option', { name: /redacted/ })).toBeNull()
   expect(card.queryByText(noResources)).toBeNull()
   expect(card.queryByText(/Device identification failed/)).toBeNull()
