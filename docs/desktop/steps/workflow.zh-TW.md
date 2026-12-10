@@ -95,9 +95,10 @@ Simulation 或 Live 顯示 Running 時，即可按 **停止工作流程（Stop W
    目前操作，或等到既有 Timeout。
 2. 不再開始後續一般 Step 或迴圈迭代。已提交的資料列、訊息及已接收的
    Background Samples 會保留；未完成區塊中尚未提交的資料列會捨棄。
-3. Background Worker 先在既有時限內收尾並接收最後的 Samples，再執行
-   Powers Safe-Off 與 Foreground Worker 關閉。清理完成前持續顯示
-   **正在停止工作流程…（Stopping Workflow…）**。停止請求若失敗，畫面會顯示錯誤並允許重試。
+3. 先對已啟動的 Electronic Load 實例執行適用的 Input OFF 安全收尾。純唯讀實例維持原有 Input 狀態；已確認 OFF 後不重複派送 OFF，除非再次嘗試 ON。實機通訊、派送或 OFF 無法確認時，須獨立確認實體狀態或使用切斷措施。
+4. Background Worker 再於既有時限內收尾並接收最後的 Samples，接著執行 Powers Safe-Off 與 Foreground Worker 關閉。安全規則請參閱[模擬與真實硬體執行](../guide/execution.zh-TW.md)。
+
+清理完成前持續顯示 **正在停止工作流程…（Stopping Workflow…）**。停止請求若失敗，畫面會顯示錯誤並允許重試。僅憑 Worker Stop 或程序結束不能確認 Input OFF。
 
 實際提早停止且清理成功時，結果為 **執行已停止（Run stopped）**，與成功、失敗分開呈現。
 真正的步驟執行、資料完整性、CSV 或清理錯誤仍會使 Run 失敗。若 Workflow 已自然

@@ -28,7 +28,7 @@
 
 - Simulation 不使用 Live Resource，透過外部 Worker 的模擬介面執行，不應操作實體硬體。
 - Powers 保護設定與最終 Safe-Off 仍交由 powers-tool 模擬或規劃，用來驗證協調順序，不代表真實硬體已驗證。
-- 若 Simple Software 來源的量測筆數無法預先推導，會提示本次執行的樣本數；Custom 僅供背景擷取。
+- Software Meters Measure 位於 Unlimited While，且無法預先推導量測筆數時，Simulation 會顯示僅適用本次執行的 **SIM Max Samples** 警告（每個受影響實例預設 1,000）。有效範圍與行為請參閱 [Workflow 步驟](../steps/workflow.zh-TW.md)的「模擬量測筆數限制」。Custom 僅供背景擷取。
 
 ## 執行真實硬體
 

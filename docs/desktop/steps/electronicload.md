@@ -35,7 +35,19 @@ Choose a Fixed load mode using the modes and ranges supported by the model.
 | CW | Power | No range required |
 | CR-LED | Resistance | Range, required Vdrop |
 
-- Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates accept numeric bindings (see [Input Values and Data Flow](input-values.md)).
+- Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates use the following numeric value sources (see [Input Values and Data Flow](input-values.md)):
+
+| Value source | Requirement |
+| --- | --- |
+| Fixed value | Number only |
+| Variable | Must resolve to a number |
+| Previous step result | Select a numeric result field |
+| Calculation | Arithmetic or Round, Floor, Ceil and Trunc; numeric operands only |
+| Elapsed time | Numeric seconds |
+| Timestamp | Not supported |
+
+Comparison calculations and non-numeric values are not accepted. A dynamic value must resolve to a valid number at execution.
+
 - CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.
 - Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.
 

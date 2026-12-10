@@ -146,7 +146,44 @@
 </tbody>
 </table>
 <ul>
-<li>Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates accept numeric bindings (see <a href="steps-input-values.html">Input Values and Data Flow</a>).</li>
+<li>Mode and applicable Range use fixed choices. Setpoints, Vdrop and slew rates use the following numeric value sources (see <a href="steps-input-values.html">Input Values and Data Flow</a>):</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Value source</th>
+<th>Requirement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed value</td>
+<td>Number only</td>
+</tr>
+<tr>
+<td>Variable</td>
+<td>Must resolve to a number</td>
+</tr>
+<tr>
+<td>Previous step result</td>
+<td>Select a numeric result field</td>
+</tr>
+<tr>
+<td>Calculation</td>
+<td>Arithmetic or Round, Floor, Ceil and Trunc; numeric operands only</td>
+</tr>
+<tr>
+<td>Elapsed time</td>
+<td>Numeric seconds</td>
+</tr>
+<tr>
+<td>Timestamp</td>
+<td>Not supported</td>
+</tr>
+</tbody>
+</table>
+<p>Comparison calculations and non-numeric values are not accepted. A dynamic value must resolve to a valid number at execution.</p>
+<ul>
 <li>CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.</li>
 <li>Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.</li>
 </ul>

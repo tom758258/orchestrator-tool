@@ -100,10 +100,10 @@ including startup and workflows without loops. It stops the entire workflow:
 2. No subsequent ordinary step or loop iteration starts. Already committed
    rows, messages, and received Background samples are retained; uncommitted
    rows from an unfinished scope are discarded.
-3. Background Workers finish their bounded shutdown and final sample drain,
-   followed by Powers Safe-Off and Foreground Worker shutdown. The display stays
-   **Stopping Workflow…** until cleanup finishes. A failed stop request displays
-   an error and allows retry.
+3. For started Electronic Load instances, perform the applicable Input OFF safety cleanup first. Read-only instances keep their existing Input state; no extra OFF is sent after OFF is confirmed unless ON is attempted again. If communication, admission or OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff.
+4. Background Workers then finish their bounded shutdown and final sample drain, followed by Powers Safe-Off and Foreground Worker shutdown. See [Run Simulation and Live](../guide/execution.md) for the safety rules.
+
+The display stays **Stopping Workflow…** until cleanup finishes. A failed stop request displays an error and allows retry. Worker Stop or process exit alone does not confirm Input OFF.
 
 An effective early stop with successful cleanup ends as **Run stopped**, distinct
 from success and failure. A real step execution, data integrity, CSV, or cleanup error

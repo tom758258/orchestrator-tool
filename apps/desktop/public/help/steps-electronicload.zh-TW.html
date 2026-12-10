@@ -146,7 +146,44 @@
 </tbody>
 </table>
 <ul>
-<li>模式與適用量程使用固定選項；設定值、Vdrop 與斜率可使用數值 Binding（參閱<a href="steps-input-values.zh-TW.html">輸入值與資料流</a>）。</li>
+<li>模式與適用量程使用固定選項；設定值、Vdrop 與斜率可使用下列數值來源（參閱<a href="steps-input-values.zh-TW.html">輸入值與資料流</a>）：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>數值來源</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定值（Fixed value）</td>
+<td>僅限數字（Number）</td>
+</tr>
+<tr>
+<td>變數（Variable）</td>
+<td>必須解析為數值</td>
+</tr>
+<tr>
+<td>先前步驟結果（Previous step result）</td>
+<td>選擇數值結果欄位</td>
+</tr>
+<tr>
+<td>計算（Calculation）</td>
+<td>算術或 Round、Floor、Ceil、Trunc 取整運算；運算元須為數值</td>
+</tr>
+<tr>
+<td>經過時間（Elapsed time）</td>
+<td>數值秒數</td>
+</tr>
+<tr>
+<td>時間戳記（Timestamp）</td>
+<td>不支援</td>
+</tr>
+</tbody>
+</table>
+<p>不接受比較運算及非數值資料。動態來源在執行時必須解析為有效數值。</p>
+<ul>
 <li>CC 斜率須成對設定。步驟會驗證儀器回讀；不支援的設定或回讀失敗會使步驟失敗。</li>
 <li>實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。</li>
 </ul>

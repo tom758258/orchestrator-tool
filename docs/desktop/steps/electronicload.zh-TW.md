@@ -35,7 +35,19 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 | CW | 功率（Power） | 不需量程 |
 | CR-LED | 電阻（Resistance） | 量程、順向壓降（Vdrop）必填 |
 
-- 模式與適用量程使用固定選項；設定值、Vdrop 與斜率可使用數值 Binding（參閱[輸入值與資料流](input-values.zh-TW.md)）。
+- 模式與適用量程使用固定選項；設定值、Vdrop 與斜率可使用下列數值來源（參閱[輸入值與資料流](input-values.zh-TW.md)）：
+
+| 數值來源 | 要求 |
+| --- | --- |
+| 固定值（Fixed value） | 僅限數字（Number） |
+| 變數（Variable） | 必須解析為數值 |
+| 先前步驟結果（Previous step result） | 選擇數值結果欄位 |
+| 計算（Calculation） | 算術或 Round、Floor、Ceil、Trunc 取整運算；運算元須為數值 |
+| 經過時間（Elapsed time） | 數值秒數 |
+| 時間戳記（Timestamp） | 不支援 |
+
+不接受比較運算及非數值資料。動態來源在執行時必須解析為有效數值。
+
 - CC 斜率須成對設定。步驟會驗證儀器回讀；不支援的設定或回讀失敗會使步驟失敗。
 - 實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。
 

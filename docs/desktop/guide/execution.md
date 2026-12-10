@@ -32,7 +32,7 @@ Template when it starts.
 - Select **Simulation** in Execution Mode and use the single **Run Simulation** button. Simulation does not require Live Resources.
 - It uses the external Workers' simulate contracts and is not intended to operate physical hardware.
 - For Powers, Protection Setup and final Safe-Off are still sent to powers-tool for simulation or planning; this is orchestration validation, not Live hardware validation.
-- Indeterminate Simple Software sources show the run-only sample warning described above. Custom modes are available only in Background.
+- If Software Meters Measure is inside an Unlimited While and the sample count cannot be determined, Simulation shows a run-only **SIM Max Samples** warning (default 1,000 per affected instance). See the Simulation sample limit in [Workflow Steps](../steps/workflow.md) for the valid range and behavior. Custom modes are available only in Background.
 
 ## Run Live
 

@@ -109,7 +109,7 @@ Add these Workflow steps and select the Background in Step Properties:
 - A finite source automatically retains its tail and finishes its Dataset.
 - The first subsequent Capture OFF acknowledges that automatic finish; the first Worker OFF releases the source. A second explicit OFF fails.
 - An ended source cannot Capture ON again until Worker OFF and a new Worker ON.
-- Every run also cleans up remaining Workers, including on failure, while preserving the existing Powers Safe-Off behavior.
+- Every run also cleans up remaining Workers, including on failure, with applicable Electronic Load Input OFF safety cleanup and Powers Safe-Off. See [Run Simulation and Live](execution.md) for the safety rules.
 
 The optional FG/BG Data Buffer is independent of Capture and Live Monitor. See
 [Background Interaction Steps](../steps/background.md) for its fixed capacity,
@@ -258,10 +258,9 @@ Streaming behavior:
 - Headers are created and flushed before workflow execution.
 - Only committed ResultRows are written.
 - Each written row is flushed.
-- Any enabled CSV creation, write or final-flush failure fails the run, stops
-  further ordinary Steps and performs background and Powers safety cleanup.
-  It is independent of Graceful Loop Stop and preserves committed rows,
-  received Background samples and partial CSV files.
+- Any enabled CSV creation, write or final-flush failure fails the run, stops further streaming attempts and prevents further ordinary Steps.
+- The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF safety cleanup and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Electronic Load OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff; see [Run Simulation and Live](execution.md).
+- This failure handling is independent of Graceful Loop Stop and preserves committed rows, received Background samples and partial CSV files.
 - CSV data already written from committed rows remains after workflow failure
   or Stop Workflow / loop Stop.
 - Streaming does not produce XLSX files.

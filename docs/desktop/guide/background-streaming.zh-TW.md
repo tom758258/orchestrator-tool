@@ -106,7 +106,7 @@ Slope 與 Delay 設定會交給工具處理；Simulation 不驗證實體觸發�
 - 有限來源自然結束時會接收尾端資料並完成 Dataset。
 - 之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放 來源；第二次明確 OFF 才會失敗。
 - 已結束的來源不能再 Capture ON，必須先 Worker OFF 再重新 Worker ON。
-- 所有 Run 結束路徑（包含失敗）都會清理尚在 執行的 Worker，同時保留原有 Powers Safe-Off 行為。
+- 所有 Run 結束路徑（包含失敗）都會清理尚在執行的 Worker，並執行適用的 Electronic Load Input OFF 安全收尾與 Powers Safe-Off。安全規則請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
 
 選用的 FG/BG Data Buffer 與 Capture、Live Monitor 獨立。固定容量、
 FIFO／Ring 模式、Overflow 與讀取規則請見
@@ -254,10 +254,9 @@ Streaming behavior：
 - Workflow execution 前建立並 flush header。
 - 只有 committed ResultRows 會寫入。
 - 每筆寫入的 row 都會 flush。
-- CSV write 或 flush failure 會停止後續 streaming attempts，但 Workflow execution
-  會 Failed，停止後續普通 Steps，並執行 Background 與 Powers 安全 Cleanup。
-  建立或最後 flush 失敗也適用；這與 Graceful Loop Stop 獨立，保留 committed
-  rows、已收到的 Background Samples 與部分 CSV。
+- 已啟用的 CSV 若建立、寫入或最後 flush 失敗，Run 會失敗，停止後續串流寫入及普通步驟。
+- 對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF 安全收尾與 Powers Safe-Off。若在 Worker 啟動前已失敗，則不需派送 OFF。實機 Electronic Load 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施；請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
+- 此失敗處理與 Graceful Loop Stop 獨立，保留已提交的資料列、已收到的 Background Samples 與部分 CSV。
 - Workflow failure、Stop Workflow 或迴圈 Stop 後，已寫入的 committed CSV data 不會被刪除。
 - Streaming 不產生 XLSX。
 - Run 進行中會鎖定 streaming settings。

@@ -225,7 +225,7 @@ Simulation does not verify physical trigger timing.</p>
 <li>A finite source automatically retains its tail and finishes its Dataset.</li>
 <li>The first subsequent Capture OFF acknowledges that automatic finish; the first Worker OFF releases the source. A second explicit OFF fails.</li>
 <li>An ended source cannot Capture ON again until Worker OFF and a new Worker ON.</li>
-<li>Every run also cleans up remaining Workers, including on failure, while preserving the existing Powers Safe-Off behavior.</li>
+<li>Every run also cleans up remaining Workers, including on failure, with applicable Electronic Load Input OFF safety cleanup and Powers Safe-Off. See <a href="guide-execution.html">Run Simulation and Live</a> for the safety rules.</li>
 </ul>
 <p>The optional FG/BG Data Buffer is independent of Capture and Live Monitor. See
 <a href="steps-background.html">Background Interaction Steps</a> for its fixed capacity,
@@ -425,10 +425,9 @@ folder:</p>
 <li>Headers are created and flushed before workflow execution.</li>
 <li>Only committed ResultRows are written.</li>
 <li>Each written row is flushed.</li>
-<li>Any enabled CSV creation, write or final-flush failure fails the run, stops
-  further ordinary Steps and performs background and Powers safety cleanup.
-  It is independent of Graceful Loop Stop and preserves committed rows,
-  received Background samples and partial CSV files.</li>
+<li>Any enabled CSV creation, write or final-flush failure fails the run, stops further streaming attempts and prevents further ordinary Steps.</li>
+<li>The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF safety cleanup and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Electronic Load OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff; see <a href="guide-execution.html">Run Simulation and Live</a>.</li>
+<li>This failure handling is independent of Graceful Loop Stop and preserves committed rows, received Background samples and partial CSV files.</li>
 <li>CSV data already written from committed rows remains after workflow failure
   or Stop Workflow / loop Stop.</li>
 <li>Streaming does not produce XLSX files.</li>
