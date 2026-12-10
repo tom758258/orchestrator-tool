@@ -51,8 +51,12 @@ and charts. See the [simulation template](../../tests/fixtures/electronicload/me
 ## Runtime lifecycle
 
 LIVE uses System VISA with an operator-selected, identified USB or ASRL INSTR
-resource. USB scan probes USB responders. ASRL enumeration is passive and
-Identify uses the explicit selection. A planning capability or Worker Ready
+resource. The explicit List Resources operation calls
+`list-resources --live-only --include-asrl --json` to identify USB and ASRL
+responders together. Scan only authorized ports; the query is `*IDN?`.
+Save Resource re-identifies the selected supported device. Older executables
+without the opt-in flag report an upgrade error instead of falling back.
+A planning capability or Worker Ready
 does not establish physical identity. Each LIVE Worker submission carries
 the confirmed model as a mismatch guard. Manual protection and auxiliary
 operations require a saved, matching resource and model; the application

@@ -22,6 +22,7 @@
 | Powers | Power Set Output, Power Output ON / OFF, Power Measure, Power Protection Status |
 | Scopes | Channel Display, Channel Scale, Channel Offset, Horizontal Scale, Horizontal Position, Edge Trigger, Single Wait, Measure, Capture, Screenshot, AutoScale |
 | Serial | Send, Send File, Receive, Query |
+| Electronic Load | Load Set, Load Input ON, Load Input OFF, Load Measure, Load Input State, Load Readback, Load Protection Status |
 
 See the corresponding step references for purposes and limitations. Output creates a data column, not a power supply output.
 
@@ -36,7 +37,7 @@ See the corresponding step references for purposes and limitations. Output creat
 
 The **Steps** categories keep this fixed relative order: **Workflow**,
 **Background Workflow**, **FG/BG Interaction**, **Meters**, **Powers**, **Scopes**,
-**Serial**. Available categories appear first. Locked categories are moved to
+**Serial**, **Electronic Load**. Available categories appear first. Locked categories are moved to
 **Unavailable categories (N)** at the bottom of the list. This group starts
 collapsed; expand it to see each locked category and its existing reason. When
 no categories are locked, the group is hidden. Workflow is always available.

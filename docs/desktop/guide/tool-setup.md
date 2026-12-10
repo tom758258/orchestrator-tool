@@ -132,6 +132,7 @@ A Live Resource is the real device address for an instance, stored locally. Last
 | --- | --- |
 | Meters, Powers, Scopes | Select VISA Backend, then List Resources or enter manually |
 | Serial | UART COM Port or TCP Host / Port; see [Serial steps](../steps/serial.md) |
+| Electronic Load | System VISA only; List Resources or enter a USB/ASRL INSTR address |
 | Wavegen | Workflow execution is not supported |
 
 1. Expand Live Device.
@@ -141,7 +142,9 @@ A Live Resource is the real device address for an instance, stored locally. Last
 
 ### VISA Backend and unsaved settings
 
-Each supported instance has its own **VISA Backend**: **System VISA** (the
+Electronic Load uses a fixed System VISA backend. List Resources scans both USB and ASRL INSTR responders; scan only authorized ports. Save Resource re-identifies the selected device before saving.
+
+Each Meters, Powers or Scopes instance has its own **VISA Backend**: **System VISA** (the
 default, including older configurations) or **PyVISA-py (@py)**. Choose the
 backend before **List Resources**. Changing it immediately clears that
 instance's resource and identity drafts, discovery results and errors, and old

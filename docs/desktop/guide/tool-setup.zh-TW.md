@@ -106,6 +106,7 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 | --- | --- |
 | Meters、Powers、Scopes | 選擇 VISA Backend，再 List Resources 或手動輸入 |
 | Serial | UART 的 COM Port 或 TCP 的 Host / Port；詳見 [Serial 步驟](../steps/serial.zh-TW.md) |
+| Electronic Load | 僅支援 System VISA，列出資源或手動輸入 USB/ASRL INSTR 位址 |
 | Wavegen | 尚不支援工作流程執行 |
 
 1. 展開實例的 Live Device。
@@ -115,7 +116,9 @@ Allow Risk 不保證已啟用 Overflow Monitoring，Meters Setup 也沒有獨立
 
 ### VISA Backend 與未儲存的設定
 
-每個支援 VISA 的工具實例可獨立選擇 **System VISA**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **List Resources**。
+Electronic Load 固定使用 System VISA。列出資源會同時掃描 USB 與 ASRL INSTR 有回應的設備，僅掃描已授權的連接埠。儲存資源時會重新識別所選設備。
+
+每個 Meters、Powers、Scopes 實例可獨立選擇 **System VISA**（預設，包含舊版設定）或 **PyVISA-py (@py)**，再按 **List Resources**。
 
 - 切換後端會清除該實例的連線位址與設備識別草稿、探索結果、錯誤及舊 Powers Device Status，不影響其他實例。
 - 重新列出或輸入連線位址後，按 **儲存資源（Save Resource）** 才會一起保存後端、位址與設備資訊。不同後端的位址不會自動轉換或比對。
