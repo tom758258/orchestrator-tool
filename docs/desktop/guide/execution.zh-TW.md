@@ -83,8 +83,7 @@
 ## Powers：執行後的安全收尾
 
 ```text
-流程完成／失敗 -> Safe-Off（已啟動的 Powers）
-                -> 關閉 Worker -> 結果
+流程完成／失敗 -> Safe-Off（已啟動的 Powers） -> 關閉 Worker -> 結果
 ```
 
 Powers 真實硬體步驟包含設定值、`output-on` 與 `output-off`。Live

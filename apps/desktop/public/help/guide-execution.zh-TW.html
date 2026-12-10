@@ -179,8 +179,7 @@
 <li>Wavegen 尚未支援執行；Scopes 關閉 Worker 時不重設或還原儀器設定。</li>
 </ul>
 <h2 id="powers執行後的安全收尾">Powers：執行後的安全收尾</h2>
-<pre><code class="language-text">流程完成／失敗 -&gt; Safe-Off（已啟動的 Powers）
-                -&gt; 關閉 Worker -&gt; 結果
+<pre><code class="language-text">流程完成／失敗 -&gt; Safe-Off（已啟動的 Powers） -&gt; 關閉 Worker -&gt; 結果
 </code></pre>
 <p>Powers 真實硬體步驟包含設定值、<code>output-on</code> 與 <code>output-off</code>。Live
 Powers write authorization 只存在於該次 Live run 的 runtime。</p>

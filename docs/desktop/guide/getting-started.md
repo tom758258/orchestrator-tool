@@ -84,7 +84,7 @@ Start with one simulated multimeter measurement. You do not need an actual meter
 
 ```text
 Tools -> Setup -> Workflow -> Run Simulation -> Output
-                                           -> Save Template
+Save Template: Save the reusable workflow
 ```
 
 If an instrument category is unavailable, check whether you added the matching Tool Instance. If a run fails, read its error and see [Troubleshooting and Safety](troubleshooting.md).
