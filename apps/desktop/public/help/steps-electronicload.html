@@ -73,17 +73,17 @@
 <tr>
 <td>Load Set</td>
 <td>Mode, corresponding setpoint, applicable range</td>
-<td>Set and verify Fixed load configuration</td>
+<td>Verified Fixed load configuration and Input State</td>
 </tr>
 <tr>
 <td>Load Input ON</td>
 <td>None beyond target</td>
-<td>Enable and confirm ON</td>
+<td>Enable and confirm ON; Input State</td>
 </tr>
 <tr>
 <td>Load Input OFF</td>
 <td>None beyond target</td>
-<td>Disable and confirm OFF</td>
+<td>Disable and confirm OFF; Input State</td>
 </tr>
 <tr>
 <td>Load Measure</td>
@@ -187,6 +187,7 @@
 <li>CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.</li>
 <li>Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.</li>
 </ul>
+<p>After a successful Load Set, select <strong>Input State</strong> (<code>/input_state</code>) in <strong>Previous Step Result</strong>. The step also returns verified mode-specific settings; use Load Readback for a separate read of the active configuration.</p>
 <h2 id="load-input-on-off">Load Input ON / OFF</h2>
 <table>
 <thead>
@@ -206,6 +207,7 @@
 </tr>
 </tbody>
 </table>
+<p>Both steps return the confirmed <strong>Input State</strong> (<code>/input_state</code>, ON or OFF), selectable in <strong>Previous Step Result</strong>. The steps perform their own confirmation; no additional Assert is required to confirm their execution.</p>
 <blockquote>
 <p><strong>Warning:</strong> Live Input ON is unavailable when CR-LED is enabled. Check source and DUT limits and prepare an independent cutoff. If OFF cannot be confirmed, do not assume Stop proves device safety.</p>
 </blockquote>

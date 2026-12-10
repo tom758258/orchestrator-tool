@@ -15,9 +15,9 @@ Electronic Load supports Foreground Simulation and Live runs, not Background acq
 
 | Step | Main parameters | Result / purpose |
 | --- | --- | --- |
-| Load Set | Mode, corresponding setpoint, applicable range | Set and verify Fixed load configuration |
-| Load Input ON | None beyond target | Enable and confirm ON |
-| Load Input OFF | None beyond target | Disable and confirm OFF |
+| Load Set | Mode, corresponding setpoint, applicable range | Verified Fixed load configuration and Input State |
+| Load Input ON | None beyond target | Enable and confirm ON; Input State |
+| Load Input OFF | None beyond target | Disable and confirm OFF; Input State |
 | Load Measure | None beyond target | Voltage, current and power |
 | Load Input State | None beyond target | Observe actual Input state |
 | Load Readback | None beyond target | Observe active load configuration |
@@ -51,12 +51,16 @@ Comparison calculations and non-numeric values are not accepted. A dynamic value
 - CC slew rates must be supplied as a pair. The step verifies instrument readback; unsupported settings or failed readback fail the step.
 - Live CR to CC transitions are restricted. Enabled Slow Rise requires Fixed CC, and Timer can restrict non-CC operation. The external tool enforces restrictions without clearing protection or switching to another mode to work around restrictions.
 
+After a successful Load Set, select **Input State** (`/input_state`) in **Previous Step Result**. The step also returns verified mode-specific settings; use Load Readback for a separate read of the active configuration.
+
 ## Load Input ON / OFF
 
 | Step | Behavior |
 | --- | --- |
 | Load Input ON | Explicitly request and confirm ON; Live requires confirmation of a Run containing that instance's ON step |
 | Load Input OFF | Explicitly request and confirm OFF |
+
+Both steps return the confirmed **Input State** (`/input_state`, ON or OFF), selectable in **Previous Step Result**. The steps perform their own confirmation; no additional Assert is required to confirm their execution.
 
 > **Warning:** Live Input ON is unavailable when CR-LED is enabled. Check source and DUT limits and prepare an independent cutoff. If OFF cannot be confirmed, do not assume Stop proves device safety.
 

@@ -15,9 +15,9 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 
 | 步驟 | 主要參數 | 結果／用途 |
 | --- | --- | --- |
-| 設定負載（Load Set） | 模式、對應設定值、適用量程 | 設定並驗證 Fixed 負載組態 |
-| 開啟負載輸入（ON）（Load Input ON） | 無額外參數 | 開啟並確認 ON |
-| 關閉負載輸入（OFF）（Load Input OFF） | 無額外參數 | 關閉並確認 OFF |
+| 設定負載（Load Set） | 模式、對應設定值、適用量程 | 已驗證的 Fixed 負載組態及負載輸入狀態 |
+| 開啟負載輸入（ON）（Load Input ON） | 無額外參數 | 開啟並確認 ON；負載輸入狀態 |
+| 關閉負載輸入（OFF）（Load Input OFF） | 無額外參數 | 關閉並確認 OFF；負載輸入狀態 |
 | 電子負載量測（Load Measure） | 無額外參數 | 電壓、電流、功率 |
 | 負載輸入狀態（Load Input State） | 無額外參數 | 讀取實際 Input 狀態 |
 | 負載設定回讀（Load Readback） | 無額外參數 | 讀取目前負載組態 |
@@ -51,12 +51,16 @@ Electronic Load 支援前景（Foreground）的模擬與真實硬體執行，不
 - CC 斜率須成對設定。步驟會驗證儀器回讀；不支援的設定或回讀失敗會使步驟失敗。
 - 實機從 CR 切換至 CC 受限；Slow Rise 啟用時要求 Fixed CC，Timer 也可能限制非 CC 操作。外部工具會檢查限制，不會為了繞過限制而自動解除保護或切換到其他模式。
 
+設定負載成功後，可在 **先前步驟結果（Previous Step Result）** 選擇 **負載輸入狀態（Input State）**（`/input_state`）。步驟也會回傳已驗證的各模式設定；如需另外讀取目前負載組態，使用負載設定回讀（Load Readback）。
+
 ## 開啟／關閉負載輸入（Load Input ON / OFF）
 
 | 步驟 | 行為 |
 | --- | --- |
 | Load Input ON | 明確要求 ON 並確認狀態；實機需已確認包含該實例 ON 步驟的執行 |
 | Load Input OFF | 明確要求 OFF 並確認狀態 |
+
+兩個步驟皆回傳已確認的 **負載輸入狀態（Input State）**（`/input_state`，ON 或 OFF），可在 **先前步驟結果（Previous Step Result）** 選擇。步驟本身會確認狀態，不需額外加入 Assert 才能確認執行結果。
 
 > **警告：** CR-LED 啟用時，實機不能開啟負載輸入。請先確認電源、待測物限制及獨立切斷措施。無法確認 OFF 時，不得僅憑 Stop 判定設備安全。
 

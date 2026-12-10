@@ -15,9 +15,9 @@
 
 | 分類 | 步驟 |
 | --- | --- |
-| 工作流程（Workflow） | For、While、If / Else、Set Variable、Output、Wait、Assert、Show Message、String Process、Byte Process、Array Process |
-| 背景工作流程（Background Workflow） | Worker ON / OFF、Capture ON / OFF |
-| 前景／背景互動（FG/BG Interaction） | BG Command、Get Latest、Wait Next、Get Command Result、Get Buffer Data、Get Buffer Status |
+| 工作流程（Workflow） | For 迴圈（For）、While 迴圈（While）、If／Else 分支（If / Else）、設定變數（Set Variable）、輸出（Output）、等待（Wait）、判斷條件（Assert）、顯示訊息（Show Message）、字串處理（String Process）、位元組處理（Byte Process）、陣列處理（Array Process） |
+| 背景工作流程（Background Workflow） | 背景 Worker ON（Background Worker ON）、背景 Worker OFF（Background Worker OFF）、背景擷取 ON（Background Capture ON）、背景擷取 OFF（Background Capture OFF） |
+| 前景／背景互動（FG/BG Interaction） | 背景命令（BG Command）、取得最新資料（Get Latest）、等待下一筆（Wait Next）、取得命令結果（Get Command Result）、取得 Buffer 資料（Get Buffer Data）、取得 Buffer 狀態（Get Buffer Status） |
 | Meters | 電表量測（Meter Measure） |
 | Powers | 設定電源輸出（Power Set Output）、開啟電源輸出（ON）（Power Output ON）、關閉電源輸出（OFF）（Power Output OFF）、電源量測（Power Measure）、電源保護狀態（Power Protection Status） |
 | Scopes | 示波器通道顯示（Scope Channel Display）、示波器通道刻度（Scope Channel Scale）、示波器通道偏移（Scope Channel Offset）、示波器水平軸刻度（Scope Horizontal Scale）、示波器水平軸位置（Scope Horizontal Position）、示波器邊緣觸發（Scope Edge Trigger）、示波器單次觸發等待（Scope Single Wait）、示波器量測（Scope Measure）、示波器擷取（Scope Capture）、示波器螢幕截圖（Scope Screenshot）、示波器自動調整（Scope AutoScale） |

@@ -16,7 +16,7 @@
 | Category | Steps |
 | --- | --- |
 | Workflow | For, While, If / Else, Set Variable, Output, Wait, Assert, Show Message, String Process, Byte Process, Array Process |
-| Background Workflow | Worker ON / OFF, Capture ON / OFF |
+| Background Workflow | Background Worker ON, Background Worker OFF, Background Capture ON, Background Capture OFF |
 | FG/BG Interaction | BG Command, Get Latest, Wait Next, Get Command Result, Get Buffer Data, Get Buffer Status |
 | Meters | Meter Measure |
 | Powers | Power Set Output, Power Output ON / OFF, Power Measure, Power Protection Status |
