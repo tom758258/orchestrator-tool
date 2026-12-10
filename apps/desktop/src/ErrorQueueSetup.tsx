@@ -32,7 +32,7 @@ export type ErrorQueueSetupProps = {
   available: boolean
   targetReady?: boolean
   disabled: boolean
-  onRead: () => Promise<ErrorQueueResult | null>
+  onRead: (onDispatched: () => void) => Promise<ErrorQueueResult | null>
 }
 
 export default function ErrorQueueSetup({ children, tool, instanceId, executionMode, savedResource, savedModelId,
@@ -45,12 +45,13 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   const [readback, setReadback] = useState<{
     bindingKey: string
     generation: number
+    pending: boolean
     lastRead: { key: string; result: ErrorQueueResult } | null
-  }>({ bindingKey, generation: 0, lastRead: null })
+  }>({ bindingKey, generation: 0, pending: false, lastRead: null })
   // Expire Electronic Load evidence when the target changes, without
   // remounting the resource editor (which would interrupt keyboard input).
   if (tool === 'electronicload' && readback.bindingKey !== bindingKey) {
-    setReadback({ bindingKey, generation: readback.generation + 1, lastRead: null })
+    setReadback({ bindingKey, generation: readback.generation + 1, pending: false, lastRead: null })
   }
   const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
   useEffect(() => {
@@ -88,14 +89,24 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
     const generation = readback.generation
     function record(result: ErrorQueueResult) {
       setReadback(current => current.generation === generation
-        ? { ...current, lastRead: { key: bindingKey, result } }
+        ? { ...current, pending: false, lastRead: { key: bindingKey, result } }
         : current)
     }
     try {
-      const reply = await onRead()
+      const reply = await onRead(() => {
+        // Only an accepted dispatch supersedes the initiating card's evidence.
+        // Keep the same generation so the current reply can still be recorded.
+        setReadback(current => current.generation === generation
+          ? { ...current, pending: true, lastRead: null }
+          : current)
+      })
       if (reply) record(reply)
     } catch (error) {
       record({ status: 'failed', entries: [], error: String(error) })
+    } finally {
+      setReadback(current => current.generation === generation && current.pending
+        ? { ...current, pending: false }
+        : current)
     }
   }
 
@@ -125,6 +136,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
         </p>
       </div>
     </div>
+    {readback.pending && <p role="status">{t('load.operationInProgress', { operation: t('app.readAndDrainErrors') })}</p>}
     {result && <div className="error-queue-result">
       <p role="status"><strong>{t('app.errorQueueStatus')}</strong>{' '}{t(statusLabels[result.status])}
         {!live && <> · {t('app.errorQueueNoHardware')}</>}

@@ -442,6 +442,8 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   let failClear = false
   let failQueue = false
   let sharedQueueReads = 0
+  let queueGate: Promise<void> | undefined
+  let clearGate: Promise<void> | undefined
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
@@ -461,6 +463,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
           software_power_limit: '200', software_power_delay: '0', hardware_power_limit: '250' },
       }
       if (operation === 'protection-clear') {
+        if (clearGate) await clearGate
         if (failClear) throw new Error('Clear unavailable')
         return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
       }
@@ -468,6 +471,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
     if (command === 'read_and_drain_errors') {
       const { instanceId, confirmedResource } = args as { instanceId: string; confirmedResource: string }
       expect(confirmedResource).toBe(state.resources[instanceId])
+      if (queueGate) await queueGate
       if (failQueue) throw new Error('Queue response lost')
       if (instanceId === 'load-2') return {
         status: 'drained', entries: [{ code: '-100', message: 'Different device queue' }], error: null,
@@ -561,6 +565,28 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(auxiliary(peer).getByText('2.50 V')).toBeTruthy()
   expect(peerProtection().getByText('194')).toBeTruthy()
 
+  // Repeating a drain on the same card retains evidence until confirmation,
+  // then removes the old result while IPC is still pending.
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  const queueCallsBeforeRepeat = calls().filter(([command]) => command === 'read_and_drain_errors').length
+  await operate(peer, 'Read & Drain Errors')
+  expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(queueCallsBeforeRepeat)
+  expect(peer.getByText('Shared queue remaining entry')).toBeTruthy()
+  let releaseQueue!: () => void
+  queueGate = new Promise<void>(resolve => { releaseQueue = resolve })
+  fireEvent.click(peer.getByRole('button', { name: 'Read & Drain Errors' }))
+  await waitFor(() => expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(queueCallsBeforeRepeat + 1))
+  expect(await peer.findByText('Read & Drain Errors in progress…')).toBeTruthy()
+  expect(peer.queryByText('Shared queue remaining entry')).toBeNull()
+  expect(peer.queryByText(/Reads 2\/20/)).toBeNull()
+  expect(second.getByText('Different device queue')).toBeTruthy()
+  expect(auxiliary(peer).getByText('2')).toBeTruthy()
+  expect(peerProtection().getByText('194')).toBeTruthy()
+  await act(async () => { releaseQueue() })
+  queueGate = undefined
+  expect(await peer.findByText('Shared queue remaining entry')).toBeTruthy()
+  expect(peer.queryByText('Read & Drain Errors in progress…')).toBeNull()
+
   // A failed dispatch can still have consumed entries; do not keep peer evidence.
   failQueue = true
   await operate(first, 'Read & Drain Errors')
@@ -572,18 +598,48 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   failQueue = false
 
   // Clear affects only the shared device's protection evidence, not its auxiliary readings.
+  await operate(first, 'Protection Status')
+  const firstProtection = () => within(first.getByRole('region', { name: 'Protection Status' }))
+  expect(await firstProtection().findByText('194')).toBeTruthy()
+  const clearCalls = () => calls().filter(([name, args]) => name === 'electronicload_settings_operation' && (args as { command: string })?.command === 'protection-clear').length
+  const beforeClear = clearCalls()
   vi.mocked(confirm).mockResolvedValueOnce(false)
   await operate(first, 'Clear Protection')
+  expect(clearCalls()).toBe(beforeClear)
+  expect(firstProtection().getByText('194')).toBeTruthy()
   expect(peerProtection().getByText('194')).toBeTruthy()
-  await operate(first, 'Clear Protection')
+  let releaseClear!: () => void
+  clearGate = new Promise<void>(resolve => { releaseClear = resolve })
+  fireEvent.click(first.getByRole('button', { name: 'Clear Protection' }))
+  await waitFor(() => expect(clearCalls()).toBe(beforeClear + 1))
+  expect(await first.findByText('Clear Protection in progress…')).toBeTruthy()
+  expect(firstProtection().queryByText('194')).toBeNull()
+  expect(first.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
+  expect(peerProtection().queryByText('194')).toBeNull()
+  expect(auxiliary().getByText('2')).toBeTruthy()
+  expect(auxiliary().getByText('2.50 V')).toBeTruthy()
+  expect(first.getByText(/Queue response lost/)).toBeTruthy()
+  expect(second.getByText('Different device queue')).toBeTruthy()
+  await act(async () => { releaseClear() })
+  clearGate = undefined
+  expect(await first.findByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
+  expect(first.queryByText('Clear Protection in progress…')).toBeNull()
   expect(peerProtection().queryByText('194')).toBeNull()
   expect(auxiliary(peer).getByText('2')).toBeTruthy()
   expect(auxiliary(peer).getByText('2.50 V')).toBeTruthy()
   await operate(peer, 'Protection Status')
   expect(await peerProtection().findByText('194')).toBeTruthy()
   failClear = true
-  await operate(first, 'Clear Protection')
+  const beforeFailedClear = clearCalls()
+  clearGate = new Promise<void>(resolve => { releaseClear = resolve })
+  fireEvent.click(first.getByRole('button', { name: 'Clear Protection' }))
+  await waitFor(() => expect(clearCalls()).toBe(beforeFailedClear + 1))
+  expect(await first.findByText('Clear Protection in progress…')).toBeTruthy()
+  expect(first.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
+  await act(async () => { releaseClear() })
+  clearGate = undefined
   expect(await first.findByText(/Clear unavailable/)).toBeTruthy()
+  expect(first.queryByText('Clear Protection in progress…')).toBeNull()
   expect(peerProtection().queryByText('194')).toBeNull()
   expect(auxiliary(peer).getByText('2')).toBeTruthy()
   failClear = false

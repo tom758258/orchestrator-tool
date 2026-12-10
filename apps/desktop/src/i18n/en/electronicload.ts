@@ -37,6 +37,7 @@ export default {
   "load.currentAverage": "Current average count",
   "load.readbackHint": "Readback values are for reference and do not change the Template.",
   "load.operationFailed": "{operation} failed: {error}",
+  "load.operationInProgress": "{operation} in progress…",
   "load.clearResult": "Clear Protection Result",
   "load.clearCompleted": "Protection clear completed.",
   "load.noActiveConditions": "No active conditions",

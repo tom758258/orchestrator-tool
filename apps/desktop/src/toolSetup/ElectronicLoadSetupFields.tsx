@@ -17,7 +17,7 @@ type Props = {
   disabled: boolean
   resourceReady: boolean
   onChange: (setup: ElectronicLoadSetup) => void
-  onOperate: (command: LoadSettingOperation) => Promise<unknown>
+  onOperate: (command: LoadSettingOperation, onDispatched: () => void) => Promise<unknown>
 }
 
 type Readbacks = {
@@ -69,6 +69,7 @@ function Readback({ title, mode, rows, errors, message }: {
 
 function useReadbacks(onOperate: Props['onOperate']) {
   const [readbacks, setReadbacks] = useState<Readbacks>({})
+  const [clearPending, setClearPending] = useState(false)
   function record<Command extends LoadSettingOperation>(
     command: Command, result: { value?: LoadSettingReadbacks[Command]; error?: string },
   ) {
@@ -83,13 +84,21 @@ function useReadbacks(onOperate: Props['onOperate']) {
   }
   async function operate<Command extends LoadSettingOperation>(command: Command) {
     try {
-      const reply = await onOperate(command)
+      const reply = await onOperate(command, () => {
+        if (command !== 'protection-clear') return
+        // Clear can change the device before its reply arrives. Do not present
+        // either old protection result as current while waiting for that reply.
+        setReadbacks(current => ({ ...current, 'protection-status': undefined, 'protection-clear': undefined }))
+        setClearPending(true)
+      })
       if (reply !== undefined) record(command, { value: reply as LoadSettingReadbacks[Command] })
     } catch (error) {
       record(command, { error: String(error) })
+    } finally {
+      if (command === 'protection-clear') setClearPending(false)
     }
   }
-  return { readbacks, operate }
+  return { readbacks, operate, clearPending }
 }
 
 type FieldsProps = Pick<Props, 'value' | 'executionMode' | 'disabled' | 'resourceReady' | 'onChange' | 'onOperate'> & {
@@ -156,7 +165,7 @@ function OperationButton({ command, caps, executionMode, disabled, resourceReady
 
 function ProtectionFields({ value, caps, onChange, onOperate, ...operationProps }: FieldsProps) {
   const { t } = useI18n()
-  const { readbacks, operate } = useReadbacks(onOperate)
+  const { readbacks, operate, clearPending } = useReadbacks(onOperate)
   const status = readbacks['protection-status']
   const clear = readbacks['protection-clear']
   const setting = status?.value?.settings
@@ -198,6 +207,7 @@ function ProtectionFields({ value, caps, onChange, onOperate, ...operationProps 
       <OperationButton command="protection-status" caps={caps} operate={operate} {...operationProps} />
       <OperationButton command="protection-clear" caps={caps} operate={operate} {...operationProps} />
     </div>
+    {clearPending && <p role="status">{t('load.operationInProgress', { operation: t('load.protection-clear') })}</p>}
     <Readback title={t('load.protection-status')} mode={operationProps.executionMode}
       errors={[status?.error && t('load.operationFailed', { operation: t('load.protection-status'), error: status.error })]}
       rows={[

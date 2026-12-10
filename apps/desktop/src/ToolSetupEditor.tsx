@@ -27,7 +27,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   loadSettingsBusy?: boolean
   loadExecutableReady?: boolean
   loadResourceReady?: (instanceId: string) => boolean
-  onLoadSettingOperation?: (instanceId: string, command: LoadSettingOperation) => Promise<unknown>
+  onLoadSettingOperation?: (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => Promise<unknown>
   renderResource: (instance: ToolInstance) => ReactNode
   renderPowersDeviceStatus: (instance: Extract<ToolInstance, { tool: 'powers' }>) => ReactNode
   backgrounds?: BackgroundConfig[]
@@ -192,7 +192,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                     resourceReady={loadResourceReady?.(instance.id) ?? (executionMode === 'simulate')}
                     disabled={disabled || Boolean(loadSettingsBusy)}
                     onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
-                    onOperate={command => onLoadSettingOperation?.(instance.id, command) ?? Promise.resolve(undefined)} />
+                    onOperate={(command, onDispatched) => onLoadSettingOperation?.(instance.id, command, onDispatched) ?? Promise.resolve(undefined)} />
               : instance.tool === 'serial'
                 ? <SerialSetupFields value={instance.setup} onChange={setup =>
                     onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />

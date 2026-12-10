@@ -37,6 +37,7 @@ export default {
   "load.currentAverage": "目前平均次數",
   "load.readbackHint": "回讀值僅供參考，不會變更範本設定。",
   "load.operationFailed": "{operation}失敗：{error}",
+  "load.operationInProgress": "{operation}進行中…",
   "load.clearResult": "清除保護結果",
   "load.clearCompleted": "已完成清除保護。",
   "load.noActiveConditions": "無作用中的條件",

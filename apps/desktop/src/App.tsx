@@ -1437,7 +1437,7 @@ function App() {
       (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
   }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableReady])
 
-  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null) => {
+  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null, onDispatched: () => void) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null ||
       (toolId === 'electronicload' && !loadResourceReady(instanceId))) return null
     errorQueueInFlight.current = true
@@ -1452,10 +1452,11 @@ function App() {
       }
       if (toolId === 'electronicload' && executionMode === 'live') {
         // Draining consumes a shared device queue, even if the reply is lost.
-        // Keep the requesting card's result and unrelated settings independent.
+        // Invalidate peers separately; the requester keeps its component to receive the reply.
         invalidateLoadReadbacks(loadReadbackPeers(savedResources, [savedResource])
           .filter(id => id !== instanceId), 'queue')
       }
+      if (toolId === 'electronicload') onDispatched()
       return await invoke<ErrorQueueResult>('read_and_drain_errors', {
         toolId, instanceId, executionMode,
         ...(toolId === 'electronicload' && executionMode === 'live'
@@ -1467,7 +1468,7 @@ function App() {
     }
   }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, invalidateLoadReadbacks])
 
-  const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation) => {
+  const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
     if (!loadExecutableReady) throw new Error(t('load.executableNotReady'))
     if (!loadResourceReady(instanceId)) throw new Error(t('load.identifyFirst'))
@@ -1489,6 +1490,7 @@ function App() {
         invalidateLoadReadbacks(loadReadbackPeers(savedResources, [confirmedResource])
           .filter(id => id !== instanceId), 'protection')
       }
+      if (destructive) onDispatched()
       return await invoke('electronicload_settings_operation', {
         instanceId, executionMode, command, confirm: destructive, confirmedResource, confirmedModelId,
       })
@@ -2406,7 +2408,7 @@ function App() {
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
                     targetReady: loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
-                    onRead: () => handleErrorQueue(tool, id, savedResource, savedModelId),
+                    onRead: (onDispatched: () => void) => handleErrorQueue(tool, id, savedResource, savedModelId, onDispatched),
                   }
                   return <LiveDeviceSetup
                     instance={instance}
