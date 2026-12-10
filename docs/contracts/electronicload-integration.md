@@ -52,14 +52,17 @@ and charts. See the [simulation template](../../tests/fixtures/electronicload/me
 
 LIVE uses System VISA with an operator-selected, identified USB or ASRL INSTR
 resource. The explicit List Resources operation calls
-`list-resources --live-only --include-asrl --json` to identify USB and ASRL
+`list-resources --live-only --json` to identify USB and ASRL
 responders together. Scan only authorized ports; the query is `*IDN?`.
 The CLI stops starting probes after its 35-second scan budget and reports
 unprobed candidates as `discovery_budget_exhausted` in `probe_errors`.
 Show the incomplete-scan notice while retaining completed results. The adapter
 keeps its 60-second hard subprocess deadline for abnormal native calls.
-Save Resource re-identifies the selected supported device. Older executables
-without the opt-in flag report an upgrade error instead of falling back.
+Save Resource re-identifies the selected supported device. Full USB/ASRL
+discovery requires an Electronic Load executable implementing the combined
+`--live-only` contract. Older executables accept the same command but only
+probe USB; a USB-only or empty result cannot distinguish their scan scope.
+Use the updated executable for combined discovery; no fallback scan is added.
 A planning capability or Worker Ready
 does not establish physical identity. Each LIVE Worker submission carries
 the confirmed model as a mismatch guard. Manual protection and auxiliary

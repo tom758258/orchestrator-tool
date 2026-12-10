@@ -20,8 +20,8 @@ Electronic Load instance in **Setup**. You can add more than one instance.
   Live VON requires Fixed CC and Input, Short, Transient, and Timer OFF.
 - **Live Device** uses System VISA only. **List Resources** identifies USB and
   ASRL responders together; scan only authorized ports. Select an address and use
-  **Save Resource** to re-identify and save the supported device. If the executable
-  does not support the combined scan, update it. Simulation does not require a physical
+  **Save Resource** to re-identify and save the supported device. Older executables
+  scan USB only; update the executable for USB and ASRL discovery. Simulation does not require a physical
   device. **Read & Drain Errors** consumes queued errors when selected.
   If the read limit is reached, queue clearing remains unconfirmed.
 

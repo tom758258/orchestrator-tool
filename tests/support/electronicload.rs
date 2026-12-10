@@ -45,18 +45,9 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
     } else if args.first().is_some_and(|arg| arg == "list-resources") {
         assert_eq!(
             &args[1..],
-            ["--json", "--live-only", "--include-asrl"].map(OsString::from)
+            ["--json", "--live-only"].map(OsString::from)
         );
-        if scenario == "old-discovery" {
-            println!(
-                "{}",
-                json!({"ok":false,"command":"list-resources","mode":"live","error":{
-                    "code":"argument_error","message":"unrecognized arguments: --include-asrl"
-                }})
-            );
-            process::exit(2);
-        }
-        assert_eq!(scenario, "discovery");
+        assert!(matches!(scenario, "discovery" | "old-discovery"));
         let supported = |resource: &str, transport: &str| {
             json!({
                 "resource":resource,"transport":transport,"backend":"system",
@@ -64,6 +55,19 @@ pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
                 "model_id":"itech-it8812c","identity_status":"identified","product_supported":true
             })
         };
+        // A released older CLI accepts the same flags but only scans USB.
+        // Its successful response is not evidence that ASRL was probed.
+        if scenario == "old-discovery" {
+            println!(
+                "{}",
+                json!({"ok":true,"command":"list-resources","mode":"live","result":{
+                    "backend":"system","live_only":true,"count":1,
+                    "resources":[supported("USB0::0x0001::0x0002::LOAD1::INSTR", "usb")],
+                    "probe_errors":[]
+                }})
+            );
+            return true;
+        }
         let mut unsupported = supported("ASRL5::INSTR", "asrl");
         unsupported["product_supported"] = json!(false);
         unsupported["manufacturer"] = json!("Other");
@@ -283,10 +287,10 @@ pub(super) fn discovery_contract() {
 
     let executable = executable_for(&root, "old-discovery");
     config.set_executable_path(&ToolId::electronicload(), &executable);
-    let error = orchestrator_tool::adapters::electronicload::discover(&config)
-        .err()
-        .expect("old CLI must fail without falling back to a separate scan");
-    assert!(error.contains("Update Electronic Load") && error.contains("--include-asrl"));
+    let legacy = orchestrator_tool::adapters::electronicload::discover(&config).unwrap();
+    assert_eq!(legacy.resources.len(), 1);
+    assert_eq!(legacy.resources[0].transport.as_deref(), Some("usb"));
+    assert!(legacy.probe_errors.is_empty());
     fs::remove_dir_all(root).unwrap();
 }
 

@@ -1034,18 +1034,7 @@ pub struct DiscoveredResource {
 
 pub fn discover(config: &Config) -> Result<Discovery, String> {
     let executable = configured_executable(config)?;
-    let result = cli_result(
-        executable,
-        "list-resources",
-        &["--live-only", "--include-asrl"],
-    )
-    .map_err(|error| {
-        if error.contains("argument_error") && error.contains("--include-asrl") {
-            format!("Update Electronic Load to a version supporting --include-asrl: {error}")
-        } else {
-            error
-        }
-    })?;
+    let result = cli_result(executable, "list-resources", &["--live-only"])?;
     let resources = result["resources"]
         .as_array()
         .ok_or("Missing Electronic Load resource list")?;
