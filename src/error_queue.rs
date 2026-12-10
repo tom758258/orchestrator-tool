@@ -43,6 +43,16 @@ pub struct ErrorQueueResult {
     pub status: ErrorQueueStatus,
     pub entries: Vec<ErrorQueueEntry>,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_evidence: Option<ErrorQueueReadEvidence>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ErrorQueueReadEvidence {
+    read_count: u64,
+    max_reads: Option<u64>,
+    empty_confirmed: Option<bool>,
+    limit_reached: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -103,6 +113,9 @@ pub fn read_and_drain_errors(
     instance: &ToolInstanceId,
     mode: ExecutionMode,
 ) -> Result<ErrorQueueResult, String> {
+    if tool == &ToolId::electronicload() {
+        return read_electronicload_queue(config, instance, mode);
+    }
     let diagnostic = match tool.as_str() {
         "powers" => Diagnostic::Powers,
         "meters" => Diagnostic::Meters,
@@ -140,6 +153,137 @@ pub fn read_and_drain_errors(
         Diagnostic::Powers => {}
     }
     Ok(read_queue(diagnostic, &executable, live, READ_TIMEOUT))
+}
+
+fn read_electronicload_queue(
+    config: &Config,
+    instance: &ToolInstanceId,
+    mode: ExecutionMode,
+) -> Result<ErrorQueueResult, String> {
+    use crate::adapters::electronicload::{
+        capabilities, live_transport, require_support, saved_model,
+    };
+    let model = saved_model(config, instance, mode)?;
+    let caps = capabilities(config, model)?;
+    require_support(&caps, "error", mode)?;
+    let executable = config
+        .executable_path(&ToolId::electronicload())
+        .expect("probed executable");
+    let args = if mode == ExecutionMode::Simulate {
+        vec!["error", "--all", "--json", "--simulate"]
+    } else {
+        let resource = config
+            .live_resource(instance)
+            .filter(|resource| live_transport(resource).is_some())
+            .ok_or("Electronic Load requires a saved USB or ASRL INSTR resource")?;
+        if config.live_backend(instance) != VisaBackend::System {
+            return Err("Electronic Load requires System VISA".into());
+        }
+        vec!["error", "--all", "--json", "--resource", resource]
+    };
+    let output = run_output_with_timeout(executable, args, READ_TIMEOUT)
+        .map_err(|error| format!("Electronic Load Error Queue request failed; verify queue state before any further read: {error:?}"))?;
+    let reply: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("Invalid Electronic Load Error Queue JSON: {error}"))?;
+    if reply["command"] != "error"
+        || reply["mode"]
+            != if mode == ExecutionMode::Simulate {
+                "simulate"
+            } else {
+                "live"
+            }
+    {
+        return Err("Unexpected Electronic Load Error Queue response".into());
+    }
+    parse_electronicload_queue(&reply, output.status.success(), model)
+}
+
+fn parse_electronicload_queue(
+    reply: &Value,
+    exited_success: bool,
+    model: &str,
+) -> Result<ErrorQueueResult, String> {
+    let success = exited_success && reply["ok"] == true && reply["model_id"] == model;
+    if !success && reply["ok"] != false {
+        return Err(
+            "Electronic Load Error Queue exit, success or model mismatch; queue state unconfirmed"
+                .into(),
+        );
+    }
+    let data = if success {
+        &reply["result"]
+    } else {
+        let details = &reply["error"]["details"];
+        details.get("previous_readback").unwrap_or(details)
+    };
+    let invalid = || "Malformed Electronic Load Error Queue evidence".to_owned();
+    let entries = match data.get("errors") {
+        None if !success => Vec::new(),
+        Some(values) => values
+            .as_array()
+            .ok_or_else(invalid)?
+            .iter()
+            .map(|value| {
+                let code = value["error_code"]
+                    .as_i64()
+                    .filter(|&code| code != 0)
+                    .ok_or_else(invalid)?;
+                let message = value["message"].as_str().ok_or_else(invalid)?;
+                Ok(ErrorQueueEntry {
+                    code: code.to_string(),
+                    message: message.to_owned(),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?,
+        None => return Err(invalid()),
+    };
+    let read_evidence = if let Some(read_count) = data["read_count"].as_u64() {
+        let max_reads = data["max_reads"].as_u64();
+        let empty_confirmed = data["empty_confirmed"].as_bool();
+        let limit_reached = data["limit_reached"].as_bool();
+        if read_count > 20
+            || read_count != entries.len() as u64 + u64::from(empty_confirmed == Some(true))
+            || (max_reads.is_some() && max_reads != Some(20))
+            || (empty_confirmed.is_some() && limit_reached != empty_confirmed.map(|empty| !empty))
+            || (limit_reached == Some(true) && read_count != 20)
+            || (success && (max_reads != Some(20) || empty_confirmed.is_none()))
+        {
+            return Err(invalid());
+        }
+        Some(ErrorQueueReadEvidence {
+            read_count,
+            max_reads,
+            empty_confirmed,
+            limit_reached,
+        })
+    } else if success || !entries.is_empty() {
+        return Err(invalid());
+    } else {
+        None
+    };
+    let (status, error) = if !success {
+        (ErrorQueueStatus::Failed, Some(reply["error"].to_string()))
+    } else if read_evidence
+        .as_ref()
+        .is_some_and(|evidence| evidence.empty_confirmed == Some(true))
+    {
+        (
+            if entries.is_empty() {
+                ErrorQueueStatus::QueueEmpty
+            } else {
+                ErrorQueueStatus::Drained
+            },
+            None,
+        )
+    } else {
+        (ErrorQueueStatus::NotFullyDrained, None)
+    };
+    Ok(ErrorQueueResult {
+        status,
+        entries,
+        error,
+        read_evidence,
+    })
 }
 
 /// Checks the configured Meters CLI and saved model without opening a VISA session.
@@ -278,6 +422,7 @@ fn drain(
         status: ErrorQueueStatus::NotFullyDrained,
         entries: Vec::new(),
         error: None,
+        read_evidence: None,
     };
     for _ in 0..attempt_limit {
         let reply = match read() {
@@ -650,5 +795,42 @@ fi
             }]
         );
         assert_eq!(simulate.status, ErrorQueueStatus::QueueEmpty);
+    }
+}
+
+#[cfg(test)]
+mod electronicload_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn electronicload_preserves_consumed_error_queue_entries_and_drain_evidence() {
+        let model = "itech-it8812c";
+        let entries = json!([{"error_code": -222, "message": "Out of range"}]);
+        let complete = json!({"ok":true,"model_id":model,"result":{
+            "errors":entries,"read_count":2,"max_reads":20,"empty_confirmed":true,"limit_reached":false
+        }});
+        let drained = parse_electronicload_queue(&complete, true, model).unwrap();
+        assert_eq!(drained.status, ErrorQueueStatus::Drained);
+        assert_eq!(drained.entries[0].code, "-222");
+        let limit = json!({"ok":true,"model_id":model,"result":{
+            "errors": vec![entries[0].clone();20], "read_count":20, "max_reads":20, "empty_confirmed":false,"limit_reached":true
+        }});
+        assert_eq!(
+            parse_electronicload_queue(&limit, true, model)
+                .unwrap()
+                .status,
+            ErrorQueueStatus::NotFullyDrained
+        );
+        for details in [
+            json!({"errors":entries,"read_count":1}),
+            json!({"previous_readback": complete["result"]}),
+        ] {
+            let failed = json!({"ok":false,"error":{"code":"query_failed","message":"read failed","details":details}});
+            let result = parse_electronicload_queue(&failed, false, model).unwrap();
+            assert_eq!(result.status, ErrorQueueStatus::Failed);
+            assert_eq!(result.entries[0].code, "-222");
+            assert!(result.error.unwrap().contains("query_failed"));
+        }
     }
 }

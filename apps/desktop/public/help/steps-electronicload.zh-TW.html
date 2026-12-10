@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- Generated file. Do not edit directly. -->
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>電子負載動作</title>
+  <script>
+    (() => {
+      const query = new URLSearchParams(location.search).get('theme');
+      const preference = ['system', 'light', 'dark'].includes(query) ? query : 'system';
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      const update = () => {
+        document.documentElement.dataset.theme = preference === 'system'
+          ? (media.matches ? 'dark' : 'light') : preference;
+      };
+      update();
+      if (preference === 'system') media.addEventListener('change', update);
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <aside class="help-sidebar">
+    <div class="help-sidebar-title">Orchestrator Help</div>
+    <div class="help-page-nav"><a class="help-page" href="desktop.zh-TW.html">首頁</a>
+<div class="help-page-group">第一次使用</div>
+<a class="help-page" href="guide-getting-started.zh-TW.html">快速開始</a>
+<a class="help-page" href="guide-external-tools.zh-TW.html">設定外部工具</a>
+<a class="help-page" href="guide-tool-setup.zh-TW.html">工具設定與實例</a>
+<a class="help-page" href="guide-workflow-editor.zh-TW.html">工作流程編輯器</a>
+<a class="help-page" href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>
+<div class="help-page-group">基本操作與步驟參考</div>
+<a class="help-page" href="steps-input-values.zh-TW.html">輸入值與資料流</a>
+<a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
+<a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
+<a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 動作</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html" aria-current="page">電子負載動作</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 通訊步驟</a>
+<div class="help-page-group">進階擷取</div>
+<a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
+<a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
+<div class="help-page-group">結果、範本與疑難排解</div>
+<a class="help-page" href="guide-results.zh-TW.html">執行結果</a>
+<a class="help-page" href="guide-charts.zh-TW.html">圖表</a>
+<a class="help-page" href="guide-results-and-export.zh-TW.html">輸出資料與匯出</a>
+<a class="help-page" href="guide-templates-and-settings.zh-TW.html">範本與偏好設定</a>
+<a class="help-page" href="guide-troubleshooting.zh-TW.html">常見問題與安全</a></div>
+    <div id="toc-title">Contents</div>
+    <nav id="toc" aria-labelledby="toc-title"></nav>
+  </aside>
+  <main class="help-content" id="help-content">
+<h1>電子負載動作</h1>
+<h2 id="設定設備">設定設備</h2>
+<p>在 <strong>Tools</strong> 選擇 Electronic Load，指定 Windows 發行包完整解壓縮後的
+<code>electronicload-tool.exe</code>。請保留發行包內的所有檔案。接著在 <strong>Setup</strong>
+新增 Electronic Load 實例，可新增多個實例。</p>
+<ul>
+<li>使用 <strong>+</strong> 展開<strong>保護設定</strong>或<strong>輔助設定</strong>。工具實例收合後會摘要顯示已配置的
+  保護設定、平均次數與 VON。</li>
+<li><strong>保護設定</strong>只套用已填寫的欄位。使用<strong>保護狀態</strong>查看設定與目前的保護條件。
+  <strong>清除保護</strong>須經確認，且負載輸入須為 OFF。結果會顯示負載輸入與保護條件。</li>
+<li><strong>輔助設定</strong>會在執行開始時套用平均次數和 VON。未設定時會保留設備原有設定。
+  平均次數須在畫面顯示的型號支援範圍內輸入整數。<strong>平均次數狀態</strong>與 <strong>VON 狀態</strong>
+  會顯示所選實機或模擬器的回讀值，不會更新範本。實機 VON 要求 Fixed CC
+  且 Input、Short、Transient 和 Timer 皆為 OFF。</li>
+<li><strong>實體設備</strong>使用 System VISA。使用 <strong>掃描 USB</strong> 尋找有回應的 USB 設備，
+  或使用 <strong>列出 ASRL 連接埠</strong> 被動列舉。選取位址後，使用 <strong>識別並儲存資源</strong>。
+  模擬無須實體設備。選擇 <strong>讀取並排空錯誤</strong> 會消耗佇列中的錯誤。
+  達到讀取上限時，排空狀態仍未確認。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>動作</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>設定負載</td>
+<td>選擇 CC、CV、CR、CW 或 CR-LED，並在適用時選擇量程。CC 可成對套用上升及下降斜率。CR-LED 須提供 Vdrop。</td>
+</tr>
+<tr>
+<td>開啟負載輸入</td>
+<td>確認實機執行後開啟負載輸入。</td>
+</tr>
+<tr>
+<td>關閉負載輸入</td>
+<td>關閉負載並要求確認 OFF。</td>
+</tr>
+<tr>
+<td>量測</td>
+<td>讀取電壓、電流和功率。功率可能採用另一次取得的最近讀值。</td>
+</tr>
+<tr>
+<td>負載輸入狀態</td>
+<td>讀取實際負載輸入狀態。</td>
+</tr>
+<tr>
+<td>回讀設定</td>
+<td>讀取作用中的組態。</td>
+</tr>
+<tr>
+<td>保護狀態</td>
+<td>讀取設定與保護條件，保留事件佇列。</td>
+</tr>
+</tbody>
+</table>
+<p>先在模擬中執行 <strong>設定負載 → 開啟負載輸入 → 量測 → 關閉負載輸入</strong>。
+使用 <strong>先前步驟結果</strong> 將量測的電壓（V）、電流（A）或功率（W）加入 Output，
+即可使用既有圖表或匯出 CSV。</p>
+<p>實機執行時，可能執行控制動作或套用設定的實例，必須從 Input OFF 開始。
+純唯讀實例可讀取既有負載，並維持原有負載輸入狀態。CR-LED、Slow Rise 和
+Timer 可能限制可執行的操作，設備工具會回報不相容的設定。執行實機 Input ON
+前，請確認電源與待測物的限制並備妥獨立切斷措施。若執行結果顯示無法確認 OFF，
+請獨立確認設備的實體狀態或使用切斷措施。</p>
+  </main>
+  <script>
+    (() => {
+      if (document.documentElement.lang === 'zh-TW') {
+        document.getElementById('toc-title').textContent = '章節導覽';
+        document.querySelector('.help-sidebar-title').textContent = 'Orchestrator 使用說明';
+      }
+      const theme = new URLSearchParams(location.search).get('theme');
+      if (['system', 'light', 'dark'].includes(theme)) {
+        document.querySelectorAll('a.help-page, #help-content a[href$=".html"]').forEach(link => {
+          const url = new URL(link.getAttribute('href'), location.href);
+          url.searchParams.set('theme', theme);
+          link.href = url.href;
+        });
+      }
+      const headings = [...document.querySelectorAll('#help-content h2[id], #help-content h3[id]')];
+      const toc = document.getElementById('toc');
+      const links = headings.map(heading => {
+        const link = document.createElement('a');
+        link.href = '#' + heading.id;
+        link.textContent = heading.textContent;
+        if (heading.tagName === 'H3') link.className = 'level-3';
+        toc.appendChild(link);
+        return link;
+      });
+      let scheduled = false;
+      function updateActiveSection() {
+        scheduled = false;
+        let active = 0;
+        headings.forEach((heading, index) => {
+          if (heading.getBoundingClientRect().top <= 48) active = index;
+        });
+        if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+          active = headings.length - 1;
+        }
+        links.forEach((link, index) => {
+          link.classList.toggle('active', index === active);
+          if (index === active) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      }
+      function scheduleUpdate() {
+        if (!scheduled) {
+          scheduled = true;
+          requestAnimationFrame(updateActiveSection);
+        }
+      }
+      window.addEventListener('scroll', scheduleUpdate, { passive: true });
+      window.addEventListener('resize', scheduleUpdate);
+      window.addEventListener('load', scheduleUpdate);
+      updateActiveSection();
+    })();
+  </script>
+</body>
+</html>

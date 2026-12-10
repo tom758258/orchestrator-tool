@@ -15,7 +15,7 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 - 建立、驗證、開啟及儲存包含 Tool Setup 與依序執行 Workflow 的可重複使用 Template；
   支援多個 Tool Instance，包括同一 Tool Type 的不同 Instance。
 - 組合 Tool Action、運算式、If、For、While、Output Page，以及 String、Byte、Array Process。
-- 以 Simulation 或 Live 模式執行支援的 Meters、Powers、Scopes 與 Serial Workflow，
+- 以 Simulation 或 Live 模式執行支援的 Meters、Powers、Scopes、Serial 與電子負載 Workflow，
   檢視執行進度並停止 Run。
 - 在各工具支援範圍內，使用 Meters、Scopes、Serial 的 Background Streaming、
   Capture、Interaction 及選用的 Data Buffer。
@@ -33,6 +33,8 @@ Wavegen 已列入工具 Registry，但尚不支援 Workflow 執行。各外部�
 支援的 Scopes 設定會進行讀回驗證；讀回失敗或不符設定時，受影響的 Setup 或 Step
 會失敗。完整行為請參閱 [Scopes 整合契約](docs/contracts/scopes-integration.md#settings-readback)
 及 [Template Format](docs/contracts/template-schema.md)。
+
+電子負載的可用操作與安全收尾請見[電子負載整合合約](docs/contracts/electronicload-integration.md)。
 
 ## 元件分工
 

@@ -1,5 +1,6 @@
 //! Tool-specific adapters built on the Common Worker protocol.
 
+pub mod electronicload;
 pub mod meters;
 pub mod powers;
 pub mod scopes;
@@ -13,7 +14,7 @@ pub fn validate_existing_worker_integration(
 ) -> Result<(), String> {
     let (model, binding, async_jobs) = match tool.as_str() {
         "meters" => ("run_bound", "startup", false),
-        "powers" => ("multi_job", "per_command", true),
+        "powers" | "electronicload" => ("multi_job", "per_command", true),
         "scopes" => ("multi_job", "startup", true),
         "serial" => ("multi_job", "startup", true),
         other => return Err(format!("no existing domain adapter for {other}")),
@@ -26,6 +27,9 @@ pub fn validate_existing_worker_integration(
     }
     if async_jobs && manifest.feature("common.async_jobs").is_none() {
         return Err(format!("{} requires common.async_jobs version 1", tool));
+    }
+    if tool == &crate::tool::ToolId::electronicload() {
+        electronicload::validate_manifest(manifest)?;
     }
     if tool.as_str() == "serial" {
         if manifest.feature("common.streaming").is_none() {

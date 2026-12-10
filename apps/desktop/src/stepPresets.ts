@@ -1,5 +1,6 @@
 import { english, type Translate } from './i18n/index.ts'
 import { SCOPES_ACTIONS, scopesActionArguments, type ScopesAction } from './scopesActions'
+import { LOAD_ACTIONS, loadArguments, type LoadAction } from './electronicload'
 import type { ToolInstance } from './toolSetup/types'
 import { allWorkflowSteps } from './workflow'
 import type { WorkflowStep } from './workflow'
@@ -8,6 +9,7 @@ export type StepPreset =
   | 'bg-command' | 'bg-get-latest' | 'bg-wait-next' | 'bg-get-result' | 'bg-get-buffer-data' | 'bg-get-buffer-status'
   | 'background-worker-on' | 'background-worker-off' | 'background-capture-on' | 'background-capture-off'
   | `scope-${ScopesAction}`
+  | `electronicload-${LoadAction}`
   | 'serial-send' | 'serial-send-file' | 'serial-receive' | 'serial-query'
   | 'for'
   | 'while'
@@ -43,7 +45,8 @@ export const STEP_CATEGORY_KEYS: Record<string, string> = {
   "Meters": "steps.category.meters",
   "Powers": "steps.category.powers",
   "Scopes": "steps.category.scopes",
-  "Serial": "steps.category.serial"
+  "Serial": "steps.category.serial",
+  "Electronic Load": "load.title"
 }
 
 export const STEP_CATEGORIES = [
@@ -54,6 +57,7 @@ export const STEP_CATEGORIES = [
   { category: 'Powers', tool: 'powers' },
   { category: 'Scopes', tool: 'scopes' },
   { category: 'Serial', tool: 'serial' },
+  { category: 'Electronic Load', tool: 'electronicload' },
 ] as const
 
 export function nextStepId(prefix: string, steps: WorkflowStep[]): string {
@@ -80,6 +84,10 @@ export function createPresetStep(preset: StepPreset, id: string, target: string)
   if (preset.startsWith('background-')) {
     const action = preset.slice(11) as import('./workflow').BackgroundAction
     return { type: 'background', id, background_id: target, action, capture: action === 'worker-off' }
+  }
+  if (preset.startsWith('electronicload-')) {
+    const action = preset.slice('electronicload-'.length)
+    return { type: 'tool-action', id, target, action, arguments: action === 'set-load' ? loadArguments('CC') : {} }
   }
   if (preset.startsWith('serial-')) {
     const action = preset.slice(7)
@@ -174,6 +182,10 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
       value: `serial-${action}` as StepPreset, label: t(`steps.serial.${action}`),
       prefix: `serial-${action}`, category: 'Serial', tool: 'serial' as const,
     })),
+    ...LOAD_ACTIONS.map(action => ({
+      value: `electronicload-${action}` as const, label: t('load.' + action),
+      prefix: `load-${action}`, category: 'Electronic Load', tool: 'electronicload' as const,
+    })),
     ...SCOPES_ACTIONS.map(([action]) => ({ value: `scope-${action}` as StepPreset, label: t(`steps.scope.${action}`), prefix: `scope-${action}`, category: 'Scopes', tool: 'scopes' as const })),
     { value: 'while', label: t("app.while").trim(), prefix: 'while', category: 'Workflow' },
     { value: 'if', label: t("app.ifElse"), prefix: 'if', category: 'Workflow' },
@@ -196,6 +208,7 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
 }
 
 const TOOL_ACTION_LABEL_KEYS: Record<string, string> = {
+  ...Object.fromEntries(LOAD_ACTIONS.map(action => [`electronicload/${action}`, 'load.' + action])),
   'serial/send': "app.serialSend",
   'serial/send-file': "app.serialSendFile",
   'serial/receive': "app.serialReceive",

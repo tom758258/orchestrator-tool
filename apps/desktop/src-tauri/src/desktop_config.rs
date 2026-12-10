@@ -71,6 +71,10 @@ fn set_desktop_tool_executable(
     }
     let mut config = load_desktop_config_from_path(config_path)?;
     config.set_executable_path(tool_id, executable_path);
+    if tool_id == &ToolId::electronicload() {
+        use orchestrator_tool::adapters::electronicload::{SIMULATION_MODEL, capabilities};
+        capabilities(&config, SIMULATION_MODEL)?;
+    }
     config.save(config_path).map_err(|error| error.to_string())
 }
 
@@ -171,6 +175,39 @@ pub(super) fn set_live_resource(
 #[tauri::command]
 pub(super) fn remove_live_resource(app: AppHandle, instance_id: String) -> Result<(), String> {
     edit_desktop_live_resource(&desktop_config_path(&app)?, &instance_id, None, None, None)
+}
+
+#[tauri::command]
+pub(super) async fn identify_and_save_electronicload_resource(
+    app: AppHandle,
+    state: tauri::State<'_, super::ActiveRun>,
+    instance_id: String,
+    resource: String,
+    expected_model_id: Option<String>,
+) -> Result<(), String> {
+    let config_path = desktop_config_path(&app)?;
+    state.register_manual()?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let config = load_desktop_config_from_path(&config_path)?;
+        let identity =
+            orchestrator_tool::adapters::electronicload::identify_resource(&config, &resource)?;
+        if expected_model_id.is_some() && identity.model_id != expected_model_id {
+            return Err(
+                "Electronic Load returned a different model than the discovery result".into(),
+            );
+        }
+        edit_desktop_live_resource(
+            &config_path,
+            &instance_id,
+            Some(&resource),
+            Some(identity),
+            Some(VisaBackend::System),
+        )
+    })
+    .await
+    .map_err(|error| error.to_string());
+    state.clear();
+    result?
 }
 
 #[cfg(test)]

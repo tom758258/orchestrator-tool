@@ -316,6 +316,15 @@ async fn run_workflow_live(
         let outcome = (|| {
             let mut authorizations = Vec::new();
             for instance in template.referenced_tool_instances() {
+                if instance.tool == ToolId::electronicload() {
+                    orchestrator_tool::adapters::electronicload::authorize_live_input_on(
+                        launch_specs
+                            .get_mut(&instance.id)
+                            .expect("referenced instance was prepared"),
+                        template.workflow().steps(),
+                        &instance.id,
+                    );
+                }
                 if instance.tool == ToolId::powers() {
                     let dir = app
                         .path()
@@ -1018,6 +1027,10 @@ fn main() {
             open_help,
             tool_commands::get_tool_status,
             tool_commands::list_live_resources,
+            tool_commands::get_electronicload_capabilities,
+            tool_commands::discover_electronicload_resources,
+            tool_commands::electronicload_settings_operation,
+            desktop_config::identify_and_save_electronicload_resource,
             tool_commands::read_and_drain_errors,
             tool_commands::check_meters_error_queue_support,
             tool_commands::get_meters_capabilities,

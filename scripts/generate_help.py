@@ -25,6 +25,7 @@ TOPICS = (
     ("steps/meters", "Meters Steps", "Meters 步驟"),
     ("steps/powers", "Powers Steps", "Powers 步驟"),
     ("steps/scopes", "Scopes Actions", "Scopes 動作"),
+    ("steps/electronicload", "Electronic Load Actions", "電子負載動作"),
     ("steps/serial", "Serial Background RX and Actions", "Serial 通訊步驟"),
     ("guide/background-streaming", "Background Streaming and Streaming CSV", "背景擷取與 CSV"),
     ("steps/background", "Background Interaction Steps", "前景／背景互動步驟"),

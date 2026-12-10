@@ -101,7 +101,8 @@ test('operand UI accepts String literals only when explicitly allowed', () => {
   expect(onChange).toHaveBeenCalledWith({ source: 'literal', value: '' })
 })
 
-test('all 42 Workflow presets show their Palette description in Properties', async () => {
+// Keep each full-App test bounded: adding Steps grows the rendered Workflow and Properties.
+test.each([0, 1, 2])('Workflow presets show their Palette description in Properties (batch %i)', async batchIndex => {
   state.tools = [...state.tools, toolStatus('serial')]
   state.newDraft = {
     ...original,
@@ -120,7 +121,10 @@ test('all 42 Workflow presets show their Palette description in Properties', asy
   const presets = categories.getAllByRole('button').filter(button => button.hasAttribute('aria-pressed'))
   expect(presets).toHaveLength(42)
   const properties = within(screen.getByRole('region', { name: 'Properties' }))
-  for (const preset of presets) {
+  const serialQuery = categories.getByRole('button', { name: 'Serial Query' })
+  const batch = presets.slice(batchIndex * 14, (batchIndex + 1) * 14)
+  expect(batch).toHaveLength(14)
+  for (const preset of batch) {
     const description = preset.getAttribute('title')?.split('\n')[1] ?? ''
     expect(description).toBeTruthy()
     expect(description).not.toMatch(/^steps\.hint\./)
@@ -142,14 +146,19 @@ test('all 42 Workflow presets show their Palette description in Properties', asy
       expect(results.getByText(/Boolean.*true.*false.*no trip reported/)).toBeTruthy()
     }
   }
-  fireEvent.click(screen.getByRole('button', { name: /Step .*?, serial-query-1$/ }))
-  expect(properties.getByRole('heading', { name: 'Serial Query' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
-  const localized = within(screen.getByRole('region', { name: '屬性' }))
-  const description = screen.getByRole('button', { name: 'Serial 查詢' }).getAttribute('title')?.split('\n')[1] ?? ''
-  expect(localized.getByRole('heading', { name: 'Serial 查詢 (Serial Query)' })).toBeTruthy()
-  expect(localized.getAllByText(description)).toHaveLength(1)
-  localStorage.removeItem('orchestrator-tool.locale')
+  if (batch.includes(serialQuery)) {
+    fireEvent.click(screen.getByRole('button', { name: /Step .*?, serial-query-1$/ }))
+    expect(properties.getByRole('heading', { name: 'Serial Query' })).toBeTruthy()
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Switch language to 繁體中文' }))
+      const localized = within(screen.getByRole('region', { name: '屬性' }))
+      const description = screen.getByRole('button', { name: 'Serial 查詢' }).getAttribute('title')?.split('\n')[1] ?? ''
+      expect(localized.getByRole('heading', { name: 'Serial 查詢 (Serial Query)' })).toBeTruthy()
+      expect(localized.getAllByText(description)).toHaveLength(1)
+    } finally {
+      localStorage.removeItem('orchestrator-tool.locale')
+    }
+  }
 }, 30000)
 
 test('all 21 Process operations show contextual help and a result type', () => {

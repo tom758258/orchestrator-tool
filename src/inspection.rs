@@ -163,6 +163,11 @@ mod tests {
                     ExecutablePathSource::NotConfigured,
                     ExecutableStatus::NotConfigured
                 ),
+                (
+                    "electronicload",
+                    ExecutablePathSource::NotConfigured,
+                    ExecutableStatus::NotConfigured
+                ),
             ]
         );
         assert_eq!(

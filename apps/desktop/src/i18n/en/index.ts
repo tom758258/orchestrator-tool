@@ -9,6 +9,7 @@ import chartSettings from './chartSettings.ts'
 import chartType from './chartType.ts'
 import chartValidation from './chartValidation.ts'
 import collapsible from './collapsible.ts'
+import electronicload from './electronicload.ts'
 import executionMode from './executionMode.ts'
 import failureDetails from './failureDetails.ts'
 import failurePresentation from './failurePresentation.ts'
@@ -49,6 +50,7 @@ export default {
   ...chartValidation,
   ...collapsible,
   ...executionMode,
+  ...electronicload,
   ...failureDetails,
   ...failurePresentation,
   ...inputOperator,

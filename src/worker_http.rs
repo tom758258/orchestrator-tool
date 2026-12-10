@@ -59,15 +59,20 @@ impl WorkerClient {
     pub(crate) fn stop_with_timeout(
         &self,
         timeout: Duration,
+        versioned_stop_body: bool,
     ) -> Result<Option<Value>, WorkerHttpError> {
-        let response = self
+        let request = self
             .agent
             .post(&self.stop_url)
             .config()
             .timeout_global(Some(timeout))
-            .build()
-            .send_empty()
-            .map_err(WorkerHttpError::Request)?;
+            .build();
+        let response = if versioned_stop_body {
+            request.send_json(serde_json::json!({"schema_version":3}))
+        } else {
+            request.send_empty()
+        }
+        .map_err(WorkerHttpError::Request)?;
         let (code, value) = required_json_response_with_status(response)?;
         common_v3::stop_accepted(&value, code, self.ready.run_id())
             .map_err(WorkerHttpError::Contract)?;

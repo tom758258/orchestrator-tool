@@ -28,12 +28,14 @@ import WorkflowRunSummary from './WorkflowRunSummary'
 import { InteractionSettingsEditor, type InteractionCommandDrafts } from './InteractionEditor'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from './templateDraft'
 import ToolSetupEditor from './ToolSetupEditor'
+import { loadReadbackPeers, type LoadReadbackRevision, type LoadSettingOperation } from './electronicload'
 import { type ErrorQueueResult, type ErrorQueueTool } from './ErrorQueueSetup'
 import LiveDeviceSetup from './LiveDeviceSetup'
 import PowersDeviceStatus, { type PowersClearResult, type PowersProtectionStatus, type PowersStatusState } from './PowersDeviceStatus'
 import BackgroundOutput from './BackgroundOutput'
 import { useSimulationSamples } from './useSimulationSamples'
 import type { ToolInstance } from './toolSetup/types'
+import { toolTypeLabel } from './toolInstanceLabel'
 import { protectionChannelNumbers } from './powersProtectionSetup'
 import { DEFAULT_NUMERIC_DISPLAY_FORMAT } from './outputTime'
 import type { NumericDisplayFormat } from './outputTime'
@@ -302,6 +304,7 @@ function App() {
   const [lastRunExecutionMode, setLastRunExecutionMode] = useState<ExecutionMode | null>(null)
   const [tools, setTools] = useState<ToolStatus[]>([])
   const [toolRefreshRevision, setToolRefreshRevision] = useState(0)
+  const [loadExecutableUnconfirmed, setLoadExecutableUnconfirmed] = useState(true)
   const [expandedToolIds, setExpandedToolIds] = useState<string[]>([])
   const [templateUiGeneration, setTemplateUiGeneration] = useState(0)
   useEffect(() => {
@@ -321,6 +324,9 @@ function App() {
   const powersTool = tools.find(status => status.tool_id === 'powers')
   const scopesTool = tools.find(tool => tool.tool_id === 'scopes')
   const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
+  const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
+  const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision, loadExecutableUnconfirmed])
+  const loadExecutableReady = !loadExecutableUnconfirmed && loadTool?.executable_status === 'available'
   const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null])
   const [resourceIdentities, setResourceIdentities] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceIdentityDrafts, setResourceIdentityDrafts] = useState<Record<string, ResourceIdentity | null>>({})
@@ -330,6 +336,18 @@ function App() {
   const [backendDrafts, setBackendDrafts] = useState<Record<string, VisaBackend>>({})
   const discoveryRequests = useRef<Record<string, number>>({})
   const [powersStatuses, setPowersStatuses] = useState<Record<string, PowersStatusState>>({})
+  const [loadReadbackRevisions, setLoadReadbackRevisions] = useState<Record<string, LoadReadbackRevision>>({})
+  const invalidateLoadReadbacks = useCallback((ids: readonly string[], scope: keyof LoadReadbackRevision = 'all') => {
+    if (!ids.length) return
+    setLoadReadbackRevisions(current => {
+      const next = { ...current }
+      for (const id of new Set(ids)) {
+        const previous = next[id] ?? { all: 0, protection: 0, queue: 0 }
+        next[id] = { ...previous, [scope]: previous[scope] + 1 }
+      }
+      return next
+    })
+  }, [])
   const [powersOperationBusy, setPowersOperationBusy] = useState<string | null>(null)
   const [errorQueueBusy, setErrorQueueBusy] = useState(false)
   const errorQueueInFlight = useRef(false)
@@ -676,6 +694,8 @@ function App() {
 
   const refresh = useCallback(async () => {
     setLoading(true)
+    // A failed refresh must not leave old Electronic Load evidence usable.
+    setLoadExecutableUnconfirmed(true)
     try {
       const statuses = await invoke<ToolStatus[]>('get_tool_status')
       setTools(statuses)
@@ -694,6 +714,8 @@ function App() {
       setSavedResources(resources)
       setResourceIdentities(identities)
       setResourceIdentityDrafts(identities)
+      setLoadExecutableUnconfirmed(false)
+      setToolConfigError(null)
       setError(null)
     } catch (message) {
       setError(String(message))
@@ -1198,6 +1220,8 @@ function App() {
         if (!selected || Array.isArray(selected)) {
           return
         }
+        // Invalidate at dispatch, even if the write or subsequent refresh loses its reply.
+        if (toolId === 'electronicload') setLoadExecutableUnconfirmed(true)
         await invoke('set_tool_executable', { toolId, path: selected })
         await refresh()
       } catch (message) {
@@ -1218,6 +1242,8 @@ function App() {
       setToolConfigBusy(toolId)
       setToolConfigError(null)
       try {
+        // Invalidate at dispatch, even if the write or subsequent refresh loses its reply.
+        if (toolId === 'electronicload') setLoadExecutableUnconfirmed(true)
         await invoke('reset_tool_executable', { toolId })
         await refresh()
       } catch (message) {
@@ -1229,8 +1255,8 @@ function App() {
     [refresh, toolConfigBusy],
   )
 
-  const handleResource = useCallback(async (toolId: string, clear: boolean) => {
-    if (toolConfigBusy !== null) {
+  const handleResource = useCallback(async (toolId: string, clear: boolean, identifyLoad = false) => {
+    if (toolConfigBusy !== null || (identifyLoad && !clear && !loadExecutableReady)) {
       return
     }
     setToolConfigBusy(toolId)
@@ -1241,9 +1267,23 @@ function App() {
       return next
     })
     try {
-      await invoke(clear ? 'remove_live_resource' : 'set_live_resource', {
-        instanceId: toolId, ...(clear ? {} : { resource: resourceDrafts[toolId] ?? '', identity: resourceIdentityDrafts[toolId] ?? null, backend: backendDrafts[toolId] ?? 'system' }),
-      })
+      if (identifyLoad) {
+        // Clear invalidates this binding; Identify can affect every card observing
+        // the addressed device, even if the operation fails.
+        const peers = !clear && executionMode === 'live'
+          ? loadReadbackPeers(savedResources, [resourceDrafts[toolId]]) : []
+        invalidateLoadReadbacks([toolId, ...peers])
+      }
+      if (identifyLoad && !clear) {
+        await invoke('identify_and_save_electronicload_resource', {
+          instanceId: toolId, resource: resourceDrafts[toolId] ?? '',
+          expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
+        })
+      } else {
+        await invoke(clear ? 'remove_live_resource' : 'set_live_resource', {
+          instanceId: toolId, ...(clear ? {} : { resource: resourceDrafts[toolId] ?? '', identity: resourceIdentityDrafts[toolId] ?? null, backend: backendDrafts[toolId] ?? 'system' }),
+        })
+      }
       const [resources, identities, backends] = await Promise.all([
         invoke<Record<string, string>>('get_live_resources'),
         invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
@@ -1256,11 +1296,19 @@ function App() {
       setResourceIdentityDrafts(current => ({ ...current, [toolId]: identities[toolId] ?? null }))
       setBackendDrafts(current => ({ ...current, [toolId]: backends[toolId] ?? 'system' }))
     } catch (message) {
+      if (identifyLoad) {
+        // The write may have succeeded even when its reply or configuration
+        // readback failed. Keep the editable draft, not a confirmed binding.
+        setSavedResources(current => {
+          const next = { ...current }; delete next[toolId]; return next
+        })
+        setResourceIdentities(current => ({ ...current, [toolId]: null }))
+      }
       setToolConfigError(String(message))
     } finally {
       setToolConfigBusy(null)
     }
-  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy])
+  }, [resourceDrafts, resourceIdentityDrafts, backendDrafts, toolConfigBusy, invalidateLoadReadbacks, savedResources, executionMode, loadExecutableReady])
   const handleBackendChange = useCallback((instanceId: string, backend: VisaBackend) => {
     if (backend === (backendDrafts[instanceId] ?? 'system')) return
     discoveryRequests.current[instanceId] = (discoveryRequests.current[instanceId] ?? 0) + 1
@@ -1379,8 +1427,19 @@ function App() {
     }
   }, [executionMode, powersOperationBusy, t])
 
-  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined) => {
-    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return null
+  const loadResourceReady = useCallback((instanceId: string) => {
+    if (!loadExecutableReady) return false
+    if (executionMode === 'simulate') return true
+    const resource = savedResources[instanceId]
+    const model = resourceIdentities[instanceId]?.model_id
+    return Boolean(resource?.trim() && model?.trim()) &&
+      resourceDrafts[instanceId] === resource && resourceIdentityDrafts[instanceId]?.model_id === model &&
+      (savedBackends[instanceId] ?? 'system') === 'system' && (backendDrafts[instanceId] ?? 'system') === 'system'
+  }, [executionMode, savedResources, resourceDrafts, resourceIdentities, resourceIdentityDrafts, savedBackends, backendDrafts, loadExecutableReady])
+
+  const handleErrorQueue = useCallback(async (toolId: ErrorQueueTool, instanceId: string, savedResource: string | undefined, savedModelId: string | null, onDispatched: () => void) => {
+    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null ||
+      (toolId === 'electronicload' && !loadResourceReady(instanceId))) return null
     errorQueueInFlight.current = true
     setErrorQueueBusy(true)
     try {
@@ -1391,15 +1450,57 @@ function App() {
         })
         if (!approved || runInFlightRef.current) return null
       }
-      return await invoke<ErrorQueueResult>('read_and_drain_errors', { toolId, instanceId, executionMode })
+      if (toolId === 'electronicload' && executionMode === 'live') {
+        // Draining consumes a shared device queue, even if the reply is lost.
+        // Invalidate peers separately; the requester keeps its component to receive the reply.
+        invalidateLoadReadbacks(loadReadbackPeers(savedResources, [savedResource])
+          .filter(id => id !== instanceId), 'queue')
+      }
+      if (toolId === 'electronicload') onDispatched()
+      return await invoke<ErrorQueueResult>('read_and_drain_errors', {
+        toolId, instanceId, executionMode,
+        ...(toolId === 'electronicload' && executionMode === 'live'
+          ? { confirmedResource: savedResource, confirmedModelId: savedModelId } : {}),
+      })
     } finally {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, invalidateLoadReadbacks])
 
-  const handleListResources = useCallback(async (instance: ToolInstance) => {
-    if (toolConfigBusy !== null) return
+  const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => {
+    if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
+    if (!loadExecutableReady) throw new Error(t('load.executableNotReady'))
+    if (!loadResourceReady(instanceId)) throw new Error(t('load.identifyFirst'))
+    const confirmedResource = executionMode === 'live' ? savedResources[instanceId] : null
+    const confirmedModelId = executionMode === 'live' ? resourceIdentities[instanceId]?.model_id ?? null : null
+    setToolConfigBusy(instanceId)
+    try {
+      const destructive = command === 'protection-clear'
+      const message = executionMode === 'live'
+        ? t('load.clearLiveConfirm', { instance: instanceId, resource: confirmedResource ?? '' })
+        : t('load.clearConfirm')
+      if (destructive && !await confirm(message, {
+        title: t('load.protection-clear'), kind: 'warning', okLabel: t('load.protection-clear'), cancelLabel: t('app.cancel'),
+      })) return
+      if (runInFlightRef.current) return
+      if (destructive && confirmedResource) {
+        // Keep this card mounted to receive its result; only peer protection
+        // evidence is superseded, not their Average/VON readings.
+        invalidateLoadReadbacks(loadReadbackPeers(savedResources, [confirmedResource])
+          .filter(id => id !== instanceId), 'protection')
+      }
+      if (destructive) onDispatched()
+      return await invoke('electronicload_settings_operation', {
+        instanceId, executionMode, command, confirm: destructive, confirmedResource, confirmedModelId,
+      })
+    } finally {
+      setToolConfigBusy(null)
+    }
+  }, [executionMode, t, toolConfigBusy, loadExecutableReady, loadResourceReady, savedResources, resourceIdentities, invalidateLoadReadbacks])
+
+  const handleListResources = useCallback(async (instance: ToolInstance, usb?: boolean) => {
+    if (toolConfigBusy !== null || (instance.tool === 'electronicload' && !loadExecutableReady)) return
     const id = instance.id
     const backend = backendDrafts[id] ?? 'system'
     const request = (discoveryRequests.current[id] ?? 0) + 1
@@ -1408,20 +1509,51 @@ function App() {
     setDiscoveryErrors(current => ({ ...current, [id]: null }))
     setDiscoveredResources(current => ({ ...current, [id]: undefined }))
     try {
-      const resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
+      let resources: LiveResourceCandidate[]
+      if (instance.tool === 'electronicload') {
+        const reply = await invoke<{ resources: LiveResourceCandidate[]; probe_errors: { resource: string; code: string }[] }>(
+          'discover_electronicload_resources', { usb: usb === true },
+        )
+        resources = reply.resources
+        if (reply.probe_errors.length && discoveryRequests.current[id] === request) {
+          setDiscoveryErrors(current => ({ ...current, [id]: reply.probe_errors.map(error =>
+            `${error.resource} (${error.code})`).join(' · ') }))
+        }
+      } else {
+        resources = await invoke<LiveResourceCandidate[]>('list_live_resources', { toolId: instance.tool, backend })
+      }
       if (discoveryRequests.current[id] === request) setDiscoveredResources(current => ({ ...current, [id]: resources }))
     } catch (message) {
       if (discoveryRequests.current[id] === request) setDiscoveryErrors(current => ({ ...current, [id]: String(message) }))
     } finally {
       setToolConfigBusy(null)
     }
-  }, [toolConfigBusy, backendDrafts])
+  }, [toolConfigBusy, backendDrafts, loadExecutableReady])
 
   useEffect(() => {
     for (const id of Object.keys(discoveryRequests.current)) discoveryRequests.current[id]++
     setDiscoveredResources({})
     setDiscoveryErrors({})
   }, [templateUiGeneration])
+
+  useEffect(() => {
+    if (loadExecutableReady) return
+    // Discovery results belong to the confirmed executable. Discard only
+    // Electronic Load evidence and invalidate any outstanding requests.
+    const ids = workflowDraft?.tool_instances.filter(instance => instance.tool === 'electronicload').map(instance => instance.id) ?? []
+    if (!ids.length) return
+    for (const id of ids) discoveryRequests.current[id] = (discoveryRequests.current[id] ?? 0) + 1
+    setDiscoveredResources(current => {
+      const next = { ...current }
+      for (const id of ids) delete next[id]
+      return next
+    })
+    setDiscoveryErrors(current => {
+      const next = { ...current }
+      for (const id of ids) delete next[id]
+      return next
+    })
+  }, [loadExecutableReady, workflowDraft?.tool_instances])
 
   useEffect(() => () => {
     if (progressChannelRef.current) progressChannelRef.current.onmessage = () => {}
@@ -1477,7 +1609,7 @@ function App() {
       const confirmedResources: Record<string, string> = {}
       const confirmedBackends: Record<string, VisaBackend> = {}
       const resources = referenced.map(instance => {
-        if (instance.tool !== 'powers' && instance.tool !== 'meters' && instance.tool !== 'scopes' && instance.tool !== 'serial') throw new Error(`Unsupported tool ${instance.tool} for instance ${instance.id}.`)
+        if (instance.tool !== 'powers' && instance.tool !== 'meters' && instance.tool !== 'scopes' && instance.tool !== 'serial' && instance.tool !== 'electronicload') throw new Error(`Unsupported tool ${instance.tool} for instance ${instance.id}.`)
         const draftResource = resourceDrafts[instance.id]
         const persistedResource = bindings[instance.id]
         if ((draftResource ?? '') !== (persistedResource ?? '') ||
@@ -1492,6 +1624,10 @@ function App() {
         return formatLiveResourceConfirmation(instance, resource, backend, persistedIdentities[instance.id], t)
       })
       const confirmation = [...resources, t("app.thisWorkflowWillRunExternalToolsInLiveMode")]
+      if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.action === 'input-on'
+        && referenced.some(instance => instance.id === step.target && instance.tool === 'electronicload'))) {
+        confirmation.push(t('load.liveOnConfirm'))
+      }
       for (const instance of referenced) {
         if (instance.tool === 'meters' && instance.setup.measurement === 'current-dc' && instance.setup.current_terminal === 10) {
           confirmation.push(t("app.currentTerminalWarning", { value1: instance.id }))
@@ -1538,6 +1674,11 @@ function App() {
         receiveRunProgress(event, generation!)
       })
       progressChannelRef.current = onProgress
+      // After approval, Run setup/actions may change the device even when IPC or Run fails.
+      // Include other cards observing the same device, even if they were not
+      // referenced by this Workflow. Use the confirmed addresses for dispatch.
+      const loadIds = referenced.filter(instance => instance.tool === 'electronicload').map(instance => instance.id)
+      invalidateLoadReadbacks([...loadIds, ...loadReadbackPeers(savedResources, loadIds.map(id => confirmedResources[id]))])
       const results = await invoke<RunMetadataDto>('run_workflow_live', {
         templateJson: JSON.stringify(workflowDraft),
         onProgress,
@@ -1571,7 +1712,7 @@ function App() {
       releaseRunGate(runInFlightRef)
       setLiveConfirmationPending(false)
     }
-  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t])
+  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks, savedResources])
 
   const runSimulation = useCallback(async () => {
     if (!workflowDraft || !claimRunGate(runInFlightRef)) {
@@ -1652,10 +1793,14 @@ function App() {
     }
   }, [resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, simulationSamples, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
 
+  const loadRunConfigUnconfirmed = loadExecutableUnconfirmed && Boolean(workflowDraft?.tool_instances.some(instance =>
+    instance.tool === 'electronicload' && allWorkflowSteps(workflowDraft?.workflow.steps ?? [])
+      .some(step => step.type === 'tool-action' && step.target === instance.id)))
   const runSelectedMode = useCallback(() => {
+    if (loadRunConfigUnconfirmed) return
     const command = workflowRunCommand(executionMode)
     return command === 'run_workflow_live' ? runLive() : runSimulation()
-  }, [executionMode, runLive, runSimulation])
+  }, [executionMode, runLive, runSimulation, loadRunConfigUnconfirmed])
 
   // Uses the same parser as both run paths, so the button gate and the run-time
   // rejection can never disagree.
@@ -2063,7 +2208,7 @@ function App() {
                 onChange={event => setToolToAdd(event.target.value)}
                 disabled={loading || toolConfigBusy !== null || workflowBusy || unconfiguredTools.length === 0}>
                 {unconfiguredTools.length === 0 && <option value="">{t("app.noToolsToAdd")}</option>}
-                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{tool.tool_id[0].toUpperCase() + tool.tool_id.slice(1)}</option>)}
+                {unconfiguredTools.map(tool => <option key={tool.tool_id} value={tool.tool_id}>{toolTypeLabel(tool.tool_id)}</option>)}
               </select>
               </div>
               <button className="action-button" type="button"
@@ -2206,9 +2351,12 @@ function App() {
                 configuredToolTypes={configuredToolTypes}
                 executionMode={executionMode}
                 resourceIdentities={resourceIdentityDrafts}
+                savedResources={savedResources}
                 metersExecutableKey={metersExecutableKey}
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
+                loadExecutableKey={loadExecutableKey} loadReadbackRevisions={loadReadbackRevisions} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
+                loadExecutableReady={loadExecutableReady} loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {
                   const deviceStatus = powersStatuses[instance.id]
@@ -2249,14 +2397,18 @@ function App() {
                     : identity?.model_id ?? null
                   const externalTool = tools.find(status => status.tool_id === tool)
                   const executableKey = JSON.stringify([externalTool?.source, externalTool?.path, externalTool?.tool_version])
+                  const loadTargetReady = tool === 'electronicload' ? loadResourceReady(id) : undefined
+                  const discoveryAvailable = tool !== 'electronicload' || loadExecutableReady
                   const errorQueue = tool === 'serial' ? undefined : {
                     tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
-                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : [])]),
-                    available: externalTool?.executable_status === 'available',
+                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
+                      ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0, loadReadbackRevisions[id]?.queue ?? 0] : [])]),
+                    available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
+                    targetReady: loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
-                    onRead: () => handleErrorQueue(tool, id, savedResource),
+                    onRead: (onDispatched: () => void) => handleErrorQueue(tool, id, savedResource, savedModelId, onDispatched),
                   }
                   return <LiveDeviceSetup
                     instance={instance}
@@ -2264,20 +2416,23 @@ function App() {
                     resourceIdentity={resourceIdentityDrafts[id]}
                     resourceDraft={resourceDrafts[id]}
                     backendDraft={backendDrafts[id]}
-                    discoveredResources={discoveredResources[id]}
-                    discoveryError={discoveryErrors[id]}
+                    discoveredResources={discoveryAvailable ? discoveredResources[id] : undefined}
+                    discoveryError={discoveryAvailable ? discoveryErrors[id] : undefined}
                     loading={loading}
                     workflowBusy={workflowBusy}
                     toolConfigBusy={toolConfigBusy}
                     powersOperationBusy={powersOperationBusy}
                     errorQueue={errorQueue}
+                    loadExecutableReady={loadExecutableReady}
                     onBackendChange={handleBackendChange}
                     onTcpHostChange={handleTcpHostChange}
                     onTcpPortChange={handleTcpPortChange}
                     onResourceDraftChange={handleResourceDraftChange}
                     onListResources={handleListResources}
-                    onSaveResource={handleResource}
-                    onResourceCandidateSelect={handleResourceCandidateSelect}
+                    onSaveResource={(id, clear) => handleResource(id, clear, tool === 'electronicload')}
+                    onResourceCandidateSelect={(instanceId, resource) => {
+                      if (discoveryAvailable) handleResourceCandidateSelect(instanceId, resource)
+                    }}
                   />
                 }}
                 onChange={updateToolInstances}
@@ -2296,9 +2451,11 @@ function App() {
 
           {workflowDraft && (
             <div className="workflow-summary">
+              {loadRunConfigUnconfirmed && (error || toolConfigError) && <p className="error" role="alert">
+                {t('app.failedToLoadToolStatus')}{error ?? toolConfigError}</p>}
               <WorkflowRunSummary
                 workflowDraft={workflowDraft} workflowBusy={workflowBusy}
-                toolConfigBusy={toolConfigBusy} loading={loading} chartThresholdInvalid={chartThresholdInvalid}
+                toolConfigBusy={toolConfigBusy} loading={loading || loadRunConfigUnconfirmed} chartThresholdInvalid={chartThresholdInvalid}
                 executionMode={executionMode} validationStatus={validationStatus} validationError={validationError}
                 runStatus={runStatus} runningText={runningText} runError={runError}
                 displayedRun={displayedRun} showLastRunError={showLastRunError} livePreflight={livePreflight} liveStartError={liveStartError}
@@ -2534,7 +2691,7 @@ function App() {
                   templateUiGeneration={templateUiGeneration} interactionCommandDrafts={interactionCommandDrafts}
                   setInteractionCommandDrafts={setInteractionCommandDrafts}
                   resourceIdentityDrafts={resourceIdentityDrafts} executionMode={executionMode}
-                  scopesExecutableKey={scopesExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
+                  scopesExecutableKey={scopesExecutableKey} loadExecutableKey={loadExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
                   powersCapabilityKey={powersCapabilityKey} outputSteps={outputSteps} pages={pages}
                   stepPresets={STEP_PRESETS}
                 />

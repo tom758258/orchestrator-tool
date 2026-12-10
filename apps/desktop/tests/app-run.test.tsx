@@ -80,6 +80,23 @@ test.each(['Simulation', 'Live'] as const)('Error Queue stays disabled for every
   expect(buttons().every(button => !button.disabled)).toBe(true)
 }, 15000)
 
+test('Run summary distinguishes Electronic Load cleanup confirmation from no automatic OFF', async () => {
+  await mount()
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  const result: RunMetadataDto = {
+    ...metadata(51),
+    electronicload_cleanup: [
+      { instance: 'load-1', off_confirmed: true, failure: null },
+      { instance: 'load-2', off_confirmed: false, failure: null },
+    ],
+  }
+  await act(async () => state.run.resolve(result))
+  expect(screen.getByText('load-1: Automatic Input OFF confirmed.')).toBeTruthy()
+  expect(screen.getByText('load-2: Automatic Input OFF was not required.')).toBeTruthy()
+})
+
 test('locale changes preserve Template payload, active run, output data and Help settings', async () => {
   localStorage.removeItem('orchestrator-tool.theme')
   const original = vi.mocked(invoke).getMockImplementation()!

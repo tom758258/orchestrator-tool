@@ -1,3 +1,4 @@
+import type { ElectronicLoadSetup } from '../electronicload'
 import type { ScopesSetup } from '../scopesSetup'
 
 export type MetersSetup = {
@@ -28,7 +29,8 @@ export type ToolInstance = { display_name?: string } & (
   | { id: string; tool: 'powers'; setup: PowersSetup }
   | { id: string; tool: 'scopes'; setup: ScopesSetup }
   | { id: string; tool: 'wavegen'; setup: Record<string, never> }
- | { id: string; tool: 'serial'; setup: SerialSetup }
+  | { id: string; tool: 'serial'; setup: SerialSetup }
+  | { id: string; tool: 'electronicload'; setup: ElectronicLoadSetup }
 )
 
 export type PowersProtectionChannel = {

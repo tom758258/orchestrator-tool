@@ -4,12 +4,13 @@ import type { ExecutionMode } from './executionMode'
 import { useI18n } from './i18n/I18nProvider'
 import type { ScopesCapabilities } from './scopesSetup'
 
-export type ErrorQueueTool = 'powers' | 'meters' | 'scopes'
+export type ErrorQueueTool = 'powers' | 'meters' | 'scopes' | 'electronicload'
 
 export type ErrorQueueResult = {
   status: 'queue_empty' | 'drained' | 'not_fully_drained' | 'failed'
   entries: { code: string; message: string }[]
   error: string | null
+  read_evidence?: { read_count: number; max_reads: number | null; empty_confirmed: boolean | null; limit_reached: boolean | null }
 }
 
 const statusLabels = {
@@ -29,21 +30,32 @@ export type ErrorQueueSetupProps = {
   toolRefreshRevision: number
   bindingKey: string
   available: boolean
+  targetReady?: boolean
   disabled: boolean
-  onRead: () => Promise<ErrorQueueResult | null>
+  onRead: (onDispatched: () => void) => Promise<ErrorQueueResult | null>
 }
 
 export default function ErrorQueueSetup({ children, tool, instanceId, executionMode, savedResource, savedModelId,
-  executableKey, toolRefreshRevision, bindingKey, available, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
+  executableKey, toolRefreshRevision, bindingKey, available, targetReady, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
   const { t } = useI18n()
   const live = executionMode === 'live'
   const modelId = live ? savedModelId : null
   const capabilityKey = JSON.stringify([tool, instanceId, executionMode, modelId, executableKey, toolRefreshRevision])
   const [capability, setCapability] = useState<{ key: string; supported: boolean | null; error?: string } | null>(null)
-  const [lastRead, setLastRead] = useState<{ key: string; result: ErrorQueueResult } | null>(null)
-  const result = lastRead?.key === bindingKey ? lastRead.result : null
+  const [readback, setReadback] = useState<{
+    bindingKey: string
+    generation: number
+    pending: boolean
+    lastRead: { key: string; result: ErrorQueueResult } | null
+  }>({ bindingKey, generation: 0, pending: false, lastRead: null })
+  // Expire Electronic Load evidence when the target changes, without
+  // remounting the resource editor (which would interrupt keyboard input).
+  if (tool === 'electronicload' && readback.bindingKey !== bindingKey) {
+    setReadback({ bindingKey, generation: readback.generation + 1, pending: false, lastRead: null })
+  }
+  const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
   useEffect(() => {
-    if (tool === 'powers' || !available || (tool === 'scopes' && live && !modelId)) return
+    if (tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
     let cancelled = false
     const check = tool === 'meters'
       ? invoke<void>('check_meters_error_queue_support', { instanceId, executionMode }).then(() => true)
@@ -61,6 +73,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   let unavailable: string | null = null
   if (!available) unavailable = t('app.errorQueueToolUnavailable')
   else if (live && !savedResource?.trim()) unavailable = t('app.errorQueueSaveResource')
+  else if (tool === 'electronicload' && live && (!modelId || targetReady === false)) unavailable = t('load.identifyFirst')
   else if (tool === 'meters') {
     if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingMetersSupport')
     else if (!capability.supported) unavailable = t('app.errorQueueMetersSupportUnavailable', { reason: capability.error ?? '' })
@@ -73,11 +86,27 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
 
   async function read() {
     if (disabled || unavailable) return
+    const generation = readback.generation
+    function record(result: ErrorQueueResult) {
+      setReadback(current => current.generation === generation
+        ? { ...current, pending: false, lastRead: { key: bindingKey, result } }
+        : current)
+    }
     try {
-      const reply = await onRead()
-      if (reply) setLastRead({ key: bindingKey, result: reply })
+      const reply = await onRead(() => {
+        // Only an accepted dispatch supersedes the initiating card's evidence.
+        // Keep the same generation so the current reply can still be recorded.
+        setReadback(current => current.generation === generation
+          ? { ...current, pending: true, lastRead: null }
+          : current)
+      })
+      if (reply) record(reply)
     } catch (error) {
-      setLastRead({ key: bindingKey, result: { status: 'failed', entries: [], error: String(error) } })
+      record({ status: 'failed', entries: [], error: String(error) })
+    } finally {
+      setReadback(current => current.generation === generation && current.pending
+        ? { ...current, pending: false }
+        : current)
     }
   }
 
@@ -107,9 +136,11 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
         </p>
       </div>
     </div>
+    {readback.pending && <p role="status">{t('load.operationInProgress', { operation: t('app.readAndDrainErrors') })}</p>}
     {result && <div className="error-queue-result">
       <p role="status"><strong>{t('app.errorQueueStatus')}</strong>{' '}{t(statusLabels[result.status])}
         {!live && <> · {t('app.errorQueueNoHardware')}</>}
+        {result.read_evidence && <> · {t('load.readCount', { count: result.read_evidence.read_count, limit: result.read_evidence.max_reads ?? 20 })}</>}
       </p>
       {result.error && <p className="error" role="alert">{result.error}</p>}
       {result.entries.length > 0 && <table>

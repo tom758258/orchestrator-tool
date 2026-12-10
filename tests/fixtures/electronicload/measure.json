@@ -1,0 +1,39 @@
+{
+  "name": "Electronic Load simulated measurement",
+  "tool_instances": [
+    {
+      "id": "load-1",
+      "tool": "electronicload",
+      "setup": {
+        "protection": {"software_current_enabled": false},
+        "average": 4,
+        "von": {"voltage": 0, "latch": "off"}
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {"enabled": false, "mode": "fifo", "overflow_policy": "fail-run"}
+    },
+    "steps": [
+      {"type": "set-variable", "id": "load-level", "variable": "amps", "value": {"source": "literal", "value": 0.1}},
+      {"type": "tool-action", "id": "set", "target": "load-1", "action": "set-load",
+        "arguments": {"mode": "CC", "range": "auto", "rise_slew": 0.1, "fall_slew": 0.1},
+        "bindings": {"current": {"source": "variable", "variable": "amps"}}},
+      {"type": "tool-action", "id": "on", "target": "load-1", "action": "input-on", "arguments": {}},
+      {"type": "tool-action", "id": "read", "target": "load-1", "action": "measure", "arguments": {}},
+      {"type": "tool-action", "id": "input", "target": "load-1", "action": "input-state", "arguments": {}},
+      {"type": "tool-action", "id": "settings", "target": "load-1", "action": "readback", "arguments": {}},
+      {"type": "tool-action", "id": "protection", "target": "load-1", "action": "protection-status", "arguments": {}},
+      {"type": "tool-action", "id": "off", "target": "load-1", "action": "input-off", "arguments": {}},
+      {"type": "output", "id": "volts", "name": "Voltage (V)", "page": "Results",
+        "value": {"source": "step-output", "step_id": "read", "pointer": "/voltage_v"}},
+      {"type": "output", "id": "amps", "name": "Current (A)", "page": "Results",
+        "value": {"source": "step-output", "step_id": "read", "pointer": "/current_a"}},
+      {"type": "output", "id": "watts", "name": "Power (W)", "page": "Results",
+        "value": {"source": "step-output", "step_id": "read", "pointer": "/power_w"}}
+    ]
+  }
+}

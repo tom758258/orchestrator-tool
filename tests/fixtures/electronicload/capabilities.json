@@ -1,0 +1,459 @@
+{
+  "event": "capabilities",
+  "schema_version": 2,
+  "selection": {
+    "requested_model": "itech-it8812c",
+    "source": "requested_model"
+  },
+  "runtime_identity": {
+    "detection_performed": false,
+    "model_id": null
+  },
+  "model": {
+    "manufacturer": "ITECH",
+    "canonical_model": "IT8812C",
+    "model_id": "itech-it8812c"
+  },
+  "connection": {
+    "transports": [
+      "usb",
+      "asrl"
+    ],
+    "backend": "system",
+    "visa_backend": "@ivi",
+    "explicit_resource_required": true
+  },
+  "fixed_modes": {
+    "CC": {
+      "command": "set-cc",
+      "parameter": "current",
+      "unit": "A",
+      "ranges": {
+        "low": {
+          "minimum": 0,
+          "maximum": 6.0,
+          "resolution": 0.0001
+        },
+        "high": {
+          "minimum": 0,
+          "maximum": 60.0,
+          "resolution": 0.001
+        }
+      },
+      "slew": {
+        "unit": "A/us",
+        "paired": true,
+        "parameters": [
+          "rise_slew",
+          "fall_slew"
+        ],
+        "ranges": {
+          "low": {
+            "minimum": 0.0001,
+            "maximum": 0.25,
+            "resolution": null
+          },
+          "high": {
+            "minimum": 0.001,
+            "maximum": 2.5,
+            "resolution": null
+          }
+        },
+        "readback_ranges": {
+          "low": {
+            "minimum": 0.0001,
+            "maximum": 0.5,
+            "resolution": null
+          },
+          "high": {
+            "minimum": 0.001,
+            "maximum": 5.0,
+            "resolution": null
+          }
+        }
+      },
+      "range_options": [
+        "auto",
+        "low",
+        "high"
+      ]
+    },
+    "CV": {
+      "command": "set-cv",
+      "parameter": "voltage",
+      "unit": "V",
+      "ranges": {
+        "low": {
+          "minimum": 0.1,
+          "maximum": 18.0,
+          "resolution": 0.001
+        },
+        "high": {
+          "minimum": 0.1,
+          "maximum": 120.0,
+          "resolution": 0.01
+        }
+      },
+      "range_options": [
+        "auto",
+        "low",
+        "high"
+      ]
+    },
+    "CR": {
+      "command": "set-cr",
+      "parameter": "resistance",
+      "unit": "ohm",
+      "ranges": {
+        "low": {
+          "minimum": 0.05,
+          "maximum": 10.0,
+          "resolution": null
+        },
+        "high": {
+          "minimum": 10.0,
+          "maximum": 7500.0,
+          "resolution": null
+        }
+      },
+      "range_options": [
+        "auto",
+        "low",
+        "high"
+      ]
+    },
+    "CW": {
+      "command": "set-cw",
+      "parameter": "power",
+      "unit": "W",
+      "range_options": [],
+      "limits": {
+        "minimum": 0,
+        "maximum": 250.0,
+        "resolution": 0.01
+      }
+    },
+    "CR-LED": {
+      "command": "set-cr-led",
+      "parameter": "resistance",
+      "unit": "ohm",
+      "ranges": {
+        "low": {
+          "minimum": 0.05,
+          "maximum": 10.0,
+          "resolution": null
+        },
+        "high": {
+          "minimum": 10.0,
+          "maximum": 7500.0,
+          "resolution": null
+        }
+      },
+      "vdrop": {
+        "unit": "V",
+        "minimum": 0,
+        "maximum": null,
+        "resolution": null,
+        "maximum_source": "instrument"
+      },
+      "range_options": [
+        "auto",
+        "low",
+        "high"
+      ]
+    }
+  },
+  "auto_range": "software_low_then_high",
+  "protection": {
+    "parameters": {
+      "software_current_limit": {
+        "minimum": 0,
+        "maximum": 60.0,
+        "resolution": null,
+        "unit": "A"
+      },
+      "software_current_delay": {
+        "minimum": 0,
+        "maximum": 60.0,
+        "resolution": null,
+        "unit": "s"
+      },
+      "software_power_limit": {
+        "minimum": 0,
+        "maximum": 260.0,
+        "resolution": null,
+        "unit": "W"
+      },
+      "software_power_delay": {
+        "minimum": 0,
+        "maximum": 60.0,
+        "resolution": null,
+        "unit": "s"
+      },
+      "hardware_power_limit": {
+        "minimum": 0,
+        "maximum": 250.0,
+        "resolution": null,
+        "unit": "W"
+      }
+    },
+    "software_current_enabled": {
+      "type": "boolean"
+    },
+    "hardware_power_readback_maximum": 260.0,
+    "restore_defaults": [
+      "software-power",
+      "hardware-power"
+    ],
+    "explicit_confirmation_required": true
+  },
+  "average": {
+    "count": {
+      "minimum": 2,
+      "maximum": 16,
+      "resolution": 1
+    },
+    "integer": true
+  },
+  "von": {
+    "voltage": {
+      "minimum": 0,
+      "maximum": 120.0,
+      "resolution": null
+    },
+    "latch": [
+      "on",
+      "off"
+    ],
+    "live_setup_modes": [
+      "CC"
+    ]
+  },
+  "current_slow_rise": {
+    "enable_modes": [
+      "CC"
+    ],
+    "input_off_required": true,
+    "blocks_non_cc_selection": true,
+    "persistent": true
+  },
+  "input_timer": {
+    "seconds": {
+      "minimum": 1,
+      "maximum": 60000,
+      "resolution": 1
+    },
+    "integer": true,
+    "live_setup_modes": [
+      "CC"
+    ],
+    "simulate_setup_modes": [
+      "CC",
+      "CV",
+      "CR",
+      "CW"
+    ],
+    "input_off_required": true,
+    "persistent": true,
+    "live_auto_off": true,
+    "simulate_auto_off": false
+  },
+  "error_queue": {
+    "command": "error",
+    "all_argument": true,
+    "max_reads": 20,
+    "destructive_read": true
+  },
+  "support": {
+    "average-status": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "current-slow-rise-disable": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "current-slow-rise-enable": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "current-slow-rise-status": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "error": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "identify": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-off": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-on": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-state": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-timer-disable": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-timer-enable": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "input-timer-status": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "measure": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "protection-clear": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "protection-set": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "protection-status": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "readback": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-average": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-cc": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-cr": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-cr-led": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-cv": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-cw": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-input-timer": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "set-von": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    },
+    "von-status": {
+      "simulate": true,
+      "dry_run": true,
+      "product_live": true
+    }
+  },
+  "preconditions": {
+    "fixed_setup_live": [
+      "input_off",
+      "short_off",
+      "transient_off",
+      "not_list"
+    ],
+    "non_cc_setup": [
+      "slow_rise_off"
+    ],
+    "ordinary_cr_to_cc": "blocked_live",
+    "cr_led_exit": "confirm_led_off",
+    "cr_led_input_on": "blocked_live",
+    "non_cc_input_on": [
+      "slow_rise_off",
+      "timer_off"
+    ],
+    "input_on": [
+      "core_runtime_checks"
+    ],
+    "worker_input_on_live": [
+      "worker_allow_input_on",
+      "confirm_input_on"
+    ],
+    "cli_input_on_live": [
+      "confirm"
+    ],
+    "protection_mutation": [
+      "input_off",
+      "explicit_confirmation"
+    ],
+    "average_set": [
+      "input_off"
+    ],
+    "von_set_live": [
+      "fixed_cc",
+      "input_off",
+      "short_off",
+      "transient_off",
+      "timer_off"
+    ],
+    "cc_slew_live": [
+      "fixed_cc",
+      "input_off",
+      "short_off",
+      "transient_off",
+      "timer_off"
+    ],
+    "timer_live_setup": [
+      "fixed_cc",
+      "input_off",
+      "short_off",
+      "transient_off"
+    ],
+    "slow_rise_enable": [
+      "fixed_cc",
+      "input_off",
+      "transient_off"
+    ]
+  }
+}

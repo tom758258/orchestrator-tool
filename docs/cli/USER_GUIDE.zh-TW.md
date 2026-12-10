@@ -46,7 +46,7 @@ Windows 發行版包含兩個 EXE：
 | doctor | 環境及外部執行檔狀態 |
 | tools list | 列出工具及設定路徑 |
 | tools inspect | 檢查工具識別資訊與相容性 |
-| tools worker-check | 支援工具的模擬診斷（Meters、Powers） |
+| tools worker-check | 支援工具的模擬診斷（Meters、Powers、Electronic Load） |
 
 ## 2. 指定工具 EXE
 
@@ -56,6 +56,7 @@ Windows 發行版包含兩個 EXE：
 | Powers | powers-tool.exe |
 | Scopes | scopes-tool.exe |
 | Serial | serial-tool.exe |
+| Electronic Load | electronicload-tool.exe |
 
 選擇 CLI／Worker，而不是名稱含空格的 Desktop EXE、WebUI Launcher 或私用 Host。Meters、Powers、Scopes 的 onedir 發行包請完整解壓縮並保留 EXE 旁的 `_internal` 及其他檔案。Serial 的 Windows 發行包則提供兩個獨立 EXE。Wavegen 目前未提供獨立 Windows 發行包的建置方式；請勿將它視為已完成工作流程整合。
 
@@ -89,6 +90,7 @@ CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 E
 ```powershell
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 ```
 
 上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 `worker-check` **不支援** Scopes、Serial 或 Wavegen。Simulation 通過不可視為已完成實體設備驗證。
@@ -101,7 +103,7 @@ CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 E
 | `missing` 或 `not-file` | 修正 EXE 路徑，確認指向一般檔案 |
 | Manifest `not-probed` | EXE 不可用，先處理其狀態再檢查 Manifest |
 | Manifest 或 Worker 檢查失敗 | 確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract |
-| `worker check is not supported` | 僅接受 `meters` 與 `powers` |
+| `worker check is not supported` | 僅接受 `meters`、`powers` 與 `electronicload` |
 | 設定或 Tool ID 錯誤 | 檢查 TOML 語法、已註冊 ID 與指令拼字 |
 
 CLI 沒有 `run`、Workflow Editor、`--json`。完整語法與結束狀態請參閱 CLI README 及 `--help`。

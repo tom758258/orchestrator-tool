@@ -12,7 +12,14 @@ export type ResourceIdentity = {
 
 export type VisaBackend = 'system' | '@py'
 
-export type LiveResourceCandidate = ResourceIdentity & { resource: string }
+export type LiveResourceCandidate = ResourceIdentity & {
+  resource: string
+  canonical_model?: string | null
+  product_supported?: boolean | null
+  identity_status?: string
+  transport?: string | null
+  backend?: string
+}
 
 export function deviceName(identity: ResourceIdentity | null | undefined): string {
   return [identity?.manufacturer?.trim(), identity?.model?.trim()].filter(Boolean).join(' ')

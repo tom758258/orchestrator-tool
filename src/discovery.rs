@@ -39,6 +39,7 @@ pub fn built_in_tool_definitions() -> Vec<ToolDefinition> {
         ToolDefinition::new(ToolId::scopes(), "scopes-tool.exe"),
         ToolDefinition::new(ToolId::wavegen(), "wavegen-tool.exe"),
         ToolDefinition::new(ToolId::serial(), "serial-tool.exe"),
+        ToolDefinition::new(ToolId::electronicload(), "electronicload-tool.exe"),
     ]
 }
 
@@ -183,6 +184,7 @@ mod tests {
                 ("scopes", "scopes-tool.exe"),
                 ("wavegen", "wavegen-tool.exe"),
                 ("serial", "serial-tool.exe"),
+                ("electronicload", "electronicload-tool.exe"),
             ]
         );
     }

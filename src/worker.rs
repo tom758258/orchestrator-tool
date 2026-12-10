@@ -36,6 +36,8 @@ pub struct WorkerLaunchSpec {
     arguments: Vec<OsString>,
     manifest: Option<ToolManifest>,
     bounded_events: bool,
+    per_command_context: Option<Value>,
+    versioned_stop_body: bool,
 }
 
 impl WorkerLaunchSpec {
@@ -50,6 +52,8 @@ impl WorkerLaunchSpec {
             arguments: arguments.into_iter().map(Into::into).collect(),
             manifest: None,
             bounded_events: false,
+            per_command_context: None,
+            versioned_stop_body: false,
         }
     }
 
@@ -61,6 +65,24 @@ impl WorkerLaunchSpec {
 
     pub fn manifest(&self) -> Option<&ToolManifest> {
         self.manifest.as_ref()
+    }
+
+    pub(crate) fn with_per_command_context(mut self, context: Value) -> Self {
+        self.per_command_context = Some(context);
+        self
+    }
+
+    pub(crate) fn with_versioned_stop_body(mut self) -> Self {
+        self.versioned_stop_body = true;
+        self
+    }
+
+    pub(crate) fn per_command_context(&self) -> Option<&Value> {
+        self.per_command_context.as_ref()
+    }
+
+    pub(crate) fn add_argument(&mut self, argument: &str) {
+        self.arguments.push(argument.into());
     }
 
     /// Background dispatchers consume continuously; overflow is a fatal error.
@@ -163,6 +185,7 @@ pub struct WorkerSession {
     event_receiver: Option<Receiver<StdoutMessage>>,
     pending_events: Mutex<VecDeque<Value>>,
     manifest: Option<ToolManifest>,
+    versioned_stop_body: bool,
     // Tool-specific identity verified by the adapter at startup.
     pub(crate) startup_identity: OnceLock<Value>,
     jobs: Arc<Mutex<JobTracker>>,
@@ -248,6 +271,18 @@ impl WorkerSession {
         job_id: &str,
         timeout: Duration,
     ) -> Result<Value, String> {
+        self.run_async_job_with_rejection(command, arguments, context, job_id, timeout, |_, _| {})
+    }
+
+    pub(crate) fn run_async_job_with_rejection(
+        &self,
+        command: &str,
+        arguments: &Value,
+        context: Option<Value>,
+        job_id: &str,
+        timeout: Duration,
+        on_rejection: impl FnOnce(u16, &Value),
+    ) -> Result<Value, String> {
         if self.ready.features().get("common.async_jobs").is_none() {
             return Err("Worker did not adopt common.async_jobs".into());
         }
@@ -289,6 +324,7 @@ impl WorkerSession {
                         command,
                         job_id,
                     )?;
+                    on_rejection(code, &reply);
                     return Err(format!("Worker async command HTTP {code}: {reason}"));
                 }
                 let worker_id = common_v3::command_accepted(
@@ -738,7 +774,10 @@ impl WorkerSession {
         }
 
         let client = WorkerClient::new(&self.ready);
-        if let Err(error) = client.stop_with_timeout(deadline.saturating_duration_since(now)) {
+        if let Err(error) = client.stop_with_timeout(
+            deadline.saturating_duration_since(now),
+            self.versioned_stop_body,
+        ) {
             loop {
                 if let Some(status) = self
                     .process_mut()
@@ -1419,6 +1458,7 @@ pub fn start_worker(
                 JobTracker::new(ready.run_id()).map_err(WorkerStartError::InvalidContract)?;
             Ok(WorkerSession {
                 manifest: spec.manifest().cloned(),
+                versioned_stop_body: spec.versioned_stop_body,
                 startup_identity: OnceLock::new(),
                 jobs: Arc::new(Mutex::new(tracker)),
                 evidence: Mutex::new(RunEvidence::default()),

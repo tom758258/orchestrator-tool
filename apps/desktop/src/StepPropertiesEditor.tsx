@@ -5,6 +5,7 @@ import InputValueEditor, { ExpressionOperandEditor } from './InputValueEditor'
 import { InteractionEditor, type InteractionCommandDrafts } from './InteractionEditor'
 import ProcessEditor from './ProcessEditor'
 import ShowMessageEditor from './ShowMessageEditor'
+import ElectronicLoadActionEditor from './ElectronicLoadActionEditor'
 import ScopesActionEditor from './ScopesActionEditor'
 import SerialActionEditor from './SerialActionEditor'
 import PowersActionEditor, { type PowersChannelCapabilities } from './PowersActionEditor'
@@ -43,6 +44,7 @@ type Props = {
   resourceIdentityDrafts: Record<string, ResourceIdentity | null>
   executionMode: ExecutionMode
   scopesExecutableKey: string
+  loadExecutableKey?: string
   powersCapabilityChannels: { key: string; models: Record<string, PowersChannelCapabilities> } | null
   powersCapabilityKey: string
   outputSteps: ReturnType<typeof outputDefinitions>
@@ -59,7 +61,7 @@ export default function StepPropertiesEditor({
   stepIdDraft, stepIdEditError, setEditingStepId, setStepIdDraft, setStepIdEditError, saveEditedStepId,
   updateStep, updateToolArgument, updateSetpointValue, preferredIfBranch, setPreferredIfBranch,
   templateUiGeneration, interactionCommandDrafts, setInteractionCommandDrafts, resourceIdentityDrafts,
-  executionMode, scopesExecutableKey, powersCapabilityChannels, powersCapabilityKey, outputSteps, pages, stepPresets,
+  executionMode, scopesExecutableKey, loadExecutableKey, powersCapabilityChannels, powersCapabilityKey, outputSteps, pages, stepPresets,
 }: Props) {
   const { locale, t } = useI18n()
   function stepLabel(step: WorkflowStep, instances: ToolInstance[], translate: Translate = t): string {
@@ -429,6 +431,14 @@ export default function StepPropertiesEditor({
             />
           )}
 
+          {selectedToolAction && selectedAction?.startsWith('electronicload/') && (
+            <ElectronicLoadActionEditor step={selectedToolAction} instances={workflowDraft.tool_instances}
+              executionMode={executionMode} executableKey={loadExecutableKey ?? ''}
+              modelId={resourceIdentityDrafts[selectedToolAction.target]?.model_id}
+              earlierSteps={earlierSteps} backgrounds={workflowDraft.backgrounds ?? []} earlierVariables={earlierVariables}
+              stepLabel={step => stepLabel(step, workflowDraft.tool_instances)} disabled={workflowBusy}
+              onChange={next => updateStep(selectedToolAction.id, () => next)} />
+          )}
           {selectedToolAction && selectedAction?.startsWith('serial/') && (
             <SerialActionEditor showStepHelp={false} step={selectedToolAction} instances={workflowDraft.tool_instances}
               earlierSteps={earlierSteps} backgrounds={workflowDraft.backgrounds ?? []} earlierVariables={earlierVariables} disabled={workflowBusy}

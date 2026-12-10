@@ -271,10 +271,18 @@ impl Template {
                         TemplateError::Instance(format!("{} Serial setup: {error}", instance.id))
                     })?;
                 }
+                ToolSetup::ElectronicLoad(setup) if instance.tool == ToolId::electronicload() => {
+                    setup.validate().map_err(|error| {
+                        TemplateError::Instance(format!(
+                            "{} Electronic Load setup: {error}",
+                            instance.id
+                        ))
+                    })?;
+                }
                 ToolSetup::Empty(_)
                     if !matches!(
                         instance.tool.as_str(),
-                        "meters" | "powers" | "scopes" | "serial"
+                        "meters" | "powers" | "scopes" | "serial" | "electronicload"
                     ) => {}
                 _ => {
                     return Err(TemplateError::Instance(format!(
@@ -701,11 +709,15 @@ fn validate_tool_action_parameters(
     steps: &[Step],
     instances: &[ToolInstance],
 ) -> Result<(), TemplateError> {
-    fn numeric_source(input: &InputValue) -> Result<(), &'static str> {
+    fn numeric_source(input: &InputValue, allow_result_and_time: bool) -> Result<(), &'static str> {
         match input {
             InputValue::Literal(value) if value.is_number() => Ok(()),
             InputValue::Literal(_) => Err("literal must be numeric"),
             InputValue::Variable(_) => Ok(()),
+            InputValue::StepOutput(_) | InputValue::ElapsedTime if allow_result_and_time => Ok(()),
+            InputValue::Timestamp if allow_result_and_time => {
+                Err("Timestamp is not a numeric source")
+            }
             InputValue::Expression(expression) => {
                 if expression.operator().is_comparison() {
                     return Err("Calculation requires an arithmetic operator");
@@ -715,6 +727,10 @@ fn validate_tool_action_parameters(
                     match operand {
                         ExpressionOperand::Literal(value) if value.is_number() => {}
                         ExpressionOperand::Variable(_) => {}
+                        ExpressionOperand::StepOutput(_) if allow_result_and_time => {}
+                        ExpressionOperand::Literal(_) if allow_result_and_time => {
+                            return Err("Calculation literal must be numeric");
+                        }
                         _ => {
                             return Err(
                                 "Calculation operand must be a numeric literal or Variable",
@@ -761,6 +777,19 @@ fn validate_tool_action_parameters(
                 if *tool == ToolId::powers() && action.as_str() == "set-voltage" {
                     return Err(error("action", "obsolete Powers action; use set-output"));
                 }
+                if *tool == ToolId::electronicload() {
+                    crate::adapters::electronicload::validate_action(
+                        action.as_str(),
+                        arguments,
+                        bindings.keys().map(String::as_str),
+                    )
+                    .map_err(|reason| error("arguments", &reason))?;
+                    if action.as_str() == "set-load" {
+                        for (parameter, input) in bindings {
+                            numeric_source(input, true).map_err(|e| error(parameter, e))?;
+                        }
+                    }
+                }
                 if *tool == ToolId::serial() {
                     crate::adapters::serial::validate_action(action.as_str(), arguments, bindings)
                         .map_err(|reason| error("arguments", &reason))?;
@@ -784,7 +813,7 @@ fn validate_tool_action_parameters(
                 };
                 for &parameter in numeric_parameters {
                     if let Some(input) = bindings.get(parameter) {
-                        numeric_source(input).map_err(|reason| error(parameter, reason))?;
+                        numeric_source(input, false).map_err(|e| error(parameter, e))?;
                     } else if let Some(value) = arguments.get(parameter)
                         && !value.is_number()
                     {
@@ -1167,6 +1196,10 @@ fn instances_from_wire(
                 ToolSetup::Scopes(
                     serde_json::from_value::<ScopesSetup>(instance.setup)
                         .map_err(|_| invalid_setup())?,
+                )
+            } else if tool == ToolId::electronicload() {
+                ToolSetup::ElectronicLoad(
+                    serde_json::from_value(instance.setup).map_err(|_| invalid_setup())?,
                 )
             } else if tool == ToolId::serial() {
                 ToolSetup::Serial(

@@ -19,7 +19,7 @@ test-record or run-history database.
   same Tool Type.
 - Compose Tool Actions, expressions, If, For, While, Output Pages, and
   String, Byte and Array processing.
-- Run supported Meters, Powers, Scopes and Serial workflows in Simulation or
+- Run supported Meters, Powers, Scopes, Serial and Electronic Load workflows in Simulation or
   Live mode; inspect progress and stop a run.
 - Use supported Meters, Scopes and Serial Background Streaming, capture,
   interaction and optional Data Buffer features within their tool-specific limits.
@@ -38,7 +38,7 @@ tools remain separate projects and distributions. Simulation does not perform
 physical instrument I/O; Live requires explicitly configured resources and
 operator confirmation. Supported Scopes settings are read back and verified;
 failed or mismatched readback fails the affected Setup or Step. See the
-[Scopes integration contract](docs/contracts/scopes-integration.md#settings-readback)
+[Scopes integration contract](docs/contracts/scopes-integration.md#settings-readback), [Electronic Load integration](docs/contracts/electronicload-integration.md),
 and [Template Format](docs/contracts/template-schema.md) for exact behavior.
 
 ## Components

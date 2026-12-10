@@ -5,8 +5,8 @@ use std::{error::Error, fmt};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    meters_setup::MetersSetup, powers_setup::PowersSetup, scopes_setup::ScopesSetup,
-    serial_setup::SerialSetup, tool::ToolId,
+    electronicload_setup::ElectronicLoadSetup, meters_setup::MetersSetup,
+    powers_setup::PowersSetup, scopes_setup::ScopesSetup, serial_setup::SerialSetup, tool::ToolId,
 };
 
 /// A logical instance ID, unique within a template.
@@ -55,6 +55,7 @@ pub enum ToolSetup {
     Powers(PowersSetup),
     Scopes(ScopesSetup),
     Serial(SerialSetup),
+    ElectronicLoad(ElectronicLoadSetup),
     Empty(EmptySetup),
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -91,6 +92,12 @@ impl ToolInstance {
     pub fn serial_setup(&self) -> Option<&SerialSetup> {
         match &self.setup {
             ToolSetup::Serial(setup) => Some(setup),
+            _ => None,
+        }
+    }
+    pub fn electronicload_setup(&self) -> Option<&ElectronicLoadSetup> {
+        match &self.setup {
+            ToolSetup::ElectronicLoad(setup) => Some(setup),
             _ => None,
         }
     }

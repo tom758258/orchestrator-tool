@@ -104,6 +104,13 @@ pub struct MessageCountDto {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct ElectronicLoadCleanupDto {
+    pub instance: String,
+    pub off_confirmed: bool,
+    pub failure: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct RunMetadataDto {
     pub run_id: u64,
     pub status: String,
@@ -116,6 +123,8 @@ pub struct RunMetadataDto {
     pub pages: Vec<PageMetadataDto>,
     pub step_summaries: Vec<StepSummaryDto>,
     pub messages: Vec<MessageCountDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub electronicload_cleanup: Vec<ElectronicLoadCleanupDto>,
 }
 
 #[derive(Serialize)]
@@ -277,6 +286,7 @@ pub struct StoredRun {
     step_summaries: BTreeMap<String, StepSummary>,
     pages: BTreeMap<String, StoredPage>,
     messages: [StoredMessages; 3],
+    electronicload_cleanup: Vec<ElectronicLoadCleanupDto>,
 }
 
 enum RunStatus {
@@ -396,6 +406,7 @@ impl StoredRun {
             step_summaries: BTreeMap::new(),
             pages,
             messages: std::array::from_fn(|_| StoredMessages::new()),
+            electronicload_cleanup: Vec::new(),
         }
     }
 
@@ -413,6 +424,15 @@ impl StoredRun {
                 self.messages[record.target().index()].append(record.text().to_owned());
             }
             orchestrator_tool::workflow::WorkflowRunEvent::PowersCleanup { .. } => {}
+            orchestrator_tool::workflow::WorkflowRunEvent::ElectronicLoadCleanup {
+                instance,
+                off_confirmed,
+                failure,
+            } => self.electronicload_cleanup.push(ElectronicLoadCleanupDto {
+                instance: instance.as_str().to_owned(),
+                off_confirmed: *off_confirmed,
+                failure: failure.clone(),
+            }),
         }
     }
 
@@ -526,6 +546,7 @@ impl StoredRun {
                 .iter()
                 .map(|(step_id, summary)| summary.dto(step_id))
                 .collect(),
+            electronicload_cleanup: self.electronicload_cleanup.clone(),
             messages: MessageTarget::ALL
                 .iter()
                 .map(|target| MessageCountDto {
@@ -1394,6 +1415,38 @@ mod tests {
             run.messages("message-1", 0, 10).unwrap().messages,
             vec!["1\n".to_owned()]
         );
+    }
+
+    #[test]
+    fn electronicload_cleanup_evidence_is_in_current_run_metadata() {
+        let runs = StoredRuns::default();
+        let first = runs.begin(message_template());
+        for (id, off_confirmed, failure) in [
+            ("load-1", true, None),
+            ("load-2", false, None),
+            ("load-3", false, Some("Input OFF unconfirmed".to_owned())),
+        ] {
+            first
+                .write()
+                .unwrap()
+                .append_event(&WorkflowRunEvent::ElectronicLoadCleanup {
+                    instance: orchestrator_tool::tool_instance::ToolInstanceId::new(id).unwrap(),
+                    off_confirmed,
+                    failure,
+                });
+        }
+        let metadata = serde_json::to_value(first.read().unwrap().metadata()).unwrap();
+        assert_eq!(
+            metadata["electronicload_cleanup"],
+            serde_json::json!([
+                {"instance":"load-1","off_confirmed":true,"failure":null},
+                {"instance":"load-2","off_confirmed":false,"failure":null},
+                {"instance":"load-3","off_confirmed":false,"failure":"Input OFF unconfirmed"}
+            ])
+        );
+        let next = runs.begin(message_template());
+        let metadata = serde_json::to_value(next.read().unwrap().metadata()).unwrap();
+        assert!(metadata.get("electronicload_cleanup").is_none());
     }
 
     #[test]

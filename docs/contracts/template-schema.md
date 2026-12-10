@@ -464,7 +464,9 @@ The Tool Type selects the setup schema; setup fields do not determine the Tool
 Type. Meters uses MetersSetup. Powers uses an optional per-channel Protection
 Setup. Powers instances with `"setup": {}` are valid. Scopes uses optional
 acquisition/channel settings; an empty Scopes setup remains valid.
-Wavegen continues to use an empty setup object. See [Scopes integration](scopes-integration.md) for
+Electronic Load uses optional `protection`, `average`, and `von` settings.
+See [Electronic Load integration](electronicload-integration.md) for its
+foreground Actions and run setup contract. Wavegen continues to use an empty setup object. See [Scopes integration](scopes-integration.md) for
 its setup shape, selected actions, and runtime file-output boundary.
 
 For example, a Powers instance may contain:

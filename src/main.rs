@@ -9,7 +9,7 @@ use std::{
 use clap::{Parser, Subcommand};
 use orchestrator_tool::{
     PRODUCT_NAME, VERSION,
-    adapters::{meters, powers},
+    adapters::{electronicload, meters, powers},
     config::{Config, ConfigError},
     discovery::{
         ExecutablePathSource, ExecutableStatus, built_in_tool_definitions, current_application_dir,
@@ -82,6 +82,7 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
         "powers" => ToolId::powers(),
+        "electronicload" => ToolId::electronicload(),
         _ => {
             eprintln!("{PRODUCT_NAME}: worker check is not supported for tool {raw_tool_id:?}");
             return ExitCode::FAILURE;
@@ -149,6 +150,16 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
         )
         .err()
         .map(|error| error.to_string()),
+        "electronicload" => electronicload::run_worker_smoke(
+            inspection
+                .resolved()
+                .path()
+                .expect("available executable has a path"),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+            Duration::from_secs(5),
+        )
+        .err(),
         _ => unreachable!(),
     };
     if let Some(error) = smoke_error {
@@ -382,12 +393,31 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
             println!("    schema-versions: {versions}");
             println!();
             let compatibility = probe.manifest().worker_compatibility();
-            let label = if compatibility == WorkerCompatibility::Compatible {
+            let integration_issue = if tool_id == ToolId::electronicload()
+                && compatibility == WorkerCompatibility::Compatible
+            {
+                electronicload::validate_integration(
+                    inspection
+                        .resolved()
+                        .path()
+                        .expect("available executable has a path"),
+                    probe.manifest(),
+                )
+                .err()
+            } else {
+                None
+            };
+            let label = if compatibility == WorkerCompatibility::Compatible
+                && integration_issue.is_none()
+            {
                 "compatible"
             } else {
                 "incompatible"
             };
             println!("  compatibility: {label}");
+            if let Some(reason) = integration_issue {
+                println!("  reason: {reason}");
+            }
 
             let stderr = probe.stderr().trim();
             if !stderr.is_empty() {
@@ -522,7 +552,7 @@ mod tests {
 
     #[test]
     fn tools_worker_check_commands_parse() {
-        for expected in ["powers", "meters"] {
+        for expected in ["powers", "meters", "electronicload"] {
             let cli = Cli::try_parse_from(["orchestrator-tool", "tools", "worker-check", expected])
                 .unwrap();
 

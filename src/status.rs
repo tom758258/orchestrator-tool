@@ -22,6 +22,7 @@ pub struct ToolStatus {
     tool_id: ToolId,
     executable: Result<ToolInspection, io::Error>,
     manifest: ManifestStatus,
+    integration_issue: Option<String>,
 }
 
 impl ToolStatus {
@@ -38,6 +39,11 @@ impl ToolStatus {
     /// Returns the manifest inspection status.
     pub fn manifest(&self) -> &ManifestStatus {
         &self.manifest
+    }
+
+    /// Returns a tool-specific compatibility issue for a readable Manifest.
+    pub fn integration_issue(&self) -> Option<&str> {
+        self.integration_issue.as_deref()
     }
 }
 
@@ -69,10 +75,28 @@ pub fn inspect_built_in_tool_statuses(
             _ => ManifestStatus::NotProbed,
         };
 
+        let integration_issue = match (&manifest, &executable) {
+            (ManifestStatus::Probed(probe), Ok(inspection))
+                if tool_id == ToolId::electronicload()
+                    && probe.manifest().worker_compatibility()
+                        == crate::manifest::WorkerCompatibility::Compatible =>
+            {
+                crate::adapters::electronicload::validate_integration(
+                    inspection
+                        .resolved()
+                        .path()
+                        .expect("probed executable has a path"),
+                    probe.manifest(),
+                )
+                .err()
+            }
+            _ => None,
+        };
         statuses.push(ToolStatus {
             tool_id,
             executable,
             manifest,
+            integration_issue,
         });
     }
 
@@ -134,12 +158,13 @@ mod tests {
 
         let statuses = inspect_built_in_tool_statuses(&app_dir, &config);
 
-        assert_eq!(statuses.len(), 5);
+        assert_eq!(statuses.len(), 6);
         assert_eq!(statuses[0].tool_id().as_str(), "meters");
         assert_eq!(statuses[1].tool_id().as_str(), "powers");
         assert_eq!(statuses[2].tool_id().as_str(), "scopes");
         assert_eq!(statuses[3].tool_id().as_str(), "wavegen");
         assert_eq!(statuses[4].tool_id().as_str(), "serial");
+        assert_eq!(statuses[5].tool_id().as_str(), "electronicload");
 
         let meters = &statuses[0];
         assert!(meters.executable().is_ok());

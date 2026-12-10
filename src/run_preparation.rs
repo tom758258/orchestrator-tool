@@ -1,6 +1,6 @@
 //! Pre-run validation and per-instance Worker launch preparation.
 use crate::{
-    adapters::{meters, powers, scopes, serial},
+    adapters::{electronicload, meters, powers, scopes, serial},
     config::{Config, VisaBackend},
     discovery::{ExecutableStatus, built_in_tool_definitions},
     inspection::inspect_tool,
@@ -73,7 +73,7 @@ fn measure_count(steps: &[Step], target: &ToolInstanceId) -> Result<Option<usize
 fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
     if !matches!(
         instance.tool.as_str(),
-        "powers" | "meters" | "scopes" | "serial"
+        "powers" | "meters" | "scopes" | "serial" | "electronicload"
     ) {
         return Err(format!(
             "unsupported tool {} for instance {}",
@@ -112,6 +112,67 @@ pub fn validate_confirmed_live_resources(
     validate_unique_live_resources(&instances, config)
 }
 
+// Normalize only explicit USB INSTR addresses for ownership checks. Keep the
+// serial number and the actual configured resource unchanged.
+fn canonical_usb_resource(resource: &str) -> Option<String> {
+    fn index(value: &str) -> Option<&str> {
+        if !value.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        let digits = value.trim_start_matches('0');
+        Some(if digits.is_empty() { "0" } else { digits })
+    }
+
+    fn usb_id(value: &str) -> Option<u16> {
+        let hex = value
+            .strip_prefix("0x")
+            .or_else(|| value.strip_prefix("0X"));
+        if let Some(digits) = hex {
+            if !(1..=4).contains(&digits.len())
+                || !digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+            {
+                return None;
+            }
+            u16::from_str_radix(digits, 16).ok()
+        } else if value.len() <= 5 && value.bytes().all(|byte| byte.is_ascii_digit()) {
+            value.parse().ok()
+        } else {
+            None
+        }
+    }
+
+    let mut fields = resource.split("::");
+    let bus = fields.next()?;
+    if !bus.get(..3)?.eq_ignore_ascii_case("USB") {
+        return None;
+    }
+    let board = index(bus.get(3..)?)?;
+    let vendor = usb_id(fields.next()?)?;
+    let product = usb_id(fields.next()?)?;
+    let serial = fields.next()?;
+    if serial.is_empty()
+        || !serial
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_.-".contains(&byte))
+    {
+        return None;
+    }
+    let next = fields.next()?;
+    let (interface, kind) = if next.eq_ignore_ascii_case("INSTR") {
+        ("0", next)
+    } else if !next.is_empty() {
+        (index(next)?, fields.next()?)
+    } else {
+        return None;
+    };
+    if !kind.eq_ignore_ascii_case("INSTR") || fields.next().is_some() {
+        return None;
+    }
+    Some(format!(
+        "USB{board}::{vendor}::{product}::{serial}::{interface}::INSTR"
+    ))
+}
+
 fn validate_unique_live_resources(
     instances: &[&crate::tool_instance::ToolInstance],
     config: &Config,
@@ -132,8 +193,22 @@ fn validate_unique_live_resources(
                 .ok_or("Serial instance has no Serial setup")?;
             crate::serial_setup::resource_identity(setup.transport, resource_key)
                 .map_err(|error| format!("{} Serial Live Resource: {error}", instance.id))?
+        } else if let Some(board) = resource_key
+            .to_ascii_uppercase()
+            .strip_prefix("ASRL")
+            .and_then(|suffix| suffix.strip_suffix("::INSTR"))
+            .and_then(|board| board.parse::<u32>().ok())
+        {
+            // On Windows, also conservatively reserve the corresponding COM
+            // number. This prevents common VISA/UART aliases from racing;
+            // it is not proof of the provider's physical port mapping.
+            if cfg!(windows) {
+                format!("COM{board}")
+            } else {
+                format!("ASRL{board}::INSTR")
+            }
         } else {
-            resource_key.to_owned()
+            canonical_usb_resource(resource_key).unwrap_or_else(|| resource_key.to_owned())
         };
         if let Some(previous_instance) = assigned_resources.get(&identity) {
             return Err(format!(
@@ -155,6 +230,23 @@ pub(crate) fn validate_live_resource_instances(
     config: &Config,
 ) -> Result<(), String> {
     for instance in instances {
+        if instance.tool == ToolId::electronicload() {
+            let transport = config
+                .live_resource(&instance.id)
+                .and_then(electronicload::live_transport);
+            let saved_identity = config.live_resource_identities().get(instance.id.as_str());
+            if transport.is_none()
+                || config.live_backend(&instance.id) != VisaBackend::System
+                || saved_identity
+                    .and_then(|identity| identity.model_id.as_deref())
+                    .is_none_or(str::is_empty)
+            {
+                return Err(format!(
+                    "{} requires an identified USB or ASRL INSTR resource with System VISA",
+                    instance.id
+                ));
+            }
+        }
         if config
             .live_resource(&instance.id)
             .is_none_or(|resource| resource.trim().is_empty())
@@ -403,6 +495,25 @@ pub fn prepare_worker_launch_specs_with_simulation(
                         .expect("validated model"),
                     config.live_backend(&instance.id),
                 ),
+                (_, "electronicload") => {
+                    let (resource, model) = if execution_mode == ExecutionMode::Live {
+                        (
+                            Some((
+                                config
+                                    .live_resource(&instance.id)
+                                    .expect("validated resource"),
+                                config.live_backend(&instance.id),
+                            )),
+                            config.live_resource_identities()[instance.id.as_str()]
+                                .model_id
+                                .as_deref()
+                                .expect("validated model"),
+                        )
+                    } else {
+                        (None, electronicload::SIMULATION_MODEL)
+                    };
+                    electronicload::launch_spec(executable, execution_mode, resource, model)?
+                }
                 (_, "serial") => serial::foreground_worker_launch_spec(
                     executable,
                     execution_mode,
@@ -689,6 +800,80 @@ mod tests {
         );
         config.set_live_resource(&second.id, "COM5");
         validate_unique_live_resources(&[&first, &second], &config).unwrap();
+    }
+
+    #[test]
+    fn electronicload_asrl_resources_reserve_the_same_port() {
+        use crate::tool_instance::ToolInstance;
+        let load = |id: &str| ToolInstance {
+            id: ToolInstanceId::new(id).unwrap(),
+            display_name: None,
+            tool: ToolId::electronicload(),
+            setup: ToolSetup::ElectronicLoad(Default::default()),
+        };
+        let first = load("load-1");
+        let second = load("load-2");
+        let serial = ToolInstance {
+            id: ToolInstanceId::new("serial-1").unwrap(),
+            display_name: None,
+            tool: ToolId::serial(),
+            setup: ToolSetup::Serial(Default::default()),
+        };
+        let mut config = Config::default();
+        config.set_live_resource(&first.id, "ASRL4::INSTR");
+        config.set_live_resource(&second.id, "asrl04::instr");
+        assert!(validate_unique_live_resources(&[&first, &second], &config).is_err());
+        config.set_live_resource(&second.id, "ASRL5::INSTR");
+        assert!(validate_unique_live_resources(&[&first, &second], &config).is_ok());
+        config.set_live_resource(&serial.id, "com4");
+        assert_eq!(
+            validate_unique_live_resources(&[&first, &serial], &config).is_err(),
+            cfg!(windows)
+        );
+        config.set_live_resource(&serial.id, "COM5");
+        assert!(validate_unique_live_resources(&[&first, &serial], &config).is_ok());
+    }
+
+    #[test]
+    fn usb_resources_reserve_equivalent_addresses_across_tool_types() {
+        use crate::tool_instance::ToolInstance;
+        let load = |id: &str| ToolInstance {
+            id: ToolInstanceId::new(id).unwrap(),
+            display_name: None,
+            tool: ToolId::electronicload(),
+            setup: ToolSetup::ElectronicLoad(Default::default()),
+        };
+        let first = load("load-1");
+        let second = load("load-2");
+        let powers = ToolInstance {
+            id: ToolInstanceId::new("powers-1").unwrap(),
+            display_name: None,
+            tool: ToolId::powers(),
+            setup: ToolSetup::Powers(Default::default()),
+        };
+        let mut config = Config::default();
+        let original = "USB0::0x1234::0x5678::SN123::INSTR";
+        config.set_live_resource(&first.id, original);
+        for alias in [
+            "usb00::4660::22136::SN123::0::instr",
+            "USB::0X1234::0X5678::SN123::00::INSTR",
+        ] {
+            config.set_live_resource(&second.id, alias);
+            config.set_live_resource(&powers.id, alias);
+            assert!(validate_unique_live_resources(&[&first, &second], &config).is_err());
+            assert!(validate_unique_live_resources(&[&first, &powers], &config).is_err());
+        }
+        for distinct in [
+            "USB0::4660::22136::SN124::0::INSTR",
+            "USB0::4660::22136::sn123::0::INSTR",
+            "USB0::4660::22136::SN123::1::INSTR",
+            "USB1::4660::22136::SN123::0::INSTR",
+            "USB0::4661::22136::SN123::0::INSTR",
+        ] {
+            config.set_live_resource(&second.id, distinct);
+            assert!(validate_unique_live_resources(&[&first, &second], &config).is_ok());
+        }
+        assert_eq!(config.live_resource(&first.id), Some(original));
     }
 
     #[test]

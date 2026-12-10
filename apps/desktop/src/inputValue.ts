@@ -99,6 +99,24 @@ const ACTION_RESULT_FIELDS: Readonly<Record<string, readonly CuratedResultField[
     { label: "resultFields.value", pointer: '/value' },
     { label: "resultFields.unit", pointer: '/unit' },
   ],
+  'electronicload/measure': [
+    { label: 'load.voltageV', pointer: '/voltage_v' },
+    { label: 'load.currentA', pointer: '/current_a' },
+    { label: 'load.powerW', pointer: '/power_w', hint: 'load.powerHint' },
+  ],
+  ...Object.fromEntries(['input-on', 'input-off', 'input-state', 'set-load'].map(action =>
+    [`electronicload/${action}`, [{ label: 'load.input-state', pointer: '/input_state' }]])),
+  'electronicload/readback': [
+    { label: 'load.activeMode', pointer: '/active_mode' },
+    { label: 'load.function', pointer: '/function' },
+    { label: 'load.input-state', pointer: '/input_state' },
+    { label: 'load.configuration', pointer: '/configuration' },
+  ],
+  'electronicload/protection-status': [
+    { label: 'load.input-state', pointer: '/input_state' },
+    { label: 'load.condition', pointer: '/condition' },
+    { label: 'load.settings', pointer: '/settings' },
+  ],
   'powers/measure': [
     { label: "resultFields.voltage", pointer: '/data/measurements/voltage' },
     { label: "resultFields.current", pointer: '/data/measurements/current' },

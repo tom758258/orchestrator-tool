@@ -48,6 +48,8 @@ const FIXTURE_UTC: &str = "2026-10-23T10:00:00Z";
 
 #[path = "support/background.rs"]
 mod background_tests;
+#[path = "support/electronicload.rs"]
+mod electronicload_tests;
 #[path = "support/interaction.rs"]
 mod interaction_tests;
 #[path = "support/meters.rs"]
@@ -113,6 +115,16 @@ const CLEANUP_MARKER_ENV: &str = "ORCHESTRATOR_TEST_CLEANUP_MARKER";
 
 fn main() {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if electronicload_tests::run_fixture_if_selected(&arguments) {
+        return;
+    }
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "--electronicload-tests")
+    {
+        electronicload_tests::safety_contract();
+        return;
+    }
     if arguments
         .first()
         .is_some_and(|arg| arg == "--serial-tx-fixture")
@@ -280,6 +292,7 @@ fn main() {
         return;
     }
 
+    electronicload_tests::safety_contract();
     valid_ready_starts_worker_session();
     interaction_tests::contract(false);
     serial_background_rx_contract();
