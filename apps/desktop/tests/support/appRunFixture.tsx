@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import type { Channel } from '@tauri-apps/api/core'
-import { confirm, save } from '@tauri-apps/plugin-dialog'
+import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../../src/App'
 import type { RunMetadataDto, WorkflowRunEventDto } from '../../src/workflow'
 import type { WorkflowDraft } from '../../src/templateDraft'
@@ -65,8 +65,9 @@ export function createAppRunFixture() {
     state.preflightErrors = []
     state.simulationRequirements = []
     state.currentDraft = structuredClone(draft)
-    vi.mocked(confirm).mockResolvedValue(true)
-    vi.mocked(save).mockResolvedValue('saved.json')
+    vi.mocked(confirm).mockReset().mockResolvedValue(true)
+    vi.mocked(open).mockReset()
+    vi.mocked(save).mockReset().mockResolvedValue('saved.json')
     vi.mocked(invoke).mockImplementation(async (command, args) => {
       const params = args as Record<string, unknown>
       switch (command) {
@@ -133,10 +134,12 @@ export function createAppRunFixture() {
 
   async function savedDraft(): Promise<WorkflowDraft> {
     tab('Workflow')
-    fireEvent.click(screen.getByRole('button', { name: 'Save Template' }))
-    await screen.findByText('Template saved.')
-    return JSON.parse((vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_workflow_template')
-      .at(-1)![1] as { templateJson: string }).templateJson)
+    const saves = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_workflow_template')
+    const before = saves().length
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Template' })))
+    expect(screen.getByText('Template saved.')).toBeTruthy()
+    expect(saves()).toHaveLength(before + 1)
+    return JSON.parse((saves().at(-1)![1] as { templateJson: string }).templateJson)
   }
 
   return { state, draft, backgroundDraft, metadata, deferred, tab, runButton, snapshot, runCalls, progressChannel, mount, selectLive, finish, previousRun, savedDraft }
