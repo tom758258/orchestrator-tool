@@ -272,7 +272,10 @@ fn example_cli_round_trip_and_json_error_status() {
     // Invalid Template input must still return JSON diagnostics and never
     // replace an existing archive or publish a new directory/Template.
     let text = std::str::from_utf8(&template_bytes).unwrap();
-    let duplicate = format!("{{\"name\":\"duplicate\",{}", text.strip_prefix('{').unwrap());
+    let duplicate = format!(
+        "{{\"name\":\"duplicate\",{}",
+        text.strip_prefix('{').unwrap()
+    );
     fs::write(&template_path, duplicate).unwrap();
     for args in [
         vec!["example", "validate", source, "--json"],
@@ -300,12 +303,7 @@ fn example_cli_round_trip_and_json_error_status() {
         ("extract-template", "invalid-template.json"),
     ] {
         let destination = test_dir.path().join(name);
-        let output = run_cli(&[
-            "example",
-            command,
-            source,
-            destination.to_str().unwrap(),
-        ]);
+        let output = run_cli(&["example", command, source, destination.to_str().unwrap()]);
         assert_eq!(output.status.code(), Some(1), "{output:?}");
         assert!(!destination.exists());
     }

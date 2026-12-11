@@ -757,10 +757,13 @@ fn example_uses_parsed_template_for_dependencies_and_identities() {
     let payload = [0, 1, 254, 255, 10];
     fs::write(&original, payload).unwrap();
     let mut wire = template();
-    wire["workflow"]["steps"].as_array_mut().unwrap().push(json!({
-        "type":"tool-action","id":"send","target":"serial","action":"send-file",
-        "arguments":{"path":original}
-    }));
+    wire["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type":"tool-action","id":"send","target":"serial","action":"send-file",
+            "arguments":{"path":original}
+        }));
     wire["output_views"] = json!({"charts":[chart()]});
 
     // The ordinary parser accepts positional named structs. Test a single
