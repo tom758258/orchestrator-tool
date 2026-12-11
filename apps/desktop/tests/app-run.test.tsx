@@ -649,7 +649,12 @@ test('Background-only Output gates export and reloads chart data for the next ru
   fireEvent.change(screen.getByLabelText('Chart type'), { target: { value: 'column' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
   await chart(2).findByRole('img', { name: 'column chart' })
-  // A new run selects its own latest Dataset, even with the same Chart IDs.
+  const previousSource = openSource(1)
+  await waitFor(() => expect(dataset(previousSource).value).toBe('capture-2'))
+  fireEvent.change(dataset(previousSource), { target: { value: 'capture-1' } })
+  expect(dataset(previousSource).value).toBe('capture-1')
+  closeSource(previousSource)
+  // A new run selects its own latest Dataset despite the previous manual selection.
   captures.splice(0, captures.length, 'next-run-capture')
   state.run = deferred<RunMetadataDto>()
   tab('Workflow')
