@@ -994,7 +994,6 @@ fn example_uses_parsed_template_for_dependencies_and_identities() {
         wire["output_views"]["charts"][0] = positional(
             &wire["output_views"]["charts"][0],
             &[
-                "id",
                 "page",
                 "source",
                 "title",
@@ -1015,6 +1014,7 @@ fn example_uses_parsed_template_for_dependencies_and_identities() {
                 "combo",
                 "histogram",
                 "box_plot",
+                "id",
             ],
         );
         wire["output_views"] = positional(&wire["output_views"], &["charts"]);
