@@ -500,10 +500,15 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
                 "unsupported ZIP flags, entry or compression method",
             ));
         }
-        let mode = entry.mode().value() & 0o170000;
+        // rawzip's mode() ORs the directory bit into the decoded mode for
+        // slash-terminated names, which can turn a regular file into a
+        // socket. Inspect the original type bits instead, regardless of the
+        // claimed creator system, and check DOS directory/reparse flags.
+        let attributes = entry.external_attributes();
+        let mode = (attributes >> 16) & 0o170000;
         if !matches!(mode, 0 | 0o100000 | 0o040000)
-            || (mode == 0o040000 && !directory)
-            || entry.external_attributes() & 0x400 != 0
+            || ((mode == 0o040000 || attributes & 0x10 != 0) && !directory)
+            || attributes & 0x400 != 0
         {
             return Err(zip_error("special or reparse entry"));
         }
@@ -719,14 +724,18 @@ mod tests {
         let root = dir.path().join("source");
         super::super::init(&root, "demo", "Demo").unwrap();
 
-        for method in [
-            zip::CompressionMethod::Stored,
-            zip::CompressionMethod::Deflated,
+        for (system, method) in [
+            (zip::System::Unix, zip::CompressionMethod::Stored),
+            (zip::System::Unix, zip::CompressionMethod::Deflated),
+            (zip::System::Dos, zip::CompressionMethod::Stored),
+            (zip::System::Dos, zip::CompressionMethod::Deflated),
         ] {
             let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
             let options = SimpleFileOptions::default().compression_method(method);
-            // add_directory always uses Stored; use a slash-terminated entry
-            // to exercise a real empty Deflate stream as well.
+            let options = options.system(system);
+            // add_directory always uses Stored; also use a slash-terminated
+            // file entry to exercise a real empty Deflate stream.
+            writer.add_directory("resources/", options).unwrap();
             writer.start_file("assets/", options).unwrap();
             for (name, path) in files(&root).unwrap() {
                 writer.start_file(name, options).unwrap();

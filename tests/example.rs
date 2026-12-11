@@ -729,12 +729,27 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     fs::write(&invalid, bytes).unwrap();
     assert!(!example::validate(&invalid, Mode::Normal).valid());
 
-    let mut bytes = original.clone();
-    bytes[central + 5] = 3; // Unix creator.
-    bytes[central + 38..central + 42].copy_from_slice(&(0o120777u32 << 16).to_le_bytes());
-    let invalid = dir.path().join("symlink-entry.example");
-    fs::write(&invalid, bytes).unwrap();
-    assert!(!example::validate(&invalid, Mode::Normal).valid());
+    // Reject raw special-file types even when the creator system is forged.
+    // A directory flag without a slash and a reparse entry are also invalid.
+    for (creator, attributes) in [
+        (3, 0o120777u32 << 16),
+        (0, 0o120777u32 << 16),
+        (10, 0o120777u32 << 16),
+        (255, 0o120777u32 << 16),
+        (3, 0o140777u32 << 16),
+        (0, 0o010644u32 << 16),
+        (3, 0o040755u32 << 16),
+        (0, 0x10),
+        (10, 0x400),
+    ] {
+        let mut bytes = original.clone();
+        bytes[central + 5] = creator;
+        bytes[central + 38..central + 42].copy_from_slice(&attributes.to_le_bytes());
+        let invalid = dir.path().join("special-entry.example");
+        fs::write(&invalid, bytes).unwrap();
+        let report = example::validate(&invalid, Mode::Normal);
+        assert!(!report.valid(), "{creator}: {attributes:#x}");
+    }
 
     let mut bytes = original.clone();
     bytes[central + 42..central + 46].fill(0);
