@@ -2,6 +2,7 @@
 
 mod package;
 mod resources;
+mod safe_io;
 mod validate;
 
 pub mod model;
@@ -364,10 +365,9 @@ pub fn init_from_template(
         }
     });
     if let Some(source) = source {
-        package::check_no_links(source)?;
         let mut bytes = Vec::new();
         package::copy_bounded(
-            fs::File::open(source)?,
+            safe_io::open_regular(source)?,
             &mut bytes,
             MAX_JSON,
             "template.json",

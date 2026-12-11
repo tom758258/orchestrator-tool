@@ -560,3 +560,142 @@ fn locked_destination_is_not_replaced() {
     drop(lock);
     assert_eq!(fs::read(archive).unwrap(), before);
 }
+
+#[test]
+fn legal_component_and_graphic_depths_round_trip_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let path = source.join("document.json");
+    let mut document = read(&path);
+    let mut object = graphic(
+        "leaf",
+        "rectangle",
+        json!({"width":1,"height":1,"radius":0,"paint":{}}),
+    );
+    for index in 0..19 {
+        object = graphic(
+            &format!("group-{index}"),
+            "group",
+            json!({"children":[object]}),
+        );
+    }
+    let canvas = |object: Value| {
+        component(
+            "canvas",
+            "graphic-canvas",
+            json!({"mode":"diagram","width":10,"height":10,"objects":[object]}),
+        )
+    };
+    let nested = |mut node: Value| {
+        for index in 0..19 {
+            node = component(
+                &format!("column-{index}"),
+                "column",
+                json!({"gap":1,"children":[node]}),
+            );
+        }
+        node
+    };
+    document["components"] = json!([nested(canvas(object.clone()))]);
+    write(&path, &document);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    assert!(example.report.valid(), "{:?}", example.report);
+    let archive = dir.path().join("deep.example");
+    example.pack(&archive, false).unwrap();
+    let loaded = Example::open(&archive, Mode::Strict).unwrap();
+    let unpacked = dir.path().join("unpacked");
+    loaded.unpack(&unpacked).unwrap();
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        fs::read(unpacked.join("document.json")).unwrap()
+    );
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+
+    let extra = graphic("extra", "group", json!({"children":[object]}));
+    document["components"] = json!([nested(canvas(extra))]);
+    write(&path, &document);
+    assert!(!example::validate(&source, Mode::Normal).valid());
+
+    // The parser's own bound remains in force even before model validation.
+    let wire = format!("{}0{}", "[".repeat(193), "]".repeat(193));
+    fs::write(&path, wire).unwrap();
+    let report = example::validate(&source, Mode::Normal);
+    assert!(!report.valid());
+    assert_eq!(report.diagnostics[0].code, "limit");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn special_sources_are_rejected_without_waiting_for_fifo_data() {
+    use std::{
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("pipe");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let run = |args: &[&std::ffi::OsStr]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(!status.success());
+                break;
+            }
+            if Instant::now() >= deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("special source blocked the CLI");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let os = std::ffi::OsStr::new;
+    run(&[os("example"), os("validate"), fifo.as_os_str()]);
+    let output = dir.path().join("source");
+    run(&[
+        os("example"),
+        os("init"),
+        output.as_os_str(),
+        os("--id"),
+        os("demo"),
+        os("--title"),
+        os("Demo"),
+        os("--template"),
+        fifo.as_os_str(),
+    ]);
+    assert!(!output.exists());
+    let mut wire = template();
+    wire["workflow"]["steps"] = json!([{
+        "type":"tool-action","id":"send","target":"serial","action":"send-file",
+        "arguments":{"path":fifo}
+    }]);
+    let template_path = dir.path().join("template.json");
+    write(&template_path, &wire);
+    run(&[
+        os("example"),
+        os("init"),
+        output.as_os_str(),
+        os("--id"),
+        os("demo"),
+        os("--title"),
+        os("Demo"),
+        os("--template"),
+        template_path.as_os_str(),
+        os("--import-resources"),
+    ]);
+    assert!(!output.exists());
+}

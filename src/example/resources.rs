@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
+    fs,
     io::Write,
     path::{Path, PathBuf},
 };
@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::{adapters::serial::send_file_path_errors, template::Template};
 
-use super::{Diagnostic, MAX_FILE, MAX_TOTAL, Result, package};
+use super::{Diagnostic, MAX_FILE, MAX_TOTAL, Result, package, safe_io};
 
 fn resource_error(location: &str, message: impl ToString) -> Diagnostic {
     Diagnostic::error("resource", location, message)
@@ -93,7 +93,7 @@ pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
     package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
     let canonical = fs::canonicalize(&path).map_err(|error| resource_error(key, error))?;
     let canonical_root = fs::canonicalize(root)?;
-    if !canonical.starts_with(canonical_root) || !File::open(&path)?.metadata()?.is_file() {
+    if !canonical.starts_with(canonical_root) || !safe_io::open_regular(&path)?.metadata()?.is_file() {
         return Err(resource_error(key, "not a contained regular file"));
     }
     Ok(canonical)
@@ -257,34 +257,38 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
 }
 
 pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
-    let parent = package::destination_parent(destination)?;
+    let (parent, name) = safe_io::destination(destination)?;
+    let destination = parent.path().join(name);
     let wire: Value = package::read_json(&root.join("template.json"))?;
     let (_, used) = resolve(root, &wire)?;
     // Unique new permanent resource directory. No existing resource is ever
     // replaced. The JSON file is the transaction's commit point.
-    let resource_dir = tempfile::Builder::new()
-        .prefix("example-resources-")
-        .tempdir_in(&parent)?;
+    let resource_dir = safe_io::Staging::new(&parent, "example-resources-")?;
+    let permanent = resource_dir.directory();
     for key in &used {
         package::copy_file(
             &package_path(root, key)?,
-            &resource_dir.path().join(key),
+            &permanent.path().join(key),
             MAX_FILE,
         )?;
     }
-    let (template, _) = resolve(resource_dir.path(), &wire)?;
+    parent.ensure_current()?;
+    permanent.ensure_current()?;
+    let (template, _) = resolve(permanent.original(), &wire)?;
     let json = template
         .to_json_string()
         .map_err(|error| Diagnostic::error("template", "template.json", error))?;
-    let mut staging = tempfile::NamedTempFile::new_in(parent)?;
+    let mut staging = tempfile::NamedTempFile::new_in(permanent.path())?;
     staging.write_all(json.as_bytes())?;
     staging.write_all(b"\n")?;
     staging.as_file().sync_all()?;
+    permanent.ensure_current()?;
+    parent.ensure_current()?;
     staging
-        .persist_noclobber(destination)
+        .persist_noclobber(&destination)
         .map_err(|error| error.error)?;
     if !used.is_empty() {
-        let _ = resource_dir.keep();
+        resource_dir.keep();
     }
     Ok(())
 }

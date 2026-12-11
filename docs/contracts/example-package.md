@@ -60,7 +60,9 @@ entries, if present, must have zero size and CRC. Original raw central entries
 are scanned with rawzip before extraction; exact names, sizes, flags, methods,
 CRC and local headers must agree. Actual decompression is bounded and CRC-checked
 by zip. Both parsers operate on a private copy of the same source bytes.
-File system symlinks and Windows reparse points are rejected on inspected paths.
+File system symlinks, Windows reparse points and non-regular file sources
+are rejected before reading data. See [Resources](example-resources.md) for
+the checked-handle I/O and destination staging rules.
 An extracted package is never interpreted as executable content.
 
 ## Validation

@@ -11,6 +11,7 @@ use zip::write::SimpleFileOptions;
 
 use super::{
     Diagnostic, MAX_ARCHIVE, MAX_FILE, MAX_FILES, MAX_JSON, MAX_MANIFEST, MAX_TOTAL, Result,
+    safe_io,
 };
 
 pub(super) fn check_no_links(path: &Path) -> Result<()> {
@@ -192,8 +193,72 @@ pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let mut bytes = Vec::new();
-    copy_bounded(File::open(path)?, &mut bytes, file_limit(name), name)?;
+    copy_bounded(safe_io::open_regular(path)?, &mut bytes, file_limit(name), name)?;
     serde_json::from_slice(&bytes).map_err(|error| Diagnostic::error("json", name, error))
+}
+
+pub(super) fn read_document(path: &Path) -> Result<super::Document> {
+    const MAX_WIRE_DEPTH: usize = 192;
+    let name = "document.json";
+    let mut bytes = Vec::new();
+    copy_bounded(safe_io::open_regular(path)?, &mut bytes, MAX_JSON, name)?;
+
+    // Wire containers add several JSON levels per logical component/group.
+    // Bound the raw structure before relaxing serde's default depth limit.
+    let mut stack = Vec::with_capacity(MAX_WIRE_DEPTH);
+    let mut quoted = false;
+    let mut escaped = false;
+    for &byte in &bytes {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else {
+            match byte {
+                b'"' => quoted = true,
+                b'{' | b'[' => {
+                    if stack.len() == MAX_WIRE_DEPTH {
+                        return Err(Diagnostic::error(
+                            "limit",
+                            name,
+                            "JSON nesting exceeds 192",
+                        ));
+                    }
+                    stack.push(byte);
+                }
+                b'}' | b']' => {
+                    let expected = if byte == b'}' { b'{' } else { b'[' };
+                    if stack.pop() != Some(expected) {
+                        return Err(Diagnostic::error("json", name, "unbalanced JSON"));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // Deep tagged objects can need more parser stack than a native Windows
+    // thread provides by default. The bounded document alone gets this stack.
+    std::thread::scope(|scope| {
+        let parser = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn_scoped(scope, || {
+                let mut decoder = serde_json::Deserializer::from_slice(&bytes);
+                decoder.disable_recursion_limit();
+                let value = serde::Deserialize::deserialize(&mut decoder)
+                    .map_err(|error| Diagnostic::error("json", name, error))?;
+                decoder
+                    .end()
+                    .map_err(|error| Diagnostic::error("json", name, error))?;
+                Ok(value)
+            })?;
+        parser
+            .join()
+            .map_err(|_| Diagnostic::error("json", name, "document parser failed"))?
+    })
 }
 
 pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -251,8 +316,11 @@ pub(super) fn files(root: &Path) -> Result<Vec<(String, PathBuf)>> {
 }
 
 pub(super) fn copy_file(source: &Path, destination: &Path, limit: u64) -> Result<()> {
-    check_no_links(source)?;
-    let input = File::open(source)?;
+    let input = safe_io::open_regular(source)?;
+    copy_open_file(input, source, destination, limit)
+}
+
+fn copy_open_file(input: File, source: &Path, destination: &Path, limit: u64) -> Result<()> {
     let metadata = input.metadata()?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err(path_error(source, "not a regular file or exceeds limit"));
@@ -273,29 +341,61 @@ pub(super) fn copy_file(source: &Path, destination: &Path, limit: u64) -> Result
 }
 
 fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
-    let entries = files(source)?;
-    let mut total = 0;
-    for (name, path) in entries {
-        let target = destination.join(&name);
-        copy_file(&path, &target, file_limit(&name).min(MAX_TOTAL - total))?;
-        total += fs::metadata(target)?.len();
+    fn walk(
+        source: &safe_io::Directory,
+        destination: &Path,
+        prefix: &str,
+        namespace: &mut Namespace,
+        total: &mut u64,
+    ) -> Result<()> {
+        for entry in fs::read_dir(source.path())? {
+            let entry = entry?;
+            let leaf = entry.file_name();
+            let leaf_text = leaf
+                .to_str()
+                .ok_or_else(|| path_error(&entry.path(), "non-UTF-8 path"))?;
+            let name = if prefix.is_empty() {
+                leaf_text.to_owned()
+            } else {
+                format!("{prefix}/{leaf_text}")
+            };
+            if entry.file_type()?.is_dir() {
+                namespace.add(&name, true, 0)?;
+                let child = source.child(&leaf)?;
+                walk(&child, destination, &name, namespace, total)?;
+            } else {
+                let input = source.open_file(&leaf)?;
+                let size = input.metadata()?.len();
+                namespace.add(&name, false, size)?;
+                let target = destination.join(&name);
+                copy_open_file(
+                    input,
+                    &source.original().join(&leaf),
+                    &target,
+                    file_limit(&name).min(MAX_TOTAL - *total),
+                )?;
+                *total += fs::metadata(target)?.len();
+            }
+        }
+        Ok(())
     }
-    // Check actual copied sizes too, not just the pre-snapshot metadata.
+
+    let source = safe_io::Directory::open(source)?;
+    let mut namespace = Namespace::default();
+    let mut total = 0;
+    walk(&source, destination, "", &mut namespace, &mut total)?;
+    namespace.complete()?;
     files(destination)?;
     Ok(())
 }
 
 pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<()> {
-    check_no_links(source)?;
-    if source.is_dir() {
+    if fs::symlink_metadata(source)?.is_dir() {
         return copy_directory(source, destination);
     }
     // Both parsers see the same private snapshot, never a reopened user file.
     let mut archive = tempfile::tempfile()?;
-    let input = File::open(source)?;
-    if !input.metadata()?.is_file() {
-        return Err(path_error(source, "not a regular archive"));
-    }
+    let input = safe_io::open_regular(source)?;
     copy_bounded(input, &mut archive, MAX_ARCHIVE, "archive")?;
     archive.seek(SeekFrom::Start(0))?;
     extract(&mut archive, destination)
@@ -494,28 +594,23 @@ fn extract(file: &mut File, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn destination_parent(destination: &Path) -> Result<PathBuf> {
-    let absolute = std::path::absolute(destination)?;
-    let parent = absolute
-        .parent()
-        .ok_or_else(|| path_error(destination, "missing parent"))?;
-    check_no_links(parent)?;
-    if !parent.is_dir() {
-        return Err(path_error(parent, "not a directory"));
-    }
-    Ok(parent.to_path_buf())
-}
-
 pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result<()> {
-    let parent = destination_parent(destination)?;
-    let mut staging = tempfile::NamedTempFile::new_in(parent)?;
+    let (parent, name) = safe_io::destination(destination)?;
+    let destination = parent.path().join(name);
+    let stage = safe_io::Staging::new(&parent, ".example-staging-")?;
+    let mut staging = tempfile::NamedTempFile::new_in(stage.directory().path())?;
     {
         let mut writer = zip::ZipWriter::new(staging.as_file_mut());
         let options =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for (name, path) in files(source)? {
             writer.start_file(&name, options).map_err(zip_error)?;
-            copy_bounded(File::open(path)?, &mut writer, file_limit(&name), &name)?;
+            copy_bounded(
+                safe_io::open_regular(&path)?,
+                &mut writer,
+                file_limit(&name),
+                &name,
+            )?;
         }
         writer.finish().map_err(zip_error)?;
     }
@@ -531,39 +626,47 @@ pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result
     {
         return Err(error);
     }
+    stage.directory().ensure_current()?;
+    parent.ensure_current()?;
     if overwrite {
-        if fs::symlink_metadata(destination).is_ok() {
-            check_no_links(destination)?;
-            if !destination.is_file() {
-                return Err(path_error(destination, "not a regular file"));
+        match fs::symlink_metadata(&destination) {
+            Ok(metadata) => {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if metadata.file_attributes() & 0x400 != 0 {
+                        return Err(path_error(&destination, "reparse point"));
+                    }
+                }
+                if !metadata.is_file() {
+                    return Err(path_error(&destination, "not a regular file"));
+                }
             }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
         }
-        staging.persist(destination).map_err(|error| error.error)?;
+        staging.persist(&destination).map_err(|error| error.error)?;
     } else {
         staging
-            .persist_noclobber(destination)
+            .persist_noclobber(&destination)
             .map_err(|error| error.error)?;
     }
     Ok(())
 }
 
 pub(super) fn publish_directory(source: &Path, destination: &Path) -> Result<()> {
-    destination_parent(destination)?;
-    let mut entries = files(source)?;
-    // Claim the new directory without replacing even an empty existing one.
-    // Publish the required manifest last, so partial output is not a valid package.
-    fs::create_dir(destination)?;
-    entries.sort_by_key(|(name, _)| name == "manifest.json");
-    let result = (|| {
-        for (name, path) in entries {
-            copy_file(&path, &destination.join(&name), file_limit(&name))?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_dir_all(destination);
+    let (parent, name) = safe_io::destination(destination)?;
+    let staging = safe_io::Staging::new(&parent, ".example-staging-")?;
+    for (key, path) in files(source)? {
+        copy_file(
+            &path,
+            &staging.directory().path().join(&key),
+            file_limit(&key),
+        )?;
     }
-    result
+    // Publish without replacing any existing directory or cleaning a user
+    // destination. Only the operation's own staging may be removed on failure.
+    staging.publish(&parent, &name)
 }
 
 #[cfg(test)]

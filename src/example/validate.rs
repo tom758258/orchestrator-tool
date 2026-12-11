@@ -561,7 +561,7 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
 pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, Template, Report)> {
     let files = package::files(root)?;
     let manifest: Manifest = package::read_json(&root.join("manifest.json"))?;
-    let document: Document = package::read_json(&root.join("document.json"))?;
+    let document = package::read_document(&root.join("document.json"))?;
     let text = fs::read_to_string(root.join("template.json"))?;
     let wire = resources::template_wire(&text)?;
     check(

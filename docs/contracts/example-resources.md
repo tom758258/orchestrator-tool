@@ -41,6 +41,17 @@ same validated resource; reject UNC and nonlocal paths. Never change the
 existing Serial contract by merely stripping a prefix. Unicode and spaces in
 the native absolute path are distinct from ASCII package keys.
 
+External source files are opened and checked as regular objects before copying;
+a Linux FIFO/device is not opened for data access. Linux walks directories
+using no-follow descriptors and uses procfs descriptor paths for anchored I/O.
+Windows holds ancestor directory handles without delete sharing, rejects reparse
+points and reads the checked file handle. Output staging and publication use
+the pinned destination parent; a renamed/replaced parent is rejected rather
+than following its replacement. Secure Example I/O requires Windows or Linux
+with /proc/self/fd available; other platforms fail closed. This protects against
+pathname substitution at the external I/O boundary, not arbitrary modification
+by a process with the same account's access to the private workspace.
+
 ## Ownership and save
 
 Each loaded snapshot has its own process-managed temporary workspace.
@@ -57,10 +68,11 @@ directory is scanned for cleanup.
 Pack writes a same-directory temporary archive, syncs and fully validates the
 staged bytes before publishing. The default forbids overwrite; explicit
 --overwrite allows replacement of a regular target. An unsuccessful save must
-not replace an existing valid package. Unpack claims a new destination and
-publishes the required manifest last; failed copying removes only the new
-destination. The directory operation is not a general atomic multi-file
-transaction; an interrupted process may leave an invalid partial directory.
+not replace an existing valid package. Unpack and init copy into a private same-parent staging directory and publish
+it without replacing an existing destination. Recursive cleanup is confined
+to the held staging directory, not the user destination. An interrupted
+process or a failure where the staging name cannot safely be verified may
+leave a staging directory, not a partially published package.
 
 Extract Template allocates a unique resource folder alongside a new standalone
 JSON, copies only used execution dependencies, validates the permanent absolute
