@@ -669,6 +669,7 @@ dependencies = [
  "tempfile",
  "toml",
  "ureq",
+ "url",
  "windows-sys",
  "zip 8.6.0",
 ]

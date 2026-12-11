@@ -42,8 +42,10 @@ Rich text blocks are tagged with type and props. A paragraph has alignment
 and spans. A list has items (paragraphs); each paragraph has spans with text
 and optional style. Style flags bold, italic, underline, strike are optional;
 font_size, color, highlight, script (normal/superscript/subscript) and link
-are optional. Links are explicit http:// or https:// URLs without whitespace,
-control characters or backslashes, not remote assets or automatic fetches.
+are optional. Links are valid, explicit http:// or https:// URLs without
+whitespace, control characters or backslashes. Core parses the URL (including
+host and port) without network access; links are not remote assets or automatic
+fetches.
 No raw HTML or arbitrary JSON editor tree is accepted.
 
 ## Graphic Canvas

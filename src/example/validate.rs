@@ -543,6 +543,7 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
                             target.is_some_and(|target| {
                                 !target.is_empty()
                                     && !target.starts_with(['/', '?', '#'])
+                                    && url::Url::parse(link).is_ok()
                                     && !target
                                         .chars()
                                         .any(|c| c.is_control() || c.is_whitespace() || c == '\\')

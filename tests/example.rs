@@ -277,7 +277,6 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
         "wrong-type",
         "duplicate",
         "missing-asset",
-        "bad-link",
         "version",
     ] {
         let mut bad = original.clone();
@@ -291,16 +290,34 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
             "missing-asset" => {
                 bad["components"][2]["content"]["props"]["asset"] = json!("assets/missing.png")
             }
-            "bad-link" => {
-                bad["components"][1]["content"]["props"]["blocks"][0]["props"]["spans"][0]["style"]
-                    ["link"] = json!("javascript:alert(1)")
-            }
             "version" => bad["version"] = json!(2),
             _ => unreachable!(),
         }
         write(&path, &bad);
         assert!(!example::validate(&root, Mode::Normal).valid(), "{case}");
         assert!(!example::validate(&root, Mode::Strict).valid(), "{case}");
+    }
+    // Preserve the explicit scheme/character policy and reject malformed URLs
+    // even when their scheme is allowed. Callout shares this RichText validator.
+    for (link, valid) in [
+        ("javascript:alert(1)", false),
+        ("https://[invalid", false),
+        ("http://:", false),
+        ("https://@", false),
+        ("https://example.com:99999", false),
+        ("https:///example.com", false),
+        ("https://example.com/path", true),
+        ("http://localhost:8080/path", true),
+        ("https://[::1]:443/", true),
+    ] {
+        let mut document = original.clone();
+        let link_path = "/components/1/content/props/blocks/0/props/spans/0/style/link";
+        *document.pointer_mut(link_path).unwrap() = json!(link);
+        write(&path, &document);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{link} ({mode:?})");
+        }
     }
     // Every component variant must reject a property outside its contract,
     // including nested containers and leaf nodes.
