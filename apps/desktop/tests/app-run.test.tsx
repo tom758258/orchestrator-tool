@@ -348,6 +348,18 @@ test('invalid Background Chart can be reassigned to a source in both Draft and L
 
 test('overlapping chart PNG exports keep application actions busy until every export settles', async () => {
   state.currentDraft = backgroundDraft(1)
+  const series = deferred<BackgroundChartSeries>()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const first = deferred<void>()
+  const second = deferred<void>()
+  const writes = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_chart_png')
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_background_chart_series') return series.promise
+    if (command === 'save_chart_png') {
+      return (args as { destinationPath: string }).destinationPath === 'first.png' ? first.promise : second.promise
+    }
+    return original(command, args)
+  })
   await mount()
   fireEvent.click(runButton('Simulation'))
   await finish(23)
@@ -355,17 +367,23 @@ test('overlapping chart PNG exports keep application actions busy until every ex
   fireEvent.change(screen.getByRole('combobox', { name: 'Ground' }), { target: { value: 'background' } })
   for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: '+ Add Chart' }))
   const chart = (n: number) => within(screen.getByRole('region', { name: `Chart ${n}` }))
+  const exportButton = (n: number) => chart(n).getByRole<HTMLButtonElement>('button', { name: 'Export PNG' })
   for (const n of [1, 2]) await chart(n).findByRole('img', { name: 'line chart' })
-  const first = deferred<void>()
-  const second = deferred<void>()
-  const original = vi.mocked(invoke).getMockImplementation()!
-  const writes = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_chart_png')
+  const queries = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_background_chart_series')
+  // The backend reply is held until both visible charts have requested data.
+  await waitFor(() => expect(queries()).toHaveLength(2))
+  for (const n of [1, 2]) expect(exportButton(n).disabled).toBe(true)
+  await act(async () => {
+    const [command, args] = queries()[0]
+    series.resolve(await original(command, args) as BackgroundChartSeries)
+  })
+  await waitFor(() => {
+    for (const n of [1, 2]) expect(exportButton(n).disabled).toBe(false)
+  })
   vi.mocked(save).mockResolvedValueOnce('first.png').mockResolvedValueOnce('second.png')
-  vi.mocked(invoke).mockImplementation(async (command, args) => command === 'save_chart_png'
-    ? (args as { destinationPath: string }).destinationPath === 'first.png' ? first.promise : second.promise
-    : original(command, args))
-  for (const n of [1, 2]) fireEvent.click(chart(n).getByRole('button', { name: 'Export PNG' }))
+  for (const n of [1, 2]) fireEvent.click(exportButton(n))
   await waitFor(() => expect(writes()).toHaveLength(2))
+  expect(writes().map(([, args]) => (args as { destinationPath: string }).destinationPath)).toEqual(['first.png', 'second.png'])
   const expectBusy = (busy: boolean) => {
     expect((screen.getByRole('button', { name: 'New Template' }) as HTMLButtonElement).disabled).toBe(busy)
     expect((screen.getByRole('button', { name: 'Save Template' }) as HTMLButtonElement).disabled).toBe(busy)
@@ -375,16 +393,17 @@ test('overlapping chart PNG exports keep application actions busy until every ex
   await act(async () => first.resolve())
   await chart(1).findByText('Chart image saved successfully.')
   expectBusy(true)
-  expect((chart(2).getByRole('button', { name: 'Export PNG' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(exportButton(2).disabled).toBe(true)
   await act(async () => second.reject(new Error('Disk full')))
   await chart(2).findByText(/Could not save chart image: .*Disk full/)
   expectBusy(false)
   const cancelled = deferred<string | null>()
   vi.mocked(save).mockReturnValueOnce(cancelled.promise)
-  fireEvent.click(chart(2).getByRole('button', { name: 'Export PNG' }))
+  fireEvent.click(exportButton(2))
   expectBusy(true)
   await act(async () => cancelled.resolve(null))
   expectBusy(false)
+  expect(save).toHaveBeenCalledTimes(3)
   expect(writes()).toHaveLength(2)
 })
 
@@ -416,10 +435,23 @@ test('Simulation sample warning supports cancellation, per-instance overrides an
   dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
   expect((within(dialog).getByLabelText('meters-1 SIM Max Samples') as HTMLInputElement).value).toBe('1000')
   await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })))
-  const original = vi.mocked(invoke).getMockImplementation()!
-  const requests = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_simulation_sample_requirements').length
-  let lastRunId = 19
-  for (const action of ['edit', 'validate', 'validate-error', 'live', 'live-error', 'new', 'open']) {
+}, 15000)
+
+test.each(['edit', 'validate', 'validate-error', 'live', 'live-error', 'new', 'open'] as const)(
+  'Simulation sample warning discards stale preparation after %s and accepts a fresh run',
+  async action => {
+    state.currentDraft = backgroundDraft(2)
+    await mount()
+    const originalError = 'Original run failure'
+    const failedPreviousRun = action === 'edit'
+    fireEvent.click(runButton('Simulation'))
+    await act(async () => state.run.resolve(failedPreviousRun
+      ? { ...metadata(19, 'failed'), error: originalError }
+      : metadata(19)))
+    state.simulationRequirements = ['meters-1', 'meters-2']
+    const original = vi.mocked(invoke).getMockImplementation()!
+    const requests = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_simulation_sample_requirements').length
+    const replacesTemplate = action === 'new' || action === 'open'
     const requirements = deferred<string[]>()
     const replacement = deferred<string>()
     let rejectValidation = false
@@ -440,14 +472,15 @@ test('Simulation sample warning supports cancellation, per-instance overrides an
       rejectValidation = action === 'validate-error'
       fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
       await screen.findByText(rejectValidation ? 'Validation failed: Current validation error' : 'Valid')
-    } else if (action === 'new' || action === 'open') {
+    } else if (replacesTemplate) {
       state.currentDraft = { ...structuredClone(state.currentDraft), name: `${action} replacement` }
-      vi.mocked(open).mockResolvedValue('replacement.json')
-      fireEvent.click(screen.getByRole('button', { name: action === 'new' ? 'New Template' : 'Open Template' }))
-      await waitFor(() => expect(invoke).toHaveBeenCalledWith(
-        action === 'new' ? 'create_workflow_draft' : 'load_workflow_template',
-        ...(action === 'new' ? [] : [{ path: 'replacement.json' }]),
-      ))
+      if (action === 'open') vi.mocked(open).mockResolvedValueOnce('replacement.json')
+      const command = action === 'new' ? 'create_workflow_draft' : 'load_workflow_template'
+      const previousCalls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command).length
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: action === 'new' ? 'New Template' : 'Open Template' })))
+      const replacementCalls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command)
+      expect(replacementCalls).toHaveLength(previousCalls + 1)
+      if (action === 'open') expect(replacementCalls.at(-1)).toEqual([command, { path: 'replacement.json' }])
     } else {
       await selectLive()
     }
@@ -461,45 +494,45 @@ test('Simulation sample warning supports cancellation, per-instance overrides an
     expect(screen.queryByText('Run failed')).toBeNull()
     expect(screen.queryByText('Outdated preparation error')).toBeNull()
     if (rejectValidation) expect(screen.getByText('Validation failed: Current validation error')).toBeTruthy()
-    if (action === 'new' || action === 'open') {
+    if (replacesTemplate) {
       await act(async () => replacement.resolve(JSON.stringify(state.currentDraft)))
-      expect(invoke).toHaveBeenCalledWith('clear_last_run', { runId: lastRunId })
+      expect(invoke).toHaveBeenCalledWith('clear_last_run', { runId: 19 })
       expect(runCalls()).toHaveLength(runsBefore)
     }
     tab('Output')
-    if (action === 'new' || action === 'open') {
+    if (replacesTemplate) {
       expect(screen.queryByTestId('chart-snapshot')).toBeNull()
       expect(screen.queryByRole('button', { name: 'Clear Last Run' })).toBeNull()
     } else {
-      expect(snapshot().runId).toBe(lastRunId)
+      expect(snapshot().runId).toBe(19)
       await screen.findByTitle('10.6')
       await screen.findByText(/capture-1/)
       expect((within(screen.getByRole('region', { name: 'Foreground Output' }))
-        .getByRole('button', { name: lastRunId === 19 ? 'Export Partial XLSX' : 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(false)
-      if (lastRunId === 19) expect(screen.getByText(originalError)).toBeTruthy()
+        .getByRole('button', { name: failedPreviousRun ? 'Export Partial XLSX' : 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(false)
+      if (failedPreviousRun) expect(screen.getByText(originalError)).toBeTruthy()
     }
     tab('Workflow')
     vi.mocked(invoke).mockImplementation(original)
     if (action.startsWith('live')) fireEvent.click(screen.getByRole('button', { name: 'Simulation' }))
     state.run = deferred<RunMetadataDto>()
     fireEvent.click(runButton('Simulation'))
-    dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
+    const dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
     expect((within(dialog).getByLabelText('meters-1 SIM Max Samples') as HTMLInputElement).value).toBe('1000')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Run Simulation' }))
     await waitFor(() => expect(runCalls()).toHaveLength(runsBefore + 1))
-    if (action === 'new' || action === 'open') {
+    if (replacesTemplate) {
       expect(JSON.parse((runCalls().at(-1)![1] as { templateJson: string }).templateJson)).toEqual(state.currentDraft)
     }
-    await finish(++lastRunId)
-    await screen.findByText(`Message from run ${lastRunId}`)
-  }
-}, 15000)
+    await finish(20)
+    await screen.findByText('Message from run 20')
+  }, 15000,
+)
 
-test('Background-only Output separates Charts, Monitor and export with a shared eight-chart limit', async () => {
+async function mountBackgroundOnlyOutput() {
   state.currentDraft = backgroundDraft(1)
   state.currentDraft.name = 'Background-only'
   state.currentDraft.workflow.steps = state.currentDraft.workflow.steps.slice(0, 1)
-  let captures = ['capture-1', 'capture-2']
+  const captures = ['capture-1', 'capture-2']
   let monitorSamples = 0
   const original = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -522,24 +555,22 @@ test('Background-only Output separates Charts, Monitor and export with a shared 
   await waitFor(() => expect(runCalls()).toHaveLength(1))
   act(() => progressChannel().onmessage({ type: 'progress-batch', run: { ...metadata(20, 'running'), pages: [] }, completed_step_ids: [] }))
   tab('Output')
-  const output = await screen.findByRole('region', { name: 'Background Output' })
-  const charts = screen.getByRole('region', { name: 'Charts' })
-  const currentMonitors = () => within(screen.getByRole('region', { name: 'Live Monitors' }))
-  const monitor = currentMonitors().getByRole('region', { name: 'Live Monitor: background-1' })
-  expect(within(monitor).getByRole('region', { name: 'Monitor info' })).toBeTruthy()
-  expect(within(charts).queryByRole('region', { name: 'Live Monitor: background-1' })).toBeNull()
-  expect(screen.getByRole('region', { name: 'Foreground Output' })).toBeTruthy()
-  await within(output).findByText(/More than 300,000 samples/)
-  expect((within(output).getByLabelText('Samples per XLSX file') as HTMLInputElement).value).toBe('300000')
-  expect((within(output).getByRole('button', { name: 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(true)
-  for (let i = 0; i < 2; i++) fireEvent.click(within(charts).getByRole('button', { name: '+ Add Chart' }))
-  const chart = (n: number) => within(screen.getByRole('region', { name: `Chart ${n}` }))
+  const chart = (n: number) => within(currentCharts().getByRole('region', { name: `Chart ${n}` }))
   const openSource = (n: number) => {
     fireEvent.click(chart(n).getByRole('button', { name: 'Source settings' }))
     return within(screen.getByRole('dialog', { name: 'Source settings' }))
   }
   const dataset = (dialog: ReturnType<typeof within>) => dialog.getByLabelText('Capture Dataset') as HTMLSelectElement
   const closeSource = (dialog: ReturnType<typeof within>) => fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+  const currentCharts = () => within(screen.getByRole('region', { name: 'Charts' }))
+  const addChart = () => fireEvent.click(currentCharts().getByRole('button', { name: '+ Add Chart' }))
+  return { captures, currentCharts, addChart, chart, openSource, dataset, closeSource }
+}
+
+test('Background-only Output keeps dataset selections independent across updates and tabs', async () => {
+  const { captures, addChart, chart, openSource, dataset, closeSource } = await mountBackgroundOnlyOutput()
+  addChart()
+  addChart()
   let source = openSource(1)
   expect(source.getByText('Source: background-1')).toBeTruthy()
   expect(source.queryByRole('combobox', { name: 'Background' })).toBeNull()
@@ -568,22 +599,44 @@ test('Background-only Output separates Charts, Monitor and export with a shared 
   source = openSource(2)
   expect(dataset(source).value).toBe('capture-2')
   closeSource(source)
-  const currentCharts = () => within(screen.getByRole('region', { name: 'Charts' }))
-  for (let i = 2; i < 8; i++) fireEvent.click(currentCharts().getByRole('button', { name: '+ Add Chart' }))
-  expect(currentCharts().getByText('Charts: 8 / 8')).toBeTruthy()
-  expect((currentCharts().getByRole('button', { name: '+ Add Chart' }) as HTMLButtonElement).disabled).toBe(true)
-  source = openSource(8)
+  addChart()
+  source = openSource(3)
   await waitFor(() => expect(dataset(source).value).toBe('capture-3'))
   closeSource(source)
+})
+
+test('Background-only Output keeps Monitor separate and enforces the shared eight-chart limit', async () => {
+  const { currentCharts, addChart } = await mountBackgroundOnlyOutput()
+  const output = await screen.findByRole('region', { name: 'Background Output' })
+  const charts = screen.getByRole('region', { name: 'Charts' })
+  const currentMonitors = () => within(screen.getByRole('region', { name: 'Live Monitors' }))
+  const monitor = currentMonitors().getByRole('region', { name: 'Live Monitor: background-1' })
+  expect(within(monitor).getByRole('region', { name: 'Monitor info' })).toBeTruthy()
+  expect(within(charts).queryByRole('region', { name: 'Live Monitor: background-1' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'Foreground Output' })).toBeTruthy()
+  await within(output).findByText(/More than 300,000 samples/)
+  expect((within(output).getByLabelText('Samples per XLSX file') as HTMLInputElement).value).toBe('300000')
+  expect((within(output).getByRole('button', { name: 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(true)
+  for (let i = 0; i < 8; i++) addChart()
+  expect(currentCharts().getByText('Charts: 8 / 8')).toBeTruthy()
+  expect((currentCharts().getByRole('button', { name: '+ Add Chart' }) as HTMLButtonElement).disabled).toBe(true)
   expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_background_output').every(([,args]) => (args as {limit:number}).limit <= 100)).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Charts' }))
   expect(screen.queryByRole('button', { name: '+ Add Chart' })).toBeNull()
   expect(currentMonitors().getByRole('region', { name: 'Live Monitor: background-1' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Expand Charts' }))
   expect(currentCharts().getByText('Charts: 8 / 8')).toBeTruthy()
+})
+
+test('Background-only Output gates export and reloads chart data for the next run', async () => {
+  const { captures, addChart, chart, openSource, dataset, closeSource } = await mountBackgroundOnlyOutput()
+  const backgroundOutput = within(await screen.findByRole('region', { name: 'Background Output' }))
+  const exportXlsx = () => backgroundOutput.getByRole<HTMLButtonElement>('button', { name: 'Export XLSX' })
+  expect(exportXlsx().disabled).toBe(true)
+  addChart()
+  addChart()
   await act(async () => state.run.resolve({ ...metadata(20), pages: [] }))
-  const backgroundOutput = within(screen.getByRole('region', { name: 'Background Output' }))
-  await waitFor(() => expect((backgroundOutput.getByRole('button', { name: 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(false))
+  await waitFor(() => expect(exportXlsx().disabled).toBe(false))
   fireEvent.click(chart(1).getByRole('button', { name: 'Settings' }))
   fireEvent.click(screen.getByLabelText('Show All Raw Data'))
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
@@ -591,13 +644,13 @@ test('Background-only Output separates Charts, Monitor and export with a shared 
   expect(within(chart(1).getByRole('region', { name: 'Data summary' })).getByText('Plotted')).toBeTruthy()
   expect(chart(1).getByRole('img').textContent).toBe('0 displayed samples')
   expect((chart(1).getByRole('button', { name: 'Export PNG' }) as HTMLButtonElement).disabled).toBe(true)
-  expect((chart(2).getByRole('button', { name: 'Export PNG' }) as HTMLButtonElement).disabled).toBe(false)
+  await waitFor(() => expect(chart(2).getByRole<HTMLButtonElement>('button', { name: 'Export PNG' }).disabled).toBe(false))
   fireEvent.click(chart(2).getByRole('button', { name: 'Settings' }))
   fireEvent.change(screen.getByLabelText('Chart type'), { target: { value: 'column' } })
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
   await chart(2).findByRole('img', { name: 'column chart' })
   // A new run selects its own latest Dataset, even with the same Chart IDs.
-  captures = ['next-run-capture']
+  captures.splice(0, captures.length, 'next-run-capture')
   state.run = deferred<RunMetadataDto>()
   tab('Workflow')
   fireEvent.click(runButton('Simulation'))
@@ -611,7 +664,7 @@ test('Background-only Output separates Charts, Monitor and export with a shared 
     && (args as { query: { chart_type: string } }).query.chart_type === 'column')).toBe(false)
   await act(async () => state.run.resolve({ ...metadata(21), pages: [] }))
   await chart(2).findByRole('img', { name: 'column chart' })
-  source = openSource(1)
+  const source = openSource(1)
   await waitFor(() => expect(dataset(source).value).toBe('next-run-capture'))
   expect(source.queryByRole('option', { name: /capture-1/ })).toBeNull()
   closeSource(source)
@@ -1048,6 +1101,9 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
     type: 'output', id: 'other-output', name: 'Current', page: 'Meter Series',
     value: { source: 'literal', value: 5 },
   })
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) =>
+    command === 'export_last_run_pages' ? undefined : original(command, args))
   await mount()
   fireEvent.click(runButton('Simulation'))
   const first = metadata(46)
@@ -1066,16 +1122,20 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
   expect(foreground.getByText('Export the selected Output Page. Choose a file name and location.')).toBeTruthy()
   expect(within(foreground.getByRole('table', { name: 'Page Result Summary' }))
     .getByRole('rowheader', { name: 'Current' })).toBeTruthy()
-  fireEvent.click(foreground.getByRole('button', { name: 'Export XLSX' }))
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith('export_last_run_pages', {
+  const exportXlsx = async () => {
+    await act(async () => fireEvent.click(foreground.getByRole('button', { name: 'Export XLSX' })))
+    expect(foreground.getByText('Pages exported successfully.')).toBeTruthy()
+  }
+  await exportXlsx()
+  expect(invoke).toHaveBeenCalledWith('export_last_run_pages', {
     runId: 46, destinationPath: 'saved.json', page: 'Meter Series', format: 'xlsx',
-  }))
+  })
   fireEvent.change(foreground.getByRole('combobox', { name: 'Export Pages' }), { target: { value: 'all' } })
   expect(foreground.getByText('Export all Output Pages in one XLSX file. Choose a file name and location.')).toBeTruthy()
-  fireEvent.click(foreground.getByRole('button', { name: 'Export XLSX' }))
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith('export_last_run_pages', {
+  await exportXlsx()
+  expect(invoke).toHaveBeenCalledWith('export_last_run_pages', {
     runId: 46, destinationPath: 'saved.json', page: null, format: 'xlsx',
-  }))
+  })
   fireEvent.change(foreground.getByRole('combobox', { name: 'Export format' }), { target: { value: 'csv' } })
   expect(foreground.getByText('Export all Output Pages as separate CSV files. Choose a destination folder.')).toBeTruthy()
 })

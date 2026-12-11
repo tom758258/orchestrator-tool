@@ -425,7 +425,7 @@ test('Electronic Load readback peers recognize explicit resource spelling withou
   expect(loadReadbackPeers(resources, ['', undefined, null])).toEqual([])
 })
 
-test('Electronic Load readbacks expire on re-identification and dispatched Live Runs including shared resources but not different devices', async () => {
+async function mountElectronicLoadReadbacks() {
   state.tools.push(toolStatus('electronicload'))
   state.newDraft = { ...original, tool_instances: [
     { id: 'load-1', tool: 'electronicload', setup: { average: 4 } },
@@ -438,18 +438,17 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   state.resources = { 'load-1': 'ASRL4::INSTR', 'load-2': 'ASRL5::INSTR', 'load-peer': 'asrl04::instr' }
   state.identities = { 'load-1': identity, 'load-2': identity, 'load-peer': identity }
   let currentAverage = 2
-  let failRun = false
-  let failIdentify = false
-  let failClear = false
-  let failQueue = false
+  const replies = {
+    failRun: false, failIdentify: false, failClear: false, failQueue: false,
+    queueGate: undefined as Promise<void> | undefined,
+    clearGate: undefined as Promise<void> | undefined,
+  }
   let sharedQueueReads = 0
-  let queueGate: Promise<void> | undefined
-  let clearGate: Promise<void> | undefined
   const existing = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'get_electronicload_capabilities') return loadCapabilities
     if (command === 'identify_and_save_electronicload_resource') {
-      if (failIdentify) throw new Error('Identify unavailable')
+      if (replies.failIdentify) throw new Error('Identify unavailable')
       state.identities['load-1'] = identity
       currentAverage = 8
       return undefined
@@ -464,16 +463,16 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
           software_power_limit: '200', software_power_delay: '0', hardware_power_limit: '250' },
       }
       if (operation === 'protection-clear') {
-        if (clearGate) await clearGate
-        if (failClear) throw new Error('Clear unavailable')
+        if (replies.clearGate) await replies.clearGate
+        if (replies.failClear) throw new Error('Clear unavailable')
         return { input_state: 'OFF', condition: { raw: 0, flags: [] } }
       }
     }
     if (command === 'read_and_drain_errors') {
       const { instanceId, confirmedResource } = args as { instanceId: string; confirmedResource: string }
       expect(confirmedResource).toBe(state.resources[instanceId])
-      if (queueGate) await queueGate
-      if (failQueue) throw new Error('Queue response lost')
+      if (replies.queueGate) await replies.queueGate
+      if (replies.failQueue) throw new Error('Queue response lost')
       if (instanceId === 'load-2') return {
         status: 'drained', entries: [{ code: '-100', message: 'Different device queue' }], error: null,
       }
@@ -488,7 +487,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
     }
     if (command === 'run_workflow_live') {
       currentAverage = 4
-      if (failRun) throw new Error('Run response lost after setup')
+      if (replies.failRun) throw new Error('Run response lost after setup')
       return { run_id: 1, status: 'succeeded', error: null, completed_successfully: true, manual_exportable: false,
         execution_count: 0, execution_revision: 0, latest_execution: null, pages: [], step_summaries: [], messages: [] }
     }
@@ -508,8 +507,8 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   const operate = async (card: typeof first, name: string) => {
     const button = card.getByRole<HTMLButtonElement>('button', { name })
     await waitFor(() => expect(button.disabled).toBe(false))
-    fireEvent.click(button)
-    await waitFor(() => expect(card.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(button))
+    expect(card.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false)
   }
   const readFirst = async (average: string) => {
     await operate(first, 'Average Status')
@@ -542,10 +541,15 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
     expect(first.getByRole<HTMLInputElement>('spinbutton', { name: 'Average count' }).value).toBe('4')
     expect(first.getByRole('button', { name: 'Collapse Protection Setup' })).toBeTruthy()
   }
-  await readFirst('2')
   await operate(second, 'Average Status')
   expect(await auxiliary(second).findByText('16')).toBeTruthy()
 
+  return { replies, first, second, peer, auxiliary, operate, readFirst, readPeer, peerProtection, expectPeerExpired, expectExpired }
+}
+
+test('Electronic Load readbacks expire selectively when draining a shared Error Queue', async () => {
+  const { replies, first, second, peer, auxiliary, operate, readPeer, peerProtection } = await mountElectronicLoadReadbacks()
+  await operate(first, 'Average Status')
   await readPeer('2')
   // Draining an aliased Live resource consumes the same physical queue.
   await operate(second, 'Read & Drain Errors')
@@ -574,7 +578,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(queueCallsBeforeRepeat)
   expect(peer.getByText('Shared queue remaining entry')).toBeTruthy()
   let releaseQueue!: () => void
-  queueGate = new Promise<void>(resolve => { releaseQueue = resolve })
+  replies.queueGate = new Promise<void>(resolve => { releaseQueue = resolve })
   fireEvent.click(peer.getByRole('button', { name: 'Read & Drain Errors' }))
   await waitFor(() => expect(calls().filter(([command]) => command === 'read_and_drain_errors')).toHaveLength(queueCallsBeforeRepeat + 1))
   expect(await peer.findByText('Read & Drain Errors in progress…')).toBeTruthy()
@@ -584,20 +588,28 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(auxiliary(peer).getByText('2')).toBeTruthy()
   expect(peerProtection().getByText('194')).toBeTruthy()
   await act(async () => { releaseQueue() })
-  queueGate = undefined
+  replies.queueGate = undefined
   expect(await peer.findByText('Shared queue remaining entry')).toBeTruthy()
   expect(peer.queryByText('Read & Drain Errors in progress…')).toBeNull()
 
   // A failed dispatch can still have consumed entries; do not keep peer evidence.
-  failQueue = true
+  replies.failQueue = true
   await operate(first, 'Read & Drain Errors')
   expect(await first.findByText(/Queue response lost/)).toBeTruthy()
   expect(peer.queryByText('Shared queue remaining entry')).toBeNull()
   expect(second.getByText('Different device queue')).toBeTruthy()
   expect(auxiliary(peer).getByText('2')).toBeTruthy()
   expect(peerProtection().getByText('194')).toBeTruthy()
-  failQueue = false
+}, 15000)
 
+test('Electronic Load readbacks expire selectively when clearing protection on a shared resource', async () => {
+  const { replies, first, second, peer, auxiliary, operate, readPeer, peerProtection } = await mountElectronicLoadReadbacks()
+  await operate(first, 'Average Status')
+  await operate(first, 'VON Status')
+  await readPeer('2')
+  await operate(second, 'Read & Drain Errors')
+  replies.failQueue = true
+  await operate(first, 'Read & Drain Errors')
   // Clear affects only the shared device's protection evidence, not its auxiliary readings.
   await operate(first, 'Protection Status')
   const firstProtection = () => within(first.getByRole('region', { name: 'Protection Status' }))
@@ -610,7 +622,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(firstProtection().getByText('194')).toBeTruthy()
   expect(peerProtection().getByText('194')).toBeTruthy()
   let releaseClear!: () => void
-  clearGate = new Promise<void>(resolve => { releaseClear = resolve })
+  replies.clearGate = new Promise<void>(resolve => { releaseClear = resolve })
   fireEvent.click(first.getByRole('button', { name: 'Clear Protection' }))
   await waitFor(() => expect(clearCalls()).toBe(beforeClear + 1))
   expect(await first.findByText('Clear Protection in progress…')).toBeTruthy()
@@ -622,7 +634,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(first.getByText(/Queue response lost/)).toBeTruthy()
   expect(second.getByText('Different device queue')).toBeTruthy()
   await act(async () => { releaseClear() })
-  clearGate = undefined
+  replies.clearGate = undefined
   expect(await first.findByRole('region', { name: 'Clear Protection Result' })).toBeTruthy()
   expect(first.queryByText('Clear Protection in progress…')).toBeNull()
   expect(peerProtection().queryByText('194')).toBeNull()
@@ -630,23 +642,28 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   expect(auxiliary(peer).getByText('2.50 V')).toBeTruthy()
   await operate(peer, 'Protection Status')
   expect(await peerProtection().findByText('194')).toBeTruthy()
-  failClear = true
+  replies.failClear = true
   const beforeFailedClear = clearCalls()
-  clearGate = new Promise<void>(resolve => { releaseClear = resolve })
+  replies.clearGate = new Promise<void>(resolve => { releaseClear = resolve })
   fireEvent.click(first.getByRole('button', { name: 'Clear Protection' }))
   await waitFor(() => expect(clearCalls()).toBe(beforeFailedClear + 1))
   expect(await first.findByText('Clear Protection in progress…')).toBeTruthy()
   expect(first.queryByRole('region', { name: 'Clear Protection Result' })).toBeNull()
   await act(async () => { releaseClear() })
-  clearGate = undefined
+  replies.clearGate = undefined
   expect(await first.findByText(/Clear unavailable/)).toBeTruthy()
   expect(first.queryByText('Clear Protection in progress…')).toBeNull()
   expect(peerProtection().queryByText('194')).toBeNull()
   expect(auxiliary(peer).getByText('2')).toBeTruthy()
-  failClear = false
+  replies.failClear = false
   await operate(peer, 'Protection Status')
   expect(await peerProtection().findByText('194')).toBeTruthy()
+}, 15000)
 
+test('Electronic Load readbacks expire after re-identification and dispatched Live Runs on a shared resource', async () => {
+  const { replies, first, second, peer, auxiliary, operate, readFirst, readPeer, peerProtection, expectPeerExpired, expectExpired } = await mountElectronicLoadReadbacks()
+  await readFirst('2')
+  await readPeer('2')
   // Re-identification with the real DTO shape: unchanged address/model, no serial.
   await operate(first, 'Save Resource')
   expectExpired('2')
@@ -682,7 +699,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   await readPeer('4')
 
   // A lost response is not proof that the device remained unchanged.
-  failRun = true
+  replies.failRun = true
   await startLiveRun()
   await waitFor(() => expect(calls().filter(([command]) => command === 'run_workflow_live')).toHaveLength(2))
   expect(await screen.findByText(/Run response lost after setup/)).toBeTruthy()
@@ -692,7 +709,7 @@ test('Electronic Load readbacks expire on re-identification and dispatched Live 
   await operate(first, 'Average Status')
   expect(await auxiliary().findByText('4')).toBeTruthy()
   await readPeer('4')
-  failIdentify = true
+  replies.failIdentify = true
   await operate(first, 'Save Resource')
   expect(await screen.findByText(/Identify unavailable/)).toBeTruthy()
   expectPeerExpired('4')
@@ -719,8 +736,11 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     const probeResource = 'USB0::0x1234::0x5678::FAILEDLOAD::INSTR'
     const probeDiagnostic = `${probeResource} (probe_failed)`
     let freshDiscovery = false
+    let preflightReply: Promise<string[]> | undefined
+    const preflightCalls = () => calls().filter(([name]) => name === 'check_live_preflight').length
     const existing = vi.mocked(invoke).getMockImplementation()!
     vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'check_live_preflight' && preflightReply) return preflightReply
       if (command === 'get_electronicload_capabilities') return loadCapabilities
       if (command === 'electronicload_settings_operation') return { average_count: failRefresh ? 8 : 2 }
       if (command === 'read_and_drain_errors') return { status: 'drained', entries: [{ code: '-100', message: queueMessage }], error: null }
@@ -872,10 +892,36 @@ test.each(['clear', 'identify', 'change-path', 'reset', 'refresh'] as const)(
     await readQueue(queueMessage)
     click('Simulation')
     expect(card.queryByText(queueMessage)).toBeNull()
+    let resolvePreflight!: (errors: string[]) => void
+    const holdPreflight = () => {
+      preflightReply = new Promise<string[]>(resolve => { resolvePreflight = resolve })
+    }
+    // Reset and Refresh use the recovered configuration only after Preflight replies.
+    const verifyDelayedReply = mutation === 'reset' || mutation === 'refresh'
+    if (verifyDelayedReply) holdPreflight()
+    const beforeLive = preflightCalls()
     click('Live')
     expect(card.queryByText(queueMessage)).toBeNull()
     tab('Workflow')
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' }).disabled).toBe(false))
+    const runLive = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Run Live' })
+    if (verifyDelayedReply) {
+      await waitFor(() => expect(preflightCalls()).toBeGreaterThan(beforeLive))
+      expect(runLive().disabled).toBe(true)
+      if (mutation === 'refresh') {
+        await act(async () => resolvePreflight(['Electronic Load is unavailable']))
+        expect(screen.getByText('Electronic Load is unavailable')).toBeTruthy()
+        expect(runLive().disabled).toBe(true)
+
+        click('Simulation')
+        holdPreflight()
+        const beforeRetry = preflightCalls()
+        click('Live')
+        await waitFor(() => expect(preflightCalls()).toBeGreaterThan(beforeRetry))
+        expect(runLive().disabled).toBe(true)
+      }
+      await act(async () => resolvePreflight([]))
+    }
+    await waitFor(() => expect(runLive().disabled).toBe(false))
   }, 15000,
 )
 
