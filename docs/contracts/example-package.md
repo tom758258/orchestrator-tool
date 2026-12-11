@@ -62,8 +62,11 @@ entries, if present, must have zero uncompressed size and CRC. Stored directory
 entries have zero compressed size; Deflate directory entries must decode to
 zero bytes through the bounded CRC-checked reader. Original raw central entries
 are scanned with rawzip before extraction; exact names, sizes, flags, methods,
-CRC and local headers must agree. Actual decompression is bounded and CRC-checked
-by zip. Both parsers operate on a private copy of the same source bytes.
+CRC and local headers must agree. Each Deflate entry must reach stream end
+and consume exactly the declared compressed bytes; extra bytes or a truncated
+stream are rejected even if the expanded CRC and size agree. A bounded
+flate2 pass checks the raw data range before zip's bounded CRC-checked
+extraction. All checks operate on a private copy of the same source bytes.
 File system symlinks, Windows reparse points and non-regular file sources
 are rejected before reading data. See [Resources](example-resources.md) for
 the checked-handle I/O and destination staging rules.

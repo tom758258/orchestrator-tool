@@ -173,6 +173,8 @@ fn workspace_base() -> Result<PathBuf> {
 }
 
 fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
+    #[cfg(windows)]
+    resources::require_local_drive(temp)?;
     #[cfg(target_os = "linux")]
     let temp = {
         let parent = safe_io::Directory::open(temp)?;

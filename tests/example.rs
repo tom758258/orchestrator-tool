@@ -914,7 +914,8 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
         .unwrap()
         .pack(&valid, false)
         .unwrap();
-    let original = fs::read(valid).unwrap();
+    assert!(example::validate(&valid, Mode::Strict).valid());
+    let original = fs::read(&valid).unwrap();
     let name = b"assets/bravo.bin";
     let offsets: Vec<_> = original
         .windows(name.len())
@@ -1032,6 +1033,53 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     let result = opened.and_then(|example| example.unpack(&output));
     assert!(result.is_err());
     assert!(!output.exists());
+
+    // The last local file ends immediately before the central directory.
+    // Add bytes after its valid Deflate stream, then adjust both headers
+    // and the directory offset so all metadata and the expanded CRC agree.
+    let mut bytes = original.clone();
+    let eocd = bytes.len() - 22;
+    let directory = u32::from_le_bytes(bytes[eocd + 16..eocd + 20].try_into().unwrap());
+    let directory = directory as usize;
+    let central = directory
+        + bytes[directory..eocd]
+            .windows(4)
+            .rposition(|signature| signature == b"PK\x01\x02")
+            .unwrap();
+    let local = u32::from_le_bytes(bytes[central + 42..central + 46].try_into().unwrap());
+    let local = local as usize;
+    let compressed = u32::from_le_bytes(bytes[local + 18..local + 22].try_into().unwrap());
+    let name_len = u16::from_le_bytes(bytes[local + 26..local + 28].try_into().unwrap());
+    let extra_len = u16::from_le_bytes(bytes[local + 28..local + 30].try_into().unwrap());
+    let data_start = local + 30 + usize::from(name_len) + usize::from(extra_len);
+    assert_eq!(data_start + compressed as usize, directory);
+    assert_eq!(&bytes[local + 8..local + 10], &8u16.to_le_bytes());
+    let suffix = b"EXTRA";
+    let new_size = compressed + suffix.len() as u32;
+    bytes[local + 18..local + 22].copy_from_slice(&new_size.to_le_bytes());
+    bytes[central + 20..central + 24].copy_from_slice(&new_size.to_le_bytes());
+    let new_directory = directory as u32 + suffix.len() as u32;
+    bytes[eocd + 16..eocd + 20].copy_from_slice(&new_directory.to_le_bytes());
+    drop(bytes.splice(directory..directory, suffix.iter().copied()));
+    let invalid = dir.path().join("deflate-tail.example");
+    fs::write(&invalid, bytes).unwrap();
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&invalid, mode);
+        assert!(!report.valid());
+        assert_eq!(report.diagnostics[0].code, "zip");
+    }
+    assert!(
+        Example::open(&invalid, Mode::Normal)
+            .and_then(|example| example.unpack(&output))
+            .is_err()
+    );
+    assert!(!output.exists());
+    assert!(
+        Example::open(&invalid, Mode::Strict)
+            .and_then(|example| example.pack(&valid, true))
+            .is_err()
+    );
+    assert_eq!(fs::read(&valid).unwrap(), original);
 
     let invalid = dir.path().join("truncated.example");
     fs::write(&invalid, &original[..original.len() - 5]).unwrap();

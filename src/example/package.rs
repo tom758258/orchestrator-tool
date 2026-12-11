@@ -1,10 +1,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File},
-    io::{self, Read, Seek, SeekFrom, Write},
+    io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 
+use flate2::{Decompress, FlushDecompress, Status};
 use rawzip::{CompressionMethod, ZipArchive};
 use serde::{Serialize, de::DeserializeOwned};
 use zip::write::SimpleFileOptions;
@@ -458,6 +459,7 @@ struct Entry {
     size: u64,
     crc: u32,
     compressed_size: u64,
+    data_start: u64,
     method: CompressionMethod,
 }
 
@@ -571,7 +573,7 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
             return Err(zip_error("central and local header mismatch"));
         }
         check_extra(header.extra_fields())?;
-        let (_, data_end) = local.compressed_data_range();
+        let (data_start, data_end) = local.compressed_data_range();
         if data_end > directory_offset || data_end < entry.local_header_offset() {
             return Err(zip_error("entry outside data region"));
         }
@@ -582,6 +584,7 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
             size,
             crc: entry.crc32(),
             compressed_size: entry.compressed_size_hint(),
+            data_start,
             method,
         });
     }
@@ -603,6 +606,37 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
     Ok(result)
 }
 
+// zip verifies the expanded bytes and CRC, but its Deflate reader can stop
+// at the first stream end without consuming all declared compressed bytes.
+// Check the exact bounded raw range on the same private archive first.
+fn check_deflate_stream(file: &mut File, entry: &Entry) -> Result<()> {
+    file.seek(SeekFrom::Start(entry.data_start))?;
+    let mut input = BufReader::new(file.take(entry.compressed_size));
+    let mut decoder = Decompress::new(false);
+    let mut output = [0u8; 8192];
+    loop {
+        let before_in = decoder.total_in();
+        let before_out = decoder.total_out();
+        let status = decoder
+            .decompress(input.fill_buf()?, &mut output, FlushDecompress::None)
+            .map_err(zip_error)?;
+        let consumed = decoder.total_in() - before_in;
+        input.consume(consumed as usize);
+        if decoder.total_out() > entry.size {
+            return Err(zip_error("actual uncompressed size exceeds declaration"));
+        }
+        if status == Status::StreamEnd {
+            if decoder.total_in() != entry.compressed_size || decoder.total_out() != entry.size {
+                return Err(zip_error("Deflate stream size mismatch"));
+            }
+            return Ok(());
+        }
+        if consumed == 0 && decoder.total_out() == before_out {
+            return Err(zip_error("incomplete Deflate stream"));
+        }
+    }
+}
+
 fn compression(method: CompressionMethod) -> zip::CompressionMethod {
     if method == CompressionMethod::STORE {
         zip::CompressionMethod::Stored
@@ -613,6 +647,11 @@ fn compression(method: CompressionMethod) -> zip::CompressionMethod {
 
 fn extract(file: &mut File, destination: &Path) -> Result<()> {
     let entries = preflight(file)?;
+    for entry in &entries {
+        if entry.method == CompressionMethod::DEFLATE {
+            check_deflate_stream(file, entry)?;
+        }
+    }
     file.seek(SeekFrom::Start(0))?;
     let mut archive = zip::ZipArchive::new(file).map_err(zip_error)?;
     if archive.len() != entries.len() {

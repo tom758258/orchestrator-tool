@@ -52,6 +52,7 @@ Rust and npm dependency notices
 -------------------------------
 Core/CLI and Desktop use Rust dependencies including Clap, Serde, chrono,
 csv, rust_decimal, rust_xlsxwriter, TOML, ureq, imagesize (MIT), rawzip (MIT), zip (MIT),
+flate2 (MIT OR Apache-2.0),
 tempfile (MIT OR Apache-2.0), rustix (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT),
 windows-sys (MIT OR Apache-2.0), url (MIT OR Apache-2.0), Tauri and Tauri plugins.
 The exact versions and dependency graphs are tracked in Cargo.lock,

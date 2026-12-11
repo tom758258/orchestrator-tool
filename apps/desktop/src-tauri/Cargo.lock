@@ -2337,6 +2337,7 @@ dependencies = [
  "chrono",
  "clap",
  "csv",
+ "flate2",
  "imagesize",
  "rawzip",
  "rust_decimal",

@@ -166,10 +166,52 @@ pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
     Ok(canonical)
 }
 
+// A drive letter is only a path syntax: mapped network drives have one too.
+// GetDriveTypeW returns DRIVE_REMOVABLE (2), DRIVE_FIXED (3),
+// DRIVE_CDROM (5), or DRIVE_RAMDISK (6) for known local volumes.
+#[cfg(windows)]
+fn check_local_drive_type(path: &Path, drive_type: u32) -> Result<()> {
+    if !matches!(drive_type, 2 | 3 | 5 | 6) {
+        return Err(resource_error(
+            &path.display().to_string(),
+            "resource requires a known local drive",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(super) fn require_local_drive(path: &Path) -> Result<()> {
+    use std::path::{Component, Prefix};
+    use windows_sys::Win32::Storage::FileSystem::GetDriveTypeW;
+
+    let absolute = std::path::absolute(path)?;
+    let drive = match absolute.components().next() {
+        Some(Component::Prefix(prefix)) => match prefix.kind() {
+            Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => Some(drive),
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(drive) = drive.filter(|_| absolute.is_absolute()) else {
+        return Err(resource_error(
+            &path.display().to_string(),
+            "resource requires an absolute drive-local path",
+        ));
+    };
+    let root = [u16::from(drive), u16::from(b':'), u16::from(b'\\'), 0];
+    // SAFETY: root is a NUL-terminated UTF-16 drive root, including the
+    // trailing backslash required by GetDriveTypeW.
+    let drive_type = unsafe { GetDriveTypeW(root.as_ptr()) };
+    check_local_drive_type(path, drive_type)
+}
+
 fn worker_path(root: &Path, key: &str) -> Result<String> {
     if !key.starts_with("resources/") {
         return Err(resource_error(key, "Send File must reference resources/"));
     }
+    #[cfg(windows)]
+    require_local_drive(root)?;
     let canonical = package_path(root, key)?;
     if fs::metadata(&canonical)?.len() == 0 {
         return Err(resource_error(key, "Send File resource is empty"));
@@ -197,6 +239,9 @@ fn worker_path(root: &Path, key: &str) -> Result<String> {
     };
     #[cfg(not(windows))]
     let candidate = canonical.clone();
+
+    #[cfg(windows)]
+    require_local_drive(&candidate)?;
 
     // Removing a Windows extended prefix alone does not establish safety.
     // Recheck both the candidate namespace and the resolved destination.
@@ -289,7 +334,11 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     }
     for source in &sources {
         validate_import_path(source)?;
+        #[cfg(windows)]
+        require_local_drive(Path::new(source))?;
     }
+    #[cfg(windows)]
+    require_local_drive(root)?;
     package::check_no_links(root)?;
     let resource_dir = root.join("resources");
     fs::create_dir(&resource_dir)?;
@@ -348,10 +397,14 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
 }
 
 pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
-    let (parent, name) = safe_io::destination(destination)?;
-    let destination = parent.path().join(name);
     let wire = read_template_wire(root)?;
     let (_, used) = resolve(root, &wire)?;
+    #[cfg(windows)]
+    if !used.is_empty() {
+        require_local_drive(destination)?;
+    }
+    let (parent, name) = safe_io::destination(destination)?;
+    let destination = parent.path().join(name);
     // Unique new permanent resource directory. No existing resource is ever
     // replaced. The JSON file is the transaction's commit point.
     let resource_dir = safe_io::Staging::new(&parent, "example-resources-")?;
@@ -389,7 +442,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn import_requires_a_drive_local_absolute_path_before_io() {
+    fn drive_type_must_be_known_and_local() {
+        let path = Path::new(r"Z:\data\command.bin");
+        for kind in [2, 3, 5, 6] {
+            assert!(check_local_drive_type(path, kind).is_ok(), "{kind}");
+        }
+        // DRIVE_UNKNOWN, DRIVE_NO_ROOT_DIR, DRIVE_REMOTE and unknown values.
+        for kind in [0, 1, 4, 7, u32::MAX] {
+            let error = check_local_drive_type(path, kind).unwrap_err();
+            assert_eq!(error.code, "resource");
+        }
+        let local = tempfile::tempdir().unwrap();
+        require_local_drive(local.path()).unwrap();
+        require_local_drive(&fs::canonicalize(local.path()).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn import_requires_an_absolute_drive_prefix_before_io() {
         for source in [r"C:\data\command.bin", "C:/data/command.bin"] {
             assert!(validate_import_path(source).is_ok(), "{source}");
         }

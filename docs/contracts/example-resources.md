@@ -33,7 +33,9 @@ may share one file, different sources with the same basename never overwrite.
 Original files can be changed or deleted after import without changing the
 snapshot. Before opening any dependency, import rejects nonlocal Windows path
 prefixes (including UNC with forward or mixed slashes and device namespaces).
-Windows imports use ordinary absolute drive-qualified paths.
+Windows imports use ordinary absolute drive-qualified paths on known local
+volumes; a mapped network drive is not local. Unknown or unavailable drive
+types are also rejected before opening the resource.
 Source folder or archive inputs are copied into program-owned
 temporary workspaces, not reopened during validation/execution.
 
@@ -47,7 +49,9 @@ controlled workspace, reject links/reparse points and check canonical
 containment. On Windows internal canonical paths may use an
 extended-length prefix. Produce an absolute drive-qualified Worker path,
 check the candidate has no reparse components and canonicalizes back to the
-same validated resource; reject UNC and nonlocal paths. Never change the
+same validated resource; reject UNC and nonlocal paths, including mapped
+network drives. Check the drive type for the workspace and for the permanent
+export destination when execution resources are present. Never change the
 existing Serial contract by merely stripping a prefix. Unicode and spaces in
 the native absolute path are distinct from ASCII package keys.
 
@@ -86,7 +90,8 @@ or other permission bits. Before creation or cleanup, the selected temporary
 directory hierarchy must be owned by the effective UID or root, with any shared
 writable directories sticky; the workspace root itself remains private.
 Trusted sticky /tmp and private temporary directories are supported.
-Windows continues to use the account's temporary directory. Abandoned workspace cleanup only considers recognized entries under
+Windows uses the account's temporary directory on a known local drive.
+Abandoned workspace cleanup only considers recognized entries under
 the current private root with a valid owner marker and an obtainable exclusive
 process lock. Unknown or locked entries, other accounts' roots, and the legacy
 unscoped Linux root are left alone. No user directory is scanned for cleanup.
