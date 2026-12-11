@@ -62,16 +62,25 @@ fn complete_source(parent: &Path) -> std::path::PathBuf {
     let mut wire = template();
     wire["output_views"] = json!({"charts":[chart()]});
     write(&template_path, &wire);
-    example::init_from_template(&root, "example-1", "Example 一", Some(&template_path), false)
-        .unwrap();
+    example::init_from_template(
+        &root,
+        "example-1",
+        "Example 一",
+        Some(&template_path),
+        false,
+    )
+    .unwrap();
     fs::create_dir(root.join("assets")).unwrap();
     // A one-pixel PNG, kept as original bytes, not a rendered canvas.
-    fs::write(root.join("assets/pixel.png"), [
-        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0,
-        0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120,
-        156, 99, 96, 96, 96, 96, 0, 0, 0, 5, 0, 1, 165, 246, 69, 64, 0, 0, 0, 0, 73,
-        69, 78, 68, 174, 66, 96, 130,
-    ]).unwrap();
+    fs::write(
+        root.join("assets/pixel.png"),
+        [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96,
+            96, 0, 0, 0, 5, 0, 1, 165, 246, 69, 64, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ],
+    )
+    .unwrap();
     fs::write(root.join("assets/alpha.bin"), [0, 1, 254, 255, 10]).unwrap();
     fs::write(root.join("assets/bravo.bin"), [6, 7]).unwrap();
     let mut manifest = read(&root.join("manifest.json"));
@@ -80,8 +89,13 @@ fn complete_source(parent: &Path) -> std::path::PathBuf {
 
     let mut document = read(&root.join("document.json"));
     let identity = |target: &str| {
-        document["identities"].as_array().unwrap().iter()
-            .find(|entry| entry["target"] == target).unwrap()["id"].clone()
+        document["identities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["target"] == target)
+            .unwrap()["id"]
+            .clone()
     };
     let step = identity("wait");
     let tool = identity("serial");
@@ -99,40 +113,120 @@ fn complete_source(parent: &Path) -> std::path::PathBuf {
     let start = json!({"x":0,"y":0});
     let end = json!({"x":10,"y":20});
     let objects = vec![
-        graphic("text", "text", json!({"text":"A","width":30,"font_size":12,
-            "color":"#123456","alignment":"center","bold":true,"italic":false})),
-        graphic("rect", "rectangle", json!({"width":30,"height":20,"radius":2,"paint":paint})),
-        graphic("ellipse", "ellipse", json!({"width":30,"height":20,"paint":paint})),
-        graphic("line", "line", json!({"start":start,"end":end,"stroke":stroke})),
-        graphic("arrow", "arrow", json!({"start":start,"end":end,"stroke":stroke,"head_size":4})),
-        graphic("image", "image", json!({"asset":"assets/pixel.png","width":10,"height":10})),
-        graphic("free", "freehand", json!({"points":[start,end],"stroke":stroke})),
-        graphic("group", "group", json!({"children":[graphic("inside","line",
-            json!({"start":start,"end":end,"stroke":stroke}))]})),
+        graphic(
+            "text",
+            "text",
+            json!({"text":"A","width":30,"font_size":12,
+            "color":"#123456","alignment":"center","bold":true,"italic":false}),
+        ),
+        graphic(
+            "rect",
+            "rectangle",
+            json!({"width":30,"height":20,"radius":2,"paint":paint}),
+        ),
+        graphic(
+            "ellipse",
+            "ellipse",
+            json!({"width":30,"height":20,"paint":paint}),
+        ),
+        graphic(
+            "line",
+            "line",
+            json!({"start":start,"end":end,"stroke":stroke}),
+        ),
+        graphic(
+            "arrow",
+            "arrow",
+            json!({"start":start,"end":end,"stroke":stroke,"head_size":4}),
+        ),
+        graphic(
+            "image",
+            "image",
+            json!({"asset":"assets/pixel.png","width":10,"height":10}),
+        ),
+        graphic(
+            "free",
+            "freehand",
+            json!({"points":[start,end],"stroke":stroke}),
+        ),
+        graphic(
+            "group",
+            "group",
+            json!({"children":[graphic("inside","line",
+            json!({"start":start,"end":end,"stroke":stroke}))]}),
+        ),
     ];
     document["components"] = json!([
-        component("heading", "heading", json!({"level":2,"text":"Introduction","alignment":"center"})),
+        component(
+            "heading",
+            "heading",
+            json!({"level":2,"text":"Introduction","alignment":"center"})
+        ),
         component("rich", "rich-text", rich.clone()),
-        component("image", "image", json!({"asset":"assets/pixel.png","preserve_aspect":true,"alignment":"center"})),
-        component("table", "table", json!({"headers":["A","B"],"rows":[["1","2"]]})),
-        component("callout", "callout", json!({"tone":"warning","title":"Safety","text":rich})),
-        component("code", "code-block", json!({"language":"python","text":"print('text only')"})),
-        component("attachment", "file-attachment", json!({"file":"assets/alpha.bin"})),
-        component("column", "column", json!({"gap":8,"children":[
-            component("row", "row", json!({"gap":4,"widths":[1,2],"children":[
-                component("divider", "divider", json!({"thickness":1,"color":"#000000"})),
-                component("spacer", "spacer", json!({"size":12}))
-            ]})),
-            component("grid", "grid", json!({"gap":4,"columns":2,"children":[
-                component("panel", "panel", json!({"title":"Panel","children":[]}))
-            ]}))
-        ]})),
-        component("step-reference", "step-reference", json!({"identity":step,"fields":["position","type"],"note":"Wait"})),
-        component("overview", "workflow-overview", json!({"roots":[],"note":"Workflow"})),
-        component("tool-reference", "tool-reference", json!({"identity":tool,"fields":["setup"],"note":"Serial"})),
-        component("chart-reference", "chart-reference", json!({"chart_id":"chart-1","fields":["settings"],"note":"Expected","expected_text":"3.3 V"})),
-        component("canvas", "graphic-canvas", json!({"mode":"annotation","width":400,"height":300,
-            "background":{"asset":"assets/pixel.png","fit":"contain","locked":true},"objects":objects}))
+        component(
+            "image",
+            "image",
+            json!({"asset":"assets/pixel.png","preserve_aspect":true,"alignment":"center"})
+        ),
+        component(
+            "table",
+            "table",
+            json!({"headers":["A","B"],"rows":[["1","2"]]})
+        ),
+        component(
+            "callout",
+            "callout",
+            json!({"tone":"warning","title":"Safety","text":rich})
+        ),
+        component(
+            "code",
+            "code-block",
+            json!({"language":"python","text":"print('text only')"})
+        ),
+        component(
+            "attachment",
+            "file-attachment",
+            json!({"file":"assets/alpha.bin"})
+        ),
+        component(
+            "column",
+            "column",
+            json!({"gap":8,"children":[
+                component("row", "row", json!({"gap":4,"widths":[1,2],"children":[
+                    component("divider", "divider", json!({"thickness":1,"color":"#000000"})),
+                    component("spacer", "spacer", json!({"size":12}))
+                ]})),
+                component("grid", "grid", json!({"gap":4,"columns":2,"children":[
+                    component("panel", "panel", json!({"title":"Panel","children":[]}))
+                ]}))
+            ]})
+        ),
+        component(
+            "step-reference",
+            "step-reference",
+            json!({"identity":step,"fields":["position","type"],"note":"Wait"})
+        ),
+        component(
+            "overview",
+            "workflow-overview",
+            json!({"roots":[],"note":"Workflow"})
+        ),
+        component(
+            "tool-reference",
+            "tool-reference",
+            json!({"identity":tool,"fields":["setup"],"note":"Serial"})
+        ),
+        component(
+            "chart-reference",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["settings"],"note":"Expected","expected_text":"3.3 V"})
+        ),
+        component(
+            "canvas",
+            "graphic-canvas",
+            json!({"mode":"annotation","width":400,"height":300,
+            "background":{"asset":"assets/pixel.png","fit":"contain","locked":true},"objects":objects})
+        )
     ]);
     write(&root.join("document.json"), &document);
     root
@@ -155,8 +249,18 @@ fn all_component_types_round_trip_with_original_resource_bytes() {
     let unpacked = dir.path().join("unpacked");
     loaded.unpack(&unpacked).unwrap();
     assert!(loaded.unpack(&unpacked).is_err());
-    for name in ["manifest.json","template.json","document.json","assets/pixel.png","assets/alpha.bin","assets/bravo.bin"] {
-        assert_eq!(fs::read(source.join(name)).unwrap(), fs::read(unpacked.join(name)).unwrap());
+    for name in [
+        "manifest.json",
+        "template.json",
+        "document.json",
+        "assets/pixel.png",
+        "assets/alpha.bin",
+        "assets/bravo.bin",
+    ] {
+        assert_eq!(
+            fs::read(source.join(name)).unwrap(),
+            fs::read(unpacked.join(name)).unwrap()
+        );
     }
     assert!(example::validate(&unpacked, Mode::Strict).valid());
 }
@@ -167,15 +271,30 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
     let root = complete_source(dir.path());
     let path = root.join("document.json");
     let original = read(&path);
-    for case in ["unknown-component","unknown-property","wrong-type","duplicate","missing-asset","bad-link","version"] {
+    for case in [
+        "unknown-component",
+        "unknown-property",
+        "wrong-type",
+        "duplicate",
+        "missing-asset",
+        "bad-link",
+        "version",
+    ] {
         let mut bad = original.clone();
         match case {
             "unknown-component" => bad["components"][0]["content"]["type"] = json!("script"),
-            "unknown-property" => bad["components"][0]["content"]["props"]["html"] = json!("<script>"),
+            "unknown-property" => {
+                bad["components"][0]["content"]["props"]["html"] = json!("<script>")
+            }
             "wrong-type" => bad["components"][0]["content"]["props"]["level"] = json!("2"),
             "duplicate" => bad["components"][1]["id"] = json!("heading"),
-            "missing-asset" => bad["components"][2]["content"]["props"]["asset"] = json!("assets/missing.png"),
-            "bad-link" => bad["components"][1]["content"]["props"]["blocks"][0]["props"]["spans"][0]["style"]["link"] = json!("javascript:alert(1)"),
+            "missing-asset" => {
+                bad["components"][2]["content"]["props"]["asset"] = json!("assets/missing.png")
+            }
+            "bad-link" => {
+                bad["components"][1]["content"]["props"]["blocks"][0]["props"]["spans"][0]["style"]
+                    ["link"] = json!("javascript:alert(1)")
+            }
             "version" => bad["version"] = json!(2),
             _ => unreachable!(),
         }
@@ -210,7 +329,11 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
     assert!(!example::validate(&root, Mode::Normal).valid());
     let mut deep = component("leaf", "spacer", json!({"size": 1}));
     for index in 0..20 {
-        deep = component(&format!("column-{index}"), "column", json!({"gap": 1, "children": [deep]}));
+        deep = component(
+            &format!("column-{index}"),
+            "column",
+            json!({"gap": 1, "children": [deep]}),
+        );
     }
     let mut too_deep = original.clone();
     too_deep["components"] = json!([deep]);
@@ -218,19 +341,35 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
     assert!(!example::validate(&root, Mode::Normal).valid());
 
     let mut deleted = original;
-    let identity = deleted["identities"].as_array_mut().unwrap().iter_mut()
-        .find(|identity| identity["target"] == "wait").unwrap();
+    let identity = deleted["identities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|identity| identity["target"] == "wait")
+        .unwrap();
     identity.as_object_mut().unwrap().remove("target");
     identity["deleted_target"] = json!("wait");
-    deleted["identities"].as_array_mut().unwrap().push(
-        json!({"id":"step-new","kind":"step","target":"wait"}));
+    deleted["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"step-new","kind":"step","target":"wait"}));
     write(&path, &deleted);
     let normal = example::validate(&root, Mode::Normal);
     assert!(normal.valid(), "{normal:?}");
-    assert!(normal.diagnostics.iter().any(|diagnostic| diagnostic.code == "unresolved-reference"));
+    assert!(
+        normal
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unresolved-reference")
+    );
     let strict = example::validate(&root, Mode::Strict);
     assert!(!strict.valid());
-    assert!(strict.diagnostics.iter().any(|diagnostic| diagnostic.code == "unresolved-reference"));
+    assert!(
+        strict
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unresolved-reference")
+    );
     deleted["identities"].as_array_mut().unwrap().pop();
     write(&path, &deleted);
     assert!(!example::validate(&root, Mode::Normal).valid());
@@ -250,11 +389,14 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
 
     let mut wire = template();
     wire["tool_instances"].as_array_mut().unwrap().push(
-        json!({"id":"serial-bg","tool":"serial","setup":{"transport":"serial","baud":115200}}));
+        json!({"id":"serial-bg","tool":"serial","setup":{"transport":"serial","baud":115200}}),
+    );
     wire["backgrounds"] = json!([{"id":"bg","tool_instance_id":"serial-bg","limit_count":null}]);
     wire["workflow"]["interaction"]["enabled"] = json!(true);
-    let fg = |id: &str, path: &Path| json!({"type":"tool-action","id":id,"target":"serial",
-        "action":"send-file","arguments":{"path":path}});
+    let fg = |id: &str, path: &Path| {
+        json!({"type":"tool-action","id":id,"target":"serial",
+        "action":"send-file","arguments":{"path":path}})
+    };
     wire["workflow"]["steps"] = json!([
         {"type":"for","id":"loop","variable":"i","range":{"start":"1","stop":"1","step":"1"},
             "steps":[{"type":"if","id":"conditional",
@@ -273,9 +415,25 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let template_path = dir.path().join("input.json");
     write(&template_path, &wire);
     let root = dir.path().join("source");
-    assert!(example::init_from_template(&root,"serial-example","Serial",Some(&template_path),false).is_err());
+    assert!(
+        example::init_from_template(
+            &root,
+            "serial-example",
+            "Serial",
+            Some(&template_path),
+            false
+        )
+        .is_err()
+    );
     assert!(!root.exists());
-    example::init_from_template(&root,"serial-example","Serial",Some(&template_path),true).unwrap();
+    example::init_from_template(
+        &root,
+        "serial-example",
+        "Serial",
+        Some(&template_path),
+        true,
+    )
+    .unwrap();
     fs::write(&left, [99]).unwrap();
     fs::remove_file(&right).unwrap();
 
@@ -301,7 +459,10 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     assert!(output.status.success(), "{output:?}");
     let another = Example::open(&archive, Mode::Strict).unwrap();
     assert!(another.report.valid());
-    assert!(path.exists(), "another open must not clean a leased workspace");
+    assert!(
+        path.exists(),
+        "another open must not clean a leased workspace"
+    );
     drop(lease);
     assert!(!path.exists(), "last lease must release workspace");
     drop(another);
@@ -313,7 +474,7 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let sources = example::template_resource_sources(&json).unwrap();
     let mut bytes: Vec<_> = sources.iter().map(|path| fs::read(path).unwrap()).collect();
     bytes.sort();
-    assert_eq!(bytes, vec![vec![0, 1, 254, 255, 10],vec![42, 43]]);
+    assert_eq!(bytes, vec![vec![0, 1, 254, 255, 10], vec![42, 43]]);
 }
 
 #[test]
@@ -321,11 +482,17 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     let dir = tempfile::tempdir().unwrap();
     let source = complete_source(dir.path());
     let valid = dir.path().join("valid.example");
-    Example::open(&source, Mode::Normal).unwrap().pack(&valid, false).unwrap();
+    Example::open(&source, Mode::Normal)
+        .unwrap()
+        .pack(&valid, false)
+        .unwrap();
     let original = fs::read(valid).unwrap();
     let name = b"assets/bravo.bin";
-    let offsets: Vec<_> = original.windows(name.len()).enumerate()
-        .filter_map(|(index, bytes)| (bytes == name).then_some(index)).collect();
+    let offsets: Vec<_> = original
+        .windows(name.len())
+        .enumerate()
+        .filter_map(|(index, bytes)| (bytes == name).then_some(index))
+        .collect();
     assert_eq!(offsets.len(), 2);
     for (replacement, both) in [
         (b"assets/alpha.bin", true),
@@ -384,7 +551,11 @@ fn locked_destination_is_not_replaced() {
     let example = Example::open(&root, Mode::Normal).unwrap();
     example.pack(&archive, false).unwrap();
     let before = fs::read(&archive).unwrap();
-    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&archive).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&archive)
+        .unwrap();
     assert!(example.pack(&archive, true).is_err());
     drop(lock);
     assert_eq!(fs::read(archive).unwrap(), before);

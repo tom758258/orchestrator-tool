@@ -84,7 +84,10 @@ fn visit_paths(
 pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
     package::key(key, false)?;
     if !key.starts_with("assets/") && !key.starts_with("resources/") {
-        return Err(resource_error(key, "expected assets/ or resources/ reference"));
+        return Err(resource_error(
+            key,
+            "expected assets/ or resources/ reference",
+        ));
     }
     let path = root.join(key);
     package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
@@ -138,7 +141,10 @@ fn worker_path(root: &Path, key: &str) -> Result<String> {
         .to_str()
         .ok_or_else(|| resource_error(key, "Worker path must be UTF-8"))?;
     if !candidate.is_absolute() || value.starts_with("\\\\") {
-        return Err(resource_error(key, "Worker path must be absolute and local"));
+        return Err(resource_error(
+            key,
+            "Worker path must be absolute and local",
+        ));
     }
     Ok(value.to_owned())
 }
@@ -196,7 +202,10 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
         for (index, source) in sources.iter().enumerate() {
             let path = Path::new(source);
             if !path.is_absolute() || source.starts_with("\\\\") {
-                return Err(resource_error(source, "Send File requires a local absolute path"));
+                return Err(resource_error(
+                    source,
+                    "Send File requires a local absolute path",
+                ));
             }
             if index >= super::MAX_FILES - 4 {
                 return Err(resource_error(source, "too many resources"));
@@ -216,7 +225,11 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
                     }
                 })
                 .collect();
-            let key = format!("resources/file-{:04}-{}", index + 1, portable.trim_end_matches('.'));
+            let key = format!(
+                "resources/file-{:04}-{}",
+                index + 1,
+                portable.trim_end_matches('.')
+            );
             let destination = root.join(&key);
             package::copy_file(path, &destination, MAX_FILE.min(MAX_TOTAL - total))?;
             let size = fs::metadata(destination)?.len();

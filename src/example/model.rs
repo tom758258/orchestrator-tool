@@ -141,7 +141,12 @@ pub struct TextList {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "props", rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    content = "props",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum RichBlock {
     Paragraph(Paragraph),
     BulletList(TextList),
@@ -414,7 +419,12 @@ pub struct Group {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "props", rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    content = "props",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum GraphicShape {
     Text(GraphicText),
     Rectangle(Rectangle),
@@ -472,7 +482,12 @@ pub struct GraphicCanvas {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", content = "props", rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(
+    tag = "type",
+    content = "props",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum ComponentContent {
     Heading(Heading),
     RichText(RichText),

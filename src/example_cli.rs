@@ -106,7 +106,11 @@ impl ExampleArgs {
                 template.as_deref(),
                 import_resources,
             ),
-            ExampleCommand::Validate { source, strict, json } => {
+            ExampleCommand::Validate {
+                source,
+                strict,
+                json,
+            } => {
                 return print_report(&example::validate(&source, mode(strict)), json);
             }
             ExampleCommand::Pack {
@@ -120,10 +124,11 @@ impl ExampleArgs {
                 }
                 example.pack(&destination, overwrite)
             }),
-            ExampleCommand::Unpack { source, destination } => {
-                Example::open(&source, Mode::Normal)
-                    .and_then(|example| example.unpack(&destination))
-            }
+            ExampleCommand::Unpack {
+                source,
+                destination,
+            } => Example::open(&source, Mode::Normal)
+                .and_then(|example| example.unpack(&destination)),
             ExampleCommand::Inspect { source } => {
                 return match Example::open(&source, Mode::Normal) {
                     Ok(example) => {
@@ -137,10 +142,11 @@ impl ExampleArgs {
                     Err(error) => print_report(&Report::from_error(error), false),
                 };
             }
-            ExampleCommand::ExtractTemplate { source, destination } => {
-                Example::open(&source, Mode::Normal)
-                    .and_then(|example| example.extract_template(&destination))
-            }
+            ExampleCommand::ExtractTemplate {
+                source,
+                destination,
+            } => Example::open(&source, Mode::Normal)
+                .and_then(|example| example.extract_template(&destination)),
         };
         match result {
             Ok(()) => ExitCode::SUCCESS,

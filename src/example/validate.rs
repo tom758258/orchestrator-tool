@@ -8,11 +8,7 @@ use serde_json::Value;
 
 use crate::{template::Template, workflow::StepId};
 
-use super::{
-    Diagnostic, MAX_IMAGE, Mode, Report, Result,
-    model::*,
-    package, resources,
-};
+use super::{Diagnostic, MAX_IMAGE, Mode, Report, Result, model::*, package, resources};
 
 const MAX_COMPONENTS: usize = 5000;
 const MAX_DEPTH: usize = 20;
@@ -83,7 +79,11 @@ fn bounded_values(value: &Value, location: &str) -> Result<()> {
     match value {
         Value::String(value) => check(value.len() <= MAX_TEXT, location, "text exceeds byte limit"),
         Value::Array(values) => {
-            check(values.len() <= 100_000, location, "array exceeds item limit")?;
+            check(
+                values.len() <= 100_000,
+                location,
+                "array exceeds item limit",
+            )?;
             for value in values {
                 bounded_values(value, location)?;
             }
@@ -246,8 +246,8 @@ impl Context<'_> {
                 "image exceeds byte limit",
             )?;
             let mut reader = std::io::BufReader::new(fs::File::open(&path)?);
-            let kind = imagesize::reader_type(&mut reader)
-                .map_err(|error| invalid(location, error))?;
+            let kind =
+                imagesize::reader_type(&mut reader).map_err(|error| invalid(location, error))?;
             let suffix = key.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
             let matches_suffix = match kind {
                 imagesize::ImageType::Png => suffix == "png",
@@ -257,7 +257,11 @@ impl Context<'_> {
                 imagesize::ImageType::Webp => suffix == "webp",
                 _ => false,
             };
-            check(matches_suffix, location, "image type and extension mismatch")?;
+            check(
+                matches_suffix,
+                location,
+                "image type and extension mismatch",
+            )?;
             let dimensions = imagesize::size(&path).map_err(|error| invalid(location, error))?;
             check(
                 dimensions.width > 0
@@ -305,10 +309,10 @@ impl Context<'_> {
                 ComponentContent::RichText(props) => rich_text(props, &location)?,
                 ComponentContent::Image(props) => self.asset(&props.asset, true, &location)?,
                 ComponentContent::Table(props) => {
-                    let columns = props.headers.as_ref().map_or_else(
-                        || props.rows.first().map_or(0, Vec::len),
-                        Vec::len,
-                    );
+                    let columns = props
+                        .headers
+                        .as_ref()
+                        .map_or_else(|| props.rows.first().map_or(0, Vec::len), Vec::len);
                     check(
                         (1..=100).contains(&columns)
                             && props.rows.len() <= 1000
@@ -410,12 +414,20 @@ impl Context<'_> {
                 "graphic count or depth exceeds limit",
             )?;
             identifier(&object.id, &location)?;
-            check(ids.insert(object.id.clone()), &location, "duplicate graphic ID")?;
+            check(
+                ids.insert(object.id.clone()),
+                &location,
+                "duplicate graphic ID",
+            )?;
             let [a, b, c, d, e, f] = object.transform;
             for value in [a, b, c, d, e, f] {
                 number(value, -1_000_000.0, 1_000_000.0, &location)?;
             }
-            check((a * d - b * c).abs() > 1e-12, &location, "singular transform")?;
+            check(
+                (a * d - b * c).abs() > 1e-12,
+                &location,
+                "singular transform",
+            )?;
             number(object.opacity, 0.0, 1.0, &location)?;
             match &object.shape {
                 GraphicShape::Text(props) => {
@@ -426,7 +438,12 @@ impl Context<'_> {
                 GraphicShape::Rectangle(props) => {
                     dimension(props.width, &location)?;
                     dimension(props.height, &location)?;
-                    number(props.radius, 0.0, props.width.min(props.height) / 2.0, &location)?;
+                    number(
+                        props.radius,
+                        0.0,
+                        props.width.min(props.height) / 2.0,
+                        &location,
+                    )?;
                     paint(&props.paint, &location)?;
                 }
                 GraphicShape::Ellipse(props) => {
@@ -526,9 +543,9 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
                             target.is_some_and(|target| {
                                 !target.is_empty()
                                     && !target.starts_with(['/', '?', '#'])
-                                    && !target.chars().any(|c| {
-                                        c.is_control() || c.is_whitespace() || c == '\\'
-                                    })
+                                    && !target
+                                        .chars()
+                                        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
                             }),
                             location,
                             "only explicit HTTP(S) links are allowed",
@@ -541,19 +558,28 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn validate(
-    root: &Path,
-    mode: Mode,
-) -> Result<(Manifest, Document, Template, Report)> {
+pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, Template, Report)> {
     let files = package::files(root)?;
     let manifest: Manifest = package::read_json(&root.join("manifest.json"))?;
     let document: Document = package::read_json(&root.join("document.json"))?;
     let text = fs::read_to_string(root.join("template.json"))?;
     let wire = resources::template_wire(&text)?;
-    check(manifest.version == 1, "manifest.json/version", "unsupported version")?;
-    check(document.version == 1, "document.json/version", "unsupported version")?;
+    check(
+        manifest.version == 1,
+        "manifest.json/version",
+        "unsupported version",
+    )?;
+    check(
+        document.version == 1,
+        "document.json/version",
+        "unsupported version",
+    )?;
     identifier(&manifest.id, "manifest.json/id")?;
-    check(!manifest.title.trim().is_empty(), "manifest.json/title", "title is empty")?;
+    check(
+        !manifest.title.trim().is_empty(),
+        "manifest.json/title",
+        "title is empty",
+    )?;
     check(
         !manifest.language.is_empty()
             && manifest.language.len() <= 35
@@ -567,7 +593,11 @@ pub(super) fn validate(
         .map_err(|error| invalid("manifest.json/created_at", error))?;
     let modified = chrono::DateTime::parse_from_rfc3339(&manifest.modified_at)
         .map_err(|error| invalid("manifest.json/modified_at", error))?;
-    check(modified >= created, "manifest.json/modified_at", "modification precedes creation")?;
+    check(
+        modified >= created,
+        "manifest.json/modified_at",
+        "modification precedes creation",
+    )?;
     let expected = required_tools(&wire);
     let actual: BTreeSet<_> = manifest.required_tools.iter().cloned().collect();
     check(

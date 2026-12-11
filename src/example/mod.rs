@@ -134,7 +134,9 @@ impl Workspace {
     fn new() -> Result<Self> {
         let base = workspace_base()?;
         cleanup_abandoned(&base)?;
-        let dir = tempfile::Builder::new().prefix("example-").tempdir_in(base)?;
+        let dir = tempfile::Builder::new()
+            .prefix("example-")
+            .tempdir_in(base)?;
         let marker_path = dir.path().with_extension("owner");
         let mut marker = fs::OpenOptions::new()
             .read(true)
@@ -364,7 +366,12 @@ pub fn init_from_template(
     if let Some(source) = source {
         package::check_no_links(source)?;
         let mut bytes = Vec::new();
-        package::copy_bounded(fs::File::open(source)?, &mut bytes, MAX_JSON, "template.json")?;
+        package::copy_bounded(
+            fs::File::open(source)?,
+            &mut bytes,
+            MAX_JSON,
+            "template.json",
+        )?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|error| Diagnostic::error("json", "template.json", error))?;
         let sources = template_resource_sources(text)?;

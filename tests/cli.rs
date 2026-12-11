@@ -226,17 +226,37 @@ fn example_cli_round_trip_and_json_error_status() {
     assert!(output.status.success(), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["valid"], true);
-    assert!(run_cli(&["example", "pack", source, archive, "--strict"]).status.success());
+    assert!(
+        run_cli(&["example", "pack", source, archive, "--strict"])
+            .status
+            .success()
+    );
     assert!(run_cli(&["example", "inspect", archive]).status.success());
-    assert!(run_cli(&["example", "unpack", archive, unpacked]).status.success());
-    assert!(run_cli(&["example", "extract-template", archive, standalone]).status.success());
-    assert!(run_cli(&["example", "validate", unpacked, "--strict"]).status.success());
+    assert!(
+        run_cli(&["example", "unpack", archive, unpacked])
+            .status
+            .success()
+    );
+    assert!(
+        run_cli(&["example", "extract-template", archive, standalone])
+            .status
+            .success()
+    );
+    assert!(
+        run_cli(&["example", "validate", unpacked, "--strict"])
+            .status
+            .success()
+    );
     let bytes = fs::read(archive).unwrap();
     fs::write(Path::new(source).join("document.json"), b"{}").unwrap();
     let output = run_cli(&["example", "validate", source, "--json"]);
     assert!(!output.status.success());
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["valid"], false);
-    assert!(!run_cli(&["example", "pack", source, archive, "--overwrite"]).status.success());
+    assert!(
+        !run_cli(&["example", "pack", source, archive, "--overwrite"])
+            .status
+            .success()
+    );
     assert_eq!(fs::read(archive).unwrap(), bytes);
 }

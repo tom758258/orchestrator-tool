@@ -15,9 +15,8 @@ use super::{
 
 pub(super) fn check_no_links(path: &Path) -> Result<()> {
     for part in path.ancestors().filter(|part| !part.as_os_str().is_empty()) {
-        let metadata = fs::symlink_metadata(part).map_err(|error| {
-            Diagnostic::error("io", part.display().to_string(), error)
-        })?;
+        let metadata = fs::symlink_metadata(part)
+            .map_err(|error| Diagnostic::error("io", part.display().to_string(), error))?;
         #[cfg(windows)]
         {
             use std::os::windows::fs::MetadataExt;
@@ -178,17 +177,23 @@ pub(super) fn copy_bounded(
 ) -> Result<u64> {
     let size = io::copy(&mut input.take(limit + 1), &mut output)?;
     if size > limit {
-        return Err(Diagnostic::error("limit", name, "actual bytes exceed limit"));
+        return Err(Diagnostic::error(
+            "limit",
+            name,
+            "actual bytes exceed limit",
+        ));
     }
     Ok(size)
 }
 
 pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
     let mut bytes = Vec::new();
     copy_bounded(File::open(path)?, &mut bytes, file_limit(name), name)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|error| Diagnostic::error("json", name, error))
+    serde_json::from_slice(&bytes).map_err(|error| Diagnostic::error("json", name, error))
 }
 
 pub(super) fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -210,10 +215,15 @@ fn collect(
         let entry = entry?;
         let path = entry.path();
         check_no_links(&path)?;
-        let relative = path.strip_prefix(root).map_err(|_| path_error(&path, "outside root"))?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| path_error(&path, "outside root"))?;
         let name = relative
             .iter()
-            .map(|part| part.to_str().ok_or_else(|| path_error(&path, "non-UTF-8 path")))
+            .map(|part| {
+                part.to_str()
+                    .ok_or_else(|| path_error(&path, "non-UTF-8 path"))
+            })
             .collect::<Result<Vec<_>>>()?
             .join("/");
         let metadata = fs::symlink_metadata(&path)?;
@@ -250,7 +260,10 @@ pub(super) fn copy_file(source: &Path, destination: &Path, limit: u64) -> Result
     if let Some(parent) = destination.parent() {
         fs::create_dir_all(parent)?;
     }
-    let mut output = File::options().write(true).create_new(true).open(destination)?;
+    let mut output = File::options()
+        .write(true)
+        .create_new(true)
+        .open(destination)?;
     let count = copy_bounded(input, &mut output, limit, &source.display().to_string())?;
     if count != metadata.len() {
         return Err(path_error(source, "file changed while being copied"));
@@ -371,13 +384,17 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
         let flags = entry.flags().bits();
         let method = entry.compression_method();
         if flags & !0x0806 != 0
-            || !matches!(method, CompressionMethod::STORE | CompressionMethod::DEFLATE)
+            || !matches!(
+                method,
+                CompressionMethod::STORE | CompressionMethod::DEFLATE
+            )
             || (method == CompressionMethod::STORE
                 && (flags & 0x06 != 0 || entry.compressed_size_hint() != size))
-            || (directory
-                && (size != 0 || entry.compressed_size_hint() != 0 || entry.crc32() != 0))
+            || (directory && (size != 0 || entry.compressed_size_hint() != 0 || entry.crc32() != 0))
         {
-            return Err(zip_error("unsupported ZIP flags, entry or compression method"));
+            return Err(zip_error(
+                "unsupported ZIP flags, entry or compression method",
+            ));
         }
         let mode = entry.mode().value() & 0o170000;
         if !matches!(mode, 0 | 0o100000 | 0o040000)

@@ -2593,7 +2593,10 @@ mod tests {
         assert_eq!(saved["output_views"]["charts"][0]["id"], "chart-stable-1");
 
         let duplicate = wire["output_views"]["charts"][0].clone();
-        wire["output_views"]["charts"].as_array_mut().unwrap().push(duplicate);
+        wire["output_views"]["charts"]
+            .as_array_mut()
+            .unwrap()
+            .push(duplicate);
         assert!(Template::from_json_str(&wire.to_string()).is_err());
         wire["output_views"]["charts"][1]["id"] = json!("../bad");
         assert!(Template::from_json_str(&wire.to_string()).is_err());
