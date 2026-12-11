@@ -242,6 +242,14 @@ fn all_component_types_round_trip_with_original_resource_bytes() {
     let archive = dir.path().join("test.example");
     example.pack(&archive, false).unwrap();
     assert!(example.pack(&archive, false).is_err());
+    // Explicit replacement must publish a different valid package, not
+    // merely return success while keeping the previous bytes.
+    let before = fs::read(&archive).unwrap();
+    let replacement = source.join("assets/bravo.bin");
+    fs::write(&replacement, [7, 8, 9]).unwrap();
+    let updated = Example::open(&source, Mode::Strict).unwrap();
+    updated.pack(&archive, true).unwrap();
+    assert_ne!(fs::read(&archive).unwrap(), before);
     let loaded = Example::open(&archive, Mode::Strict).unwrap();
     assert!(loaded.report.valid());
     assert_eq!(loaded.document, example.document);
@@ -277,6 +285,14 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
         "wrong-type",
         "duplicate",
         "missing-asset",
+        "wrong-case-asset",
+        "wrong-case-attachment",
+        "table-shape",
+        "row-ratio",
+        "singular-transform",
+        "duplicate-graphic",
+        "contradictory-identity",
+        "duplicate-target",
         "version",
     ] {
         let mut bad = original.clone();
@@ -290,6 +306,35 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
             "missing-asset" => {
                 bad["components"][2]["content"]["props"]["asset"] = json!("assets/missing.png")
             }
+            "wrong-case-asset" => {
+                bad["components"][2]["content"]["props"]["asset"] = json!("assets/PIXEL.png")
+            }
+            "wrong-case-attachment" => {
+                bad["components"][6]["content"]["props"]["file"] = json!("assets/ALPHA.bin")
+            }
+            "table-shape" => {
+                bad["components"][3]["content"]["props"]["rows"] = json!([["one"]])
+            }
+            "row-ratio" => {
+                let row = &mut bad["components"][7]["content"]["props"]["children"][0];
+                row["content"]["props"]["widths"] = json!([1, 0]);
+            }
+            "singular-transform" => {
+                bad["components"][12]["content"]["props"]["objects"][0]["transform"] =
+                    json!([1, 0, 0, 0, 0, 0])
+            }
+            "duplicate-graphic" => {
+                bad["components"][12]["content"]["props"]["objects"][1]["id"] = json!("text")
+            }
+            "contradictory-identity" => {
+                let target = bad["identities"][0]["target"].clone();
+                bad["identities"][0]["deleted_target"] = target;
+            }
+            "duplicate-target" => {
+                let mut duplicate = bad["identities"][0].clone();
+                duplicate["id"] = json!("duplicate-identity");
+                bad["identities"].as_array_mut().unwrap().push(duplicate);
+            }
             "version" => bad["version"] = json!(2),
             _ => unreachable!(),
         }
@@ -297,6 +342,37 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
         assert!(!example::validate(&root, Mode::Normal).valid(), "{case}");
         assert!(!example::validate(&root, Mode::Strict).valid(), "{case}");
     }
+    // Manifest references and nested directory names obey the same rule.
+    let manifest_path = root.join("manifest.json");
+    let manifest = read(&manifest_path);
+    let nested = root.join("assets/Nested");
+    fs::create_dir(&nested).unwrap();
+    fs::copy(root.join("assets/pixel.png"), nested.join("pixel.png")).unwrap();
+    write(&path, &original);
+    for (key, valid) in [
+        ("assets/Nested/pixel.png", true),
+        ("assets/nested/pixel.png", false),
+        ("assets/Nested/PIXEL.png", false),
+    ] {
+        let mut candidate = manifest.clone();
+        candidate["cover"] = json!(key);
+        write(&manifest_path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{key}: {report:?}");
+            if !valid {
+                assert_eq!(report.diagnostics[0].code, "resource");
+            }
+        }
+    }
+    let destination = dir.path().join("bad-key.example");
+    let opened = Example::open(&root, Mode::Strict);
+    let result = opened.and_then(|example| example.pack(&destination, false));
+    assert!(result.is_err());
+    assert!(!destination.exists());
+    write(&manifest_path, &manifest);
+    fs::remove_dir_all(nested).unwrap();
+
     // Preserve the explicit scheme/character policy and reject malformed URLs
     // even when their scheme is allowed. Callout shares this RichText validator.
     for (link, valid) in [
@@ -454,6 +530,36 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     fs::write(&left, [99]).unwrap();
     fs::remove_file(&right).unwrap();
 
+    // A case mismatch, missing resource or empty file must not be accepted
+    // in either mode. Exercise both supported Send File wire locations.
+    let packaged_path = root.join("template.json");
+    let packaged = read(&packaged_path);
+    for pointer in [
+        "/workflow/steps/0/steps/0/then_steps/0/arguments/path",
+        "/workflow/steps/1/steps/0/operation/arguments/path",
+    ] {
+        let key = packaged.pointer(pointer).unwrap().as_str().unwrap();
+        let basename = key.strip_prefix("resources/").unwrap();
+        let wrong_case = format!("resources/{}", basename.to_ascii_uppercase());
+        for invalid in [wrong_case, "resources/missing.bin".to_owned()] {
+            let mut bad = packaged.clone();
+            *bad.pointer_mut(pointer).unwrap() = json!(invalid);
+            write(&packaged_path, &bad);
+            for mode in [Mode::Normal, Mode::Strict] {
+                let report = example::validate(&root, mode);
+                assert!(!report.valid(), "{pointer}: {report:?}");
+            }
+        }
+        write(&packaged_path, &packaged);
+        let resource = root.join(key);
+        let bytes = fs::read(&resource).unwrap();
+        fs::write(&resource, b"").unwrap();
+        for mode in [Mode::Normal, Mode::Strict] {
+            assert!(!example::validate(&root, mode).valid(), "{pointer}");
+        }
+        fs::write(&resource, bytes).unwrap();
+    }
+
     let loaded = Example::open(&root, Mode::Strict).unwrap();
     assert!(loaded.report.valid(), "{:?}", loaded.report);
     assert!(send_file_path_errors(loaded.template()).is_empty());
@@ -463,7 +569,11 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     fs::create_dir(&permanent).unwrap();
     let exported = permanent.join("standalone.json");
     loaded.extract_template(&exported).unwrap();
+    let before = fs::read(&exported).unwrap();
+    let entries = fs::read_dir(&permanent).unwrap().count();
     assert!(loaded.extract_template(&exported).is_err());
+    assert_eq!(fs::read(&exported).unwrap(), before);
+    assert_eq!(fs::read_dir(&permanent).unwrap().count(), entries);
     let archive = dir.path().join("serial.example");
     loaded.pack(&archive, false).unwrap();
     drop(loaded);
@@ -589,6 +699,57 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     fs::write(&invalid, bytes).unwrap();
     assert!(!example::validate(&invalid, Mode::Normal).valid());
 
+    // Unsupported methods/flags are rejected even if local and central
+    // fields agree. Also reject a claimed expanded size that is too large
+    // for the actual decoded data, despite being within the package limit.
+    for (label, local_field, central_field, value) in [
+        ("method", 8, 10, 99u16),
+        ("descriptor", 6, 8, 8u16),
+    ] {
+        let mut bytes = original.clone();
+        let local_range = local + local_field..local + local_field + 2;
+        let central_range = central + central_field..central + central_field + 2;
+        bytes[local_range].copy_from_slice(&value.to_le_bytes());
+        bytes[central_range].copy_from_slice(&value.to_le_bytes());
+        let invalid = dir.path().join(format!("{label}.example"));
+        fs::write(&invalid, bytes).unwrap();
+        assert!(!example::validate(&invalid, Mode::Normal).valid());
+    }
+    let mut bytes = original.clone();
+    let size_bytes = bytes[central + 24..central + 28].try_into().unwrap();
+    let size = u32::from_le_bytes(size_bytes) + 1;
+    bytes[local + 22..local + 26].copy_from_slice(&size.to_le_bytes());
+    bytes[central + 24..central + 28].copy_from_slice(&size.to_le_bytes());
+    let invalid = dir.path().join("wrong-expanded-size.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    let eocd = bytes.len() - 22;
+    assert_eq!(&bytes[eocd..eocd + 4], b"PK\x05\x06");
+    bytes[eocd + 8..eocd + 12].fill(0xff);
+    let invalid = dir.path().join("zip64-count.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    bytes[central + 5] = 3; // Unix creator.
+    bytes[central + 38..central + 42].copy_from_slice(&(0o120777u32 << 16).to_le_bytes());
+    let invalid = dir.path().join("symlink-entry.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    bytes[central + 42..central + 46].fill(0);
+    let invalid = dir.path().join("wrong-local-offset.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+    let output = dir.path().join("rejected-output");
+    let opened = Example::open(&invalid, Mode::Normal);
+    let result = opened.and_then(|example| example.unpack(&output));
+    assert!(result.is_err());
+    assert!(!output.exists());
+
     let invalid = dir.path().join("truncated.example");
     fs::write(&invalid, &original[..original.len() - 5]).unwrap();
     assert!(!example::validate(&invalid, Mode::Normal).valid());
@@ -676,6 +837,43 @@ fn legal_component_and_graphic_depths_round_trip_together() {
     let report = example::validate(&source, Mode::Normal);
     assert!(!report.valid());
     assert_eq!(report.diagnostics[0].code, "limit");
+
+    // Check the actual count boundaries with flat trees so depth cannot
+    // cause the rejection instead of the count limit.
+    let mut components: Vec<_> = (0..5001)
+        .map(|index| component(&format!("spacer-{index}"), "spacer", json!({"size":1})))
+        .collect();
+    let extra = components.pop().unwrap();
+    document["components"] = json!(components);
+    write(&path, &document);
+    assert!(example::validate(&source, Mode::Strict).valid());
+    document["components"].as_array_mut().unwrap().push(extra);
+    write(&path, &document);
+    assert!(!example::validate(&source, Mode::Normal).valid());
+
+    let mut objects: Vec<_> = (0..1001)
+        .map(|index| {
+            graphic(
+                &format!("rect-{index}"),
+                "rectangle",
+                json!({"width":1,"height":1,"radius":0,"paint":{}}),
+            )
+        })
+        .collect();
+    let extra = objects.pop().unwrap();
+    document["components"] = json!([component(
+        "canvas",
+        "graphic-canvas",
+        json!({"mode":"diagram","width":10,"height":10,"objects":objects})
+    )]);
+    write(&path, &document);
+    assert!(example::validate(&source, Mode::Strict).valid());
+    document["components"][0]["content"]["props"]["objects"]
+        .as_array_mut()
+        .unwrap()
+        .push(extra);
+    write(&path, &document);
+    assert!(!example::validate(&source, Mode::Normal).valid());
 }
 
 #[cfg(target_os = "linux")]

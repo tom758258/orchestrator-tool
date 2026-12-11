@@ -459,4 +459,68 @@ mod tests {
         assert!(!active.exists());
         assert!(unknown.exists());
     }
+
+    // Use a real child process and the production Workspace owner rather
+    // than treating a synthetic unlocked marker as proof of crash recovery.
+    #[test]
+    #[ignore = "child process fixture for workspace crash recovery"]
+    fn workspace_crash_fixture() {
+        let ready = PathBuf::from(std::env::var_os("EXAMPLE_WORKSPACE_TEST_READY").unwrap());
+        let workspace = Workspace::new().unwrap();
+        let pending = ready.with_extension("tmp");
+        fs::write(&pending, workspace.path().to_str().unwrap()).unwrap();
+        fs::rename(pending, ready).unwrap();
+        loop {
+            std::thread::park();
+        }
+    }
+
+    #[test]
+    fn crashed_workspace_is_reclaimed_without_removing_active_workspace() {
+        use std::{
+            process::{Command, Stdio},
+            time::{Duration, Instant},
+        };
+
+        let isolated = tempfile::tempdir().unwrap();
+        let ready = isolated.path().join("ready");
+        let base = isolated.path().join("orchestrator-example-workspaces");
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--ignored",
+                "--exact",
+                "example::tests::workspace_crash_fixture",
+            ])
+            .env("EXAMPLE_WORKSPACE_TEST_READY", &ready)
+            .env("TMPDIR", isolated.path())
+            .env("TEMP", isolated.path())
+            .env("TMP", isolated.path())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while !ready.is_file() && Instant::now() < deadline {
+            if child.try_wait().unwrap().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let workspace = fs::read_to_string(&ready).map(PathBuf::from);
+        let preserved = workspace.as_ref().is_ok_and(|path| {
+            path.starts_with(&base) && cleanup_abandoned(&base).is_ok() && path.is_dir()
+        });
+        // Always reap the child before asserting the outcome, even if the
+        // ready handshake or active-workspace check failed.
+        let killed = child.kill();
+        let status = child.wait().unwrap();
+        assert!(killed.is_ok() && !status.success());
+        assert!(preserved, "active workspace must survive cleanup");
+        let workspace = workspace.unwrap();
+        assert!(workspace.is_dir(), "forced exit must leave a workspace");
+        let owner = workspace.parent().unwrap().with_extension("owner");
+        cleanup_abandoned(&base).unwrap();
+        assert!(!workspace.exists());
+        assert!(!owner.exists());
+    }
 }

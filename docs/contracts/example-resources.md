@@ -32,9 +32,12 @@ temporary workspaces, not reopened during validation/execution.
 
 ## Path boundaries
 
-Package keys follow the [package namespace](example-package.md). Resolve
-inside the controlled workspace, reject links/reparse points and check
-canonical containment. On Windows internal canonical paths may use an
+Package keys follow the [package namespace](example-package.md). Every
+reference must match the actual package entry name exactly, including the
+case of each path segment, on every supported platform. A case-insensitive
+filesystem must not silently resolve a misspelled key. Resolve inside the
+controlled workspace, reject links/reparse points and check canonical
+containment. On Windows internal canonical paths may use an
 extended-length prefix. Produce an absolute drive-qualified Worker path,
 check the candidate has no reparse components and canonicalizes back to the
 same validated resource; reject UNC and nonlocal paths. Never change the

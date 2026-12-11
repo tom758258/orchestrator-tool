@@ -89,8 +89,28 @@ pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
             "expected assets/ or resources/ reference",
         ));
     }
-    let path = root.join(key);
+    // Package keys are exact names, independent of the host filesystem's
+    // case folding. Check each segment before following it.
+    let mut path = root.to_path_buf();
     package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
+    for segment in key.split('/') {
+        let mut found = false;
+        for entry in fs::read_dir(&path).map_err(|error| resource_error(key, error))? {
+            let entry = entry.map_err(|error| resource_error(key, error))?;
+            if entry.file_name().to_str() == Some(segment) {
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return Err(resource_error(
+                key,
+                "package key does not match an existing entry",
+            ));
+        }
+        path.push(segment);
+        package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
+    }
     let canonical = fs::canonicalize(&path).map_err(|error| resource_error(key, error))?;
     let canonical_root = fs::canonicalize(root)?;
     if !canonical.starts_with(canonical_root)
