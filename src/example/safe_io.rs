@@ -230,7 +230,10 @@ impl Directory {
             .components()
             .any(|part| part == Component::ParentDir)
         {
-            return Err(unsafe_path(&self.original, "use a normalized directory path"));
+            return Err(unsafe_path(
+                &self.original,
+                "use a normalized directory path",
+            ));
         }
         let ancestors: Vec<_> = self.original.ancestors().collect();
         for path in ancestors.into_iter().rev() {
@@ -242,7 +245,10 @@ impl Directory {
                 return Err(unsafe_path(path, "directory hierarchy must be trusted"));
             }
             if path == self.original.as_path() && shared_write && !allow_sticky_leaf {
-                return Err(unsafe_path(path, "destination parent must not be shared writable"));
+                return Err(unsafe_path(
+                    path,
+                    "destination parent must not be shared writable",
+                ));
             }
         }
         self.ensure_current()
