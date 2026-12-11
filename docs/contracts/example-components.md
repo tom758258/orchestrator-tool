@@ -27,7 +27,7 @@ and responsive; only Graphic Canvas uses free coordinates.
 | code-block | language, text; no execution |
 | file-attachment | file, optional label; display/save only, no execution |
 | column | gap, children in vertical order |
-| row | gap, widths (positive ratios, one per child), children in horizontal order |
+| row | gap, widths (finite positive dimensionless ratios, one per child), children in horizontal order |
 | grid | gap, columns (1–100), children in row-major order |
 | panel | optional title, children; style via common |
 | divider | thickness, color |
@@ -64,8 +64,9 @@ Local point (x,y) maps to (a*x+c*y+e, b*x+d*y+f). Nested group world transform
 is parent matrix multiplied by child matrix. Entries and coordinates are bounded
 to ±1,000,000; determinant magnitude must exceed 1e-12. Shape dimensions use
 positive logical pixels. At most 1,000 objects per Canvas (including nested groups)
-and 20 group levels. Empty groups are invalid. Group transform preserves skew;
-no flattening to a bitmap or lossy decomposition is implied.
+and 20 nested group levels. The root group is level 1; leaf objects count toward
+object count, not group depth. Empty groups are invalid. Group transform preserves
+skew; no flattening to a bitmap or lossy decomposition is implied.
 
 | Shape | Properties |
 | --- | --- |

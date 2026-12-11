@@ -192,7 +192,7 @@ fn complete_source(parent: &Path) -> std::path::PathBuf {
             "column",
             "column",
             json!({"gap":8,"children":[
-                component("row", "row", json!({"gap":4,"widths":[1,2],"children":[
+                component("row", "row", json!({"gap":4,"widths":[0.001,0.002],"children":[
                     component("divider", "divider", json!({"thickness":1,"color":"#000000"})),
                     component("spacer", "spacer", json!({"size":12}))
                 ]})),
@@ -370,7 +370,6 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
         "wrong-case-asset",
         "wrong-case-attachment",
         "table-shape",
-        "row-ratio",
         "singular-transform",
         "duplicate-graphic",
         "contradictory-identity",
@@ -395,10 +394,6 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
                 bad["components"][6]["content"]["props"]["file"] = json!("assets/ALPHA.bin")
             }
             "table-shape" => bad["components"][3]["content"]["props"]["rows"] = json!([["one"]]),
-            "row-ratio" => {
-                let row = &mut bad["components"][7]["content"]["props"]["children"][0];
-                row["content"]["props"]["widths"] = json!([1, 0]);
-            }
             "singular-transform" => {
                 bad["components"][12]["content"]["props"]["objects"][0]["transform"] =
                     json!([1, 0, 0, 0, 0, 0])
@@ -422,6 +417,29 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
         assert!(!example::validate(&root, Mode::Normal).valid(), "{case}");
         assert!(!example::validate(&root, Mode::Strict).valid(), "{case}");
     }
+    // Row widths are dimensionless ratios, not logical pixel dimensions.
+    for (widths, valid) in [
+        (json!([1, 2]), true),
+        (json!([0.001, 0.002]), true),
+        (json!([100000, 200000]), true),
+        (json!([1, 0]), false),
+        (json!([1, -2]), false),
+        (json!([1]), false),
+        (json!([1, 2, 3]), false),
+    ] {
+        let mut candidate = original.clone();
+        let row = &mut candidate["components"][7]["content"]["props"]["children"][0];
+        row["content"]["props"]["widths"] = widths;
+        write(&path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{mode:?}: {report:?}");
+            if !valid {
+                assert_eq!(report.diagnostics[0].code, "invalid-data");
+            }
+        }
+    }
+
     // Manifest references and nested directory names obey the same rule.
     let manifest_path = root.join("manifest.json");
     let manifest = read(&manifest_path);
@@ -1146,7 +1164,7 @@ fn legal_component_and_graphic_depths_round_trip_together() {
         "rectangle",
         json!({"width":1,"height":1,"radius":0,"paint":{}}),
     );
-    for index in 0..19 {
+    for index in 0..20 {
         object = graphic(
             &format!("group-{index}"),
             "group",
@@ -1185,10 +1203,25 @@ fn legal_component_and_graphic_depths_round_trip_together() {
     );
     assert!(example::validate(&unpacked, Mode::Strict).valid());
 
-    let extra = graphic("extra", "group", json!({"children":[object]}));
-    document["components"] = json!([nested(canvas(extra))]);
-    write(&path, &document);
-    assert!(!example::validate(&source, Mode::Normal).valid());
+    // Component depth includes the leaf; graphic depth counts only groups.
+    let extra = graphic("extra", "group", json!({"children":[object.clone()]}));
+    for candidate in [
+        nested(canvas(extra)),
+        component(
+            "extra-column",
+            "column",
+            json!({"gap":1,"children":[nested(canvas(object))]}),
+        ),
+        canvas(graphic("empty", "group", json!({"children":[]}))),
+    ] {
+        document["components"] = json!([candidate]);
+        write(&path, &document);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&source, mode);
+            assert!(!report.valid(), "{mode:?}: {report:?}");
+            assert_eq!(report.diagnostics[0].code, "invalid-data");
+        }
+    }
 
     // The parser's own bound remains in force even before model validation.
     let wire = format!("{}0{}", "[".repeat(193), "]".repeat(193));
@@ -1197,8 +1230,8 @@ fn legal_component_and_graphic_depths_round_trip_together() {
     assert!(!report.valid());
     assert_eq!(report.diagnostics[0].code, "limit");
 
-    // Check the actual count boundaries with flat trees so depth cannot
-    // cause the rejection instead of the count limit.
+    // Check the count boundaries with shallow trees so depth cannot cause
+    // the rejection instead of the count limit.
     let mut components: Vec<_> = (0..5001)
         .map(|index| component(&format!("spacer-{index}"), "spacer", json!({"size":1})))
         .collect();
@@ -1210,7 +1243,8 @@ fn legal_component_and_graphic_depths_round_trip_together() {
     write(&path, &document);
     assert!(!example::validate(&source, Mode::Normal).valid());
 
-    let mut objects: Vec<_> = (0..1001)
+    // The group itself counts alongside its 999 leaf objects.
+    let mut objects: Vec<_> = (0..1000)
         .map(|index| {
             graphic(
                 &format!("rect-{index}"),
@@ -1220,11 +1254,11 @@ fn legal_component_and_graphic_depths_round_trip_together() {
         })
         .collect();
     let extra = objects.pop().unwrap();
-    document["components"] = json!([component(
-        "canvas",
-        "graphic-canvas",
-        json!({"mode":"diagram","width":10,"height":10,"objects":objects})
-    )]);
+    document["components"] = json!([canvas(graphic(
+        "count-group",
+        "group",
+        json!({"children":objects}),
+    ))]);
     write(&path, &document);
     assert!(example::validate(&source, Mode::Strict).valid());
     document["components"][0]["content"]["props"]["objects"]

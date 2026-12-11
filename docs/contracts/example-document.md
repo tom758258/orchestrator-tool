@@ -11,9 +11,9 @@ levels are 1–3 and their IDs are stable future navigation anchors.
 An ID is a 1–128-character lowercase alphanumeric, hyphen-separated identifier.
 Component IDs must be unique across the document. Core limits the tree to
 5,000 components and 20 nesting levels. The document's raw JSON container
-depth is additionally bounded to 192, allowing the 20 component and 20 graphic
-levels together; the business limits remain unchanged. Individual strings are at most 1 MiB
-UTF-8; arrays at most 100,000 items, with additional per-component bounds.
+depth is additionally bounded to 192, allowing 20 component levels and 20
+nested graphic groups plus their leaf objects together. Individual strings are
+at most 1 MiB UTF-8; arrays at most 100,000 items, with additional per-component bounds.
 Unknown fields/variants are invalid. Objects and tagged objects must use the
 JSON object representation, not positional arrays. Optional fields may be omitted or null.
 No arbitrary CSS, script, HTML, or editor-library state is a wire property.

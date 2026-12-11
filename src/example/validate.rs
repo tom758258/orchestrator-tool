@@ -11,8 +11,9 @@ use crate::{template::Template, workflow::StepId};
 use super::{Diagnostic, MAX_IMAGE, Mode, Report, Result, model::*, package, resources};
 
 const MAX_COMPONENTS: usize = 5000;
-const MAX_DEPTH: usize = 20;
+const MAX_COMPONENT_DEPTH: usize = 20;
 const MAX_GRAPHICS: usize = 1000;
+const MAX_GRAPHIC_GROUP_DEPTH: usize = 20;
 const MAX_PIXELS: usize = 16_000_000;
 const MAX_TEXT: usize = 1024 * 1024;
 
@@ -283,7 +284,7 @@ impl Context<'_> {
             let location = format!("document.json/component/{}", component.id);
             self.component_count += 1;
             check(
-                self.component_count <= MAX_COMPONENTS && depth <= MAX_DEPTH,
+                self.component_count <= MAX_COMPONENTS && depth <= MAX_COMPONENT_DEPTH,
                 &location,
                 "component count or depth exceeds limit",
             )?;
@@ -338,7 +339,11 @@ impl Context<'_> {
                         "row requires one width ratio per child",
                     )?;
                     for width in &props.widths {
-                        dimension(*width, &location)?;
+                        check(
+                            width.is_finite() && *width > 0.0,
+                            &location,
+                            "row width ratios must be finite and positive",
+                        )?;
                     }
                     self.components(&props.children, depth + 1)?;
                 }
@@ -390,7 +395,7 @@ impl Context<'_> {
                     if let Some(background) = &props.background {
                         self.asset(&background.asset, true, &location)?;
                     }
-                    self.graphics(&props.objects, &mut BTreeSet::new(), &mut 0, 1, &location)?;
+                    self.graphics(&props.objects, &mut BTreeSet::new(), &mut 0, 0, &location)?;
                 }
             }
         }
@@ -402,17 +407,13 @@ impl Context<'_> {
         objects: &[GraphicObject],
         ids: &mut BTreeSet<String>,
         count: &mut usize,
-        depth: usize,
+        group_depth: usize,
         location: &str,
     ) -> Result<()> {
         for object in objects {
             let location = format!("{location}/graphic/{}", object.id);
             *count += 1;
-            check(
-                *count <= MAX_GRAPHICS && depth <= MAX_DEPTH,
-                &location,
-                "graphic count or depth exceeds limit",
-            )?;
+            check(*count <= MAX_GRAPHICS, &location, "graphic count exceeds limit")?;
             identifier(&object.id, &location)?;
             check(
                 ids.insert(object.id.clone()),
@@ -480,7 +481,12 @@ impl Context<'_> {
                 }
                 GraphicShape::Group(props) => {
                     check(!props.children.is_empty(), &location, "empty graphic group")?;
-                    self.graphics(&props.children, ids, count, depth + 1, &location)?;
+                    check(
+                        group_depth < MAX_GRAPHIC_GROUP_DEPTH,
+                        &location,
+                        "graphic group depth exceeds limit",
+                    )?;
+                    self.graphics(&props.children, ids, count, group_depth + 1, &location)?;
                 }
             }
         }
