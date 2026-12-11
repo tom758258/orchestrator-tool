@@ -274,7 +274,7 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
             MAX_FILE,
         )?;
     }
-    parent.ensure_current()?;
+    parent.ensure_output_parent()?;
     permanent.ensure_current()?;
     let (template, _) = resolve(permanent.original(), &wire)?;
     let json = template
@@ -285,7 +285,7 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
     staging.write_all(b"\n")?;
     staging.as_file().sync_all()?;
     permanent.ensure_current()?;
-    parent.ensure_current()?;
+    parent.ensure_output_parent()?;
     staging
         .persist_noclobber(&destination)
         .map_err(|error| error.error)?;

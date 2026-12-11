@@ -226,27 +226,65 @@ fn example_cli_round_trip_and_json_error_status() {
     assert!(output.status.success(), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["valid"], true);
+    // A valid unused file warns in both modes; I/O commands must not hide it.
+    fs::create_dir(Path::new(source).join("assets")).unwrap();
+    fs::write(Path::new(source).join("assets/unused.bin"), b"unused").unwrap();
     assert!(
         run_cli(&["example", "pack", source, archive, "--strict"])
             .status
             .success()
     );
     assert!(run_cli(&["example", "inspect", archive]).status.success());
-    assert!(
-        run_cli(&["example", "unpack", archive, unpacked])
-            .status
-            .success()
-    );
-    assert!(
-        run_cli(&["example", "extract-template", archive, standalone])
-            .status
-            .success()
-    );
+    for (command, destination) in [("unpack", unpacked), ("extract-template", standalone)] {
+        let output = run_cli(&["example", command, archive, destination]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("unused-file"),
+            "{output:?}"
+        );
+    }
     assert!(
         run_cli(&["example", "validate", unpacked, "--strict"])
             .status
             .success()
     );
+    // A missing saved Chart is a legitimate unresolved teaching reference:
+    // Normal I/O succeeds with a warning, while Strict rejects the same data.
+    let document = serde_json::json!({
+        "version": 1,
+        "identities": [],
+        "components": [{
+            "id": "chart-reference",
+            "content": {
+                "type": "chart-reference",
+                "props": {"chart_id": "missing-chart", "fields": ["settings"], "note": ""}
+            }
+        }]
+    });
+    fs::write(
+        Path::new(source).join("document.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        !run_cli(&["example", "validate", source, "--strict"])
+            .status
+            .success()
+    );
+    let normal_unpacked = test_dir.path().join("normal-unpacked");
+    let normal_template = test_dir.path().join("normal-template.json");
+    for (command, destination) in [
+        ("unpack", normal_unpacked),
+        ("extract-template", normal_template),
+    ] {
+        let output = run_cli(&["example", command, source, destination.to_str().unwrap()]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("unresolved-reference"),
+            "{output:?}"
+        );
+    }
+
     let bytes = fs::read(archive).unwrap();
     fs::write(Path::new(source).join("document.json"), b"{}").unwrap();
     let output = run_cli(&["example", "validate", source, "--json"]);

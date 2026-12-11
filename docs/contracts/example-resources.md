@@ -45,12 +45,22 @@ External source files are opened and checked as regular objects before copying;
 a Linux FIFO/device is not opened for data access. Linux walks directories
 using no-follow descriptors and uses procfs descriptor paths for anchored I/O.
 Windows holds ancestor directory handles without delete sharing, rejects reparse
-points and reads the checked file handle. Output staging and publication use
-the pinned destination parent; a renamed/replaced parent is rejected rather
-than following its replacement. Secure Example I/O requires Windows or Linux
-with /proc/self/fd available; other platforms fail closed. This protects against
-pathname substitution at the external I/O boundary, not arbitrary modification
-by a process with the same account's access to the private workspace.
+points and reads the checked file handle. Windows directory publication
+renames the checked staging handle without releasing it or replacing an
+existing destination. Permanent resource directory handles remain held through
+the JSON commit. On Linux, name-based publication requires a normalized,
+trusted output hierarchy: directories must be owned by the effective user or
+root, writable shared ancestors must be sticky, and the destination parent
+must not be group/other writable. Check before staging and before committing.
+This allows ordinary private folders beneath /tmp but rejects shared writable
+output parents. Read-only inputs do not have this ownership restriction.
+Output staging and publication use the pinned destination parent; a
+renamed/replaced parent is rejected rather than following its replacement.
+Secure Example I/O requires Windows or Linux with /proc/self/fd available;
+other platforms fail closed. Use a trusted destination whose staging contents
+cannot be edited by untrusted processes (on Windows, appropriate folder ACLs).
+This does not isolate processes with the same account or elevated privileges,
+or guarantee permanent paths after a user moves or modifies exported files.
 
 ## Ownership and save
 

@@ -53,6 +53,11 @@ fn directory_flags() -> rustix::fs::OFlags {
 
 #[cfg(windows)]
 fn windows_directory(path: &Path) -> Result<File> {
+    windows_directory_with_access(path, 0x81)
+}
+
+#[cfg(windows)]
+fn windows_directory_with_access(path: &Path, access: u32) -> Result<File> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 
     // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
@@ -60,7 +65,7 @@ fn windows_directory(path: &Path) -> Result<File> {
     // Request FILE_LIST_DIRECTORY and FILE_READ_ATTRIBUTES (not zero access),
     // so Windows enforces the share mode against a concurrent rename/delete.
     let file = fs::OpenOptions::new()
-        .access_mode(0x81)
+        .access_mode(access)
         .share_mode(3)
         .custom_flags(0x02200000)
         .open(path)?;
@@ -69,6 +74,51 @@ fn windows_directory(path: &Path) -> Result<File> {
         return Err(unsafe_path(path, "not a non-reparse directory"));
     }
     Ok(file)
+}
+
+// Rename the checked directory itself, without releasing its no-delete-share
+// handle or looking up its source pathname again.
+#[cfg(windows)]
+fn windows_publish_directory(file: &File, destination: &Path) -> Result<()> {
+    use std::{
+        mem::size_of,
+        os::windows::{ffi::OsStrExt, io::AsRawHandle},
+        ptr,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_RENAME_INFO, FileRenameInfo, SetFileInformationByHandle,
+    };
+
+    let wide: Vec<u16> = destination.as_os_str().encode_wide().collect();
+    let name_bytes = u32::try_from(wide.len() * size_of::<u16>())
+        .map_err(|_| unsafe_path(destination, "destination path too long"))?;
+    let size = size_of::<FILE_RENAME_INFO>() + name_bytes as usize;
+    let buffer_size = u32::try_from(size)
+        .map_err(|_| unsafe_path(destination, "destination path too long"))?;
+    let mut buffer = vec![0usize; size.div_ceil(size_of::<usize>())];
+    let info = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
+    // SAFETY: the zeroed, pointer-aligned buffer is large enough for the
+    // FILE_RENAME_INFO header, UTF-16 filename and its trailing zero. The
+    // zeroed flags forbid replacement; RootDirectory is NULL for a full path.
+    // The live handle was opened with DELETE access.
+    let success = unsafe {
+        ptr::addr_of_mut!((*info).FileNameLength).write(name_bytes);
+        ptr::copy_nonoverlapping(
+            wide.as_ptr(),
+            ptr::addr_of_mut!((*info).FileName).cast::<u16>(),
+            wide.len(),
+        );
+        SetFileInformationByHandle(
+            file.as_raw_handle(),
+            FileRenameInfo,
+            buffer.as_ptr().cast(),
+            buffer_size,
+        )
+    };
+    if success == 0 {
+        return Err(io::Error::last_os_error().into());
+    }
+    Ok(())
 }
 
 impl Directory {
@@ -154,6 +204,45 @@ impl Directory {
         Ok(())
     }
 
+    // Linux cannot rename a directory by its open descriptor. Make the
+    // name-based commit safe against other accounts by requiring a trusted
+    // output hierarchy. Sticky ancestors (e.g. /tmp) may contain trusted
+    // owned children, but the actual destination parent must not be shared
+    // writable. This check is intentionally not applied to read-only inputs.
+    pub(super) fn ensure_output_parent(&self) -> Result<()> {
+        self.ensure_current()?;
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::fs::MetadataExt;
+
+            let uid = rustix::process::geteuid().as_raw();
+            if self
+                .original
+                .components()
+                .any(|part| part == Component::ParentDir)
+            {
+                return Err(unsafe_path(&self.original, "use a normalized output path"));
+            }
+            let ancestors: Vec<_> = self.original.ancestors().collect();
+            for path in ancestors.into_iter().rev() {
+                let directory = Self::open(path)?;
+                let metadata = directory.handle.metadata()?;
+                let shared_write = metadata.mode() & 0o022 != 0;
+                let sticky = metadata.mode() & 0o1000 != 0;
+                if (metadata.uid() != uid && metadata.uid() != 0)
+                    || (shared_write && (path == self.original.as_path() || !sticky))
+                {
+                    return Err(unsafe_path(
+                        path,
+                        "output hierarchy must be trusted and destination parent not shared writable",
+                    ));
+                }
+            }
+            self.ensure_current()?;
+        }
+        Ok(())
+    }
+
     pub(super) fn child(&self, name: &OsStr) -> Result<Self> {
         #[cfg(target_os = "linux")]
         {
@@ -220,15 +309,17 @@ impl Directory {
         ))
     }
 
-    pub(super) fn publish_directory(&self, staging: &Path, name: &OsStr) -> Result<()> {
-        self.ensure_current()?;
+    pub(super) fn publish_directory(&self, staging: &Directory, name: &OsStr) -> Result<()> {
+        self.ensure_output_parent()?;
+        staging.ensure_current()?;
         #[cfg(target_os = "linux")]
         {
             use rustix::fs::{RenameFlags, renameat_with};
 
             let source = staging
+                .original()
                 .file_name()
-                .ok_or_else(|| unsafe_path(staging, "missing staging name"))?;
+                .ok_or_else(|| unsafe_path(staging.original(), "missing staging name"))?;
             renameat_with(
                 &self.handle,
                 source,
@@ -241,12 +332,14 @@ impl Directory {
         #[cfg(windows)]
         {
             let destination = self.path().join(name);
-            // MoveFileEx cannot replace an existing directory on Windows.
-            fs::rename(staging, destination)?;
+            let handle = staging._handles.last().ok_or_else(|| {
+                unsafe_path(staging.original(), "missing staging directory handle")
+            })?;
+            windows_publish_directory(handle, &destination)?;
         }
         #[cfg(not(any(target_os = "linux", windows)))]
         return Err(unsafe_path(
-            staging,
+            staging.original(),
             "secure Example I/O is unavailable on this platform",
         ));
         Ok(())
@@ -262,6 +355,15 @@ pub(super) struct Staging {
 
 impl Staging {
     pub(super) fn new(parent: &Directory, prefix: &str) -> Result<Self> {
+        Self::new_inner(parent, prefix, false)
+    }
+
+    pub(super) fn new_for_publish(parent: &Directory, prefix: &str) -> Result<Self> {
+        Self::new_inner(parent, prefix, true)
+    }
+
+    fn new_inner(parent: &Directory, prefix: &str, for_publish: bool) -> Result<Self> {
+        parent.ensure_output_parent()?;
         let mut builder = tempfile::Builder::new();
         builder.prefix(prefix);
         #[cfg(target_os = "linux")]
@@ -273,7 +375,25 @@ impl Staging {
         let name = path
             .file_name()
             .ok_or_else(|| unsafe_path(&path, "missing staging name"))?;
-        let directory = parent.child(name)?;
+        #[cfg(windows)]
+        let directory = if for_publish {
+            let original = parent.original().join(name);
+            // DELETE | FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES. The
+            // already held parent protects all ancestors until publication.
+            let handle = windows_directory_with_access(&original, 0x10081)?;
+            Directory {
+                anchored: original.clone(),
+                original,
+                _handles: vec![handle],
+            }
+        } else {
+            parent.child(name)?
+        };
+        #[cfg(not(windows))]
+        let directory = {
+            let _ = for_publish;
+            parent.child(name)?
+        };
         #[cfg(target_os = "linux")]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -298,20 +418,15 @@ impl Staging {
     }
 
     pub(super) fn publish(mut self, parent: &Directory, name: &OsStr) -> Result<()> {
-        self.directory().ensure_current()?;
-        parent.ensure_current()?;
         let destination = parent.path().join(name);
         match fs::symlink_metadata(&destination) {
             Ok(_) => return Err(io::Error::from(io::ErrorKind::AlreadyExists).into()),
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        // Windows cannot rename a directory while our no-delete-share handle
-        // is held. On an uncertain failure leave only our staging name; do
-        // not reopen a possibly replaced path for recursive deletion.
-        #[cfg(windows)]
-        drop(self.directory.take());
-        parent.publish_directory(self.path.as_ref().expect("staging path is present"), name)?;
+        // Windows renames through the still-held handle. Linux publishes
+        // within the trusted parent using RENAME_NOREPLACE.
+        parent.publish_directory(self.directory(), name)?;
         self.path = None;
         Ok(())
     }
@@ -381,6 +496,8 @@ mod tests {
         fs::write(source.join("data"), b"approved").unwrap();
         fs::write(outside.join("data"), b"outside").unwrap();
         let pinned = Directory::open(&source).unwrap();
+        let staging = Staging::new_for_publish(&pinned, ".example-test-").unwrap();
+        fs::write(staging.directory().path().join("output"), b"staged").unwrap();
         fs::rename(&source, &original).unwrap();
         symlink(&outside, &source).unwrap();
 
@@ -392,14 +509,50 @@ mod tests {
             .read_to_end(&mut bytes)
             .unwrap();
         assert_eq!(bytes, b"approved");
-        let staging = Staging::new(&pinned, ".example-test-").unwrap();
-        fs::write(staging.directory().path().join("output"), b"staged").unwrap();
         assert!(staging.publish(&pinned, OsStr::new("published")).is_err());
         assert!(!outside.join("published").exists());
         assert!(!original.join("published").exists());
         assert!(pinned.ensure_current().is_err());
         assert!(open_regular(&source.join("data")).is_err());
         assert_eq!(fs::read(outside.join("data")).unwrap(), b"outside");
+    }
+
+    #[test]
+    fn output_parent_rejects_shared_writable_hierarchy() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let shared = root.path().join("shared");
+        let private = shared.join("private");
+        fs::create_dir_all(&private).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o777)).unwrap();
+        let parent = Directory::open(&shared).unwrap();
+        assert!(Staging::new_for_publish(&parent, ".example-test-").is_err());
+        let parent = Directory::open(&private).unwrap();
+        assert!(Staging::new(&parent, ".example-test-").is_err());
+        assert_eq!(fs::read_dir(&private).unwrap().count(), 0);
+
+        // A sticky ancestor protects a trusted owned child. The actual
+        // destination parent remains non-shared-writable.
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
+        let staging = Staging::new_for_publish(&parent, ".example-test-").unwrap();
+        fs::write(staging.directory().path().join("data"), b"approved").unwrap();
+        staging.publish(&parent, OsStr::new("published")).unwrap();
+        assert_eq!(fs::read(private.join("published/data")).unwrap(), b"approved");
+    }
+
+    #[test]
+    fn output_parent_permission_change_blocks_commit() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let parent = Directory::open(root.path()).unwrap();
+        let staging = Staging::new_for_publish(&parent, ".example-test-").unwrap();
+        fs::write(staging.directory().path().join("data"), b"approved").unwrap();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(staging.publish(&parent, OsStr::new("published")).is_err());
+        assert!(!root.path().join("published").exists());
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     }
 }
 
@@ -418,5 +571,21 @@ mod windows_tests {
         assert!(source.is_dir());
         drop(pinned);
         fs::rename(&source, &moved).unwrap();
+    }
+
+    #[test]
+    fn staged_directory_stays_pinned_through_publication() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = Directory::open(root.path()).unwrap();
+        let staging = Staging::new_for_publish(&parent, ".example-test-").unwrap();
+        let source = staging.directory().original().to_owned();
+        fs::write(source.join("data"), b"approved").unwrap();
+        assert!(fs::rename(&source, root.path().join("moved")).is_err());
+        staging.publish(&parent, OsStr::new("published")).unwrap();
+        assert!(!source.exists());
+        assert_eq!(
+            fs::read(root.path().join("published/data")).unwrap(),
+            b"approved"
+        );
     }
 }

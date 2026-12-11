@@ -628,7 +628,7 @@ pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result
         return Err(error);
     }
     stage.directory().ensure_current()?;
-    parent.ensure_current()?;
+    parent.ensure_output_parent()?;
     if overwrite {
         match fs::symlink_metadata(&destination) {
             Ok(metadata) => {
@@ -657,7 +657,7 @@ pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result
 
 pub(super) fn publish_directory(source: &Path, destination: &Path) -> Result<()> {
     let (parent, name) = safe_io::destination(destination)?;
-    let staging = safe_io::Staging::new(&parent, ".example-staging-")?;
+    let staging = safe_io::Staging::new_for_publish(&parent, ".example-staging-")?;
     for (key, path) in files(source)? {
         copy_file(
             &path,

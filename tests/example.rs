@@ -471,10 +471,40 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let standalone = Template::load_from_file(&exported).unwrap();
     assert!(send_file_path_errors(&standalone).is_empty());
     let json = standalone.to_json_string().unwrap();
-    let sources = example::template_resource_sources(&json).unwrap();
-    let mut bytes: Vec<_> = sources.iter().map(|path| fs::read(path).unwrap()).collect();
-    bytes.sort();
-    assert_eq!(bytes, vec![vec![0, 1, 254, 255, 10], vec![42, 43]]);
+    let wire: Value = serde_json::from_str(&json).unwrap();
+    let steps = &wire["workflow"]["steps"];
+    let fg_left = &steps[0]["steps"][0]["then_steps"][0]["arguments"]["path"];
+    let fg_right = &steps[0]["steps"][0]["else_steps"][0]["steps"][0]["arguments"]["path"];
+    let bg_right = &steps[1]["steps"][0]["operation"]["arguments"]["path"];
+    assert_eq!(fs::read(fg_left.as_str().unwrap()).unwrap(), [0, 1, 254, 255, 10]);
+    assert_eq!(fs::read(fg_right.as_str().unwrap()).unwrap(), [42, 43]);
+    assert_eq!(fs::read(bg_right.as_str().unwrap()).unwrap(), [42, 43]);
+    assert_ne!(fg_left, fg_right);
+    assert_eq!(fg_right, bg_right);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn shared_output_parent_rejects_publication_without_touching_existing_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    let example = Example::open(&root, Mode::Strict).unwrap();
+    let output = dir.path().join("shared");
+    fs::create_dir(&output).unwrap();
+    let archive = output.join("existing.example");
+    example.pack(&archive, false).unwrap();
+    let before = fs::read(&archive).unwrap();
+    fs::set_permissions(&output, fs::Permissions::from_mode(0o777)).unwrap();
+
+    assert!(example.pack(&archive, true).is_err());
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert!(example.unpack(&output.join("unpacked")).is_err());
+    assert!(example.extract_template(&output.join("standalone.json")).is_err());
+    assert!(example::init(&output.join("new-source"), "demo", "Demo").is_err());
+    assert_eq!(fs::read_dir(&output).unwrap().count(), 1);
+    fs::set_permissions(&output, fs::Permissions::from_mode(0o700)).unwrap();
 }
 
 #[test]

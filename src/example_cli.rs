@@ -90,6 +90,12 @@ fn print_report(report: &Report, json: bool) -> ExitCode {
     }
 }
 
+fn print_diagnostics(report: &Report) {
+    for diagnostic in &report.diagnostics {
+        eprintln!("{:?}: {diagnostic}", diagnostic.severity);
+    }
+}
+
 impl ExampleArgs {
     pub(crate) fn run(self) -> ExitCode {
         let result = match self.command {
@@ -119,16 +125,16 @@ impl ExampleArgs {
                 strict,
                 overwrite,
             } => Example::open(&source, mode(strict)).and_then(|example| {
-                for diagnostic in &example.report.diagnostics {
-                    eprintln!("{:?}: {diagnostic}", diagnostic.severity);
-                }
+                print_diagnostics(&example.report);
                 example.pack(&destination, overwrite)
             }),
             ExampleCommand::Unpack {
                 source,
                 destination,
-            } => Example::open(&source, Mode::Normal)
-                .and_then(|example| example.unpack(&destination)),
+            } => Example::open(&source, Mode::Normal).and_then(|example| {
+                print_diagnostics(&example.report);
+                example.unpack(&destination)
+            }),
             ExampleCommand::Inspect { source } => {
                 return match Example::open(&source, Mode::Normal) {
                     Ok(example) => {
@@ -145,8 +151,10 @@ impl ExampleArgs {
             ExampleCommand::ExtractTemplate {
                 source,
                 destination,
-            } => Example::open(&source, Mode::Normal)
-                .and_then(|example| example.extract_template(&destination)),
+            } => Example::open(&source, Mode::Normal).and_then(|example| {
+                print_diagnostics(&example.report);
+                example.extract_template(&destination)
+            }),
         };
         match result {
             Ok(()) => ExitCode::SUCCESS,
