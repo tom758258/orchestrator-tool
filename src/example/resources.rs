@@ -339,8 +339,9 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     }
     #[cfg(windows)]
     require_local_drive(root)?;
-    package::check_no_links(root)?;
-    let resource_dir = root.join("resources");
+    let parent = safe_io::Directory::open(root)?;
+    parent.ensure_output_parent()?;
+    let resource_dir = parent.original().join("resources");
     fs::create_dir(&resource_dir)?;
     let result = (|| {
         let mut mapping = BTreeMap::new();
@@ -404,7 +405,6 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
         require_local_drive(destination)?;
     }
     let (parent, name) = safe_io::destination(destination)?;
-    let destination = parent.path().join(name);
     // Unique new permanent resource directory. No existing resource is ever
     // replaced. The JSON file is the transaction's commit point.
     let resource_dir = safe_io::Staging::new(&parent, "example-resources-")?;
@@ -426,11 +426,7 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
     staging.write_all(json.as_bytes())?;
     staging.write_all(b"\n")?;
     staging.as_file().sync_all()?;
-    permanent.ensure_current()?;
-    parent.ensure_output_parent()?;
-    staging
-        .persist_noclobber(&destination)
-        .map_err(|error| error.error)?;
+    resource_dir.publish_file(&parent, &name, staging, false)?;
     if !used.is_empty() {
         resource_dir.keep();
     }

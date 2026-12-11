@@ -90,17 +90,27 @@ or other permission bits. Before creation or cleanup, the selected temporary
 directory hierarchy must be owned by the effective UID or root, with any shared
 writable directories sticky; the workspace root itself remains private.
 Trusted sticky /tmp and private temporary directories are supported.
-Windows uses the account's temporary directory on a known local drive.
+Windows checks the selected temporary directory before creating the workspace
+root, pins its non-reparse ancestors, and requires an account-private ACL on
+the temporary directory, root and newly created workspace before copying any
+content. Ordinary grants to the current account, SYSTEM, Administrators and
+inherit-only CREATOR OWNER are supported; shared or unfamiliar ACLs fail closed.
+The root remains pinned while any workspace lease exists. Both platforms use
+the private workspace mechanism for archive scratch and Pack revalidation.
 Abandoned workspace cleanup only considers recognized entries under
 the current private root with a valid owner marker and an obtainable exclusive
 process lock. Unknown or locked entries, other accounts' roots, and the legacy
 unscoped Linux root are left alone. No user directory is scanned for cleanup.
 
-Pack writes a same-directory temporary archive, syncs and fully validates the
-staged bytes before publishing. The default forbids overwrite; explicit
---overwrite allows replacement of a regular target. An unsuccessful save must
-not replace an existing valid package. Unpack and init copy into a private same-parent staging directory and publish
-it without replacing an existing destination. Recursive cleanup is confined
+Pack writes a same-filesystem temporary archive, syncs and fully validates the
+staged bytes in a private workspace in the original validation mode before
+publishing. Pack and Extract Template use the same checked file publication
+boundary. Temporary directory and owner-marker cleanup guards are retained
+through construction; ordinary failures reclaim the owned artifacts when safe.
+The default forbids overwrite; explicit --overwrite allows replacement of a
+regular target. An unsuccessful save must not replace an existing valid
+package. Unpack and init copy into a private same-parent staging directory and
+publish it without replacing an existing destination. Recursive cleanup is confined
 to the held staging directory, not the user destination. An interrupted
 process or a failure where the staging name cannot safely be verified may
 leave a staging directory, not a partially published package.

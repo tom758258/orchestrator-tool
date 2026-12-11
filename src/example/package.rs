@@ -442,7 +442,10 @@ pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<()> {
         return copy_directory(source, destination);
     }
     // Both parsers see the same private snapshot, never a reopened user file.
-    let mut archive = tempfile::tempfile()?;
+    let scratch = destination
+        .parent()
+        .ok_or_else(|| path_error(destination, "missing workspace parent"))?;
+    let mut archive = tempfile::tempfile_in(scratch)?;
     let input = safe_io::open_regular(source)?;
     copy_bounded(input, &mut archive, MAX_ARCHIVE, "archive")?;
     archive.seek(SeekFrom::Start(0))?;
@@ -691,9 +694,13 @@ fn extract(file: &mut File, destination: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result<()> {
+pub(super) fn pack(
+    source: &Path,
+    destination: &Path,
+    overwrite: bool,
+    mode: super::Mode,
+) -> Result<()> {
     let (parent, name) = safe_io::destination(destination)?;
-    let destination = parent.path().join(name);
     let stage = safe_io::Staging::new(&parent, ".example-staging-")?;
     let mut staging = tempfile::NamedTempFile::new_in(stage.directory().path())?;
     {
@@ -712,10 +719,16 @@ pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result
         writer.finish().map_err(zip_error)?;
     }
     staging.as_file().sync_all()?;
-    // Validate the bytes that will actually be committed, before replacing anything.
-    let check = tempfile::tempdir()?;
-    extract(staging.as_file_mut(), check.path())?;
-    let (_, _, _, report) = super::validate::validate(check.path(), super::Mode::Normal)?;
+    // Validate the exact staged bytes in the same private workspace mechanism,
+    // using the original mode. The check lease lives through publication.
+    let _check = validate_staged_archive(staging.as_file_mut(), mode)?;
+    stage.publish_file(&parent, &name, staging, overwrite)
+}
+
+fn validate_staged_archive(file: &mut File, mode: super::Mode) -> Result<super::Workspace> {
+    let check = super::Workspace::new()?;
+    extract(file, &check.path())?;
+    let (_, _, _, report) = super::validate::validate(&check.path(), mode)?;
     if let Some(error) = report
         .diagnostics
         .into_iter()
@@ -723,32 +736,7 @@ pub(super) fn pack(source: &Path, destination: &Path, overwrite: bool) -> Result
     {
         return Err(error);
     }
-    stage.directory().ensure_current()?;
-    parent.ensure_output_parent()?;
-    if overwrite {
-        match fs::symlink_metadata(&destination) {
-            Ok(metadata) => {
-                #[cfg(windows)]
-                {
-                    use std::os::windows::fs::MetadataExt;
-                    if metadata.file_attributes() & 0x400 != 0 {
-                        return Err(path_error(&destination, "reparse point"));
-                    }
-                }
-                if !metadata.is_file() {
-                    return Err(path_error(&destination, "not a regular file"));
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        staging.persist(&destination).map_err(|error| error.error)?;
-    } else {
-        staging
-            .persist_noclobber(&destination)
-            .map_err(|error| error.error)?;
-    }
-    Ok(())
+    Ok(check)
 }
 
 pub(super) fn publish_directory(source: &Path, destination: &Path) -> Result<()> {
@@ -865,10 +853,40 @@ mod tests {
         let root = dir.path().join("source");
         super::super::init(&root, "demo", "Demo").unwrap();
         let destination = dir.path().join("existing.example");
-        pack(&root, &destination, false).unwrap();
+        pack(&root, &destination, false, super::super::Mode::Strict).unwrap();
+        let before = fs::read(&destination).unwrap();
+        let mut file = File::open(&destination).unwrap();
+        let check = validate_staged_archive(&mut file, super::super::Mode::Strict).unwrap();
+        let check_path = check.path();
+        safe_io::Directory::open(check_path.parent().unwrap())
+            .unwrap()
+            .ensure_private_workspace()
+            .unwrap();
+        assert_eq!(
+            fs::read(check_path.join("document.json")).unwrap(),
+            fs::read(root.join("document.json")).unwrap()
+        );
+        drop(check);
+        assert!(!check_path.exists());
+        drop(file);
+        let unresolved = serde_json::json!({
+            "version": 1,
+            "identities": [],
+            "components": [{
+                "id": "chart-reference",
+                "content": {
+                    "type": "chart-reference",
+                    "props": {"chart_id": "missing-chart", "fields": ["settings"], "note": ""}
+                }
+            }]
+        });
+        fs::write(root.join("document.json"), unresolved.to_string()).unwrap();
+        assert!(pack(&root, &destination, true, super::super::Mode::Strict).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), before);
+        pack(&root, &destination, true, super::super::Mode::Normal).unwrap();
         let before = fs::read(&destination).unwrap();
         fs::write(root.join("document.json"), b"{}").unwrap();
-        assert!(pack(&root, &destination, true).is_err());
+        assert!(pack(&root, &destination, true, super::super::Mode::Strict).is_err());
         assert_eq!(fs::read(destination).unwrap(), before);
     }
 

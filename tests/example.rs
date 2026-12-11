@@ -877,23 +877,39 @@ fn example_uses_parsed_template_for_dependencies_and_identities() {
     assert_eq!(fs::read(path).unwrap(), payload);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 #[test]
-fn shared_output_parent_rejects_publication_without_touching_existing_files() {
-    use std::os::unix::fs::PermissionsExt;
-
+fn unsafe_output_parent_rejects_publication_without_touching_existing_files() {
     let dir = tempfile::tempdir().unwrap();
     let root = complete_source(dir.path());
     let example = Example::open(&root, Mode::Strict).unwrap();
-    let output = dir.path().join("shared");
-    fs::create_dir(&output).unwrap();
-    let archive = output.join("existing.example");
-    example.pack(&archive, false).unwrap();
-    let before = fs::read(&archive).unwrap();
-    fs::set_permissions(&output, fs::Permissions::from_mode(0o777)).unwrap();
+    let real_output = dir.path().join("output");
+    fs::create_dir(&real_output).unwrap();
+    let original = real_output.join("existing.example");
+    example.pack(&original, false).unwrap();
+    let before = fs::read(&original).unwrap();
 
-    assert!(example.pack(&archive, true).is_err());
-    assert_eq!(fs::read(&archive).unwrap(), before);
+    #[cfg(target_os = "linux")]
+    let output = {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(&real_output, fs::Permissions::from_mode(0o777)).unwrap();
+        real_output.clone()
+    };
+    #[cfg(windows)]
+    let output = {
+        let junction = dir.path().join("junction");
+        let result = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&real_output)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        junction
+    };
+    // All publication entry points share the same checked parent boundary.
+    assert!(example.pack(&output.join("existing.example"), true).is_err());
     assert!(example.unpack(&output.join("unpacked")).is_err());
     assert!(
         example
@@ -901,8 +917,16 @@ fn shared_output_parent_rejects_publication_without_touching_existing_files() {
             .is_err()
     );
     assert!(example::init(&output.join("new-source"), "demo", "Demo").is_err());
-    assert_eq!(fs::read_dir(&output).unwrap().count(), 1);
-    fs::set_permissions(&output, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(fs::read(&original).unwrap(), before);
+    assert_eq!(fs::read_dir(&real_output).unwrap().count(), 1);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(&real_output, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    #[cfg(windows)]
+    fs::remove_dir(output).unwrap();
 }
 
 #[test]

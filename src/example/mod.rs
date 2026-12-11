@@ -119,6 +119,21 @@ struct WorkspaceInner {
     // directory containing an open file even when the file is shareable.
     _lock: fs::File,
     marker_path: PathBuf,
+    // Keep the validated root and Windows ancestor handles alive until cleanup.
+    _base: safe_io::Directory,
+}
+
+impl WorkspaceInner {
+    fn initialize(&mut self) -> Result<()> {
+        use std::io::Write;
+
+        self._lock.lock()?;
+        self._lock.write_all(b"orchestrator-example-workspace-v1\n")?;
+        self._lock.sync_all()?;
+        let dir = self.dir.as_ref().expect("workspace directory is owned");
+        fs::create_dir(dir.path().join("package"))?;
+        Ok(())
+    }
 }
 
 impl Drop for WorkspaceInner {
@@ -133,28 +148,31 @@ impl Drop for WorkspaceInner {
 
 impl Workspace {
     fn new() -> Result<Self> {
-        let base = workspace_base()?;
-        cleanup_abandoned(&base)?;
-        let dir = tempfile::Builder::new()
-            .prefix("example-")
-            .tempdir_in(base)?;
+        Self::new_in(&std::env::temp_dir())
+    }
+
+    fn new_in(temp: &Path) -> Result<Self> {
+        let base = workspace_base_in(temp)?;
+        cleanup_abandoned(base.original())?;
+        let dir = safe_io::private_tempdir(base.original(), "example-")?;
+        safe_io::Directory::open(dir.path())?.ensure_private_workspace()?;
         let marker_path = dir.path().with_extension("owner");
-        let mut marker = fs::OpenOptions::new()
+        let marker = fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create_new(true)
             .open(&marker_path)?;
-        marker.lock()?;
-        use std::io::Write;
-        marker.write_all(b"orchestrator-example-workspace-v1\n")?;
-        marker.sync_all()?;
-        fs::create_dir(dir.path().join("package"))?;
+        // Own both objects before the next fallible operation. Ordinary errors
+        // release the directory and its marker through the same Drop path.
+        let mut inner = WorkspaceInner {
+            dir: Some(dir),
+            _lock: marker,
+            marker_path,
+            _base: base,
+        };
+        inner.initialize()?;
         Ok(Self {
-            inner: Arc::new(WorkspaceInner {
-                dir: Some(dir),
-                _lock: marker,
-                marker_path,
-            }),
+            inner: Arc::new(inner),
         })
     }
 
@@ -168,26 +186,22 @@ impl Workspace {
     }
 }
 
-fn workspace_base() -> Result<PathBuf> {
-    workspace_base_in(&std::env::temp_dir())
-}
-
-fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
+fn workspace_base_in(temp: &Path) -> Result<safe_io::Directory> {
     #[cfg(windows)]
     resources::require_local_drive(temp)?;
+    let parent = safe_io::Directory::open(temp)?;
     #[cfg(target_os = "linux")]
-    let temp = {
-        let parent = safe_io::Directory::open(temp)?;
-        parent.ensure_trusted_hierarchy(true)?;
-        parent.original().to_path_buf()
-    };
+    parent.ensure_trusted_hierarchy(true)?;
+    #[cfg(windows)]
+    parent.ensure_private_workspace()?;
     #[cfg(target_os = "linux")]
-    let base = temp.join(format!(
+    let name = format!(
         "orchestrator-example-workspaces-{}",
         rustix::process::geteuid().as_raw()
-    ));
+    );
     #[cfg(not(target_os = "linux"))]
-    let base = temp.join("orchestrator-example-workspaces");
+    let name = "orchestrator-example-workspaces".to_owned();
+    let base = parent.path().join(&name);
     #[cfg(unix)]
     let result = {
         use std::os::unix::fs::DirBuilderExt;
@@ -195,45 +209,20 @@ fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
     };
     #[cfg(not(unix))]
     let result = fs::create_dir(&base);
-    match result {
-        Ok(()) => {}
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+    let created = match result {
+        Ok(()) => true,
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
         Err(error) => return Err(error.into()),
+    };
+    let checked = parent.child(std::ffi::OsStr::new(&name)).and_then(|base| {
+        base.ensure_private_workspace()?;
+        Ok(base)
+    });
+    if checked.is_err() && created {
+        // Only remove the empty root created by this call, never an existing root.
+        let _ = fs::remove_dir(&base);
     }
-    package::check_no_links(&base)?;
-    if !base.is_dir() {
-        return Err(Diagnostic::error(
-            "workspace",
-            "workspace",
-            "not a directory",
-        ));
-    }
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::MetadataExt;
-
-        if fs::symlink_metadata(&base)?.uid() != rustix::process::geteuid().as_raw() {
-            return Err(Diagnostic::error(
-                "workspace",
-                "workspace",
-                "workspace directory must belong to the effective user",
-            ));
-        }
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if fs::metadata(&base)?.permissions().mode() & 0o077 != 0 {
-            return Err(Diagnostic::error(
-                "workspace",
-                "workspace",
-                "workspace directory must be private",
-            ));
-        }
-    }
-    #[cfg(target_os = "linux")]
-    safe_io::Directory::open(&base)?.ensure_output_parent()?;
-    Ok(base)
+    checked
 }
 
 // Only recognized, unlocked, immediate child workspaces are eligible.
@@ -283,6 +272,7 @@ fn cleanup_abandoned(base: &Path) -> Result<()> {
 #[derive(Debug)]
 pub struct Example {
     workspace: Workspace,
+    mode: Mode,
     pub manifest: Manifest,
     pub document: Document,
     pub report: Report,
@@ -296,6 +286,7 @@ impl Example {
         let (manifest, document, template, report) = validate::validate(&workspace.path(), mode)?;
         Ok(Self {
             workspace,
+            mode,
             manifest,
             document,
             report,
@@ -325,7 +316,7 @@ impl Example {
 
     pub fn pack(&self, destination: &Path, overwrite: bool) -> Result<()> {
         self.require_valid()?;
-        package::pack(&self.workspace.path(), destination, overwrite)
+        package::pack(&self.workspace.path(), destination, overwrite, self.mode)
     }
 
     pub fn unpack(&self, destination: &Path) -> Result<()> {
@@ -516,22 +507,27 @@ mod tests {
 
         let base = workspace_base_in(temp.path()).unwrap();
         assert_eq!(
-            base,
+            base.original(),
             temp.path()
                 .join(format!("orchestrator-example-workspaces-{uid}"))
         );
-        let metadata = fs::metadata(&base).unwrap();
+        let metadata = fs::metadata(base.original()).unwrap();
         assert_eq!(metadata.uid(), uid);
         assert_eq!(metadata.mode() & 0o777, 0o700);
-        assert_eq!(workspace_base_in(temp.path()).unwrap(), base);
-        cleanup_abandoned(&base).unwrap();
+        assert_eq!(
+            workspace_base_in(temp.path()).unwrap().original(),
+            base.original()
+        );
+        cleanup_abandoned(base.original()).unwrap();
         assert!(legacy.join("example-stale").is_dir());
         assert!(other.join("example-stale").is_dir());
 
-        fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).unwrap();
+        let base_path = base.original().to_path_buf();
+        drop(base);
+        fs::set_permissions(&base_path, fs::Permissions::from_mode(0o755)).unwrap();
         assert!(workspace_base_in(temp.path()).is_err());
-        fs::remove_dir(&base).unwrap();
-        std::os::unix::fs::symlink(&legacy, &base).unwrap();
+        fs::remove_dir(&base_path).unwrap();
+        std::os::unix::fs::symlink(&legacy, &base_path).unwrap();
         assert!(workspace_base_in(temp.path()).is_err());
         assert!(legacy.join("example-stale").is_dir());
 
@@ -549,10 +545,90 @@ mod tests {
         fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
         for parent in [&shared, &private] {
             let base = workspace_base_in(parent).unwrap();
-            assert_eq!(fs::metadata(&base).unwrap().mode() & 0o777, 0o700);
-            assert_eq!(workspace_base_in(parent).unwrap(), base);
-            cleanup_abandoned(&base).unwrap();
+            assert_eq!(
+                fs::metadata(base.original()).unwrap().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(
+                workspace_base_in(parent).unwrap().original(),
+                base.original()
+            );
+            let workspace = Workspace::new_in(parent).unwrap();
+            let path = workspace.path();
+            assert_eq!(
+                fs::metadata(path.parent().unwrap()).unwrap().mode() & 0o077,
+                0
+            );
+            drop(workspace);
+            assert!(!path.exists());
+            cleanup_abandoned(base.original()).unwrap();
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn workspace_parent_is_checked_before_creation() {
+        use std::process::Command;
+
+        let temp = tempfile::tempdir().unwrap();
+        let outside = temp.path().join("outside");
+        let link = temp.path().join("junction");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("sentinel"), b"unchanged").unwrap();
+        let output = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(workspace_base_in(&link).is_err());
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 1);
+        assert_eq!(fs::read(outside.join("sentinel")).unwrap(), b"unchanged");
+        fs::remove_dir(link).unwrap();
+
+        // A local drive alone does not establish account isolation.
+        let shared = temp.path().join("shared");
+        fs::create_dir(&shared).unwrap();
+        let output = Command::new("icacls")
+            .arg(&shared)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)(M)"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(workspace_base_in(&shared).is_err());
+        assert_eq!(fs::read_dir(&shared).unwrap().count(), 0);
+        let workspace = Workspace::new_in(temp.path()).unwrap();
+        let path = workspace.path();
+        drop(workspace);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn workspace_construction_failure_reclaims_owned_marker() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = workspace_base_in(temp.path()).unwrap();
+        let dir = safe_io::private_tempdir(base.original(), "example-").unwrap();
+        let path = dir.path().to_path_buf();
+        let marker_path = path.with_extension("owner");
+        let marker = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&marker_path)
+            .unwrap();
+        // The final package mkdir must fail after the owner marker is created.
+        fs::write(path.join("package"), b"conflict").unwrap();
+        let mut inner = WorkspaceInner {
+            dir: Some(dir),
+            _lock: marker,
+            marker_path: marker_path.clone(),
+            _base: base,
+        };
+        assert!(inner.initialize().is_err());
+        drop(inner);
+        assert!(!path.exists());
+        assert!(!marker_path.exists());
     }
 
     // Use a real child process and the production Workspace owner rather
@@ -580,7 +656,20 @@ mod tests {
         let isolated = tempfile::tempdir().unwrap();
         let ready = isolated.path().join("ready");
         let base = workspace_base_in(isolated.path()).unwrap();
-        let mut child = Command::new(std::env::current_exe().unwrap())
+        let executable = std::env::current_exe().unwrap();
+        #[cfg(target_os = "linux")]
+        let mut command = {
+            // Exercise the actual workspace constructor with a permissive
+            // umask without changing the parallel test process's umask.
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", "umask 000; exec \"$@\"", "sh"])
+                .arg(&executable);
+            command
+        };
+        #[cfg(not(target_os = "linux"))]
+        let mut command = Command::new(&executable);
+        let mut child = command
             .args([
                 "--ignored",
                 "--exact",
@@ -603,7 +692,20 @@ mod tests {
         }
         let workspace = fs::read_to_string(&ready).map(PathBuf::from);
         let preserved = workspace.as_ref().is_ok_and(|path| {
-            path.starts_with(&base) && cleanup_abandoned(&base).is_ok() && path.is_dir()
+            #[cfg(target_os = "linux")]
+            {
+                use std::os::unix::fs::PermissionsExt;
+
+                if !path.parent().is_some_and(|directory| {
+                    fs::metadata(directory)
+                        .is_ok_and(|metadata| metadata.permissions().mode() & 0o077 == 0)
+                }) {
+                    return false;
+                }
+            }
+            path.starts_with(base.original())
+                && cleanup_abandoned(base.original()).is_ok()
+                && path.is_dir()
         });
         // Always reap the child before asserting the outcome, even if the
         // ready handshake or active-workspace check failed.
@@ -614,7 +716,7 @@ mod tests {
         let workspace = workspace.unwrap();
         assert!(workspace.is_dir(), "forced exit must leave a workspace");
         let owner = workspace.parent().unwrap().with_extension("owner");
-        cleanup_abandoned(&base).unwrap();
+        cleanup_abandoned(base.original()).unwrap();
         assert!(!workspace.exists());
         assert!(!owner.exists());
     }
