@@ -909,7 +909,11 @@ fn unsafe_output_parent_rejects_publication_without_touching_existing_files() {
         junction
     };
     // All publication entry points share the same checked parent boundary.
-    assert!(example.pack(&output.join("existing.example"), true).is_err());
+    assert!(
+        example
+            .pack(&output.join("existing.example"), true)
+            .is_err()
+    );
     assert!(example.unpack(&output.join("unpacked")).is_err());
     assert!(
         example

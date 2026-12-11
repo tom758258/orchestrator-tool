@@ -128,7 +128,8 @@ impl WorkspaceInner {
         use std::io::Write;
 
         self._lock.lock()?;
-        self._lock.write_all(b"orchestrator-example-workspace-v1\n")?;
+        self._lock
+            .write_all(b"orchestrator-example-workspace-v1\n")?;
         self._lock.sync_all()?;
         let dir = self.dir.as_ref().expect("workspace directory is owned");
         fs::create_dir(dir.path().join("package"))?;
@@ -545,10 +546,7 @@ mod tests {
         fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
         for parent in [&shared, &private] {
             let base = workspace_base_in(parent).unwrap();
-            assert_eq!(
-                fs::metadata(base.original()).unwrap().mode() & 0o777,
-                0o700
-            );
+            assert_eq!(fs::metadata(base.original()).unwrap().mode() & 0o777, 0o700);
             assert_eq!(
                 workspace_base_in(parent).unwrap().original(),
                 base.original()

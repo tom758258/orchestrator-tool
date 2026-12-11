@@ -118,9 +118,7 @@ fn windows_private_workspace(path: &Path) -> Result<()> {
     let token = unsafe { OwnedHandle::from_raw_handle(token) };
     let mut length = 0;
     // SAFETY: zero-sized query obtains the required token information length.
-    unsafe {
-        GetTokenInformation(token.as_raw_handle(), TokenUser, null_mut(), 0, &mut length)
-    };
+    unsafe { GetTokenInformation(token.as_raw_handle(), TokenUser, null_mut(), 0, &mut length) };
     if length < size_of::<TOKEN_USER>() as u32 {
         return Err(unsafe_path(path, "cannot read account identity"));
     }
@@ -394,8 +392,7 @@ impl Directory {
             use std::os::unix::fs::MetadataExt;
 
             let metadata = self.handle.metadata()?;
-            if metadata.uid() != rustix::process::geteuid().as_raw()
-                || metadata.mode() & 0o077 != 0
+            if metadata.uid() != rustix::process::geteuid().as_raw() || metadata.mode() & 0o077 != 0
             {
                 return Err(Diagnostic::error(
                     "workspace",
