@@ -278,18 +278,33 @@ fn example_cli_round_trip_and_json_error_status() {
     let output = run_cli(&["example", "pack", source, strict_archive, "--strict"]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(stderr.matches("unresolved-reference").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("unresolved-reference").count(),
+        1,
+        "{stderr}"
+    );
     assert_eq!(stderr.matches("unused-file").count(), 1, "{stderr}");
     assert!(!Path::new(strict_archive).exists());
     let before = fs::read(archive).unwrap();
-    let output = run_cli(&["example", "pack", source, archive, "--strict", "--overwrite"]);
+    let output = run_cli(&[
+        "example",
+        "pack",
+        source,
+        archive,
+        "--strict",
+        "--overwrite",
+    ]);
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(fs::read(archive).unwrap(), before);
     // A valid Normal report still allows the actual write error to surface.
     let output = run_cli(&["example", "pack", source, archive]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(stderr.matches("unresolved-reference").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("unresolved-reference").count(),
+        1,
+        "{stderr}"
+    );
     assert!(stderr.contains("io [filesystem]"), "{stderr}");
     assert_eq!(fs::read(archive).unwrap(), before);
 
