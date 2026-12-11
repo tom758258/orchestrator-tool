@@ -323,15 +323,32 @@ fn example_cli_round_trip_and_json_error_status() {
     }
 
     let bytes = fs::read(archive).unwrap();
-    fs::write(Path::new(source).join("document.json"), b"{}").unwrap();
-    let output = run_cli(&["example", "validate", source, "--json"]);
-    assert!(!output.status.success());
-    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["valid"], false);
-    assert!(
-        !run_cli(&["example", "pack", source, archive, "--overwrite"])
-            .status
-            .success()
-    );
-    assert_eq!(fs::read(archive).unwrap(), bytes);
+    for invalid in [b"{}".as_slice(), b"[1,[],[]]".as_slice()] {
+        fs::write(Path::new(source).join("document.json"), invalid).unwrap();
+        let output = run_cli(&["example", "validate", source, "--json"]);
+        assert!(!output.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["valid"], false);
+        assert!(
+            !run_cli(&["example", "pack", source, archive, "--overwrite"])
+                .status
+                .success()
+        );
+        let output = run_cli(&[
+            "example",
+            "pack",
+            source,
+            archive,
+            "--strict",
+            "--overwrite",
+        ]);
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(fs::read(archive).unwrap(), bytes);
+        assert!(
+            !run_cli(&["example", "pack", source, strict_archive, "--strict"])
+                .status
+                .success()
+        );
+        assert!(!Path::new(strict_archive).exists());
+    }
 }

@@ -32,7 +32,8 @@ Manifest fields (see [manifest schema](schemas/example-manifest.schema.json)):
 | cover | Optional validated image file reference |
 | required_tools | Distinct Tool type IDs exactly equal to the Template's Tool Instance types |
 
-Unknown fields and types are rejected. Optional fields can be absent or null,
+Unknown fields and types are rejected. JSON objects cannot be replaced by
+positional arrays. Optional fields can be absent or null,
 and the model omits absent fields on serialization. All metadata and author text
 are plain data, including Unicode; never evaluate them as HTML, CSS or code.
 See [Document](example-document.md), [Components](example-components.md),
@@ -53,7 +54,8 @@ Unicode display names belong in JSON, not ZIP keys.
 
 The supported ZIP subset is classic single-disk Stored/Deflate, with no ZIP64,
 encryption, data descriptors, archive comment, preamble, appended data, overlapping
-entries or special/link entries. General purpose flags are restricted to UTF-8
+entries or special/link entries (including DOS volume labels).
+General purpose flags are restricted to UTF-8
 and ordinary Deflate options. Only ordinary timestamp extra fields (0x5455 and
 0x000a) are allowed; paths are ASCII regardless of the encoding flag. Directory
 entries, if present, must have zero uncompressed size and CRC. Stored directory

@@ -202,6 +202,76 @@ pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     serde_json::from_slice(&bytes).map_err(|error| Diagnostic::error("json", name, error))
 }
 
+// Serde accepts positional arrays for named structs and tagged enums as well
+// as objects. The Example wire contract only permits the object form. Compare
+// the original container shapes to the typed model's serialized representation;
+// optional null fields may disappear, but no array may stand in for an object.
+// Decode the typed model first, so duplicate fields are not lost in a Value.
+fn wire_shape_mismatch(raw: &serde_json::Value, model: &serde_json::Value) -> Option<String> {
+    use serde_json::Value;
+
+    match (raw, model) {
+        (Value::Object(raw), Value::Object(model)) => raw.iter().find_map(|(key, value)| {
+            let mismatch = match model.get(key) {
+                Some(expected) => wire_shape_mismatch(value, expected),
+                None if value.is_null() => None,
+                None => Some(String::new()),
+            };
+            mismatch.map(|pointer| format!("/{key}{pointer}"))
+        }),
+        (Value::Array(raw), Value::Array(model)) if raw.len() == model.len() => raw
+            .iter()
+            .zip(model)
+            .enumerate()
+            .find_map(|(index, (value, expected))| {
+                wire_shape_mismatch(value, expected).map(|pointer| format!("/{index}{pointer}"))
+            }),
+        (Value::Object(_) | Value::Array(_), _) | (_, Value::Object(_) | Value::Array(_)) => {
+            Some(String::new())
+        }
+        _ => None,
+    }
+}
+
+fn decode_example_json<T: DeserializeOwned + Serialize>(
+    bytes: &[u8],
+    name: &str,
+    deep: bool,
+) -> Result<T> {
+    fn decode<T: DeserializeOwned>(bytes: &[u8], name: &str, deep: bool) -> Result<T> {
+        let mut decoder = serde_json::Deserializer::from_slice(bytes);
+        if deep {
+            decoder.disable_recursion_limit();
+        }
+        let value = serde::Deserialize::deserialize(&mut decoder)
+            .map_err(|error| Diagnostic::error("json", name, error))?;
+        decoder
+            .end()
+            .map_err(|error| Diagnostic::error("json", name, error))?;
+        Ok(value)
+    }
+
+    let value = decode(bytes, name, deep)?;
+    let raw = decode(bytes, name, deep)?;
+    let model =
+        serde_json::to_value(&value).map_err(|error| Diagnostic::error("json", name, error))?;
+    if let Some(pointer) = wire_shape_mismatch(&raw, &model) {
+        return Err(Diagnostic::error(
+            "json",
+            format!("{name}{pointer}"),
+            "JSON container does not match the Example wire shape",
+        ));
+    }
+    Ok(value)
+}
+
+pub(super) fn read_manifest(path: &Path) -> Result<super::Manifest> {
+    let name = "manifest.json";
+    let mut bytes = Vec::new();
+    copy_bounded(safe_io::open_regular(path)?, &mut bytes, MAX_MANIFEST, name)?;
+    decode_example_json(&bytes, name, false)
+}
+
 pub(super) fn read_document(path: &Path) -> Result<super::Document> {
     const MAX_WIRE_DEPTH: usize = 192;
     let name = "document.json";
@@ -246,16 +316,7 @@ pub(super) fn read_document(path: &Path) -> Result<super::Document> {
     std::thread::scope(|scope| {
         let parser = std::thread::Builder::new()
             .stack_size(8 * 1024 * 1024)
-            .spawn_scoped(scope, || {
-                let mut decoder = serde_json::Deserializer::from_slice(&bytes);
-                decoder.disable_recursion_limit();
-                let value = serde::Deserialize::deserialize(&mut decoder)
-                    .map_err(|error| Diagnostic::error("json", name, error))?;
-                decoder
-                    .end()
-                    .map_err(|error| Diagnostic::error("json", name, error))?;
-                Ok(value)
-            })?;
+            .spawn_scoped(scope, || decode_example_json(&bytes, name, true))?;
         parser
             .join()
             .map_err(|_| Diagnostic::error("json", name, "document parser failed"))?
@@ -503,12 +564,12 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
         // rawzip's mode() ORs the directory bit into the decoded mode for
         // slash-terminated names, which can turn a regular file into a
         // socket. Inspect the original type bits instead, regardless of the
-        // claimed creator system, and check DOS directory/reparse flags.
+        // claimed creator system, and check DOS directory/volume/reparse flags.
         let attributes = entry.external_attributes();
         let mode = (attributes >> 16) & 0o170000;
         if !matches!(mode, 0 | 0o100000 | 0o040000)
             || ((mode == 0o040000 || attributes & 0x10 != 0) && !directory)
-            || attributes & 0x400 != 0
+            || attributes & (0x08 | 0x400) != 0
         {
             return Err(zip_error("special or reparse entry"));
         }

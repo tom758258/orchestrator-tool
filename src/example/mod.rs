@@ -174,6 +174,12 @@ fn workspace_base() -> Result<PathBuf> {
 
 fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
     #[cfg(target_os = "linux")]
+    let temp = {
+        let parent = safe_io::Directory::open(temp)?;
+        parent.ensure_trusted_hierarchy(true)?;
+        parent.original().to_path_buf()
+    };
+    #[cfg(target_os = "linux")]
     let base = temp.join(format!(
         "orchestrator-example-workspaces-{}",
         rustix::process::geteuid().as_raw()
@@ -223,6 +229,8 @@ fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
             ));
         }
     }
+    #[cfg(target_os = "linux")]
+    safe_io::Directory::open(&base)?.ensure_output_parent()?;
     Ok(base)
 }
 
@@ -524,6 +532,25 @@ mod tests {
         std::os::unix::fs::symlink(&legacy, &base).unwrap();
         assert!(workspace_base_in(temp.path()).is_err());
         assert!(legacy.join("example-stale").is_dir());
+
+        let shared = temp.path().join("shared");
+        let private = shared.join("private");
+        fs::create_dir_all(&private).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(workspace_base_in(&shared).is_err());
+        assert!(workspace_base_in(&private).is_err());
+        assert_eq!(fs::read_dir(&shared).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(&private).unwrap().count(), 0);
+
+        // A trusted sticky temp directory is valid, both directly and as an
+        // ancestor of a private temp directory.
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).unwrap();
+        for parent in [&shared, &private] {
+            let base = workspace_base_in(parent).unwrap();
+            assert_eq!(fs::metadata(&base).unwrap().mode() & 0o777, 0o700);
+            assert_eq!(workspace_base_in(parent).unwrap(), base);
+            cleanup_abandoned(&base).unwrap();
+        }
     }
 
     // Use a real child process and the production Workspace owner rather

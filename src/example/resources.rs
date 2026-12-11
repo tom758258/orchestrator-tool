@@ -207,6 +207,30 @@ pub fn template_resource_sources(template_json: &str) -> Result<Vec<String>> {
     Ok(sources.into_iter().collect())
 }
 
+// Reject nonlocal Windows prefixes before any file is opened. Windows also
+// parses forward- and mixed-slash UNC paths as absolute.
+fn validate_import_path(source: &str) -> Result<()> {
+    let path = Path::new(source);
+    let local = path.is_absolute() && !source.starts_with("\\\\");
+    #[cfg(windows)]
+    let local = local && {
+        use std::path::{Component, Prefix};
+
+        if let Some(Component::Prefix(prefix)) = path.components().next() {
+            matches!(prefix.kind(), Prefix::Disk(_))
+        } else {
+            false
+        }
+    };
+    if !local {
+        return Err(resource_error(
+            source,
+            "Send File requires a local absolute path",
+        ));
+    }
+    Ok(())
+}
+
 /// Import approved local file dependencies into a new, caller-owned package
 /// directory. A failed import removes only the newly created resources folder.
 pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Value> {
@@ -214,6 +238,9 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     let sources = template_resource_sources(template_json)?;
     if sources.is_empty() {
         return Ok(wire);
+    }
+    for source in &sources {
+        validate_import_path(source)?;
     }
     package::check_no_links(root)?;
     let resource_dir = root.join("resources");
@@ -223,12 +250,6 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
         let mut total = 0;
         for (index, source) in sources.iter().enumerate() {
             let path = Path::new(source);
-            if !path.is_absolute() || source.starts_with("\\\\") {
-                return Err(resource_error(
-                    source,
-                    "Send File requires a local absolute path",
-                ));
-            }
             if index >= super::MAX_FILES - 4 {
                 return Err(resource_error(source, "too many resources"));
             }
@@ -313,4 +334,31 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
         resource_dir.keep();
     }
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn import_requires_a_drive_local_absolute_path_before_io() {
+        for source in [r"C:\data\command.bin", "C:/data/command.bin"] {
+            assert!(validate_import_path(source).is_ok(), "{source}");
+        }
+        // This check is pure: a regression must not attempt a network lookup.
+        for source in [
+            r"\\server\share\command.bin",
+            "//server/share/command.bin",
+            r"/\server/share/command.bin",
+            r"\\?\UNC\server\share\command.bin",
+            r"\\.\C:\command.bin",
+            r"\\?\C:\command.bin",
+            r"C:command.bin",
+            r"\command.bin",
+        ] {
+            let error = validate_import_path(source).unwrap_err();
+            assert_eq!(error.code, "resource");
+            assert_eq!(error.location, source);
+        }
+    }
 }

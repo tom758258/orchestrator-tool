@@ -210,37 +210,42 @@ impl Directory {
     // owned children, but the actual destination parent must not be shared
     // writable. This check is intentionally not applied to read-only inputs.
     pub(super) fn ensure_output_parent(&self) -> Result<()> {
-        self.ensure_current()?;
         #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::fs::MetadataExt;
-
-            let uid = rustix::process::geteuid().as_raw();
-            if self
-                .original
-                .components()
-                .any(|part| part == Component::ParentDir)
-            {
-                return Err(unsafe_path(&self.original, "use a normalized output path"));
-            }
-            let ancestors: Vec<_> = self.original.ancestors().collect();
-            for path in ancestors.into_iter().rev() {
-                let directory = Self::open(path)?;
-                let metadata = directory.handle.metadata()?;
-                let shared_write = metadata.mode() & 0o022 != 0;
-                let sticky = metadata.mode() & 0o1000 != 0;
-                if (metadata.uid() != uid && metadata.uid() != 0)
-                    || (shared_write && (path == self.original.as_path() || !sticky))
-                {
-                    return Err(unsafe_path(
-                        path,
-                        "output hierarchy must be trusted and destination parent not shared writable",
-                    ));
-                }
-            }
-            self.ensure_current()?;
-        }
+        self.ensure_trusted_hierarchy(false)?;
+        #[cfg(not(target_os = "linux"))]
+        self.ensure_current()?;
         Ok(())
+    }
+
+    // A workspace root may be created directly under a trusted sticky temp
+    // directory. Unlike an output destination, that parent need not be private.
+    #[cfg(target_os = "linux")]
+    pub(super) fn ensure_trusted_hierarchy(&self, allow_sticky_leaf: bool) -> Result<()> {
+        use std::os::unix::fs::MetadataExt;
+
+        self.ensure_current()?;
+        let uid = rustix::process::geteuid().as_raw();
+        if self
+            .original
+            .components()
+            .any(|part| part == Component::ParentDir)
+        {
+            return Err(unsafe_path(&self.original, "use a normalized directory path"));
+        }
+        let ancestors: Vec<_> = self.original.ancestors().collect();
+        for path in ancestors.into_iter().rev() {
+            let directory = Self::open(path)?;
+            let metadata = directory.handle.metadata()?;
+            let shared_write = metadata.mode() & 0o022 != 0;
+            let sticky = metadata.mode() & 0o1000 != 0;
+            if (metadata.uid() != uid && metadata.uid() != 0) || (shared_write && !sticky) {
+                return Err(unsafe_path(path, "directory hierarchy must be trusted"));
+            }
+            if path == self.original.as_path() && shared_write && !allow_sticky_leaf {
+                return Err(unsafe_path(path, "destination parent must not be shared writable"));
+            }
+        }
+        self.ensure_current()
     }
 
     pub(super) fn child(&self, name: &OsStr) -> Result<Self> {

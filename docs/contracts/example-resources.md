@@ -27,7 +27,10 @@ The standalone import API lists source paths before approval. The CLI requires
 new names under resources/, preserving byte content; identical source strings
 may share one file, different sources with the same basename never overwrite.
 Original files can be changed or deleted after import without changing the
-snapshot. Source folder or archive inputs are copied into program-owned
+snapshot. Before opening any dependency, import rejects nonlocal Windows path
+prefixes (including UNC with forward or mixed slashes and device namespaces).
+Windows imports use ordinary absolute drive-qualified paths.
+Source folder or archive inputs are copied into program-owned
 temporary workspaces, not reopened during validation/execution.
 
 ## Path boundaries
@@ -75,8 +78,11 @@ the same lease; Stop ACK is not terminal Worker completion. The implementation
 does not connect Run/Stop to this lease or change any Worker cleanup contract.
 On Linux the private workspace root is scoped to the effective UID within
 the selected temporary directory, and must be owned by that UID with no group
-or other permission bits. Windows continues to use the account's temporary
-directory. Abandoned workspace cleanup only considers recognized entries under
+or other permission bits. Before creation or cleanup, the selected temporary
+directory hierarchy must be owned by the effective UID or root, with any shared
+writable directories sticky; the workspace root itself remains private.
+Trusted sticky /tmp and private temporary directories are supported.
+Windows continues to use the account's temporary directory. Abandoned workspace cleanup only considers recognized entries under
 the current private root with a valid owner marker and an obtainable exclusive
 process lock. Unknown or locked entries, other accounts' roots, and the legacy
 unscoped Linux root are left alone. No user directory is scanned for cleanup.

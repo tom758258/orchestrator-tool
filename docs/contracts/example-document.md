@@ -14,7 +14,8 @@ Component IDs must be unique across the document. Core limits the tree to
 depth is additionally bounded to 192, allowing the 20 component and 20 graphic
 levels together; the business limits remain unchanged. Individual strings are at most 1 MiB
 UTF-8; arrays at most 100,000 items, with additional per-component bounds.
-Unknown fields/variants are invalid. Optional fields may be omitted or null.
+Unknown fields/variants are invalid. Objects and tagged objects must use the
+JSON object representation, not positional arrays. Optional fields may be omitted or null.
 No arbitrary CSS, script, HTML, or editor-library state is a wire property.
 
 ## Persistent Reference identity

@@ -279,6 +279,88 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
     let root = complete_source(dir.path());
     let path = root.join("document.json");
     let original = read(&path);
+    let manifest_path = root.join("manifest.json");
+    let original_manifest = read(&manifest_path);
+    let positional_manifest = json!([
+        original_manifest["version"],
+        original_manifest["id"],
+        original_manifest["title"],
+        original_manifest["description"],
+        original_manifest["category"],
+        original_manifest["tags"],
+        original_manifest["difficulty"],
+        original_manifest["language"],
+        original_manifest["author"],
+        original_manifest["created_at"],
+        original_manifest["modified_at"],
+        original_manifest["cover"],
+        original_manifest["required_tools"]
+    ]);
+    write(&manifest_path, &positional_manifest);
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(!report.valid(), "{report:?}");
+        assert_eq!(report.diagnostics[0].code, "json");
+        assert_eq!(report.diagnostics[0].location, "manifest.json");
+    }
+    write(&manifest_path, &original_manifest);
+
+    let positional_document = json!([
+        original["version"],
+        original["identities"],
+        original["components"]
+    ]);
+    let mut positional_props = original.clone();
+    positional_props["components"][0]["content"]["props"] =
+        json!([2, "Introduction", null, null, "center"]);
+    let mut positional_tag = original.clone();
+    positional_tag["components"][0]["content"] =
+        json!(["heading", original["components"][0]["content"]["props"]]);
+    let mut positional_common = original.clone();
+    positional_common["components"][0]["common"] =
+        json!([null, null, null, null, null, null, null, null, null]);
+    let mut positional_point = original.clone();
+    *positional_point
+        .pointer_mut("/components/12/content/props/objects/3/shape/props/start")
+        .unwrap() = json!([0, 0]);
+    for (candidate, location) in [
+        (positional_document, "document.json"),
+        (positional_props, "document.json/components/0/content/props"),
+        (positional_tag, "document.json/components/0/content"),
+        (positional_common, "document.json/components/0/common"),
+        (
+            positional_point,
+            "document.json/components/12/content/props/objects/3/shape/props/start",
+        ),
+    ] {
+        write(&path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert!(!report.valid(), "{report:?}");
+            let error = &report.diagnostics[0];
+            assert_eq!(error.code, "json");
+            assert!(
+                error.location == location || error.location == "document.json",
+                "{error:?}"
+            );
+        }
+    }
+
+    // Null optional fields are valid; duplicates must still fail before any
+    // Value conversion could discard them.
+    let mut nullable = original.clone();
+    nullable["components"][0]["common"] = json!({"width":null});
+    write(&path, &nullable);
+    assert!(example::validate(&root, Mode::Strict).valid());
+    let text = original.to_string();
+    let duplicate = format!("{{\"version\":1,{}", text.strip_prefix('{').unwrap());
+    fs::write(&path, duplicate).unwrap();
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(!report.valid());
+        assert_eq!(report.diagnostics[0].code, "json");
+    }
+
     for case in [
         "unknown-component",
         "unknown-property",
@@ -730,7 +812,7 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     assert!(!example::validate(&invalid, Mode::Normal).valid());
 
     // Reject raw special-file types even when the creator system is forged.
-    // A directory flag without a slash and a reparse entry are also invalid.
+    // A directory flag without a slash, volume label or reparse entry is invalid.
     for (creator, attributes) in [
         (3, 0o120777u32 << 16),
         (0, 0o120777u32 << 16),
@@ -740,6 +822,8 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
         (0, 0o010644u32 << 16),
         (3, 0o040755u32 << 16),
         (0, 0x10),
+        (0, 0x08),
+        (3, (0o100644u32 << 16) | 0x08),
         (10, 0x400),
     ] {
         let mut bytes = original.clone();
@@ -747,8 +831,11 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
         bytes[central + 38..central + 42].copy_from_slice(&attributes.to_le_bytes());
         let invalid = dir.path().join("special-entry.example");
         fs::write(&invalid, bytes).unwrap();
-        let report = example::validate(&invalid, Mode::Normal);
-        assert!(!report.valid(), "{creator}: {attributes:#x}");
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&invalid, mode);
+            assert!(!report.valid(), "{creator}: {attributes:#x}");
+            assert_eq!(report.diagnostics[0].code, "zip");
+        }
     }
 
     let mut bytes = original.clone();
