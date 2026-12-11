@@ -312,9 +312,7 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
             "wrong-case-attachment" => {
                 bad["components"][6]["content"]["props"]["file"] = json!("assets/ALPHA.bin")
             }
-            "table-shape" => {
-                bad["components"][3]["content"]["props"]["rows"] = json!([["one"]])
-            }
+            "table-shape" => bad["components"][3]["content"]["props"]["rows"] = json!([["one"]]),
             "row-ratio" => {
                 let row = &mut bad["components"][7]["content"]["props"]["children"][0];
                 row["content"]["props"]["widths"] = json!([1, 0]);
@@ -702,10 +700,9 @@ fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
     // Unsupported methods/flags are rejected even if local and central
     // fields agree. Also reject a claimed expanded size that is too large
     // for the actual decoded data, despite being within the package limit.
-    for (label, local_field, central_field, value) in [
-        ("method", 8, 10, 99u16),
-        ("descriptor", 6, 8, 8u16),
-    ] {
+    for (label, local_field, central_field, value) in
+        [("method", 8, 10, 99u16), ("descriptor", 6, 8, 8u16)]
+    {
         let mut bytes = original.clone();
         let local_range = local + local_field..local + local_field + 2;
         let central_range = central + central_field..central + central_field + 2;
