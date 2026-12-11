@@ -193,7 +193,12 @@ pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
         .and_then(|name| name.to_str())
         .unwrap_or("");
     let mut bytes = Vec::new();
-    copy_bounded(safe_io::open_regular(path)?, &mut bytes, file_limit(name), name)?;
+    copy_bounded(
+        safe_io::open_regular(path)?,
+        &mut bytes,
+        file_limit(name),
+        name,
+    )?;
     serde_json::from_slice(&bytes).map_err(|error| Diagnostic::error("json", name, error))
 }
 
@@ -222,11 +227,7 @@ pub(super) fn read_document(path: &Path) -> Result<super::Document> {
                 b'"' => quoted = true,
                 b'{' | b'[' => {
                     if stack.len() == MAX_WIRE_DEPTH {
-                        return Err(Diagnostic::error(
-                            "limit",
-                            name,
-                            "JSON nesting exceeds 192",
-                        ));
+                        return Err(Diagnostic::error("limit", name, "JSON nesting exceeds 192"));
                     }
                     stack.push(byte);
                 }

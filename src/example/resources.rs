@@ -93,7 +93,9 @@ pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
     package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
     let canonical = fs::canonicalize(&path).map_err(|error| resource_error(key, error))?;
     let canonical_root = fs::canonicalize(root)?;
-    if !canonical.starts_with(canonical_root) || !safe_io::open_regular(&path)?.metadata()?.is_file() {
+    if !canonical.starts_with(canonical_root)
+        || !safe_io::open_regular(&path)?.metadata()?.is_file()
+    {
         return Err(resource_error(key, "not a contained regular file"));
     }
     Ok(canonical)

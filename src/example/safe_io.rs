@@ -229,8 +229,14 @@ impl Directory {
             let source = staging
                 .file_name()
                 .ok_or_else(|| unsafe_path(staging, "missing staging name"))?;
-            renameat_with(&self.handle, source, &self.handle, name, RenameFlags::NOREPLACE)
-                .map_err(io::Error::from)?;
+            renameat_with(
+                &self.handle,
+                source,
+                &self.handle,
+                name,
+                RenameFlags::NOREPLACE,
+            )
+            .map_err(io::Error::from)?;
         }
         #[cfg(windows)]
         {
