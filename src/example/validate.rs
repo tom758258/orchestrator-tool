@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    io::{self, Read, Seek, SeekFrom},
     path::Path,
 };
 
@@ -26,6 +27,91 @@ fn check(condition: bool, location: &str, message: &str) -> Result<()> {
         return Err(invalid(location, message));
     }
     Ok(())
+}
+
+fn image_header_error() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, "invalid image header")
+}
+
+// BMP dimensions are u16 in BITMAPCOREHEADER, unsigned in OS/2 2.x,
+// and signed in Windows info headers (negative height means top-down).
+fn bmp_dimensions(reader: &mut (impl Read + Seek), file_size: u64) -> io::Result<(usize, usize)> {
+    reader.seek(SeekFrom::Start(14))?;
+    let mut size = [0; 4];
+    reader.read_exact(&mut size)?;
+    let size = u32::from_le_bytes(size);
+    let supported = matches!(size, 12 | 16 | 40 | 52 | 56 | 64 | 108 | 124);
+    if !supported || 14 + u64::from(size) > file_size {
+        return Err(image_header_error());
+    }
+    let mut header = [0; 120];
+    reader.read_exact(&mut header[..size as usize - 4])?;
+    if size == 12 {
+        let width = u16::from_le_bytes([header[0], header[1]]);
+        let height = u16::from_le_bytes([header[2], header[3]]);
+        return Ok((usize::from(width), usize::from(height)));
+    }
+    let width = [header[0], header[1], header[2], header[3]];
+    let height = [header[4], header[5], header[6], header[7]];
+    if matches!(size, 16 | 64) {
+        return Ok((
+            u32::from_le_bytes(width) as usize,
+            u32::from_le_bytes(height) as usize,
+        ));
+    }
+    let width = i32::from_le_bytes(width);
+    let height = i32::from_le_bytes(height);
+    if width <= 0 || height == 0 {
+        return Err(image_header_error());
+    }
+    Ok((width as usize, height.unsigned_abs() as usize))
+}
+
+// Only inspect the bounded JPEG header before the first scan. Marker fill
+// bytes are legal; segment lengths must advance within the same file.
+fn jpeg_dimensions(reader: &mut (impl Read + Seek), file_size: u64) -> io::Result<(usize, usize)> {
+    reader.seek(SeekFrom::Start(2))?;
+    let mut marker = [0; 1];
+    loop {
+        reader.read_exact(&mut marker)?;
+        if marker[0] != 0xff {
+            return Err(image_header_error());
+        }
+        while marker[0] == 0xff {
+            reader.read_exact(&mut marker)?;
+        }
+        if marker[0] == 0x01 {
+            continue; // Standalone TEM marker.
+        }
+        if matches!(marker[0], 0x00 | 0xd0..=0xda) {
+            return Err(image_header_error());
+        }
+        let mut length = [0; 2];
+        reader.read_exact(&mut length)?;
+        let length = u16::from_be_bytes(length);
+        if length < 2 {
+            return Err(image_header_error());
+        }
+        let end = reader.stream_position()? + u64::from(length - 2);
+        if end > file_size {
+            return Err(image_header_error());
+        }
+        let is_frame = (0xc0..=0xcf).contains(&marker[0]);
+        if is_frame && !matches!(marker[0], 0xc4 | 0xc8 | 0xcc) {
+            if length < 8 {
+                return Err(image_header_error());
+            }
+            let mut frame = [0; 6];
+            reader.read_exact(&mut frame)?;
+            if frame[5] == 0 || length != 8 + 3 * u16::from(frame[5]) {
+                return Err(image_header_error());
+            }
+            let height = u16::from_be_bytes([frame[1], frame[2]]);
+            let width = u16::from_be_bytes([frame[3], frame[4]]);
+            return Ok((usize::from(width), usize::from(height)));
+        }
+        reader.seek(SeekFrom::Start(end))?;
+    }
 }
 
 fn identifier(value: &str, location: &str) -> Result<()> {
@@ -241,11 +327,8 @@ impl Context<'_> {
         let path = resources::package_path(self.root, key)
             .map_err(|error| Diagnostic::error("resource", location, error))?;
         if image && self.images.insert(key.to_owned()) {
-            check(
-                fs::metadata(&path)?.len() <= MAX_IMAGE,
-                location,
-                "image exceeds byte limit",
-            )?;
+            let file_size = fs::metadata(&path)?.len();
+            check(file_size <= MAX_IMAGE, location, "image exceeds byte limit")?;
             let mut reader = std::io::BufReader::new(fs::File::open(&path)?);
             let kind =
                 imagesize::reader_type(&mut reader).map_err(|error| invalid(location, error))?;
@@ -263,13 +346,21 @@ impl Context<'_> {
                 location,
                 "image type and extension mismatch",
             )?;
-            let dimensions = imagesize::size(&path).map_err(|error| invalid(location, error))?;
+            let (width, height) = match kind {
+                imagesize::ImageType::Bmp => bmp_dimensions(&mut reader, file_size),
+                imagesize::ImageType::Jpeg => jpeg_dimensions(&mut reader, file_size),
+                _ => {
+                    let dimensions =
+                        imagesize::size(&path).map_err(|error| invalid(location, error))?;
+                    Ok((dimensions.width, dimensions.height))
+                }
+            }
+            .map_err(|error| invalid(location, error))?;
             check(
-                dimensions.width > 0
-                    && dimensions.height > 0
-                    && dimensions
-                        .width
-                        .checked_mul(dimensions.height)
+                width > 0
+                    && height > 0
+                    && width
+                        .checked_mul(height)
                         .is_some_and(|pixels| pixels <= MAX_PIXELS),
                 location,
                 "image pixel count exceeds limit",

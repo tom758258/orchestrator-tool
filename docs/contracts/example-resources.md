@@ -2,12 +2,13 @@
 
 Teaching images and attachments refer only to validated package keys under
 assets/ or resources/. Images must be PNG, JPEG, BMP, GIF or WebP with matching
-extension and recognized dimensions. The Core probes image headers with
-imagesize, limits referenced image files to 20 MiB and width × height to
-16,000,000 pixels, and never decodes pixels or starts a renderer. Actual bounded
-decode/animation memory validation is required when image rendering/import
-is integrated. The bytes of images, attachments and execution resources remain
-unchanged. Unused files are retained with warnings.
+extension and recognized dimensions. The Core probes image headers (including
+top-down/Core Header BMP and JPEG marker fill bytes), limits referenced image
+files to 20 MiB and width × height to 16,000,000 pixels, and never decodes
+pixels or starts a renderer. Actual bounded decode/animation memory validation
+is required when image rendering/import is integrated. The bytes of images,
+attachments and execution resources remain unchanged. Unused files are retained
+with warnings.
 
 ## Executable dependencies
 

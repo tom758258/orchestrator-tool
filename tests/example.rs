@@ -273,6 +273,256 @@ fn all_component_types_round_trip_with_original_resource_bytes() {
     assert!(example::validate(&unpacked, Mode::Strict).valid());
 }
 
+fn image_bytes(hex: &str) -> Vec<u8> {
+    assert_eq!(hex.len() % 2, 0);
+    hex.as_bytes()
+        .chunks_exact(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn compatible_image_headers_and_legacy_chart_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    // Real 3x2 images, including both BMP header variants and progressive JPEG.
+    let bmp = image_bytes(concat!(
+        "424d4e000000000000003600000028000000030000000200000001001800000000001800",
+        "0000c40e0000c40e000000000000000000004646465a5a5a6e6e6e0000000a0a0a1e1e1e",
+        "323232000000",
+    ));
+    let top = image_bytes(concat!(
+        "424d4e00000000000000360000002800000003000000feffffff01001800000000001800",
+        "0000c40e0000c40e000000000000000000000a0a0a1e1e1e3232320000004646465a5a5a",
+        "6e6e6e000000",
+    ));
+    let core = image_bytes(concat!(
+        "424d32000000000000001a0000000c00000003000200010018004646465a5a5a6e6e6e00",
+        "00000a0a0a1e1e1e323232000000",
+    ));
+    let jpeg = image_bytes(concat!(
+        "ffd8ffe000104a46494600010100000100010000ffdb0043000806060706050807070709",
+        "09080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c283729",
+        "2c30313434341f27393d38323c2e333432ffc0000b080002000301011100ffc400140001",
+        "00000000000000000000000000000006ffc4001b10000201050000000000000000000000",
+        "000304000114243253ffda0008010100003f003c922a590b141af3a4ffd9",
+    ));
+    let progressive = image_bytes(concat!(
+        "ffd8ffe000104a46494600010100000100010000ffdb00430008060607060508",
+        "0707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720",
+        "222c231c1c2837292c30313434341f27393d38323c2e333432ffc2000b080002",
+        "000301011100ffc40014000100000000000000000000000000000005ffda0008",
+        "0101000000013bffc4001510010100000000000000000000000000000212ffda",
+        "000801010001050200c7ffc40017100100030000000000000000000000000001",
+        "002291ffda0008010100063f022a64ffc4001510010100000000000000000000",
+        "000000000061ffda0008010100013f218ccfffda0008010100000010ff00ffc4",
+        "0015100101000000000000000000000000000000b1ffda0008010100013f1097",
+        "47ffd9",
+    ));
+    let gif = image_bytes(concat!(
+        "474946383761030002008200000a0a0a1e1e1e3232324646465a5a5a6e6e6e0000000000",
+        "002c0000000003000200000809000104103080408180003b",
+    ));
+    let webp = image_bytes(concat!(
+        "5249464630000000574542505650384c240000002f024000002f2024483ad9ff673d7105",
+        "8a2b50cc7f621b6ada3660439d7f3935a2ff31bd",
+    ));
+    let mut filled = jpeg.clone();
+    filled.insert(2, 0xff);
+    let images = [
+        ("assets/bottom.bmp", bmp.clone()),
+        ("assets/top.bmp", top),
+        ("assets/core.bmp", core),
+        ("assets/plain.jpg", jpeg.clone()),
+        ("assets/filled.jpg", filled),
+        ("assets/progressive.jpg", progressive),
+        ("assets/sample.gif", gif),
+        ("assets/sample.webp", webp),
+    ];
+    for (name, bytes) in &images {
+        fs::write(root.join(name), bytes).unwrap();
+    }
+
+    let template_path = root.join("template.json");
+    let mut wire = read(&template_path);
+    let chart = chart();
+    let legacy = json!([
+        chart["page"],
+        chart["source"],
+        chart["title"],
+        chart["outputs"],
+        chart["type"],
+        chart["scatter_x_output"],
+        chart["scatter"],
+        chart["line"],
+        chart["marker_styles"],
+        chart["series_colors"],
+        chart["show_legend"],
+        chart["legend_position"],
+        chart["image_background"],
+        chart["show_all_raw_data"],
+        chart["zoom"],
+        chart["x_axis"],
+        chart["y_axis"],
+        chart["combo"],
+        chart["histogram"],
+        chart["box_plot"],
+    ]);
+    wire["output_views"]["charts"] = json!([legacy, chart]);
+    write(&template_path, &wire);
+
+    let manifest_path = root.join("manifest.json");
+    let mut manifest = read(&manifest_path);
+    manifest["cover"] = json!("assets/top.bmp");
+    write(&manifest_path, &manifest);
+    let document_path = root.join("document.json");
+    let mut document = read(&document_path);
+    document["components"][2]["content"]["props"]["asset"] = json!("assets/core.bmp");
+    document["components"][11]["content"]["props"]["expected_image"] = json!("assets/filled.jpg");
+    let canvas = &mut document["components"][12]["content"]["props"];
+    canvas["background"]["asset"] = json!("assets/progressive.jpg");
+    canvas["objects"][5]["shape"]["props"]["asset"] = json!("assets/bottom.bmp");
+    let components = document["components"].as_array_mut().unwrap();
+    for (id, asset) in [
+        ("jpeg", "assets/plain.jpg"),
+        ("gif", "assets/sample.gif"),
+        ("webp", "assets/sample.webp"),
+    ] {
+        components.push(component(
+            id,
+            "image",
+            json!({"asset":asset,"preserve_aspect":true,"alignment":"center"}),
+        ));
+    }
+    write(&document_path, &document);
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(report.valid(), "{report:?}");
+    }
+
+    // The shared validator is exercised through the real engineering CLI,
+    // without duplicating every format case at the process boundary.
+    let cli = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let archive = dir.path().join("compatible.example");
+    let unpacked = dir.path().join("unpacked");
+    let exported = dir.path().join("exported.json");
+    let imported = dir.path().join("imported");
+    let source = root.to_str().unwrap();
+    let archive_arg = archive.to_str().unwrap();
+    for args in [
+        vec![
+            "example",
+            "init",
+            imported.to_str().unwrap(),
+            "--id",
+            "legacy",
+            "--title",
+            "Legacy",
+            "--template",
+            template_path.to_str().unwrap(),
+        ],
+        vec!["example", "validate", source, "--strict", "--json"],
+        vec!["example", "pack", source, archive_arg, "--strict"],
+        vec!["example", "inspect", archive_arg],
+        vec!["example", "unpack", archive_arg, unpacked.to_str().unwrap()],
+        vec![
+            "example",
+            "extract-template",
+            archive_arg,
+            exported.to_str().unwrap(),
+        ],
+    ] {
+        let output = cli(&args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+    assert_eq!(
+        fs::read(unpacked.join("template.json")).unwrap(),
+        fs::read(&template_path).unwrap()
+    );
+    for (name, bytes) in &images {
+        assert_eq!(fs::read(unpacked.join(name)).unwrap(), *bytes);
+    }
+    let expected = Template::from_json_str(&wire.to_string()).unwrap();
+    for path in [imported.join("template.json"), exported] {
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(Template::from_json_str(&text).unwrap(), expected);
+    }
+
+    let sof = jpeg
+        .windows(2)
+        .position(|pair| pair == [0xff, 0xc0])
+        .unwrap();
+    let mut zero_bmp = bmp.clone();
+    zero_bmp[18..22].copy_from_slice(&0_i32.to_le_bytes());
+    let mut negative_bmp = bmp.clone();
+    negative_bmp[18..22].copy_from_slice(&(-1_i32).to_le_bytes());
+    let mut large_bmp = bmp.clone();
+    large_bmp[22..26].copy_from_slice(&i32::MIN.to_le_bytes());
+    let mut bad_length = jpeg.clone();
+    bad_length[4..6].copy_from_slice(&1_u16.to_be_bytes());
+    let mut large_jpeg = jpeg.clone();
+    large_jpeg[sof + 5..sof + 7].copy_from_slice(&4000_u16.to_be_bytes());
+    large_jpeg[sof + 7..sof + 9].copy_from_slice(&4001_u16.to_be_bytes());
+    for (name, bytes) in [
+        ("assets/bad.bmp", bmp[..25].to_vec()),
+        ("assets/bad.bmp", zero_bmp),
+        ("assets/bad.bmp", negative_bmp),
+        ("assets/bad.bmp", large_bmp),
+        ("assets/bad.jpg", jpeg[..sof + 6].to_vec()),
+        ("assets/bad.jpg", bad_length),
+        ("assets/bad.jpg", vec![0xff, 0xd8, 0xff, 0xd9]),
+        ("assets/bad.jpg", large_jpeg),
+        ("assets/bad.png", bmp),
+    ] {
+        fs::write(root.join(name), bytes).unwrap();
+        manifest["cover"] = json!(name);
+        write(&manifest_path, &manifest);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert!(!report.valid(), "{name}: {report:?}");
+            assert_eq!(report.diagnostics[0].code, "invalid-data");
+        }
+    }
+
+    let before = fs::read(&archive).unwrap();
+    let output = cli(&["example", "pack", source, archive_arg, "--overwrite"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert!(!cli(&["example", "inspect", source]).status.success());
+    for (command, name) in [
+        ("unpack", "invalid-directory"),
+        ("extract-template", "invalid-template.json"),
+    ] {
+        let destination = dir.path().join(name);
+        let output = cli(&["example", command, source, destination.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(!destination.exists());
+    }
+
+    // A malformed image used solely as an opaque attachment is not decoded.
+    manifest["cover"] = json!("assets/top.bmp");
+    write(&manifest_path, &manifest);
+    document["components"][6]["content"]["props"]["file"] = json!("assets/bad.bmp");
+    write(&document_path, &document);
+    assert!(example::validate(&root, Mode::Strict).valid());
+
+    // The byte limit still applies before the header probe.
+    let oversized = fs::File::create(root.join("assets/oversized.bmp")).unwrap();
+    oversized.set_len(20 * 1024 * 1024 + 1).unwrap();
+    drop(oversized);
+    manifest["cover"] = json!("assets/oversized.bmp");
+    write(&manifest_path, &manifest);
+    let report = example::validate(&root, Mode::Strict);
+    assert!(!report.valid(), "{report:?}");
+    assert_eq!(report.diagnostics[0].code, "invalid-data");
+}
+
 #[test]
 fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
     let dir = tempfile::tempdir().unwrap();
