@@ -56,7 +56,9 @@ encryption, data descriptors, archive comment, preamble, appended data, overlapp
 entries or special/link entries. General purpose flags are restricted to UTF-8
 and ordinary Deflate options. Only ordinary timestamp extra fields (0x5455 and
 0x000a) are allowed; paths are ASCII regardless of the encoding flag. Directory
-entries, if present, must have zero size and CRC. Original raw central entries
+entries, if present, must have zero uncompressed size and CRC. Stored directory
+entries have zero compressed size; Deflate directory entries must decode to
+zero bytes through the bounded CRC-checked reader. Original raw central entries
 are scanned with rawzip before extraction; exact names, sizes, flags, methods,
 CRC and local headers must agree. Actual decompression is bounded and CRC-checked
 by zip. Both parsers operate on a private copy of the same source bytes.

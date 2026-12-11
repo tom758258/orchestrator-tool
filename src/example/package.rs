@@ -491,7 +491,10 @@ fn preflight(file: &mut File) -> Result<Vec<Entry>> {
             )
             || (method == CompressionMethod::STORE
                 && (flags & 0x06 != 0 || entry.compressed_size_hint() != size))
-            || (directory && (size != 0 || entry.compressed_size_hint() != 0 || entry.crc32() != 0))
+            || (directory && (size != 0 || entry.crc32() != 0))
+            || (directory
+                && method == CompressionMethod::DEFLATE
+                && entry.compressed_size_hint() == 0)
         {
             return Err(zip_error(
                 "unsupported ZIP flags, entry or compression method",
@@ -577,6 +580,9 @@ fn extract(file: &mut File, destination: &Path) -> Result<()> {
         }
         let path = destination.join(key(&expected.name, expected.directory)?);
         if expected.directory {
+            // Deflate can encode an empty directory with nonzero compressed
+            // bytes. Check its stream and CRC without allowing any payload.
+            copy_bounded(&mut entry, io::sink(), 0, &expected.name)?;
             fs::create_dir_all(path)?;
         } else {
             if let Some(parent) = path.parent() {
@@ -705,6 +711,58 @@ mod tests {
                 .unwrap();
         }
         assert!(namespace.add("assets/extra.bin", false, 1).is_err());
+    }
+
+    #[test]
+    fn explicit_empty_directories_accept_stored_and_deflate() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("source");
+        super::super::init(&root, "demo", "Demo").unwrap();
+
+        for method in [
+            zip::CompressionMethod::Stored,
+            zip::CompressionMethod::Deflated,
+        ] {
+            let mut writer = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+            let options = SimpleFileOptions::default().compression_method(method);
+            // add_directory always uses Stored; use a slash-terminated entry
+            // to exercise a real empty Deflate stream as well.
+            writer.start_file("assets/", options).unwrap();
+            for (name, path) in files(&root).unwrap() {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(&fs::read(path).unwrap()).unwrap();
+            }
+            let bytes = writer.finish().unwrap().into_inner();
+            let mut archive = zip::ZipArchive::new(io::Cursor::new(&bytes)).unwrap();
+            let entry = archive.by_name("assets/").unwrap();
+            assert!(entry.is_dir());
+            assert_eq!(entry.compression(), method);
+            assert_eq!(entry.size(), 0);
+            assert_eq!(entry.crc32(), 0);
+            let data_start = entry.data_start().unwrap() as usize;
+            if method == zip::CompressionMethod::Deflated {
+                assert!(entry.compressed_size() > 0);
+            }
+            drop(entry);
+            drop(archive);
+
+            let source = dir.path().join("directory.example");
+            fs::write(&source, &bytes).unwrap();
+            let example = super::super::Example::open(&source, super::super::Mode::Strict).unwrap();
+            assert!(example.report.valid(), "{:?}", example.report);
+            let output = dir.path().join("unpacked");
+            example.unpack(&output).unwrap();
+            assert!(super::super::validate(&output, super::super::Mode::Strict).valid());
+            fs::remove_dir_all(output).unwrap();
+
+            if method == zip::CompressionMethod::Deflated {
+                let mut corrupt = bytes;
+                corrupt[data_start] = 0xff; // Invalid Deflate block type.
+                fs::write(&source, corrupt).unwrap();
+                assert!(!super::super::validate(&source, super::super::Mode::Normal).valid());
+                assert!(!super::super::validate(&source, super::super::Mode::Strict).valid());
+            }
+        }
     }
 
     #[test]

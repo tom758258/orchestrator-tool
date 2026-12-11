@@ -73,10 +73,13 @@ alive until the last holder releases it. Consumers must not mutate the
 snapshot in place. Future current/draft/history/export/run ownership will use
 the same lease; Stop ACK is not terminal Worker completion. The implementation
 does not connect Run/Stop to this lease or change any Worker cleanup contract.
-Abandoned workspace cleanup only considers recognized entries under the
-program's private workspace root with a valid owner marker and an obtainable
-exclusive process lock. Unknown or locked entries are left alone. No user
-directory is scanned for cleanup.
+On Linux the private workspace root is scoped to the effective UID within
+the selected temporary directory, and must be owned by that UID with no group
+or other permission bits. Windows continues to use the account's temporary
+directory. Abandoned workspace cleanup only considers recognized entries under
+the current private root with a valid owner marker and an obtainable exclusive
+process lock. Unknown or locked entries, other accounts' roots, and the legacy
+unscoped Linux root are left alone. No user directory is scanned for cleanup.
 
 Pack writes a same-directory temporary archive, syncs and fully validates the
 staged bytes before publishing. The default forbids overwrite; explicit

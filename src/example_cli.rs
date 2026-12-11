@@ -124,10 +124,16 @@ impl ExampleArgs {
                 destination,
                 strict,
                 overwrite,
-            } => Example::open(&source, mode(strict)).and_then(|example| {
-                print_diagnostics(&example.report);
-                example.pack(&destination, overwrite)
-            }),
+            } => match Example::open(&source, mode(strict)) {
+                Ok(example) => {
+                    print_diagnostics(&example.report);
+                    if !example.report.valid() {
+                        return ExitCode::FAILURE;
+                    }
+                    example.pack(&destination, overwrite)
+                }
+                Err(error) => Err(error),
+            },
             ExampleCommand::Unpack {
                 source,
                 destination,

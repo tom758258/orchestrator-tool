@@ -169,7 +169,17 @@ impl Workspace {
 }
 
 fn workspace_base() -> Result<PathBuf> {
-    let base = std::env::temp_dir().join("orchestrator-example-workspaces");
+    workspace_base_in(&std::env::temp_dir())
+}
+
+fn workspace_base_in(temp: &Path) -> Result<PathBuf> {
+    #[cfg(target_os = "linux")]
+    let base = temp.join(format!(
+        "orchestrator-example-workspaces-{}",
+        rustix::process::geteuid().as_raw()
+    ));
+    #[cfg(not(target_os = "linux"))]
+    let base = temp.join("orchestrator-example-workspaces");
     #[cfg(unix)]
     let result = {
         use std::os::unix::fs::DirBuilderExt;
@@ -189,6 +199,18 @@ fn workspace_base() -> Result<PathBuf> {
             "workspace",
             "not a directory",
         ));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::MetadataExt;
+
+        if fs::symlink_metadata(&base)?.uid() != rustix::process::geteuid().as_raw() {
+            return Err(Diagnostic::error(
+                "workspace",
+                "workspace",
+                "workspace directory must belong to the effective user",
+            ));
+        }
     }
     #[cfg(unix)]
     {
@@ -460,6 +482,50 @@ mod tests {
         assert!(unknown.exists());
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn workspace_root_is_private_and_account_scoped() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let temp = tempfile::tempdir().unwrap();
+        let uid = rustix::process::geteuid().as_raw();
+        let other_uid = if uid == 0 { 1 } else { 0 };
+        let legacy = temp.path().join("orchestrator-example-workspaces");
+        let other = temp
+            .path()
+            .join(format!("orchestrator-example-workspaces-{other_uid}"));
+        for root in [&legacy, &other] {
+            let stale = root.join("example-stale");
+            fs::create_dir_all(&stale).unwrap();
+            fs::write(
+                stale.with_extension("owner"),
+                b"orchestrator-example-workspace-v1\n",
+            )
+            .unwrap();
+        }
+
+        let base = workspace_base_in(temp.path()).unwrap();
+        assert_eq!(
+            base,
+            temp.path()
+                .join(format!("orchestrator-example-workspaces-{uid}"))
+        );
+        let metadata = fs::metadata(&base).unwrap();
+        assert_eq!(metadata.uid(), uid);
+        assert_eq!(metadata.mode() & 0o777, 0o700);
+        assert_eq!(workspace_base_in(temp.path()).unwrap(), base);
+        cleanup_abandoned(&base).unwrap();
+        assert!(legacy.join("example-stale").is_dir());
+        assert!(other.join("example-stale").is_dir());
+
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(workspace_base_in(temp.path()).is_err());
+        fs::remove_dir(&base).unwrap();
+        std::os::unix::fs::symlink(&legacy, &base).unwrap();
+        assert!(workspace_base_in(temp.path()).is_err());
+        assert!(legacy.join("example-stale").is_dir());
+    }
+
     // Use a real child process and the production Workspace owner rather
     // than treating a synthetic unlocked marker as proof of crash recovery.
     #[test]
@@ -484,7 +550,7 @@ mod tests {
 
         let isolated = tempfile::tempdir().unwrap();
         let ready = isolated.path().join("ready");
-        let base = isolated.path().join("orchestrator-example-workspaces");
+        let base = workspace_base_in(isolated.path()).unwrap();
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--ignored",
