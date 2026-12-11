@@ -93,8 +93,8 @@ fn windows_publish_directory(file: &File, destination: &Path) -> Result<()> {
     let name_bytes = u32::try_from(wide.len() * size_of::<u16>())
         .map_err(|_| unsafe_path(destination, "destination path too long"))?;
     let size = size_of::<FILE_RENAME_INFO>() + name_bytes as usize;
-    let buffer_size = u32::try_from(size)
-        .map_err(|_| unsafe_path(destination, "destination path too long"))?;
+    let buffer_size =
+        u32::try_from(size).map_err(|_| unsafe_path(destination, "destination path too long"))?;
     let mut buffer = vec![0usize; size.div_ceil(size_of::<usize>())];
     let info = buffer.as_mut_ptr().cast::<FILE_RENAME_INFO>();
     // SAFETY: the zeroed, pointer-aligned buffer is large enough for the
@@ -538,7 +538,10 @@ mod tests {
         let staging = Staging::new_for_publish(&parent, ".example-test-").unwrap();
         fs::write(staging.directory().path().join("data"), b"approved").unwrap();
         staging.publish(&parent, OsStr::new("published")).unwrap();
-        assert_eq!(fs::read(private.join("published/data")).unwrap(), b"approved");
+        assert_eq!(
+            fs::read(private.join("published/data")).unwrap(),
+            b"approved"
+        );
     }
 
     #[test]

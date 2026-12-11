@@ -476,7 +476,10 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let fg_left = &steps[0]["steps"][0]["then_steps"][0]["arguments"]["path"];
     let fg_right = &steps[0]["steps"][0]["else_steps"][0]["steps"][0]["arguments"]["path"];
     let bg_right = &steps[1]["steps"][0]["operation"]["arguments"]["path"];
-    assert_eq!(fs::read(fg_left.as_str().unwrap()).unwrap(), [0, 1, 254, 255, 10]);
+    assert_eq!(
+        fs::read(fg_left.as_str().unwrap()).unwrap(),
+        [0, 1, 254, 255, 10]
+    );
     assert_eq!(fs::read(fg_right.as_str().unwrap()).unwrap(), [42, 43]);
     assert_eq!(fs::read(bg_right.as_str().unwrap()).unwrap(), [42, 43]);
     assert_ne!(fg_left, fg_right);
@@ -501,7 +504,11 @@ fn shared_output_parent_rejects_publication_without_touching_existing_files() {
     assert!(example.pack(&archive, true).is_err());
     assert_eq!(fs::read(&archive).unwrap(), before);
     assert!(example.unpack(&output.join("unpacked")).is_err());
-    assert!(example.extract_template(&output.join("standalone.json")).is_err());
+    assert!(
+        example
+            .extract_template(&output.join("standalone.json"))
+            .is_err()
+    );
     assert!(example::init(&output.join("new-source"), "demo", "Demo").is_err());
     assert_eq!(fs::read_dir(&output).unwrap().count(), 1);
     fs::set_permissions(&output, fs::Permissions::from_mode(0o700)).unwrap();
