@@ -158,6 +158,8 @@ struct HistogramSettings {
 #[serde(deny_unknown_fields)]
 struct SavedChart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     page: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<crate::background::BackgroundChartSource>,
@@ -991,8 +993,16 @@ fn validate_output_views(
         Ok(())
     }
 
+    let mut chart_ids = std::collections::HashSet::new();
     for (index, chart) in output_views.charts.iter().enumerate() {
         let number = index + 1;
+        if let Some(id) = &chart.id
+            && (id.len() > 128 || StepId::new(id).is_err() || !chart_ids.insert(id))
+        {
+            return Err(TemplateError::OutputViews(format!(
+                "chart {number} has an invalid or duplicate persistent ID {id:?}"
+            )));
+        }
         if let Some(source) = &chart.source {
             let background = backgrounds
                 .iter()
@@ -2568,6 +2578,25 @@ mod tests {
             ]},
             "output_views": {"charts": [saved_chart_wire("line", vec!["Voltage"])]}
         })
+    }
+
+    #[test]
+    fn saved_chart_persistent_id_is_optional_unique_and_preserved() {
+        let mut wire = chart_template_wire();
+        let old = Template::from_json_str(&wire.to_string()).unwrap();
+        let saved: Value = serde_json::from_str(&old.to_json_string().unwrap()).unwrap();
+        assert!(saved["output_views"]["charts"][0].get("id").is_none());
+
+        wire["output_views"]["charts"][0]["id"] = json!("chart-stable-1");
+        let new = Template::from_json_str(&wire.to_string()).unwrap();
+        let saved: Value = serde_json::from_str(&new.to_json_string().unwrap()).unwrap();
+        assert_eq!(saved["output_views"]["charts"][0]["id"], "chart-stable-1");
+
+        let duplicate = wire["output_views"]["charts"][0].clone();
+        wire["output_views"]["charts"].as_array_mut().unwrap().push(duplicate);
+        assert!(Template::from_json_str(&wire.to_string()).is_err());
+        wire["output_views"]["charts"][1]["id"] = json!("../bad");
+        assert!(Template::from_json_str(&wire.to_string()).is_err());
     }
 
     #[test]

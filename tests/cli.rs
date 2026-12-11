@@ -208,3 +208,35 @@ fn tools_inspect_reports_non_zero_probe() {
         "combined: {combined}"
     );
 }
+
+#[test]
+fn example_cli_round_trip_and_json_error_status() {
+    let test_dir = TestDir::new();
+    let source = test_dir.path().join("example");
+    let archive = test_dir.path().join("test.example");
+    let unpacked = test_dir.path().join("unpacked");
+    let standalone = test_dir.path().join("template.json");
+    let source = source.to_str().unwrap();
+    let archive = archive.to_str().unwrap();
+    let unpacked = unpacked.to_str().unwrap();
+    let standalone = standalone.to_str().unwrap();
+    let output = run_cli(&["example", "init", source, "--id", "demo", "--title", "Demo"]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run_cli(&["example", "validate", source, "--strict", "--json"]);
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["valid"], true);
+    assert!(run_cli(&["example", "pack", source, archive, "--strict"]).status.success());
+    assert!(run_cli(&["example", "inspect", archive]).status.success());
+    assert!(run_cli(&["example", "unpack", archive, unpacked]).status.success());
+    assert!(run_cli(&["example", "extract-template", archive, standalone]).status.success());
+    assert!(run_cli(&["example", "validate", unpacked, "--strict"]).status.success());
+    let bytes = fs::read(archive).unwrap();
+    fs::write(Path::new(source).join("document.json"), b"{}").unwrap();
+    let output = run_cli(&["example", "validate", source, "--json"]);
+    assert!(!output.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["valid"], false);
+    assert!(!run_cli(&["example", "pack", source, archive, "--overwrite"]).status.success());
+    assert_eq!(fs::read(archive).unwrap(), bytes);
+}

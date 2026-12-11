@@ -1,4 +1,5 @@
 mod cli_help;
+mod example_cli;
 
 use std::{
     path::{Path, PathBuf},
@@ -35,6 +36,8 @@ struct Cli {
 enum CliCommand {
     /// Open the bundled offline CLI user guide.
     UserGuide(cli_help::UserGuideArgs),
+    /// Creates, validates and packages Example source directories.
+    Example(example_cli::ExampleArgs),
     /// Checks the orchestrator environment.
     Doctor,
     /// Manages external tools.
@@ -65,6 +68,7 @@ fn dispatch(cli: Cli) -> ExitCode {
 
     match command {
         CliCommand::UserGuide(args) => args.run(),
+        CliCommand::Example(args) => args.run(),
         CliCommand::Doctor => doctor(config.as_deref()),
         CliCommand::Tools {
             command: ToolsCommand::List,

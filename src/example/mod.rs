@@ -1,0 +1,455 @@
+//! Example packages, validation and owned resource snapshots.
+
+mod package;
+mod resources;
+mod validate;
+
+pub mod model;
+
+use std::{
+    fmt, fs, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use serde::Serialize;
+use tempfile::TempDir;
+
+pub use model::{Document, Manifest};
+pub use resources::{import_template_resources, template_resource_sources};
+
+const MAX_FILE: u64 = 100 * 1024 * 1024;
+const MAX_TOTAL: u64 = 500 * 1024 * 1024;
+const MAX_ARCHIVE: u64 = MAX_TOTAL + 16 * 1024 * 1024;
+const MAX_FILES: usize = 1000;
+const MAX_JSON: u64 = 16 * 1024 * 1024;
+const MAX_MANIFEST: u64 = 1024 * 1024;
+const MAX_IMAGE: u64 = 20 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Normal,
+    Strict,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Severity {
+    Error,
+    Warning,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub code: &'static str,
+    pub location: String,
+    pub message: String,
+}
+
+impl Diagnostic {
+    fn error(code: &'static str, location: impl Into<String>, message: impl ToString) -> Self {
+        Self {
+            severity: Severity::Error,
+            code,
+            location: location.into(),
+            message: message.to_string(),
+        }
+    }
+
+    fn warning(code: &'static str, location: impl Into<String>, message: impl ToString) -> Self {
+        Self {
+            severity: Severity::Warning,
+            code,
+            location: location.into(),
+            message: message.to_string(),
+        }
+    }
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} [{}]: {}", self.code, self.location, self.message)
+    }
+}
+
+impl std::error::Error for Diagnostic {}
+
+impl From<io::Error> for Diagnostic {
+    fn from(error: io::Error) -> Self {
+        Self::error("io", "filesystem", error)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Diagnostic>;
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Report {
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Report {
+    pub fn valid(&self) -> bool {
+        !self
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == Severity::Error)
+    }
+
+    pub fn from_error(error: Diagnostic) -> Self {
+        Self {
+            diagnostics: vec![error],
+        }
+    }
+}
+
+/// Cloning a lease keeps the entire immutable package snapshot alive.
+/// The owner of a future run must retain a lease through actual termination,
+/// not merely until a Stop acknowledgement.
+#[derive(Clone, Debug)]
+pub struct Workspace {
+    inner: Arc<WorkspaceInner>,
+}
+
+#[derive(Debug)]
+struct WorkspaceInner {
+    dir: Option<TempDir>,
+    // Keep the lock outside the directory: Windows can refuse deletion of a
+    // directory containing an open file even when the file is shareable.
+    _lock: fs::File,
+    marker_path: PathBuf,
+}
+
+impl Drop for WorkspaceInner {
+    fn drop(&mut self) {
+        if let Some(dir) = self.dir.take()
+            && dir.close().is_ok()
+        {
+            let _ = fs::remove_file(&self.marker_path);
+        }
+    }
+}
+
+impl Workspace {
+    fn new() -> Result<Self> {
+        let base = workspace_base()?;
+        cleanup_abandoned(&base)?;
+        let dir = tempfile::Builder::new().prefix("example-").tempdir_in(base)?;
+        let marker_path = dir.path().with_extension("owner");
+        let mut marker = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&marker_path)?;
+        marker.lock()?;
+        use std::io::Write;
+        marker.write_all(b"orchestrator-example-workspace-v1\n")?;
+        marker.sync_all()?;
+        fs::create_dir(dir.path().join("package"))?;
+        Ok(Self {
+            inner: Arc::new(WorkspaceInner {
+                dir: Some(dir),
+                _lock: marker,
+                marker_path,
+            }),
+        })
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.inner
+            .dir
+            .as_ref()
+            .expect("a leased workspace is alive")
+            .path()
+            .join("package")
+    }
+}
+
+fn workspace_base() -> Result<PathBuf> {
+    let base = std::env::temp_dir().join("orchestrator-example-workspaces");
+    #[cfg(unix)]
+    let result = {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&base)
+    };
+    #[cfg(not(unix))]
+    let result = fs::create_dir(&base);
+    match result {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error.into()),
+    }
+    package::check_no_links(&base)?;
+    if !base.is_dir() {
+        return Err(Diagnostic::error(
+            "workspace",
+            "workspace",
+            "not a directory",
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if fs::metadata(&base)?.permissions().mode() & 0o077 != 0 {
+            return Err(Diagnostic::error(
+                "workspace",
+                "workspace",
+                "workspace directory must be private",
+            ));
+        }
+    }
+    Ok(base)
+}
+
+// Only recognized, unlocked, immediate child workspaces are eligible.
+// An incomplete/unknown marker is never treated as evidence of ownership.
+fn cleanup_abandoned(base: &Path) -> Result<()> {
+    use std::io::Read;
+
+    for entry in fs::read_dir(base)?.take(10_000) {
+        let entry = entry?;
+        let path = entry.path();
+        if !entry.file_name().to_string_lossy().starts_with("example-")
+            || package::check_no_links(&path).is_err()
+            || !path.is_dir()
+        {
+            continue;
+        }
+        let marker_path = path.with_extension("owner");
+        if package::check_no_links(&marker_path).is_err() || !marker_path.is_file() {
+            continue;
+        }
+        let Ok(mut marker) = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&marker_path)
+        else {
+            continue;
+        };
+        if marker.try_lock().is_err() {
+            continue;
+        }
+        let mut contents = Vec::new();
+        if (&mut marker).take(64).read_to_end(&mut contents).is_ok()
+            && contents == b"orchestrator-example-workspace-v1\n"
+        {
+            // Retain the external marker lock while removing the workspace.
+            // Do not remove a marker for a directory that could not be reaped.
+            if fs::remove_dir_all(&path).is_ok() {
+                let _ = fs::remove_file(&marker_path);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A validated snapshot. Keep this owner or its lease alive while consuming
+/// the resolved Template. Public package operations never start a Worker.
+#[derive(Debug)]
+pub struct Example {
+    workspace: Workspace,
+    pub manifest: Manifest,
+    pub document: Document,
+    pub report: Report,
+    template: crate::template::Template,
+}
+
+impl Example {
+    pub fn open(source: &Path, mode: Mode) -> Result<Self> {
+        let workspace = Workspace::new()?;
+        package::snapshot(source, &workspace.path())?;
+        let (manifest, document, template, report) = validate::validate(&workspace.path(), mode)?;
+        Ok(Self {
+            workspace,
+            manifest,
+            document,
+            report,
+            template,
+        })
+    }
+
+    pub fn lease(&self) -> Workspace {
+        self.workspace.clone()
+    }
+
+    pub fn template(&self) -> &crate::template::Template {
+        &self.template
+    }
+
+    fn require_valid(&self) -> Result<()> {
+        if let Some(error) = self
+            .report
+            .diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.severity == Severity::Error)
+        {
+            return Err(error.clone());
+        }
+        Ok(())
+    }
+
+    pub fn pack(&self, destination: &Path, overwrite: bool) -> Result<()> {
+        self.require_valid()?;
+        package::pack(&self.workspace.path(), destination, overwrite)
+    }
+
+    pub fn unpack(&self, destination: &Path) -> Result<()> {
+        self.require_valid()?;
+        package::publish_directory(&self.workspace.path(), destination)
+    }
+
+    pub fn extract_template(&self, destination: &Path) -> Result<()> {
+        self.require_valid()?;
+        resources::extract_template(&self.workspace.path(), destination)
+    }
+}
+
+/// Validate without requiring an external Tool or hardware.
+pub fn validate(source: &Path, mode: Mode) -> Report {
+    match Example::open(source, mode) {
+        Ok(example) => example.report,
+        Err(error) => Report::from_error(error),
+    }
+}
+
+/// Initialize an editable source directory with a valid empty Template.
+pub fn init(destination: &Path, id: &str, title: &str) -> Result<()> {
+    init_from_template(destination, id, title, None, false)
+}
+
+/// Initialize from an explicitly selected standalone Template. The import flag
+/// is required when its known Send File fields name external dependencies.
+pub fn init_from_template(
+    destination: &Path,
+    id: &str,
+    title: &str,
+    source: Option<&Path>,
+    import_resources: bool,
+) -> Result<()> {
+    let workspace = Workspace::new()?;
+    let root = workspace.path();
+    let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
+    let mut manifest = Manifest {
+        version: 1,
+        id: id.to_owned(),
+        title: title.to_owned(),
+        description: String::new(),
+        category: String::new(),
+        tags: Vec::new(),
+        difficulty: model::Difficulty::Beginner,
+        language: "en".into(),
+        author: None,
+        created_at: now.clone(),
+        modified_at: now,
+        cover: None,
+        required_tools: Vec::new(),
+    };
+    let mut document = Document {
+        version: 1,
+        identities: Vec::new(),
+        components: Vec::new(),
+    };
+    let mut template = serde_json::json!({
+        "name": title,
+        "tool_instances": [],
+        "workflow": {
+            "interaction": {
+                "enabled": false,
+                "max_active_command_status": 4096,
+                "buffer": {"enabled": false, "mode": "fifo", "overflow_policy": "fail-run"}
+            },
+            "steps": []
+        }
+    });
+    if let Some(source) = source {
+        package::check_no_links(source)?;
+        let mut bytes = Vec::new();
+        package::copy_bounded(fs::File::open(source)?, &mut bytes, MAX_JSON, "template.json")?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|error| Diagnostic::error("json", "template.json", error))?;
+        let sources = template_resource_sources(text)?;
+        if !sources.is_empty() && !import_resources {
+            return Err(Diagnostic::error(
+                "import-confirmation-required",
+                "template.json",
+                format!(
+                    "confirm import of these local files using --import-resources: {}",
+                    sources.join(", ")
+                ),
+            ));
+        }
+        template = import_template_resources(text, &root)?;
+        manifest.required_tools = validate::required_tools(&template).into_iter().collect();
+        for (kind, prefix, targets) in [
+            (
+                model::IdentityKind::Step,
+                "step",
+                validate::step_ids(&template),
+            ),
+            (
+                model::IdentityKind::Tool,
+                "tool",
+                validate::tool_ids(&template),
+            ),
+        ] {
+            for (index, target) in targets.into_iter().enumerate() {
+                document.identities.push(model::Identity {
+                    id: format!("{prefix}-{}", index + 1),
+                    kind,
+                    target: Some(target),
+                    deleted_target: None,
+                });
+            }
+        }
+    }
+    package::write_json(&root.join("manifest.json"), &manifest)?;
+    package::write_json(&root.join("document.json"), &document)?;
+    package::write_json(&root.join("template.json"), &template)?;
+    let (_, _, _, report) = validate::validate(&root, Mode::Strict)?;
+    if let Some(error) = report
+        .diagnostics
+        .into_iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Error)
+    {
+        return Err(error);
+    }
+    package::publish_directory(&root, destination)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cleanup_requires_recognized_marker_and_exclusive_lock() {
+        let base = tempfile::tempdir().unwrap();
+        let stale = base.path().join("example-stale");
+        let active = base.path().join("example-active");
+        let unknown = base.path().join("example-unknown");
+        for dir in [&stale, &active, &unknown] {
+            fs::create_dir(dir).unwrap();
+            fs::write(dir.join("payload"), b"payload").unwrap();
+        }
+        for dir in [&stale, &active] {
+            fs::write(
+                dir.with_extension("owner"),
+                b"orchestrator-example-workspace-v1\n",
+            )
+            .unwrap();
+        }
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(active.with_extension("owner"))
+            .unwrap();
+        lock.lock().unwrap();
+        cleanup_abandoned(base.path()).unwrap();
+        assert!(!stale.exists());
+        assert!(active.join("payload").is_file());
+        assert!(unknown.join("payload").is_file());
+        drop(lock);
+        cleanup_abandoned(base.path()).unwrap();
+        assert!(!active.exists());
+        assert!(unknown.exists());
+    }
+}

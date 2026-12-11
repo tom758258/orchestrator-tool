@@ -51,7 +51,8 @@ the locked frontend build tooling.
 Rust and npm dependency notices
 -------------------------------
 Core/CLI and Desktop use Rust dependencies including Clap, Serde, chrono,
-csv, rust_decimal, rust_xlsxwriter, TOML, ureq, Tauri and Tauri plugins.
+csv, rust_decimal, rust_xlsxwriter, TOML, ureq, imagesize (MIT), rawzip (MIT), zip (MIT),
+tempfile (MIT OR Apache-2.0), Tauri and Tauri plugins.
 The exact versions and dependency graphs are tracked in Cargo.lock,
 apps/desktop/src-tauri/Cargo.lock and apps/desktop/package-lock.json.
 

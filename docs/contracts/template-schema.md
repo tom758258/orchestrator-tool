@@ -90,6 +90,14 @@ template** is enabled, the Template contains:
       ]
     }
 
+A saved Chart may include an optional string `id` (1–128 characters, the same
+lowercase alphanumeric/hyphen segment syntax as a Step ID). Present IDs must
+be unique within the saved Chart list; a missing or null ID is read as absent
+and omitted on serialization. The ID is persistent identity, not the Desktop
+numeric runtime panel ID. Existing files without an ID remain valid. Desktop
+preserves an explicit ID on load/save; full Example Reference editing and ID
+assignment are separate from this compatibility change.
+
 output_views is optional and is omitted when Chart persistence is not selected.
 An empty charts array is valid and preserves the selected opt-in state. At most
 eight Foreground and Background Charts may be saved in this single list. Each Foreground Chart page must name an Output Page defined by

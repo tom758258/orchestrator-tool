@@ -66,6 +66,11 @@ test('saved chart conversion preserves Chart settings without persisting runtime
   const restored = savedChartsToPanels([saved])[0]
   assert.equal(restored.id, 0)
   assert.deepEqual({ ...restored, id: original.id }, original)
+  const withPersistentId = { ...saved, id: 'chart-stable-1' }
+  const persistent = savedChartsToPanels([withPersistentId])[0]
+  assert.equal(persistent.id, 0)
+  assert.equal(persistent.persistentId, 'chart-stable-1')
+  assert.deepEqual(chartPanelToSavedChart(persistent), withPersistentId)
 })
 
 test('persisted panels allocate a fresh ID after remount and removal', () => {

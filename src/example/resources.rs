@@ -1,0 +1,277 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::{self, File},
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+use serde_json::Value;
+
+use crate::{adapters::serial::send_file_path_errors, template::Template};
+
+use super::{Diagnostic, MAX_FILE, MAX_TOTAL, Result, package};
+
+fn resource_error(location: &str, message: impl ToString) -> Diagnostic {
+    Diagnostic::error("resource", location, message)
+}
+
+pub(super) fn template_from_text(text: &str) -> Result<Template> {
+    Template::from_json_str(text)
+        .map_err(|error| Diagnostic::error("template", "template.json", error))
+}
+
+pub(super) fn template_wire(text: &str) -> Result<Value> {
+    // Validate the original wire before a Value round trip can discard
+    // duplicate or otherwise invalid structural fields.
+    template_from_text(text)?;
+    serde_json::from_str(text).map_err(|error| Diagnostic::error("json", "template.json", error))
+}
+
+// Only known execution fields. In particular, arbitrary JSON strings and
+// Scopes output paths are not interpreted as input dependencies.
+fn visit_paths(
+    wire: &mut Value,
+    mut visit: impl FnMut(&str, &mut Value) -> Result<()>,
+) -> Result<()> {
+    let serial_targets: BTreeSet<String> = wire["tool_instances"]
+        .as_array()
+        .ok_or_else(|| resource_error("template.json", "missing tool_instances"))?
+        .iter()
+        .filter(|instance| instance["tool"] == "serial")
+        .filter_map(|instance| instance["id"].as_str().map(str::to_owned))
+        .collect();
+
+    fn steps(
+        nodes: &mut Value,
+        serial_targets: &BTreeSet<String>,
+        visit: &mut impl FnMut(&str, &mut Value) -> Result<()>,
+    ) -> Result<()> {
+        let nodes = nodes
+            .as_array_mut()
+            .ok_or_else(|| resource_error("template.json", "invalid steps"))?;
+        for step in nodes {
+            let id = step["id"].as_str().unwrap_or("").to_owned();
+            let location = format!("template.json/step/{id}");
+            match step["type"].as_str() {
+                Some("tool-action")
+                    if step["action"] == "send-file"
+                        && step["target"]
+                            .as_str()
+                            .is_some_and(|target| serial_targets.contains(target)) =>
+                {
+                    visit(&location, &mut step["arguments"]["path"])?;
+                }
+                Some("bg-interaction")
+                    if step["operation"]["kind"] == "command"
+                        && step["operation"]["command"] == "serial-send-file" =>
+                {
+                    visit(&location, &mut step["operation"]["arguments"]["path"])?;
+                }
+                Some("for" | "while") => steps(&mut step["steps"], serial_targets, visit)?,
+                Some("if") => {
+                    steps(&mut step["then_steps"], serial_targets, visit)?;
+                    steps(&mut step["else_steps"], serial_targets, visit)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    steps(&mut wire["workflow"]["steps"], &serial_targets, &mut visit)
+}
+
+pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
+    package::key(key, false)?;
+    if !key.starts_with("assets/") && !key.starts_with("resources/") {
+        return Err(resource_error(key, "expected assets/ or resources/ reference"));
+    }
+    let path = root.join(key);
+    package::check_no_links(&path).map_err(|error| resource_error(key, error))?;
+    let canonical = fs::canonicalize(&path).map_err(|error| resource_error(key, error))?;
+    let canonical_root = fs::canonicalize(root)?;
+    if !canonical.starts_with(canonical_root) || !File::open(&path)?.metadata()?.is_file() {
+        return Err(resource_error(key, "not a contained regular file"));
+    }
+    Ok(canonical)
+}
+
+fn worker_path(root: &Path, key: &str) -> Result<String> {
+    if !key.starts_with("resources/") {
+        return Err(resource_error(key, "Send File must reference resources/"));
+    }
+    let canonical = package_path(root, key)?;
+    if fs::metadata(&canonical)?.len() == 0 {
+        return Err(resource_error(key, "Send File resource is empty"));
+    }
+
+    #[cfg(windows)]
+    let candidate = {
+        use std::path::{Component, Prefix};
+        let mut components = canonical.components();
+        let Some(Component::Prefix(prefix)) = components.next() else {
+            return Err(resource_error(key, "missing drive prefix"));
+        };
+        let (Prefix::Disk(drive) | Prefix::VerbatimDisk(drive)) = prefix.kind() else {
+            return Err(resource_error(key, "resource must be drive-local"));
+        };
+        let mut path = PathBuf::from(format!("{}:\\", char::from(drive)));
+        for component in components {
+            match component {
+                Component::RootDir => {}
+                Component::Normal(name) => path.push(name),
+                _ => return Err(resource_error(key, "invalid Worker path")),
+            }
+        }
+        path
+    };
+    #[cfg(not(windows))]
+    let candidate = canonical.clone();
+
+    // Removing a Windows extended prefix alone does not establish safety.
+    // Recheck both the candidate namespace and the resolved destination.
+    package::check_no_links(&candidate)?;
+    if fs::canonicalize(&candidate)? != canonical {
+        return Err(resource_error(key, "Worker path resolves to another file"));
+    }
+    let value = candidate
+        .to_str()
+        .ok_or_else(|| resource_error(key, "Worker path must be UTF-8"))?;
+    if !candidate.is_absolute() || value.starts_with("\\\\") {
+        return Err(resource_error(key, "Worker path must be absolute and local"));
+    }
+    Ok(value.to_owned())
+}
+
+pub(super) fn resolve(root: &Path, wire: &Value) -> Result<(Template, BTreeSet<String>)> {
+    let mut wire = wire.clone();
+    let mut used = BTreeSet::new();
+    visit_paths(&mut wire, |location, value| {
+        let key = value
+            .as_str()
+            .ok_or_else(|| resource_error(location, "Send File path must be a string"))?
+            .to_owned();
+        let path = worker_path(root, &key).map_err(|error| resource_error(location, error))?;
+        used.insert(key);
+        *value = Value::String(path);
+        Ok(())
+    })?;
+    let template = template_from_text(&wire.to_string())?;
+    let errors = send_file_path_errors(&template);
+    if !errors.is_empty() {
+        return Err(resource_error("template.json", errors.join("; ")));
+    }
+    Ok((template, used))
+}
+
+/// List only the explicitly supported Send File dependencies of a standalone
+/// Template. The caller can present this list before confirming an import.
+pub fn template_resource_sources(template_json: &str) -> Result<Vec<String>> {
+    let mut wire = template_wire(template_json)?;
+    let mut sources = BTreeSet::new();
+    visit_paths(&mut wire, |location, value| {
+        let path = value
+            .as_str()
+            .ok_or_else(|| resource_error(location, "Send File path must be a string"))?;
+        sources.insert(path.to_owned());
+        Ok(())
+    })?;
+    Ok(sources.into_iter().collect())
+}
+
+/// Import approved local file dependencies into a new, caller-owned package
+/// directory. A failed import removes only the newly created resources folder.
+pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Value> {
+    let mut wire = template_wire(template_json)?;
+    let sources = template_resource_sources(template_json)?;
+    if sources.is_empty() {
+        return Ok(wire);
+    }
+    package::check_no_links(root)?;
+    let resource_dir = root.join("resources");
+    fs::create_dir(&resource_dir)?;
+    let result = (|| {
+        let mut mapping = BTreeMap::new();
+        let mut total = 0;
+        for (index, source) in sources.iter().enumerate() {
+            let path = Path::new(source);
+            if !path.is_absolute() || source.starts_with("\\\\") {
+                return Err(resource_error(source, "Send File requires a local absolute path"));
+            }
+            if index >= super::MAX_FILES - 4 {
+                return Err(resource_error(source, "too many resources"));
+            }
+            let basename = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("resource");
+            let portable: String = basename
+                .chars()
+                .take(60)
+                .map(|character| {
+                    if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+                        character
+                    } else {
+                        '_'
+                    }
+                })
+                .collect();
+            let key = format!("resources/file-{:04}-{}", index + 1, portable.trim_end_matches('.'));
+            let destination = root.join(&key);
+            package::copy_file(path, &destination, MAX_FILE.min(MAX_TOTAL - total))?;
+            let size = fs::metadata(destination)?.len();
+            if size == 0 {
+                return Err(resource_error(source, "Send File resource is empty"));
+            }
+            total += size;
+            mapping.insert(source.clone(), key);
+        }
+        visit_paths(&mut wire, |location, value| {
+            let key = value
+                .as_str()
+                .and_then(|source| mapping.get(source))
+                .ok_or_else(|| resource_error(location, "missing approved import"))?;
+            *value = Value::String(key.clone());
+            Ok(())
+        })?;
+        resolve(root, &wire)?;
+        Ok(wire)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(resource_dir);
+    }
+    result
+}
+
+pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
+    let parent = package::destination_parent(destination)?;
+    let wire: Value = package::read_json(&root.join("template.json"))?;
+    let (_, used) = resolve(root, &wire)?;
+    // Unique new permanent resource directory. No existing resource is ever
+    // replaced. The JSON file is the transaction's commit point.
+    let resource_dir = tempfile::Builder::new()
+        .prefix("example-resources-")
+        .tempdir_in(&parent)?;
+    for key in &used {
+        package::copy_file(
+            &package_path(root, key)?,
+            &resource_dir.path().join(key),
+            MAX_FILE,
+        )?;
+    }
+    let (template, _) = resolve(resource_dir.path(), &wire)?;
+    let json = template
+        .to_json_string()
+        .map_err(|error| Diagnostic::error("template", "template.json", error))?;
+    let mut staging = tempfile::NamedTempFile::new_in(parent)?;
+    staging.write_all(json.as_bytes())?;
+    staging.write_all(b"\n")?;
+    staging.as_file().sync_all()?;
+    staging
+        .persist_noclobber(destination)
+        .map_err(|error| error.error)?;
+    if !used.is_empty() {
+        let _ = resource_dir.keep();
+    }
+    Ok(())
+}
