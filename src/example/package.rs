@@ -187,21 +187,6 @@ pub(super) fn copy_bounded(
     Ok(size)
 }
 
-pub(super) fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let name = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("");
-    let mut bytes = Vec::new();
-    copy_bounded(
-        safe_io::open_regular(path)?,
-        &mut bytes,
-        file_limit(name),
-        name,
-    )?;
-    serde_json::from_slice(&bytes).map_err(|error| Diagnostic::error("json", name, error))
-}
-
 // Serde accepts positional arrays for named structs and tagged enums as well
 // as objects. The Example wire contract only permits the object form. Compare
 // the original container shapes to the typed model's serialized representation;

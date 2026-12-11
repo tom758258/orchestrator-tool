@@ -640,6 +640,23 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
         fs::write(&resource, bytes).unwrap();
     }
 
+    // Exercise the same nested FG/BG paths through a positional Template
+    // representation, without changing the original import/negative cases.
+    let mut alternate = packaged.clone();
+    for instance in alternate["tool_instances"].as_array_mut().unwrap() {
+        *instance = json!([
+            instance["id"],
+            instance["display_name"],
+            instance["tool"],
+            instance["setup"]
+        ]);
+    }
+    alternate["workflow"] = json!([
+        alternate["workflow"]["interaction"],
+        alternate["workflow"]["steps"]
+    ]);
+    write(&packaged_path, &alternate);
+
     let loaded = Example::open(&root, Mode::Strict).unwrap();
     assert!(loaded.report.valid(), "{:?}", loaded.report);
     assert!(send_file_path_errors(loaded.template()).is_empty());
@@ -691,6 +708,170 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     assert_eq!(fs::read(bg_right.as_str().unwrap()).unwrap(), [42, 43]);
     assert_ne!(fg_left, fg_right);
     assert_eq!(fg_right, bg_right);
+}
+
+#[test]
+fn example_uses_parsed_template_for_dependencies_and_identities() {
+    fn positional(value: &Value, fields: &[&str]) -> Value {
+        Value::Array(fields.iter().map(|field| value[*field].clone()).collect())
+    }
+
+    fn alternate_wire(mut wire: Value) -> Value {
+        wire["tool_instances"][0] = positional(
+            &wire["tool_instances"][0],
+            &["id", "display_name", "tool", "setup"],
+        );
+        wire["workflow"] = positional(&wire["workflow"], &["interaction", "steps"]);
+        wire["output_views"]["charts"][0] = positional(
+            &wire["output_views"]["charts"][0],
+            &[
+                "id",
+                "page",
+                "source",
+                "title",
+                "outputs",
+                "type",
+                "scatter_x_output",
+                "scatter",
+                "line",
+                "marker_styles",
+                "series_colors",
+                "show_legend",
+                "legend_position",
+                "image_background",
+                "show_all_raw_data",
+                "zoom",
+                "x_axis",
+                "y_axis",
+                "combo",
+                "histogram",
+                "box_plot",
+            ],
+        );
+        wire["output_views"] = positional(&wire["output_views"], &["charts"]);
+        wire
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("command.bin");
+    let payload = [0, 1, 254, 255, 10];
+    fs::write(&original, payload).unwrap();
+    let mut wire = template();
+    wire["workflow"]["steps"].as_array_mut().unwrap().push(json!({
+        "type":"tool-action","id":"send","target":"serial","action":"send-file",
+        "arguments":{"path":original}
+    }));
+    wire["output_views"] = json!({"charts":[chart()]});
+
+    // The ordinary parser accepts positional named structs. Test a single
+    // alternate Tool representation before combining the affected shapes.
+    let expected = Template::from_json_str(&wire.to_string()).unwrap();
+    let mut tool_only = wire.clone();
+    tool_only["tool_instances"][0] = positional(
+        &wire["tool_instances"][0],
+        &["id", "display_name", "tool", "setup"],
+    );
+    let alternate = alternate_wire(wire);
+    let input = dir.path().join("input.json");
+    let source = dir.path().join("source");
+    for candidate in [&tool_only, &alternate] {
+        let text = candidate.to_string();
+        assert_eq!(Template::from_json_str(&text).unwrap(), expected);
+        assert_eq!(
+            example::template_resource_sources(&text).unwrap(),
+            vec![original.to_str().unwrap().to_owned()]
+        );
+        write(&input, candidate);
+        let error =
+            example::init_from_template(&source, "demo", "Demo", Some(&input), false).unwrap_err();
+        assert_eq!(error.code, "import-confirmation-required");
+        assert!(error.message.contains(original.to_str().unwrap()));
+        assert!(!source.exists());
+    }
+    example::init_from_template(&source, "demo", "Demo", Some(&input), true).unwrap();
+
+    let manifest = read(&source.join("manifest.json"));
+    assert_eq!(manifest["required_tools"], json!(["serial"]));
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let tool_identity = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|identity| identity["kind"] == "tool" && identity["target"] == "serial")
+        .unwrap()["id"]
+        .clone();
+    document["components"] = json!([
+        component(
+            "tool-ref",
+            "tool-reference",
+            json!({"identity":tool_identity,"fields":["setup"],"note":""}),
+        ),
+        component(
+            "chart-ref",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["settings"],"note":""}),
+        ),
+    ]);
+    write(&document_path, &document);
+    let template_path = source.join("template.json");
+    let packaged = read(&template_path);
+    let key = packaged["workflow"]["steps"][2]["arguments"]["path"]
+        .as_str()
+        .unwrap();
+    assert!(key.starts_with("resources/"));
+    assert_eq!(fs::read(source.join(key)).unwrap(), payload);
+
+    // The same alternate representation in a package must not authorize
+    // access to an external absolute path, even if that file still exists.
+    let mut external = packaged.clone();
+    external["workflow"]["steps"][2]["arguments"]["path"] = json!(original);
+    write(&template_path, &alternate_wire(external));
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&source, mode);
+        assert!(!report.valid(), "{report:?}");
+        assert_eq!(report.diagnostics[0].code, "resource");
+    }
+
+    // Valid package bytes must survive pack/unpack without being rewritten.
+    write(&template_path, &alternate_wire(packaged));
+    let before = fs::read(&template_path).unwrap();
+    fs::remove_file(&original).unwrap();
+    let loaded = Example::open(&source, Mode::Strict).unwrap();
+    assert!(loaded.report.valid(), "{:?}", loaded.report);
+    assert!(send_file_path_errors(loaded.template()).is_empty());
+    let archive = dir.path().join("portable.example");
+    loaded.pack(&archive, false).unwrap();
+    drop(loaded);
+    let loaded = Example::open(&archive, Mode::Strict).unwrap();
+    assert!(loaded.report.valid(), "{:?}", loaded.report);
+    let unpacked = dir.path().join("unpacked");
+    loaded.unpack(&unpacked).unwrap();
+    assert_eq!(fs::read(unpacked.join("template.json")).unwrap(), before);
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+
+    let exported = dir.path().join("standalone.json");
+    loaded.extract_template(&exported).unwrap();
+    drop(loaded);
+    fs::remove_dir_all(source).unwrap();
+    fs::remove_dir_all(unpacked).unwrap();
+    fs::remove_file(archive).unwrap();
+    let standalone = Template::load_from_file(&exported).unwrap();
+    assert!(send_file_path_errors(&standalone).is_empty());
+    let wire = read(&exported);
+    assert_eq!(wire["output_views"]["charts"][0]["id"], "chart-1");
+    let path = Path::new(
+        wire["workflow"]["steps"][2]["arguments"]["path"]
+            .as_str()
+            .unwrap(),
+    );
+    assert!(
+        fs::canonicalize(path)
+            .unwrap()
+            .starts_with(fs::canonicalize(dir.path()).unwrap())
+    );
+    assert_ne!(path, original.as_path());
+    assert_eq!(fs::read(path).unwrap(), payload);
 }
 
 #[cfg(target_os = "linux")]

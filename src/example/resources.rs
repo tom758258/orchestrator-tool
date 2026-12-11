@@ -21,10 +21,28 @@ pub(super) fn template_from_text(text: &str) -> Result<Template> {
 }
 
 pub(super) fn template_wire(text: &str) -> Result<Value> {
-    // Validate the original wire before a Value round trip can discard
-    // duplicate or otherwise invalid structural fields.
-    template_from_text(text)?;
-    serde_json::from_str(text).map_err(|error| Diagnostic::error("json", "template.json", error))
+    // Validate the original wire first (including duplicate fields), then
+    // derive every Example projection from the parsed Template. Serde can
+    // accept positional structs that a raw JSON object walker cannot see.
+    // The existing Template serializer supplies the canonical object shape.
+    let template = template_from_text(text)?;
+    let json = template
+        .to_json_string()
+        .map_err(|error| Diagnostic::error("template", "template.json", error))?;
+    serde_json::from_str(&json).map_err(|error| Diagnostic::error("json", "template.json", error))
+}
+
+pub(super) fn read_template_wire(root: &Path) -> Result<Value> {
+    let name = "template.json";
+    let mut bytes = Vec::new();
+    package::copy_bounded(
+        safe_io::open_regular(&root.join(name))?,
+        &mut bytes,
+        super::MAX_JSON,
+        name,
+    )?;
+    let text = std::str::from_utf8(&bytes).map_err(|error| Diagnostic::error("json", name, error))?;
+    template_wire(text)
 }
 
 // Only known execution fields. In particular, arbitrary JSON strings and
@@ -33,13 +51,21 @@ fn visit_paths(
     wire: &mut Value,
     mut visit: impl FnMut(&str, &mut Value) -> Result<()>,
 ) -> Result<()> {
-    let serial_targets: BTreeSet<String> = wire["tool_instances"]
+    let mut serial_targets = BTreeSet::new();
+    let instances = wire["tool_instances"]
         .as_array()
-        .ok_or_else(|| resource_error("template.json", "missing tool_instances"))?
-        .iter()
-        .filter(|instance| instance["tool"] == "serial")
-        .filter_map(|instance| instance["id"].as_str().map(str::to_owned))
-        .collect();
+        .ok_or_else(|| resource_error("template.json", "missing tool_instances"))?;
+    for instance in instances {
+        let tool = instance["tool"]
+            .as_str()
+            .ok_or_else(|| resource_error("template.json", "missing Tool type"))?;
+        let id = instance["id"]
+            .as_str()
+            .ok_or_else(|| resource_error("template.json", "missing Tool ID"))?;
+        if tool == "serial" {
+            serial_targets.insert(id.to_owned());
+        }
+    }
 
     fn steps(
         nodes: &mut Value,
@@ -59,26 +85,44 @@ fn visit_paths(
                             .as_str()
                             .is_some_and(|target| serial_targets.contains(target)) =>
                 {
-                    visit(&location, &mut step["arguments"]["path"])?;
+                    let path = step
+                        .pointer_mut("/arguments/path")
+                        .ok_or_else(|| resource_error(&location, "missing Send File path"))?;
+                    visit(&location, path)?;
                 }
                 Some("bg-interaction")
                     if step["operation"]["kind"] == "command"
                         && step["operation"]["command"] == "serial-send-file" =>
                 {
-                    visit(&location, &mut step["operation"]["arguments"]["path"])?;
+                    let path = step
+                        .pointer_mut("/operation/arguments/path")
+                        .ok_or_else(|| resource_error(&location, "missing Send File path"))?;
+                    visit(&location, path)?;
                 }
-                Some("for" | "while") => steps(&mut step["steps"], serial_targets, visit)?,
-                Some("if") => {
-                    steps(&mut step["then_steps"], serial_targets, visit)?;
-                    steps(&mut step["else_steps"], serial_targets, visit)?;
+                Some("for" | "while" | "if") => {
+                    let branches: &[&str] = if step["type"] == "if" {
+                        &["then_steps", "else_steps"]
+                    } else {
+                        &["steps"]
+                    };
+                    for branch in branches {
+                        let body = step
+                            .get_mut(*branch)
+                            .ok_or_else(|| resource_error(&location, "missing step body"))?;
+                        steps(body, serial_targets, visit)?;
+                    }
                 }
-                _ => {}
+                Some(_) => {}
+                None => return Err(resource_error(&location, "missing step type")),
             }
         }
         Ok(())
     }
 
-    steps(&mut wire["workflow"]["steps"], &serial_targets, &mut visit)
+    let nodes = wire
+        .pointer_mut("/workflow/steps")
+        .ok_or_else(|| resource_error("template.json/workflow", "missing steps"))?;
+    steps(nodes, &serial_targets, &mut visit)
 }
 
 pub(super) fn package_path(root: &Path, key: &str) -> Result<PathBuf> {
@@ -195,9 +239,12 @@ pub(super) fn resolve(root: &Path, wire: &Value) -> Result<(Template, BTreeSet<S
 /// List only the explicitly supported Send File dependencies of a standalone
 /// Template. The caller can present this list before confirming an import.
 pub fn template_resource_sources(template_json: &str) -> Result<Vec<String>> {
-    let mut wire = template_wire(template_json)?;
+    resource_sources(&mut template_wire(template_json)?)
+}
+
+fn resource_sources(wire: &mut Value) -> Result<Vec<String>> {
     let mut sources = BTreeSet::new();
-    visit_paths(&mut wire, |location, value| {
+    visit_paths(wire, |location, value| {
         let path = value
             .as_str()
             .ok_or_else(|| resource_error(location, "Send File path must be a string"))?;
@@ -235,7 +282,7 @@ fn validate_import_path(source: &str) -> Result<()> {
 /// directory. A failed import removes only the newly created resources folder.
 pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Value> {
     let mut wire = template_wire(template_json)?;
-    let sources = template_resource_sources(template_json)?;
+    let sources = resource_sources(&mut wire)?;
     if sources.is_empty() {
         return Ok(wire);
     }
@@ -302,7 +349,7 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
 pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
     let (parent, name) = safe_io::destination(destination)?;
     let destination = parent.path().join(name);
-    let wire: Value = package::read_json(&root.join("template.json"))?;
+    let wire = read_template_wire(root)?;
     let (_, used) = resolve(root, &wire)?;
     // Unique new permanent resource directory. No existing resource is ever
     // replaced. The JSON file is the transaction's commit point.

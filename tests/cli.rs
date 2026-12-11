@@ -226,6 +226,22 @@ fn example_cli_round_trip_and_json_error_status() {
     assert!(output.status.success(), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["valid"], true);
+    // A positional Workflow accepted by the ordinary Template loader must
+    // not panic in Example commands, and its original bytes are preserved.
+    let template_path = Path::new(source).join("template.json");
+    let mut template: serde_json::Value =
+        serde_json::from_slice(&fs::read(&template_path).unwrap()).unwrap();
+    template["workflow"] = serde_json::json!([
+        template["workflow"]["interaction"],
+        template["workflow"]["steps"]
+    ]);
+    let template_bytes = serde_json::to_vec(&template).unwrap();
+    fs::write(&template_path, &template_bytes).unwrap();
+    let output = run_cli(&["example", "validate", source, "--strict", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["valid"], true);
+
     // A valid unused file warns in both modes; I/O commands must not hide it.
     fs::create_dir(Path::new(source).join("assets")).unwrap();
     fs::write(Path::new(source).join("assets/unused.bin"), b"unused").unwrap();
@@ -248,6 +264,53 @@ fn example_cli_round_trip_and_json_error_status() {
             .status
             .success()
     );
+    assert_eq!(
+        fs::read(Path::new(unpacked).join("template.json")).unwrap(),
+        template_bytes
+    );
+
+    // Invalid Template input must still return JSON diagnostics and never
+    // replace an existing archive or publish a new directory/Template.
+    let text = std::str::from_utf8(&template_bytes).unwrap();
+    let duplicate = format!("{{\"name\":\"duplicate\",{}", text.strip_prefix('{').unwrap());
+    fs::write(&template_path, duplicate).unwrap();
+    for args in [
+        vec!["example", "validate", source, "--json"],
+        vec!["example", "validate", source, "--strict", "--json"],
+    ] {
+        let output = run_cli(&args);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["valid"], false);
+        assert_eq!(report["diagnostics"][0]["code"], "template");
+    }
+    let before = fs::read(archive).unwrap();
+    let output = run_cli(&[
+        "example",
+        "pack",
+        source,
+        archive,
+        "--strict",
+        "--overwrite",
+    ]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(fs::read(archive).unwrap(), before);
+    for (command, name) in [
+        ("unpack", "invalid-unpack"),
+        ("extract-template", "invalid-template.json"),
+    ] {
+        let destination = test_dir.path().join(name);
+        let output = run_cli(&[
+            "example",
+            command,
+            source,
+            destination.to_str().unwrap(),
+        ]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(!destination.exists());
+    }
+    fs::write(&template_path, &template_bytes).unwrap();
+
     // A missing saved Chart is a legitimate unresolved teaching reference:
     // Normal I/O succeeds with a warning, while Strict rejects the same data.
     let document = serde_json::json!({

@@ -563,8 +563,7 @@ pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, T
     let files = package::files(root)?;
     let manifest = package::read_manifest(&root.join("manifest.json"))?;
     let document = package::read_document(&root.join("document.json"))?;
-    let text = fs::read_to_string(root.join("template.json"))?;
-    let wire = resources::template_wire(&text)?;
+    let wire = resources::read_template_wire(root)?;
     check(
         manifest.version == 1,
         "manifest.json/version",

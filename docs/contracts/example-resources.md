@@ -17,9 +17,13 @@ FG/BG steps and both IF branches, FOR and WHILE recursively. Never scan
 arbitrary strings, collect EXEs, or reinterpret output paths.
 Inside the package these fields MUST name resources/... keys; the packaged
 template.json is not a directly executable standalone Template. First validate
-the original Template wire using existing Core, resolve only known fields to
-contained absolute local files, then validate the resolved Template and call the
-existing Serial file preflight. Missing, empty, unreadable or nonlocal resources
+the original Template wire using existing Core. All dependency and identity
+projections use the parsed Template's canonical serialized representation, not
+a second interpretation of raw JSON. This includes permanent Template export.
+Resolve only known fields to contained absolute local files, then validate the
+resolved Template and call the existing Serial file preflight. Pack and Unpack
+preserve the original package JSON bytes; importing a standalone Template
+uses the existing Template serializer's canonical form. Missing, empty, unreadable or nonlocal resources
 fail. General Template/Worker semantics and file-path Binding remain unchanged.
 
 The standalone import API lists source paths before approval. The CLI requires
