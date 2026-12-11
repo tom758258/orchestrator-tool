@@ -274,9 +274,10 @@ fn all_component_types_round_trip_with_original_resource_bytes() {
 }
 
 fn image_bytes(hex: &str) -> Vec<u8> {
-    assert_eq!(hex.len() % 2, 0);
-    hex.as_bytes()
-        .chunks_exact(2)
+    let (pairs, remainder) = hex.as_bytes().as_chunks::<2>();
+    assert!(remainder.is_empty());
+    pairs
+        .iter()
         .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
         .collect()
 }
