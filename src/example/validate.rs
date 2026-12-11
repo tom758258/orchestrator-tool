@@ -413,7 +413,11 @@ impl Context<'_> {
         for object in objects {
             let location = format!("{location}/graphic/{}", object.id);
             *count += 1;
-            check(*count <= MAX_GRAPHICS, &location, "graphic count exceeds limit")?;
+            check(
+                *count <= MAX_GRAPHICS,
+                &location,
+                "graphic count exceeds limit",
+            )?;
             identifier(&object.id, &location)?;
             check(
                 ids.insert(object.id.clone()),
