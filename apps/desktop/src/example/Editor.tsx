@@ -111,6 +111,17 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const pending = useRef<{ image: boolean; target: Position } | null>(null)
 
   const observed = useRef({ session: version.session, through: 0 })
+  const [assetReceipt, setAssetReceipt] = useState(0)
+  function observeTokens(...tokens: number[]) {
+    if (!tokens.length || !same(version, current.current.version)) return
+    observed.current = {
+      session: version.session,
+      through: Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens),
+    }
+    // A failed edit may leave history unchanged and busy updates may batch.
+    // Schedule the existing retain effect for the receipt itself.
+    setAssetReceipt((receipt) => receipt + 1)
+  }
   useEffect(() => {
     const tokens = new Set<number>()
     for (const item of [draft, ...history.past, ...history.future])
@@ -122,7 +133,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       if (!busyRef.current) void invoke('example_retain', { version, through, tokens: [...tokens] }).catch(fail)
     }, 300)
     return () => clearTimeout(id)
-  }, [history, version, busy])
+  }, [history, version, busy, assetReceipt])
 
   async function submit(action: string, request: string = crypto.randomUUID(), close = false) {
     const state = current.current
@@ -288,11 +299,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     setHistoryNow(next)
     setError('')
   }
-  const change: Change = (fn, group) => {
+  const change = (fn: Parameters<Change>[0], group?: string) => {
     try {
       update(edit(historyRef.current, fn, group, composing.current))
+      return true
     } catch (e) {
       fail(e)
+      return false
     }
   }
   function focus(id: string) {
@@ -309,12 +322,14 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     return row ? { parent: row.parent, index: row.index + 1 } : { parent: '', index: rows.length }
   }
   function insert(b: Block, target = insertion(), asset?: [string, Asset]) {
-    change((d) => {
+    const inserted = change((d) => {
       if (asset) d.files[asset[0]] = asset[1]
       place(d, b, target)
     })
-    focus(b.id)
-    setResources(false)
+    if (inserted) {
+      focus(b.id)
+      setResources(false)
+    }
   }
   function insertFile(key: string, image: boolean, asset?: Asset, target?: Position) {
     const b = make(image ? 'image' : 'file-attachment')
@@ -326,7 +341,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     working(true)
     try {
       const key = fileKey(file.name, draft)
-      insertFile(key, image, await upload(file, key, image, version), target)
+      const asset = await upload(file, key, image, version)
+      // Observe even if placement is rejected and no history entry is made.
+      observeTokens(asset.token)
+      insertFile(key, image, asset, target)
     } catch (e) {
       fail(e)
     } finally {
@@ -411,11 +429,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       if (imported) {
         // The clipboard can return handles that this paste does not need.
         // Include them in the next existing retain/cleanup transaction.
-        observed.current = {
-          session: version.session,
-          through: Math.max(observed.current.session === version.session ? observed.current.through : 0,
-            ...Object.values(imported).map((file) => file.token)),
-        }
+        observeTokens(...Object.values(imported).map((file) => file.token))
       }
       change((d) => {
         const remap = new Map<string, string>()
@@ -660,6 +674,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               change={change}
               error={fail}
               working={working}
+              observeToken={observeTokens}
             />
           ) : (
             <DndContext

@@ -404,11 +404,25 @@ impl Editor {
             left -= fs::metadata(path)?.len();
         }
         let mut added = BTreeMap::new();
-        for (i, path) in approved.iter().enumerate() {
+        let mut index = 0;
+        for path in approved {
             resources::validate_import_path(path)?;
             #[cfg(windows)]
             resources::require_local_drive(Path::new(path))?;
-            let key = format!("resources/import-{}-{i}.bin", self.next);
+            // Generated files live directly under resources/. A folded key
+            // can also be occupied by an implicit directory in the package.
+            let key = loop {
+                let key = format!("resources/import-{}-{index}.bin", self.next);
+                index += 1;
+                let prefix = format!("{key}/");
+                let directory_exists = names
+                    .range(prefix.clone()..)
+                    .next()
+                    .is_some_and(|name| name.starts_with(&prefix));
+                if !directory_exists && names.insert(key.clone()) {
+                    break key;
+                }
+            };
             let destination = root.join(&key);
             package::copy_file(Path::new(path), &destination, MAX_FILE.min(left))?;
             left -= fs::metadata(destination)?.len();

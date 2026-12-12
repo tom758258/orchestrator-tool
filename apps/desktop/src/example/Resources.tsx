@@ -14,9 +14,10 @@ type Props = {
   insert: (key: string, image: boolean) => void
   error: (e: unknown) => void
   working: (value: boolean) => void
+  observeToken: (token: number) => void
 }
 export function Resources({
-  running, draft, change, version, insert, error, working, executionReferences, pendingExecutionReferences,
+  running, draft, change, version, insert, error, working, observeToken, executionReferences, pendingExecutionReferences,
 }: Props) {
   const t = useText()
   const [names, setNames] = useState<Record<string, string>>({})
@@ -32,6 +33,7 @@ export function Resources({
     try {
       const key = replace ?? fileKey(file.name, draft)
       const asset = await upload(file, key, isImage(key), version)
+      observeToken(asset.token)
       change((d) => {
         d.files[key] = { ...asset, binding: d.files[key]?.binding ?? null }
       })

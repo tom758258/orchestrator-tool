@@ -1734,6 +1734,60 @@ fn editor_keeps_approved_execution_resources_through_rename_and_export() {
 }
 
 #[test]
+fn editor_imports_execution_dependencies_without_package_key_collisions() {
+    use example::editing::Editor;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("template.json");
+    write(&source, &template());
+    let root = dir.path().join("example");
+    example::init_from_template(&root, "demo", "Demo", Some(&source), false).unwrap();
+    fs::create_dir_all(root.join("resources/import-4-2.bin")).unwrap();
+    let existing = [
+        "resources/import-4-0.bin",
+        "resources/IMPORT-4-1.BIN",
+        "resources/import-4-2.bin/child.bin",
+    ];
+    for (index, key) in existing.iter().enumerate() {
+        fs::write(root.join(key), [index as u8]).unwrap();
+    }
+    let editor = Editor::new(Example::open(&root, Mode::Normal).unwrap()).unwrap();
+    let first = dir.path().join("first.bin");
+    let second = dir.path().join("second.bin");
+    fs::write(&first, b"first").unwrap();
+    fs::write(&second, b"second").unwrap();
+    let mut wire = template();
+    let steps = wire["workflow"]["steps"].as_array_mut().unwrap();
+    for (id, path) in [("send-first", &first), ("send-second", &second)] {
+        steps.push(json!({
+            "type":"tool-action","id":id,"target":"serial",
+            "action":"send-file","arguments":{"path":path}
+        }));
+    }
+    let json = wire.to_string();
+    let approved = editor.pending(&json).unwrap();
+    assert_eq!(approved.len(), 2);
+    let changed = editor
+        .revise(&json, editor.draft().unwrap(), &approved)
+        .unwrap();
+    let archive = dir.path().join("changed.example");
+    changed.current().pack(&archive, false).unwrap();
+    let reopened = Example::open(&archive, Mode::Strict).unwrap();
+    assert!(reopened.report.valid(), "{:?}", reopened.report);
+    let lease = reopened.lease();
+    for (index, key) in existing.iter().enumerate() {
+        assert_eq!(fs::read(lease.path().join(key)).unwrap(), [index as u8]);
+    }
+    let resolved: Value =
+        serde_json::from_str(&reopened.template().to_json_string().unwrap()).unwrap();
+    let steps = resolved["workflow"]["steps"].as_array().unwrap();
+    let path = |index: usize| steps[index]["arguments"]["path"].as_str().unwrap();
+    assert_ne!(path(2), path(3));
+    assert_eq!(fs::read(path(2)).unwrap(), b"first");
+    assert_eq!(fs::read(path(3)).unwrap(), b"second");
+    assert!(send_file_path_errors(reopened.template()).is_empty());
+}
+
+#[test]
 fn editor_retains_tombstones_and_cross_document_files() {
     use example::editing::Editor;
     let dir = tempfile::tempdir().unwrap();

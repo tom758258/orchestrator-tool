@@ -94,14 +94,28 @@ test('reader filters hidden content, numbers headings and searches visible text 
   Object.assign(title.content.props, { text: 'Introduction' })
   Object.assign(secret.content.props, { text: 'Hidden' })
   secret.common = { visible: false }
-  draft.document.components = [title, secret]
+  const code = make('code-block'), attachment = make('file-attachment'), rich = make('rich-text')
+  Object.assign(code.content.props, { language: 'SCPI', text: '*IDN?' })
+  Object.assign(attachment.content.props, { file: 'assets/manual.bin', label: 'Manual' })
+  draft.files['assets/manual.bin'] = { token: 1, size: 3, binding: null }
+  Object.assign(rich.content.props, { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: 'Reference link', style: { link: 'https://example.org/' } }],
+  } }] })
+  draft.document.components = [title, secret, code, attachment, rich]
   render(<Viewer preview view={{ draft, version: s.version }} />)
   fireEvent.click(screen.getByLabelText('Number headings'))
   expect(within(screen.getByRole('navigation')).getByRole('button', { name: '1 Introduction' })).toBeTruthy()
   expect(screen.queryByText(/Hidden/)).toBeNull()
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Intro' } })
-  click('Search')
-  expect(screen.getByText('1 / 1')).toBeTruthy()
+  for (const query of ['Intro', '*IDN?', 'SCPI', 'manual.bin', 'Reference link']) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText('1 / 1')).toBeTruthy()
+  }
+  for (const query of ['Copy', 'Save As', 'Hidden']) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText('0', { exact: true })).toBeTruthy()
+  }
   expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
 })
 test('rich text conversion retains allowed styles and pasted markup cannot embed remote content', () => {
@@ -163,6 +177,59 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
     b.content.type === 'file-attachment' && b.content.props.file === 'assets/1-data.bin',
   )).toBe(true)
 })
+test('failed insertion releases an uploaded file without losing current or copied resources', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  initial.version = { session: 77, revision: 1 }
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: 'assets/keep.bin' })
+  draft.files['assets/keep.bin'] = { token: 1, size: 3, binding: null }
+  let parent = make('column')
+  parent.common = { name: 'Deepest container' }
+  for (let depth = 1; depth < 20; depth++) {
+    const column = make('column')
+    Object.assign(column.content.props, { children: [parent] })
+    parent = column
+  }
+  draft.document.components = [attachment, parent]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let token = 1
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: ++token, size: 3, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Deepest container')
+  const file = new File(['abc'], 'data.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
+  const drop = () => fireEvent.drop(container.querySelector('main')!, { dataTransfer: { files: [file] } })
+  drop()
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('example_retain', {
+    version: initial.version, through: 2, tokens: [1],
+  }))
+  click('Attachment')
+  drop()
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(false))
+  click('Undo')
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  expect(unpack(submitted!).files).toEqual({
+    'assets/keep.bin': { token: 1, size: 3, binding: null },
+    'assets/1-data.bin': { token: 3, size: 3, binding: null },
+  })
+  expect(unpack(submitted!).document.components).toHaveLength(3)
+})
+
 test('reader restores the selected search hit when moving to another window', () => {
   localStorage.removeItem('example-reading-1')
   const s = snapshot(), draft = unpack(s.draft!)

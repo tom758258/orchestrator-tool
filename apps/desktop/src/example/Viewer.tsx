@@ -202,7 +202,7 @@ export function BlockView({
           <div className="ex-code">
             <div className="ex-bar">
               {c.props.language}
-              <button onClick={() => navigator.clipboard.writeText(c.props.text).catch((e) => setError(String(e)))}>
+              <button data-example-search-exclude onClick={() => navigator.clipboard.writeText(c.props.text).catch((e) => setError(String(e)))}>
                 {t('copy')}
               </button>
             </div>
@@ -215,7 +215,7 @@ export function BlockView({
           <div className="ex-bar">
             <strong>{c.props.label}</strong>
             {c.props.file} · {f?.size} B{' '}
-            <button disabled={!f} onClick={() => attachment(view.version, f.token).catch((e) => setError(String(e)))}>
+            <button data-example-search-exclude disabled={!f} onClick={() => attachment(view.version, f.token).catch((e) => setError(String(e)))}>
               {t('saveAs')}
             </button>
           </div>
@@ -405,10 +405,18 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   function matchingNodes() {
     if (!query) return []
     return nodes().filter((n) => {
-      const text = n.querySelector('[data-component]')
-        ? n.querySelector(':scope > .ex-panel > strong')?.textContent
-        : n.textContent
-      return text?.toLowerCase().includes(query.toLowerCase())
+      if (n.querySelector('[data-component]'))
+        return n.querySelector(':scope > .ex-panel > strong')?.textContent?.toLowerCase().includes(query.toLowerCase())
+      // Exclude action labels and operational errors, but keep link buttons
+      // that contain the author's actual rich text.
+      const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => node.parentElement?.closest('[data-example-search-exclude], [role="alert"]')
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+      })
+      let text = ''
+      while (walker.nextNode()) text += walker.currentNode.textContent ?? ''
+      return text.toLowerCase().includes(query.toLowerCase())
     })
   }
   function search(back: boolean) {
