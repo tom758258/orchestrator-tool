@@ -3,7 +3,7 @@ import { test, vi, expect } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import Editor from '../src/example/Editor'
 import { Viewer } from '../src/example/Viewer'
-import { make, unpack, type Snapshot, type Rich } from '../src/example/model'
+import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
 import { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 
@@ -207,4 +207,139 @@ test('allowed pasted CSS becomes typed rich text, while unrelated styles cannot 
   } finally {
     editor.destroy()
   }
+})
+
+test('pasting a copied attachment after rename submits one resource and a new component ID', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: 'assets/a.bin' })
+  draft.document.components = [attachment]
+  draft.files['assets/a.bin'] = { token: 15, size: 3, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Resources')
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
+  click('Resources')
+  click('Paste')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Undo')
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({ 'assets/b.bin': { token: 15, size: 3, binding: null } })
+  expect(result.document.components).toHaveLength(2)
+  expect(result.document.components.map((b) => b.content.props)).toEqual([
+    { file: 'assets/b.bin', label: '' },
+    { file: 'assets/b.bin', label: '' },
+  ])
+  expect(new Set(result.document.components.map((b) => b.id)).size).toBe(2)
+})
+
+test('chapter buttons and contents preserve explicit selection when scrolling cannot move further', () => {
+  localStorage.removeItem('example-reading-1')
+  const s = snapshot(), draft = unpack(s.draft!)
+  draft.document.components = ['One', 'Two', 'Three'].map((text) => {
+    const heading = make('heading')
+    Object.assign(heading.content.props, { text })
+    return heading
+  })
+  const view = { draft, version: s.version }
+  const mounted = render(<Viewer view={view} />)
+  const toc = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  // jsdom has no layout. Model a viewport whose scroll position is clamped.
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true, get: () => 0, set: () => {} })
+  fireEvent.click(toc('One'))
+  expect(toc('One').getAttribute('aria-current')).toBe('true')
+  click('Next chapter')
+  fireEvent.scroll(viewport)
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  click('Next chapter')
+  fireEvent.scroll(viewport)
+  expect(toc('Three').getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Next chapter' }).disabled).toBe(true)
+  click('Previous chapter')
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  mounted.unmount()
+  const restored = render(<Viewer view={view} />)
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  const scroll = restored.container.querySelector<HTMLElement>('.ex-document')!
+  scroll.scrollTop += 100
+  fireEvent.scroll(scroll)
+  expect(toc('Three').getAttribute('aria-current')).toBe('true')
+  restored.unmount()
+  localStorage.removeItem('example-reading-1')
+})
+
+test('image preview requests the renamed key even when the immutable token is unchanged', () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]) }
+    disconnect() {}
+  })
+  vi.mocked(invoke).mockImplementation(() => new Promise<never>(() => {}))
+  const mounted = render(<Viewer preview view={{ draft, version: s.version }} />)
+  expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/a.png' })
+  const renamed = structuredClone(draft)
+  renameAsset(renamed, 'assets/a.png', 'assets/b.png')
+  mounted.rerender(<Viewer preview view={{ draft: renamed, version: s.version }} />)
+  expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/b.png' })
+})
+
+test('pasting a copied image whose resource is now an attachment uses a fresh clipboard token', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard' && (args as { tokens: number[] | null }).tokens === null)
+      return { 15: { token: 16, size: 3, binding: null } }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  render(<Editor initial={initial} />)
+  click('Image')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Delete')
+  click('Resources')
+  fireEvent.change(screen.getByDisplayValue('assets/a.png'), { target: { value: 'assets/a.bin' } })
+  click('Rename')
+  click('Resources')
+  click('Paste')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({
+    'assets/a.bin': { token: 15, size: 3, binding: null },
+    'assets/1-a.png': { token: 16, size: 3, binding: null },
+  })
+  expect(result.document.components).toHaveLength(1)
+  expect(result.document.components[0].id).not.toBe(image.id)
+  expect(result.document.components[0].content.props).toMatchObject({ asset: 'assets/1-a.png' })
 })

@@ -14,6 +14,7 @@ import {
   travel,
   acceptApplied,
   executionFingerprint,
+  pasteAsset,
 } from '../src/example/model.ts'
 
 const empty = () => ({ document: { components: [] }, manifest: {}, files: {} })
@@ -119,4 +120,25 @@ test('applying newly introduced Workflow dependencies cannot restore an obsolete
   assert.notEqual(executionFingerprint(renamed), executionFingerprint(applied))
   assert.equal(acceptApplied(teaching, renamed, applied).past.length, teaching.past.length)
   assert.deepEqual(references(renamed, 'resources/new.bin', undefined, { 42: ['FG / send', 'BG / send2'] }), ['FG / send', 'BG / send2'])
+})
+
+test('clipboard paste reuses renamed tokens and retains replaced bytes without a second execution binding', () => {
+  const d = empty()
+  const original = { token: 15, size: 100, binding: 15 }
+  d.files['resources/a.png'] = original
+  renameAsset(d, 'resources/a.png', 'resources/b.png')
+  assert.equal(pasteAsset(d, 'resources/a.png', original), 'resources/b.png')
+  assert.deepEqual(Object.keys(d.files), ['resources/b.png'])
+  const replaced = { token: 16, size: 120, binding: 15 }
+  d.files['resources/b.png'] = replaced
+  d.files['resources/A.PNG'] = { token: 17, size: 10, binding: null }
+  // The first generated name also conflicts with an existing directory.
+  d.files['assets/1-a.png/child.bin'] = { token: 18, size: 1, binding: null }
+  const key = pasteAsset(d, 'resources/a.png', original)
+  assert.equal(key, 'assets/2-a.png')
+  assert.notEqual(key.toLowerCase(), 'resources/a.png')
+  assert.deepEqual(d.files[key], { ...original, binding: null })
+  assert.deepEqual(d.files['resources/b.png'], replaced)
+  assert.equal(new Set(Object.values(d.files).map((f) => f.token)).size, Object.keys(d.files).length)
+  assert.equal(pasteAsset(d, 'resources/a.png', original), key)
 })

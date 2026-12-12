@@ -1629,7 +1629,8 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
     let original = editor.draft().unwrap();
     let template = editor.current().template().to_json_string().unwrap();
     let pixel = original.files["assets/pixel.png"].token;
-    assert!(editor.preview(pixel).unwrap().starts_with(b"\x89PNG"));
+    let preview = editor.preview(pixel, "assets/pixel.png").unwrap();
+    assert!(preview.starts_with(b"\x89PNG"));
     let mut bad = original.clone();
     bad.files.remove("assets/pixel.png");
     assert!(editor.revise(&template, bad, &[]).is_err());
@@ -1638,6 +1639,15 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
     assert!(editor.import("assets/../escape", &bytes, false).is_err());
     let mut next = original.clone();
     next.manifest.title = "New title".into();
+    // Import original PNG bytes as an attachment, then use a new image key.
+    let renamed = editor.import("assets/pic.bin", &bytes, false).unwrap();
+    let picture = renamed.token;
+    let image_key = "assets/pic.png";
+    assert!(editor.preview(picture, "assets/pic.bin").is_err());
+    assert!(editor.preview(picture, "assets/pic.jpg").is_err());
+    assert!(editor.preview(picture, "assets/../pic.png").is_err());
+    let before = editor.preview(picture, image_key).unwrap();
+    next.files.insert(image_key.into(), renamed);
     let file = editor.import("assets/extra.bin", b"hello", false).unwrap();
     let token = file.token;
     next.files.insert("assets/extra.bin".into(), file);
@@ -1646,8 +1656,17 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
         .as_array_mut()
         .unwrap()
         .push(component("space", "spacer", json!({"size":20})));
+    document["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(component(
+            "renamed-image",
+            "image",
+            json!({"asset":image_key,"preserve_aspect":true,"alignment":"center"}),
+        ));
     next.document = document.to_string();
     let changed = editor.revise(&template, next, &[]).unwrap();
+    assert_eq!(changed.preview(picture, image_key).unwrap(), before);
     assert_eq!(editor.draft().unwrap().document, original.document);
     let output = dir.path().join("edited.example");
     changed.current().pack(&output, false).unwrap();
@@ -1659,8 +1678,14 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
             .as_array()
             .unwrap()
             .len(),
-        editor.current().document.components.len() + 1
+        editor.current().document.components.len() + 2
     );
+    let reopened = Editor::new(loaded).unwrap();
+    let reopened_token = reopened.draft().unwrap().files[image_key].token;
+    assert_eq!(reopened.preview(reopened_token, image_key).unwrap(), before);
+    let image_copy = dir.path().join("picture.png");
+    reopened.save_file(reopened_token, &image_copy).unwrap();
+    assert_eq!(fs::read(image_copy).unwrap(), bytes);
     let saved = dir.path().join("extra.bin");
     changed.save_file(token, &saved).unwrap();
     assert_eq!(fs::read(&saved).unwrap(), b"hello");

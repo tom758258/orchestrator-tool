@@ -16,14 +16,18 @@ import { listen } from '@tauri-apps/api/event'
 import { useText, upload, isImage, getSnapshot, same } from './bridge'
 import {
   acceptApplied,
+  assetKeyForToken,
   children,
   duplicate,
   edit,
+  fileKey,
   find,
   flatten,
+  imageExtension,
   kinds,
   make,
   pack,
+  pasteAsset,
   place,
   start,
   travel,
@@ -39,7 +43,7 @@ import {
 } from './model'
 import { BlockView, Viewer } from './Viewer'
 import { Inspector, Inline, type Change } from './Inspector'
-import { Resources, fileKey } from './Resources'
+import { Resources } from './Resources'
 
 function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
@@ -321,7 +325,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     if (busyRef.current) return
     working(true)
     try {
-      const key = fileKey(file, draft)
+      const key = fileKey(file.name, draft)
       insertFile(key, image, await upload(file, key, image, version), target)
     } catch (e) {
       fail(e)
@@ -388,21 +392,38 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const target = insertion()
     working(true)
     try {
-      const imported = other
+      // A renamed attachment can share a token with an older copied image.
+      // If its current extension no longer represents that image, use a new
+      // token from the existing clipboard lease rather than aliasing a token.
+      const imageKeys = new Set(
+        flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : []),
+      )
+      const needsCopy = new Set(
+        Object.entries(files).filter(([key, file]) => {
+          const existing = assetKeyForToken(historyRef.current.current, file.token)
+          return !other && imageKeys.has(key) && existing !== undefined &&
+            imageExtension(existing) !== imageExtension(key)
+        }).map(([key]) => key),
+      )
+      const imported = other || needsCopy.size
         ? await invoke<Record<string, Asset>>('example_clipboard', { version, tokens: null })
         : null
+      if (imported) {
+        // The clipboard can return handles that this paste does not need.
+        // Include them in the next existing retain/cleanup transaction.
+        observed.current = {
+          session: version.session,
+          through: Math.max(observed.current.session === version.session ? observed.current.through : 0,
+            ...Object.values(imported).map((file) => file.token)),
+        }
+      }
       change((d) => {
         const remap = new Map<string, string>()
         for (const [key, file] of Object.entries(files)) {
-          const source = imported ? imported[file.token] : file
+          const fresh = other || needsCopy.has(key)
+          const source = fresh ? imported?.[file.token] : file
           if (!source || source.size !== file.size) throw Error(t('crossFile'))
-          let name = key
-          if (other || (d.files[key] && d.files[key].token !== source.token)) {
-            if (!other) throw Error(t('crossFile'))
-            name = fileKey(new File([], key.split('/').at(-1)!), d)
-          }
-          d.files[name] = source
-          remap.set(key, name)
+          remap.set(key, pasteAsset(d, key, source, fresh))
         }
         for (const {
           block: { content: c },

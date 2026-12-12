@@ -189,6 +189,44 @@ export function references(d: Draft, key: string, rename?: string, execution?: E
   }
   return refs
 }
+// A file cannot replace a directory, nor can two package paths differ
+// only by case in any shared segment.
+function keyOccupied(d: Draft, key: string) {
+  const parts = key.split('/')
+  return Object.keys(d.files).some((existing) => {
+    const other = existing.split('/')
+    for (let i = 0; i < Math.min(parts.length, other.length); i++) {
+      if (parts[i].toLowerCase() !== other[i].toLowerCase()) return false
+      if (parts[i] !== other[i]) return true
+    }
+    return true
+  })
+}
+export function fileKey(filename: string, draft: Draft) {
+  const name = filename.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(-72)
+  let n = 0,
+    key = ''
+  do {
+    key = 'assets/' + ++n + '-' + name
+  } while (keyOccupied(draft, key))
+  return key
+}
+export function assetKeyForToken(d: Draft, token: number) {
+  return Object.keys(d.files).find((key) => d.files[key].token === token)
+}
+// Clipboard files preserve their bytes, not an obsolete execution binding.
+export function pasteAsset(d: Draft, key: string, source: Asset, newName = false) {
+  const existing = assetKeyForToken(d, source.token)
+  if (existing) return existing
+  const name = newName || keyOccupied(d, key) ? fileKey(key.split('/').at(-1)!, d) : key
+  d.files[name] = { ...source, binding: null }
+  return name
+}
+export function imageExtension(key: string) {
+  const ext = key.split('.').at(-1)?.toLowerCase()
+  return ext === 'jpeg' ? 'jpg' : ext
+}
+
 export function renameAsset(d: Draft, key: string, to: string) {
   if (key === to) return
   if (

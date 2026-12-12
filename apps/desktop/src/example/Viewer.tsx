@@ -12,7 +12,7 @@ import {
   type Version,
 } from './model'
 
-function Picture({ token, version, alt }: { token: number; version: Version; alt: string }) {
+function Picture({ token, version, alt, assetKey }: { token: number; version: Version; alt: string; assetKey: string }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, setSrc] = useState('')
   const [error, setError] = useState('')
@@ -22,7 +22,7 @@ function Picture({ token, version, alt }: { token: number; version: Version; alt
     let url = '',
       closed = false
     const load = () =>
-      invoke<ArrayBuffer>('example_image', { token, version })
+      invoke<ArrayBuffer>('example_image', { token, version, key: assetKey })
         .then((bytes) => {
           if (!closed) {
             url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
@@ -47,7 +47,7 @@ function Picture({ token, version, alt }: { token: number; version: Version; alt
       observer.disconnect()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [token, version.session, version.revision])
+  }, [token, assetKey, version.session, version.revision])
   return <span ref={ref}>{error ? <span role="alert">{error}</span> : src ? <img src={src} alt={alt} /> : alt}</span>
 }
 
@@ -156,7 +156,9 @@ export function BlockView({
               } as CSSProperties
             }
           >
-            {file && <Picture key={file.token} token={file.token} version={view.version} alt={caption || asset} />}
+            {file && (
+              <Picture key={file.token} token={file.token} assetKey={asset} version={view.version} alt={caption || asset} />
+            )}
             <figcaption>{caption}</figcaption>
           </figure>
         )
@@ -286,6 +288,7 @@ export function BlockView({
 type Reading = {
   query: string
   match?: string
+  chapter?: string
   anchor: string
   offset: number
   collapsed: string[]
@@ -306,20 +309,38 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     return { query: '', anchor: '', offset: 0, collapsed: [], numbered: false, toc: true }
   })
   const { query, collapsed, numbered, toc } = reading
-  const [active, setActive] = useState('')
+  const [active, setActive] = useState(reading.chapter ?? '')
+  const chapter = useRef(reading.chapter ?? '')
+  const navigationTop = useRef<number | null>(null)
   const blocks = view.draft.document.components
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
   const position = useRef({ anchor: reading.anchor, offset: reading.offset })
+  function selectChapter(id: string) {
+    chapter.current = id
+    setActive(id)
+  }
+  function scrollTo(target: HTMLElement) {
+    const viewport = doc.current!
+    viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 6
+  }
   function go(id: string) {
-    const target = nodes().find((n) => n.dataset.component === id)
-    if (target)
-      doc.current!.scrollTop += target.getBoundingClientRect().top - doc.current!.getBoundingClientRect().top - 6
+    const all = nodes()
+    const index = all.findIndex((n) => n.dataset.component === id)
+    if (index < 0) return
+    scrollTo(all[index])
+    const heading = all.slice(0, index + 1).reverse()
+      .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))
+    selectChapter(heading?.dataset.component ?? titles[0]?.id ?? '')
+    // Scroll may be clamped, or may not generate an event at all.
+    // Ignore the resulting scroll event until the viewport actually moves again.
+    navigationTop.current = doc.current!.scrollTop
+    remember()
   }
   function persist() {
     try {
-      if (key) localStorage.setItem(key, JSON.stringify({ ...reading, ...position.current }))
+      if (key) localStorage.setItem(key, JSON.stringify({ ...reading, ...position.current, chapter: chapter.current }))
     } catch {
       /* Reading still works without storage. */
     }
@@ -332,19 +353,28 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
       anchor: current?.dataset.component ?? '',
       offset: current ? top - current.getBoundingClientRect().top : 0,
     }
-    setActive(
-      above.reverse().find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
-        titles[0]?.id ??
-        '',
-    )
+    if (
+      navigationTop.current === null ||
+      Math.abs(doc.current!.scrollTop - navigationTop.current) > 0.5 ||
+      !titles.some((h) => h.id === chapter.current)
+    ) {
+      navigationTop.current = null
+      selectChapter(
+        above.reverse().find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
+          titles[0]?.id ??
+          '',
+      )
+    }
     persist()
   }
   useLayoutEffect(() => {
     const { anchor, offset } = position.current
-    if (anchor) {
-      go(anchor)
+    const target = nodes().find((n) => n.dataset.component === anchor)
+    if (target) {
+      scrollTo(target)
       doc.current!.scrollTop += offset + 6
     }
+    navigationTop.current = titles.some((h) => h.id === chapter.current) ? doc.current!.scrollTop : null
     remember()
   }, [view.version.revision, toc, numbered])
   useEffect(() => {

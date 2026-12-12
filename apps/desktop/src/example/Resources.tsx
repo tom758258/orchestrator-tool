@@ -1,19 +1,9 @@
 import { useState } from 'react'
 import { confirm } from '@tauri-apps/plugin-dialog'
 import { attachment, isImage, upload, useText } from './bridge'
-import { references, renameAsset, type Draft, type Version, type ExecutionReferences } from './model'
+import { fileKey, references, renameAsset, type Draft, type Version, type ExecutionReferences } from './model'
 import type { Change } from './Inspector'
 
-export function fileKey(file: File, draft: Draft) {
-  const name = file.name.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(-72)
-  const keys = new Set(Object.keys(draft.files).map((k) => k.toLowerCase()))
-  let n = 0,
-    key = ''
-  do {
-    key = 'assets/' + ++n + '-' + name
-  } while (keys.has(key.toLowerCase()))
-  return key
-}
 type Props = {
   running: boolean
   executionReferences?: ExecutionReferences
@@ -40,7 +30,7 @@ export function Resources({
   async function add(file: File, replace?: string) {
     working(true)
     try {
-      const key = replace ?? fileKey(file, draft)
+      const key = replace ?? fileKey(file.name, draft)
       const asset = await upload(file, key, isImage(key), version)
       change((d) => {
         d.files[key] = { ...asset, binding: d.files[key]?.binding ?? null }

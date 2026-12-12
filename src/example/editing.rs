@@ -285,9 +285,10 @@ impl Editor {
         }
         Ok(files)
     }
-    pub fn preview(&self, token: u64) -> Result<Vec<u8>> {
+    pub fn preview(&self, token: u64, key: &str) -> Result<Vec<u8>> {
+        check_key(key)?;
         let source = self.source(token)?;
-        let image = decode(&source.read(MAX_IMAGE)?, &source.key)?;
+        let image = decode(&source.read(MAX_IMAGE)?, key)?;
         let mut out = Cursor::new(Vec::new());
         let image = if image.width() > 2048 || image.height() > 2048 {
             image.thumbnail(2048, 2048)

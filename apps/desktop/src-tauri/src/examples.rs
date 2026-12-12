@@ -122,7 +122,13 @@ impl Session {
                 .unwrap_or_default(),
         })
     }
-    fn file(&self, v: Version, token: u64, label: &str) -> Result<&Editor, String> {
+    fn file(
+        &self,
+        v: Version,
+        token: u64,
+        label: &str,
+        key: Option<&str>,
+    ) -> Result<&Editor, String> {
         self.check(v)?;
         let editor = self.editor()?;
         if label != EDITOR
@@ -130,8 +136,8 @@ impl Session {
                 .draft()
                 .map_err(err)?
                 .files
-                .values()
-                .any(|f| f.token == token)
+                .iter()
+                .any(|(name, f)| f.token == token && key.is_none_or(|key| name.as_str() == key))
         {
             return Err("File not in the current Example".into());
         }
@@ -325,11 +331,12 @@ pub(super) async fn example_image(
     state: State<'_, Sessions>,
     version: Version,
     token: u64,
+    key: String,
 ) -> Result<tauri::ipc::Response, String> {
     let s = state.0.lock().map_err(err)?;
     let bytes = s
-        .file(version, token, window.label())?
-        .preview(token)
+        .file(version, token, window.label(), Some(&key))?
+        .preview(token, &key)
         .map_err(err)?;
     Ok(tauri::ipc::Response::new(bytes))
 }
@@ -348,7 +355,7 @@ pub(super) async fn example_attachment(
         .0
         .lock()
         .map_err(err)?
-        .file(version, token, window.label())?
+        .file(version, token, window.label(), None)?
         .save_file(token, &path)
         .map_err(err)
 }
@@ -571,6 +578,43 @@ mod tests {
         assert!(!allowed(VIEWER, "example_submit"));
         assert!(allowed(EDITOR, "example_submit"));
     }
+    #[test]
+    fn viewer_can_read_only_applied_asset_key_and_token_pairs() {
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let template = template.to_string();
+        let mut editor = Editor::create("demo", "Example", &template, &[]).unwrap();
+        let file = editor.import("assets/a.bin", b"asset", false).unwrap();
+        let token = file.token;
+        let mut draft = editor.draft().unwrap();
+        let mut s = Session {
+            editor: Some(editor),
+            ..Default::default()
+        };
+        let v = s.version;
+        let old_key = "assets/a.bin";
+        let key = "assets/b.bin";
+        assert!(s.file(v, token, VIEWER, Some(old_key)).is_err());
+        assert!(s.file(v, token, EDITOR, Some(key)).is_ok());
+        draft.files.insert(key.into(), file);
+        let next = s
+            .change(
+                v,
+                Change::Apply {
+                    template,
+                    draft: Box::new(draft),
+                    retired: vec![],
+                    approved: vec![],
+                },
+                &ActiveRun::default(),
+            )
+            .unwrap();
+        let current = next.version;
+        assert!(s.file(current, token, VIEWER, Some(key)).is_ok());
+        assert!(s.file(current, token, VIEWER, Some(old_key)).is_err());
+        assert!(s.file(current, token + 1, VIEWER, Some(key)).is_err());
+        assert!(s.file(v, token, VIEWER, Some(key)).is_err());
+    }
+
     #[test]
     fn stale_revision_and_active_run_cannot_replace_the_session() {
         let mut s = Session::default();
