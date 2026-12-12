@@ -1,0 +1,1597 @@
+use std::{fs, path::Path};
+
+use orchestrator_tool::{
+    adapters::serial::send_file_path_errors,
+    example::{self, Example, Mode},
+    template::Template,
+};
+use serde_json::{Value, json};
+
+fn read(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+fn write(path: &Path, value: &Value) {
+    fs::write(path, serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+fn component(id: &str, kind: &str, props: Value) -> Value {
+    json!({"id":id,"content":{"type":kind,"props":props}})
+}
+
+fn template() -> Value {
+    json!({
+        "name":"Example Template",
+        "tool_instances":[{"id":"serial","tool":"serial","setup":{"transport":"serial","baud":115200}}],
+        "workflow":{
+            "interaction":{"enabled":false,"max_active_command_status":4096,
+                "buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+            "steps":[{"type":"wait","id":"wait","duration_ms":1},
+                {"type":"output","id":"voltage","name":"Voltage","page":"Results",
+                 "value":{"source":"literal","value":3.3}}]
+        }
+    })
+}
+
+fn chart() -> Value {
+    let axis = json!({"title":"","min":null,"max":null,"interval":null,
+        "show_labels":true,"show_ticks":true,"show_major_grid":false});
+    json!({
+        "id":"chart-1","page":"Results","title":"Expected Voltage","outputs":["Voltage"],
+        "type":"line","scatter_x_output":null,
+        "scatter":{"display":"markers","marker_size":4.0,"line_width":2.0},
+        "line":{"series":{}},"marker_styles":{},"series_colors":{},
+        "show_legend":true,"legend_position":"top","image_background":"light",
+        "show_all_raw_data":false,"zoom":{"enabled":false,"show_slider":true},
+        "x_axis":axis,"y_axis":axis,
+        "combo":{"series":{},"right_axis":axis},
+        "histogram":{"mode":"auto","value":null,"show_normal_curve":false,"mean":null,"std_dev":null},
+        "box_plot":{"show_outliers":true}
+    })
+}
+
+fn graphic(id: &str, shape: &str, props: Value) -> Value {
+    json!({"id":id,"transform":[1.0,0.25,0.1,1.0,20.0,30.0],
+        "visible":true,"locked":false,"opacity":0.8,
+        "shape":{"type":shape,"props":props}})
+}
+
+fn complete_source(parent: &Path) -> std::path::PathBuf {
+    let root = parent.join("source");
+    let template_path = parent.join("original.json");
+    let mut wire = template();
+    wire["output_views"] = json!({"charts":[chart()]});
+    write(&template_path, &wire);
+    example::init_from_template(
+        &root,
+        "example-1",
+        "Example 一",
+        Some(&template_path),
+        false,
+    )
+    .unwrap();
+    fs::create_dir(root.join("assets")).unwrap();
+    // A one-pixel PNG, kept as original bytes, not a rendered canvas.
+    fs::write(
+        root.join("assets/pixel.png"),
+        [
+            137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 96, 96, 96,
+            96, 0, 0, 0, 5, 0, 1, 165, 246, 69, 64, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+        ],
+    )
+    .unwrap();
+    fs::write(root.join("assets/alpha.bin"), [0, 1, 254, 255, 10]).unwrap();
+    fs::write(root.join("assets/bravo.bin"), [6, 7]).unwrap();
+    let mut manifest = read(&root.join("manifest.json"));
+    manifest["cover"] = json!("assets/pixel.png");
+    write(&root.join("manifest.json"), &manifest);
+
+    let mut document = read(&root.join("document.json"));
+    let identity = |target: &str| {
+        document["identities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["target"] == target)
+            .unwrap()["id"]
+            .clone()
+    };
+    let step = identity("wait");
+    let tool = identity("serial");
+    let rich = json!({"blocks":[
+        {"type":"paragraph","props":{"alignment":"left","spans":[
+            {"text":"繁體中文","style":{"bold":true,"italic":true,"underline":true,
+                "strike":true,"font_size":18.0,"color":"#123456","highlight":"#ffff00",
+                "script":"superscript","link":"https://example.com"}}
+        ]}},
+        {"type":"bullet-list","props":{"items":[{"alignment":"left","spans":[{"text":"one"}]}]}},
+        {"type":"ordered-list","props":{"items":[{"alignment":"right","spans":[{"text":"two"}]}]}}
+    ]});
+    let paint = json!({"fill":"#123456","stroke":{"color":"#123456","width":1}});
+    let stroke = json!({"color":"#123456","width":2});
+    let start = json!({"x":0,"y":0});
+    let end = json!({"x":10,"y":20});
+    let objects = vec![
+        graphic(
+            "text",
+            "text",
+            json!({"text":"A","width":30,"font_size":12,
+            "color":"#123456","alignment":"center","bold":true,"italic":false}),
+        ),
+        graphic(
+            "rect",
+            "rectangle",
+            json!({"width":30,"height":20,"radius":2,"paint":paint}),
+        ),
+        graphic(
+            "ellipse",
+            "ellipse",
+            json!({"width":30,"height":20,"paint":paint}),
+        ),
+        graphic(
+            "line",
+            "line",
+            json!({"start":start,"end":end,"stroke":stroke}),
+        ),
+        graphic(
+            "arrow",
+            "arrow",
+            json!({"start":start,"end":end,"stroke":stroke,"head_size":4}),
+        ),
+        graphic(
+            "image",
+            "image",
+            json!({"asset":"assets/pixel.png","width":10,"height":10}),
+        ),
+        graphic(
+            "free",
+            "freehand",
+            json!({"points":[start,end],"stroke":stroke}),
+        ),
+        graphic(
+            "group",
+            "group",
+            json!({"children":[graphic("inside","line",
+            json!({"start":start,"end":end,"stroke":stroke}))]}),
+        ),
+    ];
+    document["components"] = json!([
+        component(
+            "heading",
+            "heading",
+            json!({"level":2,"text":"Introduction","alignment":"center"})
+        ),
+        component("rich", "rich-text", rich.clone()),
+        component(
+            "image",
+            "image",
+            json!({"asset":"assets/pixel.png","preserve_aspect":true,"alignment":"center"})
+        ),
+        component(
+            "table",
+            "table",
+            json!({"headers":["A","B"],"rows":[["1","2"]]})
+        ),
+        component(
+            "callout",
+            "callout",
+            json!({"tone":"warning","title":"Safety","text":rich})
+        ),
+        component(
+            "code",
+            "code-block",
+            json!({"language":"python","text":"print('text only')"})
+        ),
+        component(
+            "attachment",
+            "file-attachment",
+            json!({"file":"assets/alpha.bin"})
+        ),
+        component(
+            "column",
+            "column",
+            json!({"gap":8,"children":[
+                component("row", "row", json!({"gap":4,"widths":[0.001,0.002],"children":[
+                    component("divider", "divider", json!({"thickness":1,"color":"#000000"})),
+                    component("spacer", "spacer", json!({"size":12}))
+                ]})),
+                component("grid", "grid", json!({"gap":4,"columns":2,"children":[
+                    component("panel", "panel", json!({"title":"Panel","children":[]}))
+                ]}))
+            ]})
+        ),
+        component(
+            "step-reference",
+            "step-reference",
+            json!({"identity":step,"fields":["position","type"],"note":"Wait"})
+        ),
+        component(
+            "overview",
+            "workflow-overview",
+            json!({"roots":[],"note":"Workflow"})
+        ),
+        component(
+            "tool-reference",
+            "tool-reference",
+            json!({"identity":tool,"fields":["setup"],"note":"Serial"})
+        ),
+        component(
+            "chart-reference",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["settings"],"note":"Expected","expected_text":"3.3 V"})
+        ),
+        component(
+            "canvas",
+            "graphic-canvas",
+            json!({"mode":"annotation","width":400,"height":300,
+            "background":{"asset":"assets/pixel.png","fit":"contain","locked":true},"objects":objects})
+        )
+    ]);
+    write(&root.join("document.json"), &document);
+    root
+}
+
+#[test]
+fn all_component_types_round_trip_with_original_resource_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    assert!(example.report.valid(), "{:?}", example.report);
+    assert_eq!(example.report.diagnostics.len(), 1); // unused bravo.bin
+    let archive = dir.path().join("test.example");
+    example.pack(&archive, false).unwrap();
+    assert!(example.pack(&archive, false).is_err());
+    // Explicit replacement must publish a different valid package, not
+    // merely return success while keeping the previous bytes.
+    let before = fs::read(&archive).unwrap();
+    let replacement = source.join("assets/bravo.bin");
+    fs::write(&replacement, [7, 8, 9]).unwrap();
+    let updated = Example::open(&source, Mode::Strict).unwrap();
+    updated.pack(&archive, true).unwrap();
+    assert_ne!(fs::read(&archive).unwrap(), before);
+    let loaded = Example::open(&archive, Mode::Strict).unwrap();
+    assert!(loaded.report.valid());
+    assert_eq!(loaded.document, example.document);
+    assert_eq!(loaded.manifest, example.manifest);
+    let unpacked = dir.path().join("unpacked");
+    loaded.unpack(&unpacked).unwrap();
+    assert!(loaded.unpack(&unpacked).is_err());
+    for name in [
+        "manifest.json",
+        "template.json",
+        "document.json",
+        "assets/pixel.png",
+        "assets/alpha.bin",
+        "assets/bravo.bin",
+    ] {
+        assert_eq!(
+            fs::read(source.join(name)).unwrap(),
+            fs::read(unpacked.join(name)).unwrap()
+        );
+    }
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+}
+
+fn image_bytes(hex: &str) -> Vec<u8> {
+    let (pairs, remainder) = hex.as_bytes().as_chunks::<2>();
+    assert!(remainder.is_empty());
+    pairs
+        .iter()
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn compatible_image_headers_and_legacy_chart_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    // Real 3x2 images, including both BMP header variants and progressive JPEG.
+    let bmp = image_bytes(concat!(
+        "424d4e000000000000003600000028000000030000000200000001001800000000001800",
+        "0000c40e0000c40e000000000000000000004646465a5a5a6e6e6e0000000a0a0a1e1e1e",
+        "323232000000",
+    ));
+    let top = image_bytes(concat!(
+        "424d4e00000000000000360000002800000003000000feffffff01001800000000001800",
+        "0000c40e0000c40e000000000000000000000a0a0a1e1e1e3232320000004646465a5a5a",
+        "6e6e6e000000",
+    ));
+    let core = image_bytes(concat!(
+        "424d32000000000000001a0000000c00000003000200010018004646465a5a5a6e6e6e00",
+        "00000a0a0a1e1e1e323232000000",
+    ));
+    let jpeg = image_bytes(concat!(
+        "ffd8ffe000104a46494600010100000100010000ffdb0043000806060706050807070709",
+        "09080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c283729",
+        "2c30313434341f27393d38323c2e333432ffc0000b080002000301011100ffc400140001",
+        "00000000000000000000000000000006ffc4001b10000201050000000000000000000000",
+        "000304000114243253ffda0008010100003f003c922a590b141af3a4ffd9",
+    ));
+    let progressive = image_bytes(concat!(
+        "ffd8ffe000104a46494600010100000100010000ffdb00430008060607060508",
+        "0707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720",
+        "222c231c1c2837292c30313434341f27393d38323c2e333432ffc2000b080002",
+        "000301011100ffc40014000100000000000000000000000000000005ffda0008",
+        "0101000000013bffc4001510010100000000000000000000000000000212ffda",
+        "000801010001050200c7ffc40017100100030000000000000000000000000001",
+        "002291ffda0008010100063f022a64ffc4001510010100000000000000000000",
+        "000000000061ffda0008010100013f218ccfffda0008010100000010ff00ffc4",
+        "0015100101000000000000000000000000000000b1ffda0008010100013f1097",
+        "47ffd9",
+    ));
+    let gif = image_bytes(concat!(
+        "474946383761030002008200000a0a0a1e1e1e3232324646465a5a5a6e6e6e0000000000",
+        "002c0000000003000200000809000104103080408180003b",
+    ));
+    let webp = image_bytes(concat!(
+        "5249464630000000574542505650384c240000002f024000002f2024483ad9ff673d7105",
+        "8a2b50cc7f621b6ada3660439d7f3935a2ff31bd",
+    ));
+    let mut filled = jpeg.clone();
+    filled.insert(2, 0xff);
+    let images = [
+        ("assets/bottom.bmp", bmp.clone()),
+        ("assets/top.bmp", top),
+        ("assets/core.bmp", core),
+        ("assets/plain.jpg", jpeg.clone()),
+        ("assets/filled.jpg", filled),
+        ("assets/progressive.jpg", progressive),
+        ("assets/sample.gif", gif),
+        ("assets/sample.webp", webp),
+    ];
+    for (name, bytes) in &images {
+        fs::write(root.join(name), bytes).unwrap();
+    }
+
+    let template_path = root.join("template.json");
+    let mut wire = read(&template_path);
+    let chart = chart();
+    let legacy = json!([
+        chart["page"],
+        chart["source"],
+        chart["title"],
+        chart["outputs"],
+        chart["type"],
+        chart["scatter_x_output"],
+        chart["scatter"],
+        chart["line"],
+        chart["marker_styles"],
+        chart["series_colors"],
+        chart["show_legend"],
+        chart["legend_position"],
+        chart["image_background"],
+        chart["show_all_raw_data"],
+        chart["zoom"],
+        chart["x_axis"],
+        chart["y_axis"],
+        chart["combo"],
+        chart["histogram"],
+        chart["box_plot"],
+    ]);
+    wire["output_views"]["charts"] = json!([legacy, chart]);
+    write(&template_path, &wire);
+
+    let manifest_path = root.join("manifest.json");
+    let mut manifest = read(&manifest_path);
+    manifest["cover"] = json!("assets/top.bmp");
+    write(&manifest_path, &manifest);
+    let document_path = root.join("document.json");
+    let mut document = read(&document_path);
+    document["components"][2]["content"]["props"]["asset"] = json!("assets/core.bmp");
+    document["components"][11]["content"]["props"]["expected_image"] = json!("assets/filled.jpg");
+    let canvas = &mut document["components"][12]["content"]["props"];
+    canvas["background"]["asset"] = json!("assets/progressive.jpg");
+    canvas["objects"][5]["shape"]["props"]["asset"] = json!("assets/bottom.bmp");
+    let components = document["components"].as_array_mut().unwrap();
+    for (id, asset) in [
+        ("jpeg", "assets/plain.jpg"),
+        ("gif", "assets/sample.gif"),
+        ("webp", "assets/sample.webp"),
+    ] {
+        components.push(component(
+            id,
+            "image",
+            json!({"asset":asset,"preserve_aspect":true,"alignment":"center"}),
+        ));
+    }
+    write(&document_path, &document);
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(report.valid(), "{report:?}");
+    }
+
+    // The shared validator is exercised through the real engineering CLI,
+    // without duplicating every format case at the process boundary.
+    let cli = |args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let archive = dir.path().join("compatible.example");
+    let unpacked = dir.path().join("unpacked");
+    let exported = dir.path().join("exported.json");
+    let imported = dir.path().join("imported");
+    let source = root.to_str().unwrap();
+    let archive_arg = archive.to_str().unwrap();
+    for args in [
+        vec![
+            "example",
+            "init",
+            imported.to_str().unwrap(),
+            "--id",
+            "legacy",
+            "--title",
+            "Legacy",
+            "--template",
+            template_path.to_str().unwrap(),
+        ],
+        vec!["example", "validate", source, "--strict", "--json"],
+        vec!["example", "pack", source, archive_arg, "--strict"],
+        vec!["example", "inspect", archive_arg],
+        vec!["example", "unpack", archive_arg, unpacked.to_str().unwrap()],
+        vec![
+            "example",
+            "extract-template",
+            archive_arg,
+            exported.to_str().unwrap(),
+        ],
+    ] {
+        let output = cli(&args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+    assert_eq!(
+        fs::read(unpacked.join("template.json")).unwrap(),
+        fs::read(&template_path).unwrap()
+    );
+    for (name, bytes) in &images {
+        assert_eq!(fs::read(unpacked.join(name)).unwrap(), *bytes);
+    }
+    let expected = Template::from_json_str(&wire.to_string()).unwrap();
+    for path in [imported.join("template.json"), exported] {
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(Template::from_json_str(&text).unwrap(), expected);
+    }
+
+    let sof = jpeg
+        .windows(2)
+        .position(|pair| pair == [0xff, 0xc0])
+        .unwrap();
+    let mut zero_bmp = bmp.clone();
+    zero_bmp[18..22].copy_from_slice(&0_i32.to_le_bytes());
+    let mut negative_bmp = bmp.clone();
+    negative_bmp[18..22].copy_from_slice(&(-1_i32).to_le_bytes());
+    let mut large_bmp = bmp.clone();
+    large_bmp[22..26].copy_from_slice(&i32::MIN.to_le_bytes());
+    let mut bad_length = jpeg.clone();
+    bad_length[4..6].copy_from_slice(&1_u16.to_be_bytes());
+    let mut large_jpeg = jpeg.clone();
+    large_jpeg[sof + 5..sof + 7].copy_from_slice(&4000_u16.to_be_bytes());
+    large_jpeg[sof + 7..sof + 9].copy_from_slice(&4001_u16.to_be_bytes());
+    for (name, bytes) in [
+        ("assets/bad.bmp", bmp[..25].to_vec()),
+        ("assets/bad.bmp", zero_bmp),
+        ("assets/bad.bmp", negative_bmp),
+        ("assets/bad.bmp", large_bmp),
+        ("assets/bad.jpg", jpeg[..sof + 6].to_vec()),
+        ("assets/bad.jpg", bad_length),
+        ("assets/bad.jpg", vec![0xff, 0xd8, 0xff, 0xd9]),
+        ("assets/bad.jpg", large_jpeg),
+        ("assets/bad.png", bmp),
+    ] {
+        fs::write(root.join(name), bytes).unwrap();
+        manifest["cover"] = json!(name);
+        write(&manifest_path, &manifest);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert!(!report.valid(), "{name}: {report:?}");
+            assert_eq!(report.diagnostics[0].code, "invalid-data");
+        }
+    }
+
+    let before = fs::read(&archive).unwrap();
+    let output = cli(&["example", "pack", source, archive_arg, "--overwrite"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(fs::read(&archive).unwrap(), before);
+    assert!(!cli(&["example", "inspect", source]).status.success());
+    for (command, name) in [
+        ("unpack", "invalid-directory"),
+        ("extract-template", "invalid-template.json"),
+    ] {
+        let destination = dir.path().join(name);
+        let output = cli(&["example", command, source, destination.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(!destination.exists());
+    }
+
+    // A malformed image used solely as an opaque attachment is not decoded.
+    manifest["cover"] = json!("assets/top.bmp");
+    write(&manifest_path, &manifest);
+    document["components"][6]["content"]["props"]["file"] = json!("assets/bad.bmp");
+    write(&document_path, &document);
+    assert!(example::validate(&root, Mode::Strict).valid());
+
+    // The byte limit still applies before the header probe.
+    let oversized = fs::File::create(root.join("assets/oversized.bmp")).unwrap();
+    oversized.set_len(20 * 1024 * 1024 + 1).unwrap();
+    drop(oversized);
+    manifest["cover"] = json!("assets/oversized.bmp");
+    write(&manifest_path, &manifest);
+    let report = example::validate(&root, Mode::Strict);
+    assert!(!report.valid(), "{report:?}");
+    assert_eq!(report.diagnostics[0].code, "invalid-data");
+}
+
+#[test]
+fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    let path = root.join("document.json");
+    let original = read(&path);
+    let manifest_path = root.join("manifest.json");
+    let original_manifest = read(&manifest_path);
+    let positional_manifest = json!([
+        original_manifest["version"],
+        original_manifest["id"],
+        original_manifest["title"],
+        original_manifest["description"],
+        original_manifest["category"],
+        original_manifest["tags"],
+        original_manifest["difficulty"],
+        original_manifest["language"],
+        original_manifest["author"],
+        original_manifest["created_at"],
+        original_manifest["modified_at"],
+        original_manifest["cover"],
+        original_manifest["required_tools"]
+    ]);
+    write(&manifest_path, &positional_manifest);
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(!report.valid(), "{report:?}");
+        assert_eq!(report.diagnostics[0].code, "json");
+        assert_eq!(report.diagnostics[0].location, "manifest.json");
+    }
+    write(&manifest_path, &original_manifest);
+
+    let positional_document = json!([
+        original["version"],
+        original["identities"],
+        original["components"]
+    ]);
+    let mut positional_props = original.clone();
+    positional_props["components"][0]["content"]["props"] =
+        json!([2, "Introduction", null, null, "center"]);
+    let mut positional_tag = original.clone();
+    positional_tag["components"][0]["content"] =
+        json!(["heading", original["components"][0]["content"]["props"]]);
+    let mut positional_common = original.clone();
+    positional_common["components"][0]["common"] =
+        json!([null, null, null, null, null, null, null, null, null]);
+    let mut positional_point = original.clone();
+    *positional_point
+        .pointer_mut("/components/12/content/props/objects/3/shape/props/start")
+        .unwrap() = json!([0, 0]);
+    for (candidate, location) in [
+        (positional_document, "document.json"),
+        (positional_props, "document.json/components/0/content/props"),
+        (positional_tag, "document.json/components/0/content"),
+        (positional_common, "document.json/components/0/common"),
+        (
+            positional_point,
+            "document.json/components/12/content/props/objects/3/shape/props/start",
+        ),
+    ] {
+        write(&path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert!(!report.valid(), "{report:?}");
+            let error = &report.diagnostics[0];
+            assert_eq!(error.code, "json");
+            assert!(
+                error.location == location || error.location == "document.json",
+                "{error:?}"
+            );
+        }
+    }
+
+    // Null optional fields are valid; duplicates must still fail before any
+    // Value conversion could discard them.
+    let mut nullable = original.clone();
+    nullable["components"][0]["common"] = json!({"width":null});
+    write(&path, &nullable);
+    assert!(example::validate(&root, Mode::Strict).valid());
+    let text = original.to_string();
+    let duplicate = format!("{{\"version\":1,{}", text.strip_prefix('{').unwrap());
+    fs::write(&path, duplicate).unwrap();
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&root, mode);
+        assert!(!report.valid());
+        assert_eq!(report.diagnostics[0].code, "json");
+    }
+
+    for case in [
+        "unknown-component",
+        "unknown-property",
+        "wrong-type",
+        "duplicate",
+        "missing-asset",
+        "wrong-case-asset",
+        "wrong-case-attachment",
+        "table-shape",
+        "singular-transform",
+        "duplicate-graphic",
+        "contradictory-identity",
+        "duplicate-target",
+        "version",
+    ] {
+        let mut bad = original.clone();
+        match case {
+            "unknown-component" => bad["components"][0]["content"]["type"] = json!("script"),
+            "unknown-property" => {
+                bad["components"][0]["content"]["props"]["html"] = json!("<script>")
+            }
+            "wrong-type" => bad["components"][0]["content"]["props"]["level"] = json!("2"),
+            "duplicate" => bad["components"][1]["id"] = json!("heading"),
+            "missing-asset" => {
+                bad["components"][2]["content"]["props"]["asset"] = json!("assets/missing.png")
+            }
+            "wrong-case-asset" => {
+                bad["components"][2]["content"]["props"]["asset"] = json!("assets/PIXEL.png")
+            }
+            "wrong-case-attachment" => {
+                bad["components"][6]["content"]["props"]["file"] = json!("assets/ALPHA.bin")
+            }
+            "table-shape" => bad["components"][3]["content"]["props"]["rows"] = json!([["one"]]),
+            "singular-transform" => {
+                bad["components"][12]["content"]["props"]["objects"][0]["transform"] =
+                    json!([1, 0, 0, 0, 0, 0])
+            }
+            "duplicate-graphic" => {
+                bad["components"][12]["content"]["props"]["objects"][1]["id"] = json!("text")
+            }
+            "contradictory-identity" => {
+                let target = bad["identities"][0]["target"].clone();
+                bad["identities"][0]["deleted_target"] = target;
+            }
+            "duplicate-target" => {
+                let mut duplicate = bad["identities"][0].clone();
+                duplicate["id"] = json!("duplicate-identity");
+                bad["identities"].as_array_mut().unwrap().push(duplicate);
+            }
+            "version" => bad["version"] = json!(2),
+            _ => unreachable!(),
+        }
+        write(&path, &bad);
+        assert!(!example::validate(&root, Mode::Normal).valid(), "{case}");
+        assert!(!example::validate(&root, Mode::Strict).valid(), "{case}");
+    }
+    // Row widths are dimensionless ratios, not logical pixel dimensions.
+    for (widths, valid) in [
+        (json!([1, 2]), true),
+        (json!([0.001, 0.002]), true),
+        (json!([100000, 200000]), true),
+        (json!([1, 0]), false),
+        (json!([1, -2]), false),
+        (json!([1]), false),
+        (json!([1, 2, 3]), false),
+    ] {
+        let mut candidate = original.clone();
+        let row = &mut candidate["components"][7]["content"]["props"]["children"][0];
+        row["content"]["props"]["widths"] = widths;
+        write(&path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{mode:?}: {report:?}");
+            if !valid {
+                assert_eq!(report.diagnostics[0].code, "invalid-data");
+            }
+        }
+    }
+
+    // Manifest references and nested directory names obey the same rule.
+    let manifest_path = root.join("manifest.json");
+    let manifest = read(&manifest_path);
+    let nested = root.join("assets/Nested");
+    fs::create_dir(&nested).unwrap();
+    fs::copy(root.join("assets/pixel.png"), nested.join("pixel.png")).unwrap();
+    write(&path, &original);
+    for (key, valid) in [
+        ("assets/Nested/pixel.png", true),
+        ("assets/nested/pixel.png", false),
+        ("assets/Nested/PIXEL.png", false),
+    ] {
+        let mut candidate = manifest.clone();
+        candidate["cover"] = json!(key);
+        write(&manifest_path, &candidate);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{key}: {report:?}");
+            if !valid {
+                assert_eq!(report.diagnostics[0].code, "resource");
+            }
+        }
+    }
+    let destination = dir.path().join("bad-key.example");
+    let opened = Example::open(&root, Mode::Strict);
+    let result = opened.and_then(|example| example.pack(&destination, false));
+    assert!(result.is_err());
+    assert!(!destination.exists());
+    write(&manifest_path, &manifest);
+    fs::remove_dir_all(nested).unwrap();
+
+    // Preserve the explicit scheme/character policy and reject malformed URLs
+    // even when their scheme is allowed. Callout shares this RichText validator.
+    for (link, valid) in [
+        ("javascript:alert(1)", false),
+        ("https://[invalid", false),
+        ("http://:", false),
+        ("https://@", false),
+        ("https://example.com:99999", false),
+        ("https:///example.com", false),
+        ("https://example.com/path", true),
+        ("http://localhost:8080/path", true),
+        ("https://[::1]:443/", true),
+    ] {
+        let mut document = original.clone();
+        let link_path = "/components/1/content/props/blocks/0/props/spans/0/style/link";
+        *document.pointer_mut(link_path).unwrap() = json!(link);
+        write(&path, &document);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&root, mode);
+            assert_eq!(report.valid(), valid, "{link} ({mode:?})");
+        }
+    }
+    // Every component variant must reject a property outside its contract,
+    // including nested containers and leaf nodes.
+    fn component_paths(nodes: &Value, prefix: &str, paths: &mut Vec<String>) {
+        for (index, component) in nodes.as_array().unwrap().iter().enumerate() {
+            let pointer = format!("{prefix}/{index}/content/props");
+            paths.push(pointer.clone());
+            if let Some(children) = component["content"]["props"].get("children") {
+                component_paths(children, &format!("{pointer}/children"), paths);
+            }
+        }
+    }
+    let mut paths = Vec::new();
+    component_paths(&original["components"], "/components", &mut paths);
+    assert_eq!(paths.len(), 18);
+    for pointer in paths {
+        let mut bad = original.clone();
+        bad.pointer_mut(&pointer).unwrap()["unsupported"] = json!(true);
+        write(&path, &bad);
+        assert!(!example::validate(&root, Mode::Normal).valid(), "{pointer}");
+    }
+
+    let mut too_large = original.clone();
+    too_large["components"][0]["content"]["props"]["level"] = json!(4);
+    write(&path, &too_large);
+    assert!(!example::validate(&root, Mode::Normal).valid());
+    let mut deep = component("leaf", "spacer", json!({"size": 1}));
+    for index in 0..20 {
+        deep = component(
+            &format!("column-{index}"),
+            "column",
+            json!({"gap": 1, "children": [deep]}),
+        );
+    }
+    let mut too_deep = original.clone();
+    too_deep["components"] = json!([deep]);
+    write(&path, &too_deep);
+    assert!(!example::validate(&root, Mode::Normal).valid());
+
+    let mut deleted = original;
+    let identity = deleted["identities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|identity| identity["target"] == "wait")
+        .unwrap();
+    identity.as_object_mut().unwrap().remove("target");
+    identity["deleted_target"] = json!("wait");
+    deleted["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"step-new","kind":"step","target":"wait"}));
+    write(&path, &deleted);
+    let normal = example::validate(&root, Mode::Normal);
+    assert!(normal.valid(), "{normal:?}");
+    assert!(
+        normal
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unresolved-reference")
+    );
+    let strict = example::validate(&root, Mode::Strict);
+    assert!(!strict.valid());
+    assert!(
+        strict
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unresolved-reference")
+    );
+    deleted["identities"].as_array_mut().unwrap().pop();
+    write(&path, &deleted);
+    assert!(!example::validate(&root, Mode::Normal).valid());
+}
+
+#[test]
+fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let left = dir.path().join("原始 files");
+    let right = dir.path().join("other");
+    fs::create_dir(&left).unwrap();
+    fs::create_dir(&right).unwrap();
+    let left = left.join("command.bin");
+    let right = right.join("command.bin");
+    fs::write(&left, [0, 1, 254, 255, 10]).unwrap();
+    fs::write(&right, [42, 43]).unwrap();
+
+    let mut wire = template();
+    wire["tool_instances"].as_array_mut().unwrap().push(
+        json!({"id":"serial-bg","tool":"serial","setup":{"transport":"serial","baud":115200}}),
+    );
+    wire["backgrounds"] = json!([{"id":"bg","tool_instance_id":"serial-bg","limit_count":null}]);
+    wire["workflow"]["interaction"]["enabled"] = json!(true);
+    let fg = |id: &str, path: &Path| {
+        json!({"type":"tool-action","id":id,"target":"serial",
+        "action":"send-file","arguments":{"path":path}})
+    };
+    wire["workflow"]["steps"] = json!([
+        {"type":"for","id":"loop","variable":"i","range":{"start":"1","stop":"1","step":"1"},
+            "steps":[{"type":"if","id":"conditional",
+                "left":{"source":"literal","value":1},"operator":"equal",
+                "right":{"source":"literal","value":1},
+                "then_steps":[fg("fg-1",&left)],
+                "else_steps":[{"type":"while","id":"while-loop",
+                    "left":{"source":"literal","value":1},"operator":"equal",
+                    "right":{"source":"literal","value":1},"max_iterations":1,
+                    "steps":[fg("fg-2",&right)]}]}]},
+        {"type":"for","id":"bg-loop","variable":"j","range":{"start":"1","stop":"1","step":"1"},
+            "steps":[{"type":"bg-interaction","id":"bg-file","background_id":"bg",
+                "operation":{"kind":"command","command":"serial-send-file",
+                    "wait_for_completion":true,"arguments":{"path":right}}}]}
+    ]);
+    let template_path = dir.path().join("input.json");
+    write(&template_path, &wire);
+    let root = dir.path().join("source");
+    assert!(
+        example::init_from_template(
+            &root,
+            "serial-example",
+            "Serial",
+            Some(&template_path),
+            false
+        )
+        .is_err()
+    );
+    assert!(!root.exists());
+    example::init_from_template(
+        &root,
+        "serial-example",
+        "Serial",
+        Some(&template_path),
+        true,
+    )
+    .unwrap();
+    fs::write(&left, [99]).unwrap();
+    fs::remove_file(&right).unwrap();
+
+    // A case mismatch, missing resource or empty file must not be accepted
+    // in either mode. Exercise both supported Send File wire locations.
+    let packaged_path = root.join("template.json");
+    let packaged = read(&packaged_path);
+    for pointer in [
+        "/workflow/steps/0/steps/0/then_steps/0/arguments/path",
+        "/workflow/steps/1/steps/0/operation/arguments/path",
+    ] {
+        let key = packaged.pointer(pointer).unwrap().as_str().unwrap();
+        let basename = key.strip_prefix("resources/").unwrap();
+        let wrong_case = format!("resources/{}", basename.to_ascii_uppercase());
+        for invalid in [wrong_case, "resources/missing.bin".to_owned()] {
+            let mut bad = packaged.clone();
+            *bad.pointer_mut(pointer).unwrap() = json!(invalid);
+            write(&packaged_path, &bad);
+            for mode in [Mode::Normal, Mode::Strict] {
+                let report = example::validate(&root, mode);
+                assert!(!report.valid(), "{pointer}: {report:?}");
+            }
+        }
+        write(&packaged_path, &packaged);
+        let resource = root.join(key);
+        let bytes = fs::read(&resource).unwrap();
+        fs::write(&resource, b"").unwrap();
+        for mode in [Mode::Normal, Mode::Strict] {
+            assert!(!example::validate(&root, mode).valid(), "{pointer}");
+        }
+        fs::write(&resource, bytes).unwrap();
+    }
+
+    // Exercise the same nested FG/BG paths through a positional Template
+    // representation, without changing the original import/negative cases.
+    let mut alternate = packaged.clone();
+    for instance in alternate["tool_instances"].as_array_mut().unwrap() {
+        *instance = json!([
+            instance["id"],
+            instance["display_name"],
+            instance["tool"],
+            instance["setup"]
+        ]);
+    }
+    alternate["workflow"] = json!([
+        alternate["workflow"]["interaction"],
+        alternate["workflow"]["steps"]
+    ]);
+    write(&packaged_path, &alternate);
+
+    let loaded = Example::open(&root, Mode::Strict).unwrap();
+    assert!(loaded.report.valid(), "{:?}", loaded.report);
+    assert!(send_file_path_errors(loaded.template()).is_empty());
+    let lease = loaded.lease();
+    let path = lease.path();
+    let permanent = dir.path().join("輸出 with space");
+    fs::create_dir(&permanent).unwrap();
+    let exported = permanent.join("standalone.json");
+    loaded.extract_template(&exported).unwrap();
+    let before = fs::read(&exported).unwrap();
+    let entries = fs::read_dir(&permanent).unwrap().count();
+    assert!(loaded.extract_template(&exported).is_err());
+    assert_eq!(fs::read(&exported).unwrap(), before);
+    assert_eq!(fs::read_dir(&permanent).unwrap().count(), entries);
+    let archive = dir.path().join("serial.example");
+    loaded.pack(&archive, false).unwrap();
+    drop(loaded);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+        .args(["example", "validate"])
+        .arg(&archive)
+        .arg("--strict")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let another = Example::open(&archive, Mode::Strict).unwrap();
+    assert!(another.report.valid());
+    assert!(
+        path.exists(),
+        "another open must not clean a leased workspace"
+    );
+    drop(lease);
+    assert!(!path.exists(), "last lease must release workspace");
+    drop(another);
+    fs::remove_dir_all(root).unwrap();
+    fs::remove_file(archive).unwrap();
+    let standalone = Template::load_from_file(&exported).unwrap();
+    assert!(send_file_path_errors(&standalone).is_empty());
+    let json = standalone.to_json_string().unwrap();
+    let wire: Value = serde_json::from_str(&json).unwrap();
+    let steps = &wire["workflow"]["steps"];
+    let fg_left = &steps[0]["steps"][0]["then_steps"][0]["arguments"]["path"];
+    let fg_right = &steps[0]["steps"][0]["else_steps"][0]["steps"][0]["arguments"]["path"];
+    let bg_right = &steps[1]["steps"][0]["operation"]["arguments"]["path"];
+    assert_eq!(
+        fs::read(fg_left.as_str().unwrap()).unwrap(),
+        [0, 1, 254, 255, 10]
+    );
+    assert_eq!(fs::read(fg_right.as_str().unwrap()).unwrap(), [42, 43]);
+    assert_eq!(fs::read(bg_right.as_str().unwrap()).unwrap(), [42, 43]);
+    assert_ne!(fg_left, fg_right);
+    assert_eq!(fg_right, bg_right);
+}
+
+#[test]
+fn example_uses_parsed_template_for_dependencies_and_identities() {
+    fn positional(value: &Value, fields: &[&str]) -> Value {
+        Value::Array(fields.iter().map(|field| value[*field].clone()).collect())
+    }
+
+    fn alternate_wire(mut wire: Value) -> Value {
+        wire["tool_instances"][0] = positional(
+            &wire["tool_instances"][0],
+            &["id", "display_name", "tool", "setup"],
+        );
+        wire["workflow"] = positional(&wire["workflow"], &["interaction", "steps"]);
+        wire["output_views"]["charts"][0] = positional(
+            &wire["output_views"]["charts"][0],
+            &[
+                "page",
+                "source",
+                "title",
+                "outputs",
+                "type",
+                "scatter_x_output",
+                "scatter",
+                "line",
+                "marker_styles",
+                "series_colors",
+                "show_legend",
+                "legend_position",
+                "image_background",
+                "show_all_raw_data",
+                "zoom",
+                "x_axis",
+                "y_axis",
+                "combo",
+                "histogram",
+                "box_plot",
+                "id",
+            ],
+        );
+        wire["output_views"] = positional(&wire["output_views"], &["charts"]);
+        wire
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("command.bin");
+    let payload = [0, 1, 254, 255, 10];
+    fs::write(&original, payload).unwrap();
+    let mut wire = template();
+    wire["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type":"tool-action","id":"send","target":"serial","action":"send-file",
+            "arguments":{"path":original}
+        }));
+    wire["output_views"] = json!({"charts":[chart()]});
+
+    // The ordinary parser accepts positional named structs. Test a single
+    // alternate Tool representation before combining the affected shapes.
+    let expected = Template::from_json_str(&wire.to_string()).unwrap();
+    let mut tool_only = wire.clone();
+    tool_only["tool_instances"][0] = positional(
+        &wire["tool_instances"][0],
+        &["id", "display_name", "tool", "setup"],
+    );
+    let alternate = alternate_wire(wire);
+    let input = dir.path().join("input.json");
+    let source = dir.path().join("source");
+    for candidate in [&tool_only, &alternate] {
+        let text = candidate.to_string();
+        assert_eq!(Template::from_json_str(&text).unwrap(), expected);
+        assert_eq!(
+            example::template_resource_sources(&text).unwrap(),
+            vec![original.to_str().unwrap().to_owned()]
+        );
+        write(&input, candidate);
+        let error =
+            example::init_from_template(&source, "demo", "Demo", Some(&input), false).unwrap_err();
+        assert_eq!(error.code, "import-confirmation-required");
+        assert!(error.message.contains(original.to_str().unwrap()));
+        assert!(!source.exists());
+    }
+    example::init_from_template(&source, "demo", "Demo", Some(&input), true).unwrap();
+
+    let manifest = read(&source.join("manifest.json"));
+    assert_eq!(manifest["required_tools"], json!(["serial"]));
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let tool_identity = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|identity| identity["kind"] == "tool" && identity["target"] == "serial")
+        .unwrap()["id"]
+        .clone();
+    document["components"] = json!([
+        component(
+            "tool-ref",
+            "tool-reference",
+            json!({"identity":tool_identity,"fields":["setup"],"note":""}),
+        ),
+        component(
+            "chart-ref",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["settings"],"note":""}),
+        ),
+    ]);
+    write(&document_path, &document);
+    let template_path = source.join("template.json");
+    let packaged = read(&template_path);
+    let key = packaged["workflow"]["steps"][2]["arguments"]["path"]
+        .as_str()
+        .unwrap();
+    assert!(key.starts_with("resources/"));
+    assert_eq!(fs::read(source.join(key)).unwrap(), payload);
+
+    // The same alternate representation in a package must not authorize
+    // access to an external absolute path, even if that file still exists.
+    let mut external = packaged.clone();
+    external["workflow"]["steps"][2]["arguments"]["path"] = json!(original);
+    write(&template_path, &alternate_wire(external));
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&source, mode);
+        assert!(!report.valid(), "{report:?}");
+        assert_eq!(report.diagnostics[0].code, "resource");
+    }
+
+    // Valid package bytes must survive pack/unpack without being rewritten.
+    write(&template_path, &alternate_wire(packaged));
+    let before = fs::read(&template_path).unwrap();
+    fs::remove_file(&original).unwrap();
+    let loaded = Example::open(&source, Mode::Strict).unwrap();
+    assert!(loaded.report.valid(), "{:?}", loaded.report);
+    assert!(send_file_path_errors(loaded.template()).is_empty());
+    let archive = dir.path().join("portable.example");
+    loaded.pack(&archive, false).unwrap();
+    drop(loaded);
+    let loaded = Example::open(&archive, Mode::Strict).unwrap();
+    assert!(loaded.report.valid(), "{:?}", loaded.report);
+    let unpacked = dir.path().join("unpacked");
+    loaded.unpack(&unpacked).unwrap();
+    assert_eq!(fs::read(unpacked.join("template.json")).unwrap(), before);
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+
+    let exported = dir.path().join("standalone.json");
+    loaded.extract_template(&exported).unwrap();
+    drop(loaded);
+    fs::remove_dir_all(source).unwrap();
+    fs::remove_dir_all(unpacked).unwrap();
+    fs::remove_file(archive).unwrap();
+    let standalone = Template::load_from_file(&exported).unwrap();
+    assert!(send_file_path_errors(&standalone).is_empty());
+    let wire = read(&exported);
+    assert_eq!(wire["output_views"]["charts"][0]["id"], "chart-1");
+    let path = Path::new(
+        wire["workflow"]["steps"][2]["arguments"]["path"]
+            .as_str()
+            .unwrap(),
+    );
+    assert!(
+        fs::canonicalize(path)
+            .unwrap()
+            .starts_with(fs::canonicalize(dir.path()).unwrap())
+    );
+    assert_ne!(path, original.as_path());
+    assert_eq!(fs::read(path).unwrap(), payload);
+}
+
+#[cfg(any(target_os = "linux", windows))]
+#[test]
+fn unsafe_output_parent_rejects_publication_without_touching_existing_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    let example = Example::open(&root, Mode::Strict).unwrap();
+    let real_output = dir.path().join("output");
+    fs::create_dir(&real_output).unwrap();
+    let original = real_output.join("existing.example");
+    example.pack(&original, false).unwrap();
+    let before = fs::read(&original).unwrap();
+
+    #[cfg(target_os = "linux")]
+    let output = {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(&real_output, fs::Permissions::from_mode(0o777)).unwrap();
+        real_output.clone()
+    };
+    #[cfg(windows)]
+    let output = {
+        let junction = dir.path().join("junction");
+        let result = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&real_output)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        junction
+    };
+    // All publication entry points share the same checked parent boundary.
+    assert!(
+        example
+            .pack(&output.join("existing.example"), true)
+            .is_err()
+    );
+    assert!(example.unpack(&output.join("unpacked")).is_err());
+    assert!(
+        example
+            .extract_template(&output.join("standalone.json"))
+            .is_err()
+    );
+    assert!(example::init(&output.join("new-source"), "demo", "Demo").is_err());
+    assert_eq!(fs::read(&original).unwrap(), before);
+    assert_eq!(fs::read_dir(&real_output).unwrap().count(), 1);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        fs::set_permissions(&real_output, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    #[cfg(windows)]
+    fs::remove_dir(output).unwrap();
+}
+
+#[test]
+fn zip_rejects_duplicate_names_traversal_header_mismatch_and_truncation() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let valid = dir.path().join("valid.example");
+    Example::open(&source, Mode::Normal)
+        .unwrap()
+        .pack(&valid, false)
+        .unwrap();
+    assert!(example::validate(&valid, Mode::Strict).valid());
+    let original = fs::read(&valid).unwrap();
+    let name = b"assets/bravo.bin";
+    let offsets: Vec<_> = original
+        .windows(name.len())
+        .enumerate()
+        .filter_map(|(index, bytes)| (bytes == name).then_some(index))
+        .collect();
+    assert_eq!(offsets.len(), 2);
+    for (replacement, both) in [
+        (b"assets/alpha.bin", true),
+        (b"assets/ALPHA.bin", true),
+        (b"assets/../xx.bin", true),
+        (b"assets/CON.x.bin", true),
+        (b"assets/alpha.bin", false),
+    ] {
+        let mut bytes = original.clone();
+        for index in offsets.iter().take(if both { 2 } else { 1 }) {
+            bytes[*index..*index + name.len()].copy_from_slice(replacement);
+        }
+        let invalid = dir.path().join("invalid.example");
+        fs::write(&invalid, bytes).unwrap();
+        assert!(!example::validate(&invalid, Mode::Normal).valid());
+    }
+    // Alter both advertised CRCs while leaving the compressed bytes intact.
+    let mut bytes = original.clone();
+    let local = offsets[0] - 30;
+    let central = offsets[1] - 46;
+    assert_eq!(&bytes[local..local + 4], b"PK\x03\x04");
+    assert_eq!(&bytes[central..central + 4], b"PK\x01\x02");
+    bytes[local + 14] ^= 1;
+    bytes[central + 16] ^= 1;
+    let invalid = dir.path().join("bad-crc.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    bytes[local + 22..local + 26].copy_from_slice(&u32::MAX.to_le_bytes());
+    bytes[central + 24..central + 28].copy_from_slice(&u32::MAX.to_le_bytes());
+    let invalid = dir.path().join("oversized.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    bytes[local + 6] |= 1;
+    bytes[central + 8] |= 1;
+    let invalid = dir.path().join("encrypted.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    // Unsupported methods/flags are rejected even if local and central
+    // fields agree. Also reject a claimed expanded size that is too large
+    // for the actual decoded data, despite being within the package limit.
+    for (label, local_field, central_field, value) in
+        [("method", 8, 10, 99u16), ("descriptor", 6, 8, 8u16)]
+    {
+        let mut bytes = original.clone();
+        let local_range = local + local_field..local + local_field + 2;
+        let central_range = central + central_field..central + central_field + 2;
+        bytes[local_range].copy_from_slice(&value.to_le_bytes());
+        bytes[central_range].copy_from_slice(&value.to_le_bytes());
+        let invalid = dir.path().join(format!("{label}.example"));
+        fs::write(&invalid, bytes).unwrap();
+        assert!(!example::validate(&invalid, Mode::Normal).valid());
+    }
+    let mut bytes = original.clone();
+    let size_bytes = bytes[central + 24..central + 28].try_into().unwrap();
+    let size = u32::from_le_bytes(size_bytes) + 1;
+    bytes[local + 22..local + 26].copy_from_slice(&size.to_le_bytes());
+    bytes[central + 24..central + 28].copy_from_slice(&size.to_le_bytes());
+    let invalid = dir.path().join("wrong-expanded-size.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    let mut bytes = original.clone();
+    let eocd = bytes.len() - 22;
+    assert_eq!(&bytes[eocd..eocd + 4], b"PK\x05\x06");
+    bytes[eocd + 8..eocd + 12].fill(0xff);
+    let invalid = dir.path().join("zip64-count.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+
+    // Reject raw special-file types even when the creator system is forged.
+    // A directory flag without a slash, volume label or reparse entry is invalid.
+    for (creator, attributes) in [
+        (3, 0o120777u32 << 16),
+        (0, 0o120777u32 << 16),
+        (10, 0o120777u32 << 16),
+        (255, 0o120777u32 << 16),
+        (3, 0o140777u32 << 16),
+        (0, 0o010644u32 << 16),
+        (3, 0o040755u32 << 16),
+        (0, 0x10),
+        (0, 0x08),
+        (3, (0o100644u32 << 16) | 0x08),
+        (10, 0x400),
+    ] {
+        let mut bytes = original.clone();
+        bytes[central + 5] = creator;
+        bytes[central + 38..central + 42].copy_from_slice(&attributes.to_le_bytes());
+        let invalid = dir.path().join("special-entry.example");
+        fs::write(&invalid, bytes).unwrap();
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&invalid, mode);
+            assert!(!report.valid(), "{creator}: {attributes:#x}");
+            assert_eq!(report.diagnostics[0].code, "zip");
+        }
+    }
+
+    let mut bytes = original.clone();
+    bytes[central + 42..central + 46].fill(0);
+    let invalid = dir.path().join("wrong-local-offset.example");
+    fs::write(&invalid, bytes).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+    let output = dir.path().join("rejected-output");
+    let opened = Example::open(&invalid, Mode::Normal);
+    let result = opened.and_then(|example| example.unpack(&output));
+    assert!(result.is_err());
+    assert!(!output.exists());
+
+    // The last local file ends immediately before the central directory.
+    // Add bytes after its valid Deflate stream, then adjust both headers
+    // and the directory offset so all metadata and the expanded CRC agree.
+    let mut bytes = original.clone();
+    let eocd = bytes.len() - 22;
+    let directory = u32::from_le_bytes(bytes[eocd + 16..eocd + 20].try_into().unwrap());
+    let directory = directory as usize;
+    let central = directory
+        + bytes[directory..eocd]
+            .windows(4)
+            .rposition(|signature| signature == b"PK\x01\x02")
+            .unwrap();
+    let local = u32::from_le_bytes(bytes[central + 42..central + 46].try_into().unwrap());
+    let local = local as usize;
+    let compressed = u32::from_le_bytes(bytes[local + 18..local + 22].try_into().unwrap());
+    let name_len = u16::from_le_bytes(bytes[local + 26..local + 28].try_into().unwrap());
+    let extra_len = u16::from_le_bytes(bytes[local + 28..local + 30].try_into().unwrap());
+    let data_start = local + 30 + usize::from(name_len) + usize::from(extra_len);
+    assert_eq!(data_start + compressed as usize, directory);
+    assert_eq!(&bytes[local + 8..local + 10], &8u16.to_le_bytes());
+    let suffix = b"EXTRA";
+    let new_size = compressed + suffix.len() as u32;
+    bytes[local + 18..local + 22].copy_from_slice(&new_size.to_le_bytes());
+    bytes[central + 20..central + 24].copy_from_slice(&new_size.to_le_bytes());
+    let new_directory = directory as u32 + suffix.len() as u32;
+    bytes[eocd + 16..eocd + 20].copy_from_slice(&new_directory.to_le_bytes());
+    drop(bytes.splice(directory..directory, suffix.iter().copied()));
+    let invalid = dir.path().join("deflate-tail.example");
+    fs::write(&invalid, bytes).unwrap();
+    for mode in [Mode::Normal, Mode::Strict] {
+        let report = example::validate(&invalid, mode);
+        assert!(!report.valid());
+        assert_eq!(report.diagnostics[0].code, "zip");
+    }
+    assert!(
+        Example::open(&invalid, Mode::Normal)
+            .and_then(|example| example.unpack(&output))
+            .is_err()
+    );
+    assert!(!output.exists());
+    assert!(
+        Example::open(&invalid, Mode::Strict)
+            .and_then(|example| example.pack(&valid, true))
+            .is_err()
+    );
+    assert_eq!(fs::read(&valid).unwrap(), original);
+
+    let invalid = dir.path().join("truncated.example");
+    fs::write(&invalid, &original[..original.len() - 5]).unwrap();
+    assert!(!example::validate(&invalid, Mode::Normal).valid());
+}
+
+#[cfg(windows)]
+#[test]
+fn locked_destination_is_not_replaced() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    let archive = dir.path().join("locked.example");
+    let example = Example::open(&root, Mode::Normal).unwrap();
+    example.pack(&archive, false).unwrap();
+    let before = fs::read(&archive).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&archive)
+        .unwrap();
+    assert!(example.pack(&archive, true).is_err());
+    drop(lock);
+    assert_eq!(fs::read(archive).unwrap(), before);
+}
+
+#[test]
+fn legal_component_and_graphic_depths_round_trip_together() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let path = source.join("document.json");
+    let mut document = read(&path);
+    let mut object = graphic(
+        "leaf",
+        "rectangle",
+        json!({"width":1,"height":1,"radius":0,"paint":{}}),
+    );
+    for index in 0..20 {
+        object = graphic(
+            &format!("group-{index}"),
+            "group",
+            json!({"children":[object]}),
+        );
+    }
+    let canvas = |object: Value| {
+        component(
+            "canvas",
+            "graphic-canvas",
+            json!({"mode":"diagram","width":10,"height":10,"objects":[object]}),
+        )
+    };
+    let nested = |mut node: Value| {
+        for index in 0..19 {
+            node = component(
+                &format!("column-{index}"),
+                "column",
+                json!({"gap":1,"children":[node]}),
+            );
+        }
+        node
+    };
+    document["components"] = json!([nested(canvas(object.clone()))]);
+    write(&path, &document);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    assert!(example.report.valid(), "{:?}", example.report);
+    let archive = dir.path().join("deep.example");
+    example.pack(&archive, false).unwrap();
+    let loaded = Example::open(&archive, Mode::Strict).unwrap();
+    let unpacked = dir.path().join("unpacked");
+    loaded.unpack(&unpacked).unwrap();
+    assert_eq!(
+        fs::read(&path).unwrap(),
+        fs::read(unpacked.join("document.json")).unwrap()
+    );
+    assert!(example::validate(&unpacked, Mode::Strict).valid());
+
+    // Component depth includes the leaf; graphic depth counts only groups.
+    let extra = graphic("extra", "group", json!({"children":[object.clone()]}));
+    for candidate in [
+        nested(canvas(extra)),
+        component(
+            "extra-column",
+            "column",
+            json!({"gap":1,"children":[nested(canvas(object))]}),
+        ),
+        canvas(graphic("empty", "group", json!({"children":[]}))),
+    ] {
+        document["components"] = json!([candidate]);
+        write(&path, &document);
+        for mode in [Mode::Normal, Mode::Strict] {
+            let report = example::validate(&source, mode);
+            assert!(!report.valid(), "{mode:?}: {report:?}");
+            assert_eq!(report.diagnostics[0].code, "invalid-data");
+        }
+    }
+
+    // The parser's own bound remains in force even before model validation.
+    let wire = format!("{}0{}", "[".repeat(193), "]".repeat(193));
+    fs::write(&path, wire).unwrap();
+    let report = example::validate(&source, Mode::Normal);
+    assert!(!report.valid());
+    assert_eq!(report.diagnostics[0].code, "limit");
+
+    // Check the count boundaries with shallow trees so depth cannot cause
+    // the rejection instead of the count limit.
+    let mut components: Vec<_> = (0..5001)
+        .map(|index| component(&format!("spacer-{index}"), "spacer", json!({"size":1})))
+        .collect();
+    let extra = components.pop().unwrap();
+    document["components"] = json!(components);
+    write(&path, &document);
+    assert!(example::validate(&source, Mode::Strict).valid());
+    document["components"].as_array_mut().unwrap().push(extra);
+    write(&path, &document);
+    assert!(!example::validate(&source, Mode::Normal).valid());
+
+    // The group itself counts alongside its 999 leaf objects.
+    let mut objects: Vec<_> = (0..1000)
+        .map(|index| {
+            graphic(
+                &format!("rect-{index}"),
+                "rectangle",
+                json!({"width":1,"height":1,"radius":0,"paint":{}}),
+            )
+        })
+        .collect();
+    let extra = objects.pop().unwrap();
+    document["components"] = json!([canvas(graphic(
+        "count-group",
+        "group",
+        json!({"children":objects}),
+    ))]);
+    write(&path, &document);
+    assert!(example::validate(&source, Mode::Strict).valid());
+    document["components"][0]["content"]["props"]["objects"]
+        .as_array_mut()
+        .unwrap()
+        .push(extra);
+    write(&path, &document);
+    assert!(!example::validate(&source, Mode::Normal).valid());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn special_sources_are_rejected_without_waiting_for_fifo_data() {
+    use std::{
+        process::{Command, Stdio},
+        time::{Duration, Instant},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("pipe");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let run = |args: &[&std::ffi::OsStr]| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(!status.success());
+                break;
+            }
+            if Instant::now() >= deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("special source blocked the CLI");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let os = std::ffi::OsStr::new;
+    run(&[os("example"), os("validate"), fifo.as_os_str()]);
+    let output = dir.path().join("source");
+    run(&[
+        os("example"),
+        os("init"),
+        output.as_os_str(),
+        os("--id"),
+        os("demo"),
+        os("--title"),
+        os("Demo"),
+        os("--template"),
+        fifo.as_os_str(),
+    ]);
+    assert!(!output.exists());
+    let mut wire = template();
+    wire["workflow"]["steps"] = json!([{
+        "type":"tool-action","id":"send","target":"serial","action":"send-file",
+        "arguments":{"path":fifo}
+    }]);
+    let template_path = dir.path().join("template.json");
+    write(&template_path, &wire);
+    run(&[
+        os("example"),
+        os("init"),
+        output.as_os_str(),
+        os("--id"),
+        os("demo"),
+        os("--title"),
+        os("Demo"),
+        os("--template"),
+        template_path.as_os_str(),
+        os("--import-resources"),
+    ]);
+    assert!(!output.exists());
+}

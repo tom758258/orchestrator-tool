@@ -39,6 +39,7 @@ export type ChartPanel = {
   page: string
   source?: BackgroundChartSource
   id: number
+  persistentId?: string
   title: string
   outputs: string[]
   type: ChartType
@@ -70,6 +71,7 @@ export type SavedAxisSettings = {
 }
 
 export type SavedChart = {
+  id?: string
   page?: string
   source?: BackgroundChartSource
   title: string
@@ -122,6 +124,7 @@ function savedToAxis(axis: SavedAxisSettings): AxisSettings {
 export function chartPanelToSavedChart(panel: ChartPanel): SavedChart {
   return {
     ...(panel.source ? { source: { ...panel.source } } : { page: panel.page }),
+    ...(panel.persistentId === undefined ? {} : { id: panel.persistentId }),
     title: panel.title,
     outputs: [...panel.outputs],
     type: panel.type,
@@ -168,6 +171,7 @@ export function savedChartsToPanels(charts: readonly SavedChart[]): ChartPanel[]
     page: chart.page ?? '',
     ...(chart.source ? { source: { ...chart.source } } : {}),
     id,
+    ...(chart.id == null ? {} : { persistentId: chart.id }),
     title: chart.title,
     outputs: [...chart.outputs],
     type: chart.type,

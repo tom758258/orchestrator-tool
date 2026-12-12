@@ -106,4 +106,21 @@ These checks launch the configured external executable in a bounded Worker simul
 | `worker check is not supported` | Only `meters`, `powers` and `electronicload` are accepted |
 | Invalid configuration or Tool ID | Check TOML syntax, registered IDs and the command spelling |
 
-The CLI has no `run`, workflow editor, `--json`. For complete command syntax and exit behavior, use the CLI README and built-in `--help`.
+The CLI has no `run` or visual workflow editor. For complete command syntax and exit behavior, use the CLI README and built-in `--help`.
+
+## 6. Prepare an Example package
+
+The engineering commands below create and validate Example source directories and portable `.example` archives. They do not run a Workflow or start a Tool. Desktop Example editing and viewing are not yet available.
+
+```powershell
+orchestrator-tool example init .\demo --id demo --title "Demo"
+orchestrator-tool example validate .\demo --strict --json
+orchestrator-tool example pack .\demo .\demo.example --strict
+orchestrator-tool example inspect .\demo.example
+orchestrator-tool example unpack .\demo.example .\unpacked
+orchestrator-tool example extract-template .\demo.example .\template.json
+```
+
+Edit the source JSON according to the Example contracts. Add `--template <PATH>` to `init` to start from an existing standalone Template. If Serial Send File dependencies are found, the command lists them and requires `--import-resources` before copying. The resulting Example owns its copied files; changes to the originals do not update them.
+
+Normal validation warns about deleted teaching references; `--strict` rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Only `example validate` supports `--json`. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless `--overwrite` is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.

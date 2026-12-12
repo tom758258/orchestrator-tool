@@ -1,0 +1,178 @@
+use std::{path::PathBuf, process::ExitCode};
+
+use clap::{Args, Subcommand};
+use orchestrator_tool::example::{self, Example, Mode, Report};
+
+#[derive(Debug, Args)]
+pub(crate) struct ExampleArgs {
+    #[command(subcommand)]
+    command: ExampleCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum ExampleCommand {
+    /// Initialize a new editable source directory.
+    Init {
+        destination: PathBuf,
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        title: String,
+        /// Optional standalone Template to import.
+        #[arg(long)]
+        template: Option<PathBuf>,
+        /// Confirm copying known local Send File dependencies.
+        #[arg(long, requires = "template")]
+        import_resources: bool,
+    },
+    /// Validate an Example archive or source directory without running it.
+    Validate {
+        source: PathBuf,
+        #[arg(long)]
+        strict: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Write a validated Example archive.
+    Pack {
+        source: PathBuf,
+        destination: PathBuf,
+        #[arg(long)]
+        strict: bool,
+        /// Explicitly replace an existing archive after validation.
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Extract a validated Example into a new source directory.
+    Unpack {
+        source: PathBuf,
+        destination: PathBuf,
+    },
+    /// Inspect a validated Example's manifest and diagnostics.
+    Inspect { source: PathBuf },
+    /// Export a standalone Template with permanent execution resources.
+    ExtractTemplate {
+        source: PathBuf,
+        destination: PathBuf,
+    },
+}
+
+fn mode(strict: bool) -> Mode {
+    if strict { Mode::Strict } else { Mode::Normal }
+}
+
+fn print_report(report: &Report, json: bool) -> ExitCode {
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "valid": report.valid(),
+                "diagnostics": report.diagnostics
+            })
+        );
+    } else {
+        for diagnostic in &report.diagnostics {
+            println!("{:?}: {diagnostic}", diagnostic.severity);
+        }
+        println!(
+            "{}",
+            if report.valid() {
+                "Example is valid."
+            } else {
+                "Example is invalid."
+            }
+        );
+    }
+    if report.valid() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn print_diagnostics(report: &Report) {
+    for diagnostic in &report.diagnostics {
+        eprintln!("{:?}: {diagnostic}", diagnostic.severity);
+    }
+}
+
+impl ExampleArgs {
+    pub(crate) fn run(self) -> ExitCode {
+        let result = match self.command {
+            ExampleCommand::Init {
+                destination,
+                id,
+                title,
+                template,
+                import_resources,
+            } => example::init_from_template(
+                &destination,
+                &id,
+                &title,
+                template.as_deref(),
+                import_resources,
+            ),
+            ExampleCommand::Validate {
+                source,
+                strict,
+                json,
+            } => {
+                return print_report(&example::validate(&source, mode(strict)), json);
+            }
+            ExampleCommand::Pack {
+                source,
+                destination,
+                strict,
+                overwrite,
+            } => match Example::open(&source, mode(strict)) {
+                Ok(example) => {
+                    print_diagnostics(&example.report);
+                    if !example.report.valid() {
+                        return ExitCode::FAILURE;
+                    }
+                    // The ZIP writer may emit a diagnostic without a trailing newline.
+                    if let Err(error) = example.pack(&destination, overwrite) {
+                        eprintln!("\n{error}");
+                        return ExitCode::FAILURE;
+                    }
+                    Ok(())
+                }
+                Err(error) => Err(error),
+            },
+            ExampleCommand::Unpack {
+                source,
+                destination,
+            } => Example::open(&source, Mode::Normal).and_then(|example| {
+                print_diagnostics(&example.report);
+                example.unpack(&destination)
+            }),
+            ExampleCommand::Inspect { source } => {
+                return match Example::open(&source, Mode::Normal) {
+                    Ok(example) => {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&example.manifest)
+                                .expect("manifest serialization is infallible")
+                        );
+                        print_report(&example.report, false)
+                    }
+                    Err(error) => print_report(&Report::from_error(error), false),
+                };
+            }
+            ExampleCommand::ExtractTemplate {
+                source,
+                destination,
+            } => Example::open(&source, Mode::Normal).and_then(|example| {
+                print_diagnostics(&example.report);
+                example.extract_template(&destination)
+            }),
+        };
+        match result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        }
+    }
+}

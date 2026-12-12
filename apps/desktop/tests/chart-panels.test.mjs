@@ -17,7 +17,12 @@ test('Foreground and Background Charts share one saved list and Background setup
   const draft = { name: 'Saved charts', tool_instances: [], backgrounds, workflow: { interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } }, steps: [] } }
   assert.equal(savedChartCount(panels), 8)
   assert.equal(addBackgroundChartPanel(panels, 'background-1'), panels)
+  panels[0].persistentId = 'foreground-stable'
+  panels[5].persistentId = 'background-stable'
   const saved = JSON.parse(templateDraftJson(draft, panels, true))
+  assert.equal(saved.output_views.charts[0].id, 'foreground-stable')
+  assert.equal(saved.output_views.charts[5].id, 'background-stable')
+  assert.equal(Object.hasOwn(saved.output_views.charts[1], 'id'), false)
   assert.deepEqual(savedChartsToPanels(saved.output_views.charts), panels)
   assert.deepEqual(saved.backgrounds, backgrounds)
   assert.deepEqual(workflowOnlyDraft(saved), draft)
@@ -66,6 +71,11 @@ test('saved chart conversion preserves Chart settings without persisting runtime
   const restored = savedChartsToPanels([saved])[0]
   assert.equal(restored.id, 0)
   assert.deepEqual({ ...restored, id: original.id }, original)
+  const withPersistentId = { ...saved, id: 'chart-stable-1' }
+  const persistent = savedChartsToPanels([withPersistentId])[0]
+  assert.equal(persistent.id, 0)
+  assert.equal(persistent.persistentId, 'chart-stable-1')
+  assert.deepEqual(chartPanelToSavedChart(persistent), withPersistentId)
 })
 
 test('persisted panels allocate a fresh ID after remount and removal', () => {

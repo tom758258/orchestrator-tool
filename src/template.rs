@@ -180,6 +180,9 @@ struct SavedChart {
     combo: SavedComboSettings,
     histogram: HistogramSettings,
     box_plot: SavedBoxPlotSettings,
+    // Keep the original positional fields in their historical order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -991,8 +994,16 @@ fn validate_output_views(
         Ok(())
     }
 
+    let mut chart_ids = std::collections::HashSet::new();
     for (index, chart) in output_views.charts.iter().enumerate() {
         let number = index + 1;
+        if let Some(id) = &chart.id
+            && (id.len() > 128 || StepId::new(id).is_err() || !chart_ids.insert(id))
+        {
+            return Err(TemplateError::OutputViews(format!(
+                "chart {number} has an invalid or duplicate persistent ID {id:?}"
+            )));
+        }
         if let Some(source) = &chart.source {
             let background = backgrounds
                 .iter()
@@ -2570,6 +2581,72 @@ mod tests {
         })
     }
 
+    fn positional_saved_chart(chart: &Value) -> Value {
+        json!([
+            chart["page"],
+            chart["source"],
+            chart["title"],
+            chart["outputs"],
+            chart["type"],
+            chart["scatter_x_output"],
+            chart["scatter"],
+            chart["line"],
+            chart["marker_styles"],
+            chart["series_colors"],
+            chart["show_legend"],
+            chart["legend_position"],
+            chart["image_background"],
+            chart["show_all_raw_data"],
+            chart["zoom"],
+            chart["x_axis"],
+            chart["y_axis"],
+            chart["combo"],
+            chart["histogram"],
+            chart["box_plot"],
+        ])
+    }
+
+    #[test]
+    fn saved_chart_persistent_id_is_optional_unique_and_preserved() {
+        let mut wire = chart_template_wire();
+        let old = Template::from_json_str(&wire.to_string()).unwrap();
+        let saved: Value = serde_json::from_str(&old.to_json_string().unwrap()).unwrap();
+        assert!(saved["output_views"]["charts"][0].get("id").is_none());
+
+        let mut positional = wire.clone();
+        positional["output_views"]["charts"][0] =
+            positional_saved_chart(&wire["output_views"]["charts"][0]);
+        let restored = Template::from_json_str(&positional.to_string()).unwrap();
+        assert_eq!(restored, old);
+        let mut nullable = wire.clone();
+        nullable["output_views"]["charts"][0]["id"] = Value::Null;
+        let restored = Template::from_json_str(&nullable.to_string()).unwrap();
+        assert_eq!(restored, old);
+
+        wire["output_views"]["charts"][0]["id"] = json!("chart-stable-1");
+        let new = Template::from_json_str(&wire.to_string()).unwrap();
+        let saved: Value = serde_json::from_str(&new.to_json_string().unwrap()).unwrap();
+        assert_eq!(saved["output_views"]["charts"][0]["id"], "chart-stable-1");
+        positional["output_views"]["charts"][0]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("chart-stable-1"));
+        let restored = Template::from_json_str(&positional.to_string()).unwrap();
+        assert_eq!(restored, new);
+        let mut unknown = wire.clone();
+        unknown["output_views"]["charts"][0]["unknown"] = json!(true);
+        assert!(Template::from_json_str(&unknown.to_string()).is_err());
+
+        let duplicate = wire["output_views"]["charts"][0].clone();
+        wire["output_views"]["charts"]
+            .as_array_mut()
+            .unwrap()
+            .push(duplicate);
+        assert!(Template::from_json_str(&wire.to_string()).is_err());
+        wire["output_views"]["charts"][1]["id"] = json!("../bad");
+        assert!(Template::from_json_str(&wire.to_string()).is_err());
+    }
+
     #[test]
     fn output_time_saved_chart_allows_timestamp_only_as_scatter_x() {
         let mut wire = chart_template_wire();
@@ -2699,6 +2776,23 @@ mod tests {
                     Template::from_json_str(&saved.to_string()).unwrap(),
                     template
                 );
+            }
+            if foreground == 5 && background == 3 {
+                let expected = Template::from_json_str(&wire.to_string()).unwrap();
+                let mut positional = wire.clone();
+                let charts = positional["output_views"]["charts"].as_array_mut().unwrap();
+                for chart in charts {
+                    *chart = positional_saved_chart(chart);
+                }
+                let restored = Template::from_json_str(&positional.to_string()).unwrap();
+                assert_eq!(restored, expected);
+
+                let mut identified = wire.clone();
+                identified["output_views"]["charts"][foreground]["id"] = json!("bg-chart-1");
+                let saved = Template::from_json_str(&identified.to_string()).unwrap();
+                let serialized: Value =
+                    serde_json::from_str(&saved.to_json_string().unwrap()).unwrap();
+                assert_eq!(serialized["output_views"], identified["output_views"]);
             }
             if foreground == 0 && background == 8 {
                 for kind in ["line", "scatter", "column", "area", "bar"] {

@@ -118,7 +118,18 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <tr><td>設定或 Tool ID 錯誤</td><td>檢查 TOML 語法、已註冊 ID 與指令拼字</td></tr>
 </tbody>
 </table>
-<p>CLI 沒有 <code>run</code>、Workflow Editor、<code>--json</code>。完整語法與結束狀態請參閱 CLI README 及 <code>--help</code>。</p>
+<p>CLI 沒有 <code>run</code> 或視覺化 Workflow Editor。完整語法與結束狀態請參閱 CLI README 及 <code>--help</code>。</p>
+<h2 id="6-準備-example-封裝">6. 準備 Example 封裝</h2>
+<p>下列工程指令可建立及驗證 Example 原始資料夾與可攜式 <code>.example</code> 封裝，不會執行 Workflow 或啟動 Tool。Desktop 的 Example 編輯與閱讀功能尚未提供。</p>
+<pre><code class="language-powershell">orchestrator-tool example init .\demo --id demo --title &quot;Demo&quot;
+orchestrator-tool example validate .\demo --strict --json
+orchestrator-tool example pack .\demo .\demo.example --strict
+orchestrator-tool example inspect .\demo.example
+orchestrator-tool example unpack .\demo.example .\unpacked
+orchestrator-tool example extract-template .\demo.example .\template.json
+</code></pre>
+<p>依 Example 契約編輯原始 JSON。<code>init</code> 可加上 <code>--template &lt;PATH&gt;</code> 從既有獨立 Template 開始。若找到 Serial Send File 依賴，指令會列出來源，須明確加上 <code>--import-resources</code> 才複製。Example 保存自己的檔案快照，原始檔案的變更不會自動更新快照。</p>
+<p>Normal 驗證會警告已刪除的教學引用；<code>--strict</code> 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。僅 <code>example validate</code> 支援 <code>--json</code>。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 <code>--overwrite</code> 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。</p>
   </main>
   <script>
     (() => {

@@ -208,3 +208,209 @@ fn tools_inspect_reports_non_zero_probe() {
         "combined: {combined}"
     );
 }
+
+#[test]
+fn example_cli_round_trip_and_json_error_status() {
+    let test_dir = TestDir::new();
+    let source = test_dir.path().join("example");
+    let archive = test_dir.path().join("test.example");
+    let unpacked = test_dir.path().join("unpacked");
+    let standalone = test_dir.path().join("template.json");
+    let source = source.to_str().unwrap();
+    let archive = archive.to_str().unwrap();
+    let unpacked = unpacked.to_str().unwrap();
+    let standalone = standalone.to_str().unwrap();
+    let output = run_cli(&["example", "init", source, "--id", "demo", "--title", "Demo"]);
+    assert!(output.status.success(), "{output:?}");
+    let output = run_cli(&["example", "validate", source, "--strict", "--json"]);
+    assert!(output.status.success(), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["valid"], true);
+    // A positional Workflow accepted by the ordinary Template loader must
+    // not panic in Example commands, and its original bytes are preserved.
+    let template_path = Path::new(source).join("template.json");
+    let mut template: serde_json::Value =
+        serde_json::from_slice(&fs::read(&template_path).unwrap()).unwrap();
+    template["workflow"] = serde_json::json!([
+        template["workflow"]["interaction"],
+        template["workflow"]["steps"]
+    ]);
+    let template_bytes = serde_json::to_vec(&template).unwrap();
+    fs::write(&template_path, &template_bytes).unwrap();
+    let output = run_cli(&["example", "validate", source, "--strict", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["valid"], true);
+
+    // A valid unused file warns in both modes; I/O commands must not hide it.
+    fs::create_dir(Path::new(source).join("assets")).unwrap();
+    fs::write(Path::new(source).join("assets/unused.bin"), b"unused").unwrap();
+    assert!(
+        run_cli(&["example", "pack", source, archive, "--strict"])
+            .status
+            .success()
+    );
+    assert!(run_cli(&["example", "inspect", archive]).status.success());
+    for (command, destination) in [("unpack", unpacked), ("extract-template", standalone)] {
+        let output = run_cli(&["example", command, archive, destination]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("unused-file"),
+            "{output:?}"
+        );
+    }
+    assert!(
+        run_cli(&["example", "validate", unpacked, "--strict"])
+            .status
+            .success()
+    );
+    assert_eq!(
+        fs::read(Path::new(unpacked).join("template.json")).unwrap(),
+        template_bytes
+    );
+
+    // Invalid Template input must still return JSON diagnostics and never
+    // replace an existing archive or publish a new directory/Template.
+    let text = std::str::from_utf8(&template_bytes).unwrap();
+    let duplicate = format!(
+        "{{\"name\":\"duplicate\",{}",
+        text.strip_prefix('{').unwrap()
+    );
+    fs::write(&template_path, duplicate).unwrap();
+    for args in [
+        vec!["example", "validate", source, "--json"],
+        vec!["example", "validate", source, "--strict", "--json"],
+    ] {
+        let output = run_cli(&args);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["valid"], false);
+        assert_eq!(report["diagnostics"][0]["code"], "template");
+    }
+    let before = fs::read(archive).unwrap();
+    let output = run_cli(&[
+        "example",
+        "pack",
+        source,
+        archive,
+        "--strict",
+        "--overwrite",
+    ]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(fs::read(archive).unwrap(), before);
+    for (command, name) in [
+        ("unpack", "invalid-unpack"),
+        ("extract-template", "invalid-template.json"),
+    ] {
+        let destination = test_dir.path().join(name);
+        let output = run_cli(&["example", command, source, destination.to_str().unwrap()]);
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(!destination.exists());
+    }
+    fs::write(&template_path, &template_bytes).unwrap();
+
+    // A missing saved Chart is a legitimate unresolved teaching reference:
+    // Normal I/O succeeds with a warning, while Strict rejects the same data.
+    let document = serde_json::json!({
+        "version": 1,
+        "identities": [],
+        "components": [{
+            "id": "chart-reference",
+            "content": {
+                "type": "chart-reference",
+                "props": {"chart_id": "missing-chart", "fields": ["settings"], "note": ""}
+            }
+        }]
+    });
+    fs::write(
+        Path::new(source).join("document.json"),
+        serde_json::to_vec(&document).unwrap(),
+    )
+    .unwrap();
+    assert!(
+        !run_cli(&["example", "validate", source, "--strict"])
+            .status
+            .success()
+    );
+    // Strict pack reports each validation diagnostic once, without
+    // publishing an archive or replacing an existing one.
+    let strict_archive = test_dir.path().join("strict.example");
+    let strict_archive = strict_archive.to_str().unwrap();
+    let output = run_cli(&["example", "pack", source, strict_archive, "--strict"]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr.matches("unresolved-reference").count(),
+        1,
+        "{stderr}"
+    );
+    assert_eq!(stderr.matches("unused-file").count(), 1, "{stderr}");
+    assert!(!Path::new(strict_archive).exists());
+    let before = fs::read(archive).unwrap();
+    let output = run_cli(&[
+        "example",
+        "pack",
+        source,
+        archive,
+        "--strict",
+        "--overwrite",
+    ]);
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(fs::read(archive).unwrap(), before);
+    // A valid Normal report still allows the actual write error to surface.
+    let output = run_cli(&["example", "pack", source, archive]);
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr.matches("unresolved-reference").count(),
+        1,
+        "{stderr}"
+    );
+    assert!(stderr.contains("io [filesystem]"), "{stderr}");
+    assert_eq!(stderr.lines().rev().nth(1), Some(""), "{stderr}");
+    assert_eq!(fs::read(archive).unwrap(), before);
+
+    let normal_unpacked = test_dir.path().join("normal-unpacked");
+    let normal_template = test_dir.path().join("normal-template.json");
+    for (command, destination) in [
+        ("unpack", normal_unpacked),
+        ("extract-template", normal_template),
+    ] {
+        let output = run_cli(&["example", command, source, destination.to_str().unwrap()]);
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("unresolved-reference"),
+            "{output:?}"
+        );
+    }
+
+    let bytes = fs::read(archive).unwrap();
+    for invalid in [b"{}".as_slice(), b"[1,[],[]]".as_slice()] {
+        fs::write(Path::new(source).join("document.json"), invalid).unwrap();
+        let output = run_cli(&["example", "validate", source, "--json"]);
+        assert!(!output.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["valid"], false);
+        assert!(
+            !run_cli(&["example", "pack", source, archive, "--overwrite"])
+                .status
+                .success()
+        );
+        let output = run_cli(&[
+            "example",
+            "pack",
+            source,
+            archive,
+            "--strict",
+            "--overwrite",
+        ]);
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(fs::read(archive).unwrap(), bytes);
+        assert!(
+            !run_cli(&["example", "pack", source, strict_archive, "--strict"])
+                .status
+                .success()
+        );
+        assert!(!Path::new(strict_archive).exists());
+    }
+}

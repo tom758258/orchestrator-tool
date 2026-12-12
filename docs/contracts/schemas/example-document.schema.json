@@ -1,0 +1,1694 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/Document",
+  "$defs": {
+    "Alignment": {
+      "type": "string",
+      "enum": [
+        "start",
+        "center",
+        "end",
+        "stretch"
+      ]
+    },
+    "Arrow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/Point"
+        },
+        "end": {
+          "$ref": "#/$defs/Point"
+        },
+        "stroke": {
+          "$ref": "#/$defs/Stroke"
+        },
+        "head_size": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "stroke",
+        "head_size"
+      ]
+    },
+    "Border": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        },
+        "radius": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color",
+        "radius"
+      ]
+    },
+    "Callout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tone": {
+          "$ref": "#/$defs/CalloutTone"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "$ref": "#/$defs/RichText"
+        }
+      },
+      "required": [
+        "tone",
+        "text"
+      ]
+    },
+    "CalloutTone": {
+      "type": "string",
+      "enum": [
+        "information",
+        "tip",
+        "warning",
+        "danger"
+      ]
+    },
+    "CanvasBackground": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "fit": {
+          "$ref": "#/$defs/ImageFit"
+        },
+        "locked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "asset",
+        "fit",
+        "locked"
+      ]
+    },
+    "CanvasMode": {
+      "type": "string",
+      "enum": [
+        "annotation",
+        "diagram"
+      ]
+    },
+    "ChartField": {
+      "type": "string",
+      "enum": [
+        "title",
+        "source",
+        "settings"
+      ]
+    },
+    "ChartReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chart_id": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChartField"
+          }
+        },
+        "note": {
+          "type": "string"
+        },
+        "expected_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "chart_id",
+        "fields",
+        "note"
+      ]
+    },
+    "CodeBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "language": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "language",
+        "text"
+      ]
+    },
+    "Column": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gap": {
+          "type": "number"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        }
+      },
+      "required": [
+        "gap",
+        "children"
+      ]
+    },
+    "Common": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "alignment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Alignment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "margin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "padding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "background": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "border": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Border"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "visible": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": []
+    },
+    "Component": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "common": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Common"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "content": {
+          "$ref": "#/$defs/ComponentContent"
+        }
+      },
+      "required": [
+        "id",
+        "content"
+      ]
+    },
+    "ComponentContent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "heading"
+            },
+            "props": {
+              "$ref": "#/$defs/Heading"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "rich-text"
+            },
+            "props": {
+              "$ref": "#/$defs/RichText"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "props": {
+              "$ref": "#/$defs/Image"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "table"
+            },
+            "props": {
+              "$ref": "#/$defs/Table"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "callout"
+            },
+            "props": {
+              "$ref": "#/$defs/Callout"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "code-block"
+            },
+            "props": {
+              "$ref": "#/$defs/CodeBlock"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "file-attachment"
+            },
+            "props": {
+              "$ref": "#/$defs/FileAttachment"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "column"
+            },
+            "props": {
+              "$ref": "#/$defs/Column"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "row"
+            },
+            "props": {
+              "$ref": "#/$defs/Row"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "grid"
+            },
+            "props": {
+              "$ref": "#/$defs/Grid"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "panel"
+            },
+            "props": {
+              "$ref": "#/$defs/Panel"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "divider"
+            },
+            "props": {
+              "$ref": "#/$defs/Divider"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "spacer"
+            },
+            "props": {
+              "$ref": "#/$defs/Spacer"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "step-reference"
+            },
+            "props": {
+              "$ref": "#/$defs/StepReference"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "workflow-overview"
+            },
+            "props": {
+              "$ref": "#/$defs/WorkflowOverview"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "tool-reference"
+            },
+            "props": {
+              "$ref": "#/$defs/ToolReference"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "chart-reference"
+            },
+            "props": {
+              "$ref": "#/$defs/ChartReference"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "graphic-canvas"
+            },
+            "props": {
+              "$ref": "#/$defs/GraphicCanvas"
+            }
+          }
+        }
+      ]
+    },
+    "Divider": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "thickness": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "thickness",
+        "color"
+      ]
+    },
+    "Document": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "identities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Identity"
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "identities",
+        "components"
+      ]
+    },
+    "Edges": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "top": {
+          "type": "number"
+        },
+        "right": {
+          "type": "number"
+        },
+        "bottom": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+      ]
+    },
+    "Ellipse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "paint": {
+          "$ref": "#/$defs/Paint"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "paint"
+      ]
+    },
+    "FileAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file"
+      ]
+    },
+    "Freehand": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Point"
+          }
+        },
+        "stroke": {
+          "$ref": "#/$defs/Stroke"
+        }
+      },
+      "required": [
+        "points",
+        "stroke"
+      ]
+    },
+    "GraphicCanvas": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/CanvasMode"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CanvasBackground"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphicObject"
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "width",
+        "height",
+        "objects"
+      ]
+    },
+    "GraphicImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "asset",
+        "width",
+        "height"
+      ]
+    },
+    "GraphicObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "transform": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "opacity": {
+          "type": "number"
+        },
+        "shape": {
+          "$ref": "#/$defs/GraphicShape"
+        }
+      },
+      "required": [
+        "id",
+        "transform",
+        "visible",
+        "locked",
+        "opacity",
+        "shape"
+      ]
+    },
+    "GraphicShape": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "props": {
+              "$ref": "#/$defs/GraphicText"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "rectangle"
+            },
+            "props": {
+              "$ref": "#/$defs/Rectangle"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "ellipse"
+            },
+            "props": {
+              "$ref": "#/$defs/Ellipse"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "line"
+            },
+            "props": {
+              "$ref": "#/$defs/Line"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "arrow"
+            },
+            "props": {
+              "$ref": "#/$defs/Arrow"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "props": {
+              "$ref": "#/$defs/GraphicImage"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "freehand"
+            },
+            "props": {
+              "$ref": "#/$defs/Freehand"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "group"
+            },
+            "props": {
+              "$ref": "#/$defs/Group"
+            }
+          }
+        }
+      ]
+    },
+    "GraphicText": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "font_size": {
+          "type": "number"
+        },
+        "color": {
+          "type": "string"
+        },
+        "alignment": {
+          "$ref": "#/$defs/TextAlignment"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "width",
+        "font_size",
+        "color",
+        "alignment",
+        "bold",
+        "italic"
+      ]
+    },
+    "Grid": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gap": {
+          "type": "number"
+        },
+        "columns": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        }
+      },
+      "required": [
+        "gap",
+        "columns",
+        "children"
+      ]
+    },
+    "Group": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphicObject"
+          }
+        }
+      },
+      "required": [
+        "children"
+      ]
+    },
+    "Heading": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "text": {
+          "type": "string"
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "alignment": {
+          "$ref": "#/$defs/TextAlignment"
+        }
+      },
+      "required": [
+        "level",
+        "text",
+        "alignment"
+      ]
+    },
+    "Identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/IdentityKind"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "deleted_target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ]
+    },
+    "IdentityKind": {
+      "type": "string",
+      "enum": [
+        "step",
+        "tool"
+      ]
+    },
+    "Image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": "string"
+        },
+        "caption": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preserve_aspect": {
+          "type": "boolean"
+        },
+        "alignment": {
+          "$ref": "#/$defs/Alignment"
+        }
+      },
+      "required": [
+        "asset",
+        "preserve_aspect",
+        "alignment"
+      ]
+    },
+    "ImageFit": {
+      "type": "string",
+      "enum": [
+        "contain",
+        "cover",
+        "stretch"
+      ]
+    },
+    "Line": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/Point"
+        },
+        "end": {
+          "$ref": "#/$defs/Point"
+        },
+        "stroke": {
+          "$ref": "#/$defs/Stroke"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "stroke"
+      ]
+    },
+    "Paint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stroke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stroke"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": []
+    },
+    "Panel": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        }
+      },
+      "required": [
+        "children"
+      ]
+    },
+    "Paragraph": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "alignment": {
+          "$ref": "#/$defs/TextAlignment"
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TextSpan"
+          }
+        }
+      },
+      "required": [
+        "alignment",
+        "spans"
+      ]
+    },
+    "Point": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ]
+    },
+    "Rectangle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number"
+        },
+        "paint": {
+          "$ref": "#/$defs/Paint"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "radius",
+        "paint"
+      ]
+    },
+    "RichBlock": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "paragraph"
+            },
+            "props": {
+              "$ref": "#/$defs/Paragraph"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "bullet-list"
+            },
+            "props": {
+              "$ref": "#/$defs/TextList"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "props"
+          ],
+          "properties": {
+            "type": {
+              "const": "ordered-list"
+            },
+            "props": {
+              "$ref": "#/$defs/TextList"
+            }
+          }
+        }
+      ]
+    },
+    "RichText": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RichBlock"
+          }
+        }
+      },
+      "required": [
+        "blocks"
+      ]
+    },
+    "Row": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gap": {
+          "type": "number"
+        },
+        "widths": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Component"
+          }
+        }
+      },
+      "required": [
+        "gap",
+        "widths",
+        "children"
+      ]
+    },
+    "Spacer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "size"
+      ]
+    },
+    "StepField": {
+      "type": "string",
+      "enum": [
+        "name",
+        "position",
+        "type",
+        "target",
+        "arguments",
+        "bindings"
+      ]
+    },
+    "StepReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepField"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "identity",
+        "fields",
+        "note"
+      ]
+    },
+    "Stroke": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "color",
+        "width"
+      ]
+    },
+    "Table": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "headers": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "rows"
+      ]
+    },
+    "TextAlignment": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right",
+        "justify"
+      ]
+    },
+    "TextList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Paragraph"
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "TextScript": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "superscript",
+        "subscript"
+      ]
+    },
+    "TextSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "TextStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "bold": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "italic": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "underline": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "strike": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "highlight": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "script": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextScript"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": []
+    },
+    "ToolField": {
+      "type": "string",
+      "enum": [
+        "name",
+        "tool",
+        "setup"
+      ]
+    },
+    "ToolReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "identity": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolField"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "identity",
+        "fields",
+        "note"
+      ]
+    },
+    "WorkflowOverview": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "roots",
+        "note"
+      ]
+    }
+  }
+}

@@ -14,6 +14,7 @@ pub mod data_processing;
 pub mod discovery;
 pub mod electronicload_setup;
 pub mod error_queue;
+pub mod example;
 pub mod executor;
 pub mod inspection;
 pub mod interaction;

@@ -106,4 +106,21 @@ CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 E
 | `worker check is not supported` | 僅接受 `meters`、`powers` 與 `electronicload` |
 | 設定或 Tool ID 錯誤 | 檢查 TOML 語法、已註冊 ID 與指令拼字 |
 
-CLI 沒有 `run`、Workflow Editor、`--json`。完整語法與結束狀態請參閱 CLI README 及 `--help`。
+CLI 沒有 `run` 或視覺化 Workflow Editor。完整語法與結束狀態請參閱 CLI README 及 `--help`。
+
+## 6. 準備 Example 封裝
+
+下列工程指令可建立及驗證 Example 原始資料夾與可攜式 `.example` 封裝，不會執行 Workflow 或啟動 Tool。Desktop 的 Example 編輯與閱讀功能尚未提供。
+
+```powershell
+orchestrator-tool example init .\demo --id demo --title "Demo"
+orchestrator-tool example validate .\demo --strict --json
+orchestrator-tool example pack .\demo .\demo.example --strict
+orchestrator-tool example inspect .\demo.example
+orchestrator-tool example unpack .\demo.example .\unpacked
+orchestrator-tool example extract-template .\demo.example .\template.json
+```
+
+依 Example 契約編輯原始 JSON。`init` 可加上 `--template <PATH>` 從既有獨立 Template 開始。若找到 Serial Send File 依賴，指令會列出來源，須明確加上 `--import-resources` 才複製。Example 保存自己的檔案快照，原始檔案的變更不會自動更新快照。
+
+Normal 驗證會警告已刪除的教學引用；`--strict` 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。僅 `example validate` 支援 `--json`。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 `--overwrite` 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。
