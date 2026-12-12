@@ -1208,6 +1208,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
 
 test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
+  localStorage.removeItem('orchestrator-tool.theme')
   state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
   state.currentDraft.workflow.steps = [
     { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'source.bin' } },
@@ -1256,6 +1257,11 @@ test('Example applies do not mark changed execution resources as a saved standal
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
   await clickAction('Create Example')
+  await clickAction('Switch theme to Light')
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-theme', 'light')
+  expect(emitTo).toHaveBeenCalledWith('example-viewer', 'example-theme', 'light')
+  await clickAction('Switch theme to Dark')
+  await clickAction('Switch theme to System')
   await clickAction('Save Template')
   expect(screen.queryByText('Template *')).toBeNull()
   async function apply(next: typeof wire, request: string) {

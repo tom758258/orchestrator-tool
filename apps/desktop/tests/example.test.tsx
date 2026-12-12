@@ -2,20 +2,33 @@ import { fireEvent, render, screen, waitFor, within, act } from '@testing-librar
 import { test, vi, expect } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import Editor from '../src/example/Editor'
+import Child from '../src/example/Child'
+import { I18nProvider, useI18n } from '../src/i18n/I18nProvider'
+import { emitTo } from '@tauri-apps/api/event'
+import { message } from '@tauri-apps/plugin-dialog'
 import { Viewer } from '../src/example/Viewer'
 import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
 import { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
+const closeRequest = vi.hoisted(() => ({ current: undefined as undefined | ((e: { preventDefault: () => void }) => Promise<void>) }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({
+  emitTo: vi.fn(async () => {}),
   listen: async (name: string, fn: () => Promise<void>) => {
     handlers.set(name, fn)
     return () => handlers.delete(name)
   },
 }))
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ onCloseRequested: async () => () => {} }) }))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    onCloseRequested: async (handler: NonNullable<typeof closeRequest.current>) => {
+      closeRequest.current = handler
+      return () => { if (closeRequest.current === handler) closeRequest.current = undefined }
+    },
+  }),
+}))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ message: vi.fn(), confirm: vi.fn() }))
 const snapshot = (): Snapshot => ({
   version: { session: 1, revision: 1 },
@@ -470,4 +483,193 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
   expect(result.document.components).toHaveLength(1)
   expect(result.document.components[0].id).not.toBe(image.id)
   expect(result.document.components[0].content.props).toMatchObject({ asset: 'assets/1-a.png' })
+})
+
+
+test('mixed pasted lists preserve order and kind in the editor and preview without permitting nested items', () => {
+  const html = '<ul><li><b>Parent</b><ol><li>First</li><li>Second</li></ol></li><li>Tail</li></ul>'
+  const editor = new TiptapEditor({
+    extensions: richExtensions(),
+    content: '<p></p>',
+    editorProps: { transformPastedHTML: sanitize, handleScrollToSelection: () => true },
+  })
+  let rich: Rich
+  try {
+    editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent)
+    rich = fromTip(editor.getJSON())
+    const lists = rich.blocks.flatMap((block) => block.type === 'paragraph' ? [] : [{
+      type: block.type, items: block.props.items.map((p) => p.spans.map((span) => span.text).join('')),
+    }])
+    expect(lists).toEqual([
+      { type: 'bullet-list', items: ['Parent'] },
+      { type: 'ordered-list', items: ['First', 'Second'] },
+      { type: 'bullet-list', items: ['Tail'] },
+    ])
+    expect(rich.blocks.find((block) => block.type === 'bullet-list')).toMatchObject({
+      type: 'bullet-list', props: { items: [{ spans: [{ text: 'Parent', style: { bold: true } }] }] },
+    })
+    expect(editor.view.dom.querySelector('li ul,li ol')).toBeNull()
+    expect(fromTip(toTip(rich))).toEqual(rich)
+    let second = 0
+    editor.state.doc.descendants((node, pos) => { if (node.isText && node.text === 'Second') second = pos + 1 })
+    expect(second).toBeGreaterThan(0)
+    editor.commands.setTextSelection(second)
+    editor.commands.keyboardShortcut('Tab')
+    expect(fromTip(editor.getJSON())).toEqual(rich)
+  } finally {
+    editor.destroy()
+  }
+  const s = snapshot(), draft = unpack(s.draft!)
+  const block = make('callout')
+  Object.assign(block.content.props, { text: rich! })
+  draft.document.components = [block]
+  render(<Viewer preview view={{ draft, version: s.version }} />)
+  expect(screen.getAllByRole('list').map((list) => [list.tagName, list.textContent])).toEqual([
+    ['UL', 'Parent'], ['OL', 'FirstSecond'], ['UL', 'Tail'],
+  ])
+})
+
+test('detached reader recovers snapshots and Dock errors without losing the active reading state', async () => {
+  localStorage.removeItem('example-reading-1')
+  localStorage.setItem('orchestrator-tool.locale', 'en')
+  localStorage.setItem('orchestrator-tool.theme', 'light')
+  let mediaChanged: (() => void) | undefined
+  const media = {
+    matches: false,
+    addEventListener: (_type: string, listener: () => void) => { mediaChanged = listener },
+    removeEventListener: () => {},
+  }
+  vi.stubGlobal('matchMedia', () => media)
+  const old = snapshot(), draft = unpack(old.draft!)
+  const first = make('heading'), second = make('heading')
+  Object.assign(first.content.props, { text: 'match one' })
+  Object.assign(second.content.props, { text: 'match two' })
+  draft.document.components = [first, second]
+  old.draft!.document = JSON.stringify(draft.document)
+  let current = old, snapshotFails = true, dockFails = true
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_snapshot') {
+      if (snapshotFails) throw Error('snapshot temporarily unavailable')
+      return current
+    }
+    if (command === 'example_close' && dockFails) throw Error('dock temporarily unavailable')
+  })
+  const mounted = render(<I18nProvider windowLabel="example-viewer"><Child editor={false} /></I18nProvider>)
+  try {
+    expect((await screen.findByRole('alert')).textContent).toContain('snapshot temporarily unavailable')
+    snapshotFails = false
+    click('Retry')
+    const search = await screen.findByRole<HTMLInputElement>('searchbox')
+    fireEvent.change(search, { target: { value: 'match' } })
+    click('Search')
+    click('Search')
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    snapshotFails = true
+    await act(async () => handlers.get('example-update')!({ payload: current.version }))
+    expect((await screen.findByRole('alert')).textContent).toContain('snapshot temporarily unavailable')
+    expect(screen.getByRole('searchbox')).toBe(search)
+    expect(search.value).toBe('match')
+    snapshotFails = false
+    Object.assign(second.content.props, { text: 'match revised' })
+    current = { ...old, version: { session: 1, revision: 2 },
+      draft: { ...old.draft!, document: JSON.stringify(draft.document) } }
+    await act(async () => { fireEvent.focus(window) })
+    expect(await screen.findByRole('heading', { name: 'match revised' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    current = old
+    await act(async () => handlers.get('example-update')!({ payload: old.version }))
+    expect(screen.getByRole('heading', { name: 'match revised' })).toBeTruthy()
+    await act(async () => handlers.get('example-locale')!({ payload: 'zh-TW' }))
+    expect(screen.getByRole('button', { name: '停駐' })).toBeTruthy()
+    expect(screen.getByRole('searchbox')).toBe(search)
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+    await act(async () => handlers.get('example-theme')!({ payload: 'dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    await act(async () => handlers.get('example-theme')!({ payload: 'system' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    media.matches = true
+    act(() => mediaChanged?.())
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    click('停駐')
+    expect((await screen.findByRole('alert')).textContent).toContain('dock temporarily unavailable')
+    expect(screen.getByRole('searchbox')).toBe(search)
+    dockFails = false
+    click('停駐')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    await act(async () => handlers.get('example-locale')!({ payload: 'en' }))
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeTruthy()
+    expect(search.value).toBe('match')
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem('example-reading-1')
+    localStorage.removeItem('orchestrator-tool.locale')
+    localStorage.removeItem('orchestrator-tool.theme')
+  }
+})
+
+test('editor survives a snapshot error and follows the main language without discarding drafts or history', async () => {
+  localStorage.setItem('orchestrator-tool.locale', 'en')
+  const initial = snapshot()
+  let snapshotFails = false
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') {
+      if (snapshotFails) throw Error('editor snapshot unavailable')
+      return initial
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockClear()
+  vi.mocked(emitTo).mockImplementation(async (target, event, payload) => {
+    if (target === 'example-editor') await handlers.get(event)?.({ payload })
+  })
+  function MainLanguage() {
+    const { locale, setLocale } = useI18n()
+    return <button onClick={() => setLocale(locale === 'en' ? 'zh-TW' : 'en')}>Switch language</button>
+  }
+  const mounted = render(<>
+    <I18nProvider initialLanguage="en" windowLabel="main"><MainLanguage /></I18nProvider>
+    <I18nProvider windowLabel="example-editor"><Child editor /></I18nProvider>
+  </>)
+  try {
+    await screen.findByRole('button', { name: '＋ Heading' })
+    await act(async () => {})
+    click('＋ Heading')
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Heading')
+    fireEvent.change(input, { target: { value: '未套用教學' } })
+    snapshotFails = true
+    await act(async () => handlers.get('example-update')!({ payload: initial.version }))
+    expect((await screen.findByRole('alert')).textContent).toContain('editor snapshot unavailable')
+    expect(screen.getByLabelText('Heading')).toBe(input)
+    snapshotFails = false
+    click('Retry')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    click('Switch language')
+    expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-locale', 'zh-TW')
+    expect(emitTo).toHaveBeenCalledWith('example-viewer', 'example-locale', 'zh-TW')
+    expect(await screen.findByRole('button', { name: '套用' })).toBeTruthy()
+    expect(screen.getByLabelText('標題')).toBe(input)
+    expect(input.value).toBe('未套用教學')
+    click('復原')
+    expect(input.value).toBe('Heading')
+    click('重做')
+    expect(input.value).toBe('未套用教學')
+    vi.mocked(message).mockResolvedValueOnce('Cancel')
+    await act(async () => closeRequest.current!({ preventDefault: () => {} }))
+    expect(message).toHaveBeenCalledWith(expect.any(String), {
+      buttons: { yes: '套用', no: '捨棄', cancel: '取消' },
+    })
+    expect(input.value).toBe('未套用教學')
+    click('Switch language')
+    expect(await screen.findByRole('button', { name: 'Apply' })).toBeTruthy()
+    expect(screen.getByLabelText('Heading')).toBe(input)
+    expect(input.value).toBe('未套用教學')
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
 })

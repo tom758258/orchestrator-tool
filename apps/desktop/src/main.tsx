@@ -19,7 +19,7 @@ const ExampleWindow = lazy(() => import('./example/Child'))
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <I18nProvider>
+    <I18nProvider windowLabel={label}>
       <Suspense>{child ? <ExampleWindow editor={label === 'example-editor'} /> : <App />}</Suspense>
     </I18nProvider>
   </StrictMode>,

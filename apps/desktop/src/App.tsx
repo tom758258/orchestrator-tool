@@ -9,6 +9,7 @@ import { tcpEndpointParts, formatTcpEndpoint, formatLiveResourceConfirmation, ty
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { emitTo } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { effectiveTheme, nextThemePreference, readThemePreference, writeThemePreference } from './theme'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
@@ -234,6 +235,11 @@ function App() {
 
   useEffect(() => {
     writeThemePreference(themePreference)
+    if ('__TAURI_INTERNALS__' in window) {
+      for (const label of ['example-editor', 'example-viewer']) {
+        void emitTo(label, 'example-theme', themePreference).catch((error) => console.warn('Could not sync Example appearance:', error))
+      }
+    }
     let media: MediaQueryList | undefined
     if (themePreference === 'system') {
       try {

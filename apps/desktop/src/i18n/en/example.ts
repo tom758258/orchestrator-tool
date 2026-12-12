@@ -120,6 +120,8 @@ export default {
   'example.color': 'Color',
   'example.font_size': 'Font size',
   'example.highlight': 'Highlight',
+  'example.retry': 'Retry',
+  'example.flatLists': 'Lists are flat; pasted nested lists are flattened.',
   'example.ordered': 'Numbered list',
   'example.bullet': 'Bullet list',
   'example.link': 'Apply link',

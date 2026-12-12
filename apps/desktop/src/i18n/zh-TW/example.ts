@@ -120,6 +120,8 @@ export default {
   'example.color': '顏色',
   'example.font_size': '字級',
   'example.highlight': '醒目提示',
+  'example.retry': '重試',
+  'example.flatLists': '清單採平坦排列；貼上的巢狀清單會展平。',
   'example.ordered': '編號清單',
   'example.bullet': '項目清單',
   'example.link': '套用連結',

@@ -1,10 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
+import { useCallback, useRef } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Asset, Snapshot, Version, Wire } from './model'
 
 export function useText() {
   const { t } = useI18n()
-  return (key: string) => t('example.' + key)
+  // Long-lived native event handlers must translate when invoked, not
+  // retain the language from the render in which they were registered.
+  const latest = useRef(t)
+  latest.current = t
+  return useCallback((key: string) => latest.current('example.' + key), [])
 }
 export type Finish = { request: string; completed: boolean; reset: boolean; message?: string; version: Version }
 export type Submission = { version: Version; action: 'apply' | 'save' | 'flush' | 'status'; request: string; draft: Wire | null }

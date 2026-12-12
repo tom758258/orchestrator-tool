@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { Extension, Node as TiptapNode } from '@tiptap/core'
 import { TextStyle, Color, FontSize } from '@tiptap/extension-text-style'
 import TextAlign from '@tiptap/extension-text-align'
 import Highlight from '@tiptap/extension-highlight'
@@ -52,6 +53,61 @@ function fontPixels(value: unknown): number | undefined {
   return px >= 0.01 && px <= 100_000 ? px : undefined
 }
 type PasteStyle = Font & { alignment?: string }
+
+// The wire model contains flat lists of paragraphs. Normalize pasted
+// hierarchy before parsing, preserving order, list kind and inline marks.
+function flattenLists(root: HTMLElement) {
+  const lists = [...root.querySelectorAll('ul,ol')].filter((list) => !list.parentElement?.closest('ul,ol'))
+  for (const list of lists) {
+    const output = document.createDocumentFragment()
+    function append(tag: string, paragraph: HTMLElement) {
+      let target = output.lastElementChild
+      if (!target || target.tagName !== tag) {
+        target = document.createElement(tag.toLowerCase())
+        output.append(target)
+      }
+      const item = document.createElement('li')
+      item.append(paragraph)
+      target.append(item)
+    }
+    function visit(current: Element) {
+      for (const item of [...current.children]) {
+        // Some clipboard producers put the nested list beside its item.
+        if (item.tagName === 'UL' || item.tagName === 'OL') {
+          visit(item)
+          continue
+        }
+        if (item.tagName !== 'LI') continue
+        let paragraph = document.createElement('p')
+        let emitted = false
+        function flush() {
+          if (paragraph.textContent?.trim() || paragraph.querySelector('br')) {
+            append(current.tagName, paragraph)
+            emitted = true
+          }
+          paragraph = document.createElement('p')
+        }
+        for (const child of [...item.childNodes]) {
+          if (child instanceof HTMLElement && (child.tagName === 'UL' || child.tagName === 'OL')) {
+            flush()
+            visit(child)
+            emitted = true
+          } else if (child instanceof HTMLElement && child.tagName === 'P') {
+            flush()
+            append(current.tagName, child)
+            emitted = true
+          } else {
+            paragraph.append(child)
+          }
+        }
+        flush()
+        if (!emitted) append(current.tagName, paragraph)
+      }
+    }
+    visit(list)
+    list.replaceWith(output)
+  }
+}
 
 export function sanitize(html: string) {
   // Template contents are inert, including image and frame requests.
@@ -118,6 +174,7 @@ export function sanitize(html: string) {
   for (const node of [...fragment.children]) visit(node as HTMLElement, {})
   const root = document.createElement('div')
   root.append(fragment)
+  flattenLists(root)
   return root.innerHTML
 }
 const flags = ['bold', 'italic', 'underline', 'strike'] as const
@@ -174,22 +231,56 @@ function readParagraph(node: JSONContent): Paragraph {
   }
 }
 export function fromTip(doc: JSONContent): Rich {
-  return {
-    blocks: (doc.content ?? []).map((block) => {
-      if (block.type === 'paragraph') return { type: 'paragraph', props: readParagraph(block) }
-      const items: Paragraph[] = []
-      function collect(node: JSONContent) {
-        if (node.type === 'paragraph') items.push(readParagraph(node))
-        else node.content?.forEach(collect)
+  const blocks: Rich['blocks'] = []
+  type ListKind = 'bullet-list' | 'ordered-list'
+  for (const block of doc.content ?? []) {
+    if (block.type === 'paragraph') {
+      blocks.push({ type: 'paragraph', props: readParagraph(block) })
+      continue
+    }
+    const list: Rich['blocks'] = []
+    function collect(node: JSONContent, kind: ListKind) {
+      if (node.type === 'paragraph') {
+        const item = readParagraph(node)
+        const previous = list.at(-1)
+        if (previous && previous.type !== 'paragraph' && previous.type === kind) previous.props.items.push(item)
+        else list.push({ type: kind, props: { items: [item] } })
+        return
       }
-      collect(block)
-      return { type: block.type === 'bulletList' ? 'bullet-list' : 'ordered-list', props: { items } }
-    }),
+      const next = node.type === 'bulletList' ? 'bullet-list' : node.type === 'orderedList' ? 'ordered-list' : kind
+      node.content?.forEach((child) => collect(child, next))
+    }
+    collect(block, block.type === 'bulletList' ? 'bullet-list' : 'ordered-list')
+    blocks.push(...list)
   }
+  return { blocks }
 }
 export function richExtensions() {
   return [
-      StarterKit.configure({
+      StarterKit.extend({
+        addExtensions() {
+          // Keep existing list commands but disallow blocks the wire item
+          // cannot represent, including a nested list.
+          return (this.parent?.() ?? []).map((extension) => {
+            if (extension instanceof TiptapNode && extension.name === 'listItem') {
+              return extension.extend({
+                content: 'paragraph',
+                addKeyboardShortcuts() {
+                  return { ...this.parent?.(), Tab: () => false }
+                },
+              })
+            }
+            if (extension instanceof Extension && extension.name === 'listKeymap') {
+              return extension.extend({
+                addKeyboardShortcuts() {
+                  return { ...this.parent?.(), Tab: () => false }
+                },
+              })
+            }
+            return extension
+          })
+        },
+      }).configure({
         undoRedo: false,
         heading: false,
         code: false,
@@ -272,6 +363,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         />
         <button onClick={() => run().toggleBulletList().run()}>{t('bullet')}</button>
         <button onClick={() => run().toggleOrderedList().run()}>{t('ordered')}</button>
+        <small>{t('flatLists')}</small>
         <select data-example-history aria-label={t('alignment')} onChange={(e) => run().setTextAlign(e.target.value).run()}>
           {['left', 'center', 'right', 'justify'].map((v) => (
             <option key={v} value={v}>

@@ -211,13 +211,12 @@ export function useExamples(
       if (s && !same(s.version, snapshot.current.version)) throw Error(t('stale'))
       let draft = s?.draft ?? null
       if (!submission && draft) {
-        const result = await message(t('pending'), {
-          buttons: { yes: t('apply'), no: t('discard'), cancel: t('cancel') },
-        })
-        if (result === t('discard') || result === 'No') {
+        const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
+        const result = await message(t('pending'), { buttons })
+        if (result === buttons.no || result === 'No') {
           draft = null
           reset = true
-        } else if (result !== t('apply') && result !== 'Yes') throw cancelled
+        } else if (result !== buttons.yes && result !== 'Yes') throw cancelled
       }
       await task(draft)
       completed = true

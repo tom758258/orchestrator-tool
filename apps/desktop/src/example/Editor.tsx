@@ -273,14 +273,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         e.preventDefault()
         if (closed || busyRef.current || composing.current) return
         if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.snapshot.draft!))) {
-          const result = await message(t('pending'), {
-            buttons: { yes: t('apply'), no: t('discard'), cancel: t('cancel') },
-          })
-          if (result === t('apply') || result === 'Yes') {
+          const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
+          const result = await message(t('pending'), { buttons })
+          if (result === buttons.yes || result === 'Yes') {
             await submit('apply', undefined, true)
             return
           }
-          if (result !== t('discard') && result !== 'No') return
+          if (result !== buttons.no && result !== 'No') return
         }
         await closeEditor()
       }),

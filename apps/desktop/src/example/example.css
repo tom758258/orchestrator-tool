@@ -454,3 +454,23 @@
 .ex-block .ex-code pre {
   max-width: 100%;
 }
+
+/* Recovery feedback must not replace the mounted editor or reader. */
+.ex-child {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+}
+.ex-child > :is(.ex-editor, .ex-viewer) {
+  flex: 1;
+  height: auto;
+}
+.ex-child > [role='alert'] {
+  padding: 10px 16px;
+  color: var(--danger);
+  background: var(--danger-surface);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 18vh;
+}
