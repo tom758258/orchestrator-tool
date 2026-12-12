@@ -142,7 +142,7 @@ export default {
     'Some original steps or tools were removed. Their references will stay unresolved even if the same ID is used again. Continue?',
   'example.discardDraft': 'Discard unapplied changes and close the editor?',
   'example.discardAll': 'Discard unsaved Template and Example changes and continue?',
-  'example.chartWarning': 'Some references may lose their charts. Continue without saving charts?',
+  'example.chartWarning': 'This change will leave chart references without a matching chart. Continue?',
   'example.executionChange': 'Update the Send File dependencies in the main window?',
   'example.import': 'Copy these Send File sources into the Example?',
   'example.overwrite': 'Replace this existing Example?',

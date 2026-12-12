@@ -224,15 +224,14 @@ export function BlockView({
       case 'column':
       case 'grid':
       case 'row': {
-        const columns =
-          c.type === 'row'
-            ? c.props.widths
-                .filter((_, i) => editing || c.props.children[i].common?.visible !== false)
-                .map((w) => 'minmax(0,' + w + 'fr)')
-                .join(' ')
-            : c.type === 'grid'
-              ? 'repeat(' + c.props.columns + ',minmax(0,1fr))'
-              : '1fr'
+        let columns = '1fr'
+        if (c.type === 'grid') columns = 'repeat(' + c.props.columns + ',minmax(0,1fr))'
+        if (c.type === 'row') {
+          const widths = c.props.widths.filter((_, i) => editing || c.props.children[i].common?.visible !== false)
+          // CSS leaves space unclaimed when the sum of flex factors is below one.
+          const largest = Math.max(...widths)
+          columns = widths.map((w) => 'minmax(0,' + w / largest + 'fr)').join(' ')
+        }
         return (
           <div className="ex-layout" style={{ gap: c.props.gap, gridTemplateColumns: columns }}>
             {inside ?? nested()}
@@ -415,7 +414,14 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
           : NodeFilter.FILTER_ACCEPT,
       })
       let text = ''
-      while (walker.nextNode()) text += walker.currentNode.textContent ?? ''
+      let group: Element | null = null
+      while (walker.nextNode()) {
+        const node = walker.currentNode
+        const next = node.parentElement?.closest('p,li,td,th,pre,strong,figcaption,.ex-bar') ?? n
+        if (group !== next) text += '\n'
+        group = next
+        text += node.textContent ?? ''
+      }
       return text.toLowerCase().includes(query.toLowerCase())
     })
   }

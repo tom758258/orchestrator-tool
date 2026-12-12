@@ -19,6 +19,33 @@ fn invalid(reason: impl ToString) -> Diagnostic {
     Diagnostic::error("invalid-data", "example", reason)
 }
 
+// The pixel decoder can stop after IDAT. Check the complete chunk stream,
+// including ancillary chunks and the final IEND, without allocating by length.
+fn check_png(bytes: &[u8]) -> Result<()> {
+    let mut chunks = bytes
+        .get(8..)
+        .ok_or_else(|| invalid("Missing PNG signature"))?;
+    while chunks.len() >= 12 {
+        let len = u32::from_be_bytes(chunks[..4].try_into().unwrap()) as usize;
+        if len > chunks.len() - 12 {
+            break;
+        }
+        let mut crc = flate2::Crc::new();
+        crc.update(&chunks[4..8 + len]);
+        if chunks[8 + len..12 + len] != crc.sum().to_be_bytes() {
+            return Err(invalid("Invalid PNG checksum"));
+        }
+        if &chunks[4..8] == b"IEND" {
+            if len == 0 && chunks.len() == 12 {
+                return Ok(());
+            }
+            break;
+        }
+        chunks = &chunks[12 + len..];
+    }
+    Err(invalid("Invalid or incomplete PNG ending"))
+}
+
 fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     let format = image::guess_format(bytes).map_err(invalid)?;
     if ImageFormat::from_path(key).ok() != Some(format)
@@ -32,6 +59,9 @@ fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
         )
     {
         return Err(invalid("Unsupported image or extension mismatch"));
+    }
+    if format == ImageFormat::Png {
+        check_png(bytes)?;
     }
     let mut limits = Limits::default();
     limits.max_alloc = Some(128 * 1024 * 1024);

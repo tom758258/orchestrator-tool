@@ -92,7 +92,17 @@ test('undo and redo keep the correct file across grouped text edits, renaming an
   assert.equal(previous.current.files[key].token, 15)
   assert.equal(travel(previous, true).current.files[name].token, 15)
   assert.deepEqual(travel(previous, false).current, d)
-  assert.throws(() => renameAsset(h.current, name, 'assets/../outside.png'))
+  const candidate = structuredClone(h.current)
+  candidate.files['assets/Group/data.bin'] = { token: 16, size: 1, binding: null }
+  candidate.files['assets/item'] = { token: 17, size: 1, binding: null }
+  const before = structuredClone(candidate)
+  for (const invalid of ['../outside.png', 'Group', 'group/new.png', 'item/pic.png', 'CON.png', 'a./pic.png', 'a.jpg']) {
+    assert.throws(() => renameAsset(candidate, name, 'assets/' + invalid))
+    assert.deepEqual(candidate, before)
+  }
+  renameAsset(candidate, name, 'assets/B.PNG')
+  assert.equal(candidate.manifest.cover, 'assets/B.PNG')
+  assert.equal(references(candidate, 'assets/B.PNG').length, 4)
 })
 
 test('heading numbers use actual parents even when levels are skipped and revisited', () => {
@@ -115,6 +125,7 @@ test('applying newly introduced Workflow dependencies cannot restore an obsolete
   const teaching = edit(safe, (d) => d.document.components.push(make('spacer')))
   const next = acceptApplied(teaching, teaching.current, applied)
   assert.deepEqual(travel(next, false).current, applied)
+  assert.throws(() => renameAsset(applied, 'resources/send.bin', 'assets/send.bin'))
   const renamed = structuredClone(applied)
   renameAsset(renamed, 'resources/send.bin', 'resources/new.bin')
   assert.notEqual(executionFingerprint(renamed), executionFingerprint(applied))

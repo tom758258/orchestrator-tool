@@ -13,7 +13,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
-import { useText, upload, isImage, getSnapshot, same } from './bridge'
+import { useText, upload, isImage, getSnapshot, same, type Finish } from './bridge'
 import {
   acceptApplied,
   assetKeyForToken,
@@ -68,7 +68,6 @@ function Slot({ parent, index }: { parent: string; index: number }) {
 let copied: { block: Block; session: number; files: Record<string, Asset> } | undefined
 const inputTarget = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input,textarea,select,[contenteditable=true]')
-type Finish = { request: string; completed: boolean; reset: boolean; message?: string; version: Version }
 export default function Editor({ initial }: { initial: Snapshot }) {
   const t = useText()
   const [snapshot, setSnapshot] = useState(initial)
@@ -160,6 +159,21 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       }
     }
   }
+  // A lost completion must not strand the editor. Only ask about the
+  // original request, never repeat a write or infer success from a timeout.
+  useEffect(() => {
+    if (!busy || !pendingSubmit.current) return
+    const check = () => {
+      const pending = pendingSubmit.current
+      if (pending) void invoke('example_submit', { ...pending, action: 'status', draft: null }).catch(fail)
+    }
+    window.addEventListener('focus', check)
+    const timer = window.setInterval(check, 5000)
+    return () => {
+      window.removeEventListener('focus', check)
+      window.clearInterval(timer)
+    }
+  }, [busy])
   useEffect(() => {
     let closed = false
     const runListener = listen<boolean>(
@@ -219,8 +233,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           try {
             const next = await getSnapshot()
             if (closed || !next.draft) return
-            if (next.version.revision < payload.version.revision ||
-                next.version.revision < current.current.version.revision) throw Error(t('stale'))
+            if (!same(next.version, payload.version) || next.version.revision < pending.version.revision)
+              throw Error(t('stale'))
             if (next.version.session !== current.current.version.session || payload.reset) {
               setHistoryNow(start(unpack(next.draft)))
               select('')
@@ -243,10 +257,14 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               await closeEditor()
             }
           } catch (e) {
+            // If the snapshot could not be read, retry the same receipt.
+            pendingSubmit.current = pending
             fail(e)
           } finally {
-            closeAfterApply.current = false
-            working(false)
+            if (!pendingSubmit.current) {
+              closeAfterApply.current = false
+              working(false)
+            }
           }
         },
         { target: 'example-editor' },
@@ -364,8 +382,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     }
   }
   function move(id: string, to?: Position) {
-    change((d) => place(d, id, to))
-    focus(to ? id : '')
+    if (change((d) => place(d, id, to))) focus(to ? id : '')
   }
   function drop(e: DragEndEvent) {
     drag(false)
@@ -431,7 +448,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         // Include them in the next existing retain/cleanup transaction.
         observeTokens(...Object.values(imported).map((file) => file.token))
       }
-      change((d) => {
+      const inserted = change((d) => {
         const remap = new Map<string, string>()
         for (const [key, file] of Object.entries(files)) {
           const fresh = other || needsCopy.has(key)
@@ -447,7 +464,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         }
         place(d, b, target)
       })
-      focus(b.id)
+      if (inserted) focus(b.id)
     } catch (e) {
       fail(e)
     } finally {

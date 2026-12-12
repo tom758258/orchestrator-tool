@@ -1635,7 +1635,17 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
     bad.files.remove("assets/pixel.png");
     assert!(editor.revise(&template, bad, &[]).is_err());
     let bytes = fs::read(source.join("assets/pixel.png")).unwrap();
-    assert!(editor.import("assets/bad.png", &bytes[..33], true).is_err());
+    let mut corrupt = bytes.clone();
+    *corrupt.last_mut().unwrap() ^= 1;
+    for damaged in [&bytes[..33], &bytes[..bytes.len() - 4], &corrupt] {
+        assert!(editor.import("assets/bad.png", damaged, true).is_err());
+        // An attachment can become a referenced image later.
+        let file = editor.import("assets/bad.bin", damaged, false).unwrap();
+        let mut replacement = original.clone();
+        replacement.files.insert("assets/pixel.png".into(), file);
+        assert!(editor.revise(&template, replacement, &[]).is_err());
+        assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
+    }
     assert!(editor.import("assets/../escape", &bytes, false).is_err());
     let mut next = original.clone();
     next.manifest.title = "New title".into();

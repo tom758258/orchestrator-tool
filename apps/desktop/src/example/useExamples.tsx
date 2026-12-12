@@ -6,7 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { savedChartsToPanels, type ChartPanel } from '../chartPanels'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
-import { getSnapshot, same, useText, type Submission } from './bridge'
+import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
 import { executionFingerprint, flatten, unpack, type Snapshot, type Wire } from './model'
 import { Viewer } from './Viewer'
 import './example.css'
@@ -46,7 +46,22 @@ export function useExamples(
   const [baseline, markExample] = useState('')
   const lock = useRef(false)
   const activeRequest = useRef<string | null>(null)
+  // Keep only recent outcomes, never drafts. An editor can miss an event
+  // while suspended, including a cancellation that did not change revision.
+  const outcomes = useRef<Finish[]>([])
+  function finish(result: Finish) {
+    outcomes.current = [result, ...outcomes.current].slice(0, 8)
+    return emitTo(editor, 'example-finish', result).catch(fail)
+  }
   const submissions = useRef({ revision: -1, ids: new Set<string>() })
+  function claim(s: Submission) {
+    if (!same(s.version, snapshot.current.version)) return true // transaction reports stale versions
+    if (submissions.current.revision !== s.version.revision)
+      submissions.current = { revision: s.version.revision, ids: new Set() }
+    if (submissions.current.ids.has(s.request)) return false
+    submissions.current.ids.add(s.request)
+    return true
+  }
   const waiting = useRef<{ id: string; resolve: (s: Submission) => void } | null>(null)
   const snapshot = useRef(empty)
   const pending = useRef(false)
@@ -176,18 +191,11 @@ export function useExamples(
   async function transaction(task: (draft: Wire | null) => Promise<void>, submission?: Submission) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
-    if (submission && same(submission.version, snapshot.current.version)) {
-      if (submissions.current.revision !== submission.version.revision)
-        submissions.current = { revision: submission.version.revision, ids: new Set() }
-      if (submissions.current.ids.has(request)) return
-      submissions.current.ids.add(request)
-    }
+    if (submission && !claim(submission)) return
     if (lock.current || blocked()) {
       show(t('busy'))
       if (submission)
-        await emitTo(editor, 'example-finish', {
-          request, version: snapshot.current.version, message: t('busy'), completed: false, reset: false,
-        }).catch(fail)
+        await finish({ request, version: snapshot.current.version, message: t('busy'), completed: false, reset: false })
       return
     }
     lock.current = true
@@ -230,7 +238,7 @@ export function useExamples(
         if (!snapshot.current.draft) await child(editor, 'close').catch(fail)
       }
       if (before.session || submission)
-        await emitTo(editor, 'example-finish', { request, version: after, message: reason, reset, completed }).catch(fail)
+        await finish({ request, version: after, message: reason, reset, completed })
       if (after.revision !== before.revision) await emitTo(viewer, 'example-update', after).catch(fail)
       activeRequest.current = null
       lock.current = false
@@ -241,12 +249,13 @@ export function useExamples(
     const template = current()
     const data = draft ?? snapshot.current.draft
     if (!data) throw Error(t('noTemplate'))
-    if (
-      !includeCharts &&
-      flatten(unpack(data).document.components).some((b) => b.block.content.type === 'chart-reference') &&
-      !(await confirm(t('chartWarning')))
-    )
-      throw cancelled
+    // Compare persisted IDs, not the chart checkbox or transient panel numbers.
+    const previous = snapshot.current.template ? JSON.parse(snapshot.current.template) as WorkflowDraft : null
+    const removed = new Set(previous?.output_views?.charts.map(c => c.id))
+    if (includeCharts) for (const chart of charts) removed.delete(chart.persistentId)
+    if (removed.size && flatten(unpack(data).document.components).some(({ block: { content } }) =>
+      content.type === 'chart-reference' && content.props.chart_id && removed.has(content.props.chart_id),
+    ) && !(await confirm(t('chartWarning')))) throw cancelled
     if (
       draft &&
       Object.entries(draft.files).some(
@@ -336,6 +345,20 @@ export function useExamples(
   })
   events.current = {
     submit(s) {
+      if (s.action === 'status') {
+        if (activeRequest.current === s.request) return
+        const result = outcomes.current.find(item => item.request === s.request)
+        if (result && same(result.version, snapshot.current.version)) {
+          void emitTo(editor, 'example-finish', result).catch(fail)
+        } else {
+          // The submission itself may have been dropped. Reject any late
+          // delivery at this revision before inviting the editor to retry.
+          claim(s)
+          void finish({ request: s.request, version: snapshot.current.version,
+            message: t('stale'), completed: false, reset: false })
+        }
+        return
+      }
       if (s.action === 'flush') {
         if (s.request === waiting.current?.id) waiting.current?.resolve(s)
         else if (s.request !== activeRequest.current)

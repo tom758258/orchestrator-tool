@@ -86,6 +86,49 @@ test('editor previews and applies a teaching draft, keeps history after apply an
   click('Cancel')
   expect(screen.getByRole('heading', { name: '開始操作' })).toBeTruthy()
 })
+test('a lost completion can be recovered without reapplying or losing a rejected draft', async () => {
+  const initial = snapshot()
+  let current = initial
+  const writes: string[] = []
+  let request = ''
+  let finished = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command !== 'example_submit') return
+    const s = args as { action: string; request: string; draft: Snapshot['draft'] }
+    if (s.action === 'status') {
+      if (finished && s.request === request) await handlers.get('example-finish')!({
+        payload: { request, version: current.version, completed: current !== initial, reset: false },
+      })
+      return
+    }
+    request = s.request
+    writes.push(s.action)
+    if (writes.length === 2) current = { ...initial, version: { session: 1, revision: 2 }, draft: s.draft }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  const refocus = () => act(async () => { fireEvent.focus(window) })
+  click('＋ Heading')
+  click('Apply')
+  await refocus()
+  expect(disabled('Apply')).toBe(true)
+  finished = true
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(false)
+  click('Apply')
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(true)
+  expect(unpack(current.draft!).document.components).toHaveLength(2)
+  expect(writes).toEqual(['apply', 'apply'])
+  await act(async () => handlers.get('example-flush')!({ payload: 'next' }))
+  expect(writes.at(-1)).toBe('flush')
+})
+
 test('reader filters hidden content, numbers headings and searches visible text without showing editing controls', () => {
   const s = snapshot(),
     draft = unpack(s.draft!)
@@ -101,17 +144,25 @@ test('reader filters hidden content, numbers headings and searches visible text 
   Object.assign(rich.content.props, { blocks: [{ type: 'paragraph', props: {
     alignment: 'left', spans: [{ text: 'Reference link', style: { link: 'https://example.org/' } }],
   } }] })
-  draft.document.components = [title, secret, code, attachment, rich]
+  const table = make('table')
+  Object.assign(table.content.props, { headers: ['A', 'B'], rows: [['1', '2'], ['3', '4']] })
+  const note = make('callout')
+  Object.assign(note.content.props, { text: { blocks: [
+    { type: 'paragraph', props: { spans: [{ text: 'Serial' }] } },
+    { type: 'paragraph', props: { spans: [{ text: 'Port' }, { text: 'Name', style: { bold: true } }] } },
+    { type: 'bullet-list', props: { items: [{ spans: [{ text: 'one' }] }, { spans: [{ text: 'two' }] }] } },
+  ] } })
+  draft.document.components = [title, secret, code, attachment, rich, table, note]
   render(<Viewer preview view={{ draft, version: s.version }} />)
   fireEvent.click(screen.getByLabelText('Number headings'))
   expect(within(screen.getByRole('navigation')).getByRole('button', { name: '1 Introduction' })).toBeTruthy()
   expect(screen.queryByText(/Hidden/)).toBeNull()
-  for (const query of ['Intro', '*IDN?', 'SCPI', 'manual.bin', 'Reference link']) {
+  for (const query of ['Intro', '*IDN?', 'SCPI', 'manual.bin', 'Reference link', 'PortName', 'two']) {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
     click('Search')
     expect(screen.getByText('1 / 1')).toBeTruthy()
   }
-  for (const query of ['Copy', 'Save As', 'Hidden']) {
+  for (const query of ['Copy', 'Save As', 'Hidden', 'SerialPort', 'onetwo', 'B1', '12', '23', 'SCPI*IDN?']) {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
     click('Search')
     expect(screen.getByText('0', { exact: true })).toBeTruthy()
@@ -216,6 +267,16 @@ test('failed insertion releases an uploaded file without losing current or copie
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('example_retain', {
     version: initial.version, through: 2, tokens: [1],
   }))
+  for (let attempt = 0; attempt < 2; attempt++) {
+    click('Paste')
+    expect(screen.getByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Deepest container', current: true })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  }
+  click('Attachment')
+  click('Paste')
+  expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(2)
+  click('Undo')
   click('Attachment')
   drop()
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(false))

@@ -141,7 +141,7 @@ export default {
   'example.identityWarning': '部分原有步驟或工具已移除。即使重用相同識別碼，相關引用仍將保持失效。確定要繼續嗎？',
   'example.discardDraft': '捨棄尚未套用的變更並關閉編輯器嗎？',
   'example.discardAll': '捨棄尚未儲存的範本及範例變更並繼續嗎？',
-  'example.chartWarning': '部分引用可能失去對應圖表。確定要繼續且不儲存圖表嗎？',
+  'example.chartWarning': '這項變更會讓部分圖表引用失去對應圖表。確定要繼續嗎？',
   'example.executionChange': '要同步更新主視窗的傳送檔案依賴嗎？',
   'example.import': '將以下傳送檔案來源複製到範例嗎？',
   'example.overwrite': '要覆寫現有的範例嗎？',

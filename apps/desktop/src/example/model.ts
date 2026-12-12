@@ -89,7 +89,7 @@ export type Kind = keyof typeof registry
 type Content = { [K in Kind]: { type: K; props: ReturnType<(typeof registry)[K]> } }[Kind]
 type Reserved = {
   type: 'step-reference' | 'workflow-overview' | 'tool-reference' | 'chart-reference' | 'graphic-canvas'
-  props: { expected_image?: string; background?: { asset: string }; objects?: Graphic[]; note?: string }
+  props: { chart_id?: string; expected_image?: string; background?: { asset: string }; objects?: Graphic[]; note?: string }
 }
 export type Block = { id: string; common?: Common; content: Content | Reserved }
 export const kinds = Object.keys(registry) as Kind[]
@@ -159,10 +159,13 @@ export function place(d: Draft, item: string | Block, target?: Position) {
 }
 export function references(d: Draft, key: string, rename?: string, execution?: ExecutionReferences) {
   const refs: string[] = []
-  const visit = (owner: string, field: string | undefined, update: (key: string) => void) => {
+  const updates: (() => void)[] = []
+  const visit = (owner: string, field: string | undefined, update: (key: string) => void, image = true) => {
     if (field !== key) return
     refs.push(owner)
-    if (rename) update(rename)
+    if (!rename) return
+    if (image && imageExtension(key) !== imageExtension(rename)) throw Error('Image format mismatch')
+    updates.push(() => update(rename))
   }
   visit('cover', d.manifest.cover, (k) => (d.manifest.cover = k))
   const binding = d.files[key]?.binding
@@ -174,7 +177,7 @@ export function references(d: Draft, key: string, rename?: string, execution?: E
     block: { id, content: c },
   } of flatten(d.document.components)) {
     if (c.type === 'image') visit(id, c.props.asset, (k) => (c.props.asset = k))
-    if (c.type === 'file-attachment') visit(id, c.props.file, (k) => (c.props.file = k))
+    if (c.type === 'file-attachment') visit(id, c.props.file, (k) => (c.props.file = k), false)
     if (c.type === 'chart-reference') visit(id, c.props.expected_image, (k) => (c.props.expected_image = k))
     if (c.type === 'graphic-canvas') {
       const bg = c.props.background
@@ -187,13 +190,15 @@ export function references(d: Draft, key: string, rename?: string, execution?: E
       scan(c.props.objects ?? [])
     }
   }
+  for (const update of updates) update()
   return refs
 }
 // A file cannot replace a directory, nor can two package paths differ
 // only by case in any shared segment.
-function keyOccupied(d: Draft, key: string) {
+function keyOccupied(d: Draft, key: string, except?: string) {
   const parts = key.split('/')
   return Object.keys(d.files).some((existing) => {
+    if (existing === except) return false
     const other = existing.split('/')
     for (let i = 0; i < Math.min(parts.length, other.length); i++) {
       if (parts[i].toLowerCase() !== other[i].toLowerCase()) return false
@@ -203,7 +208,7 @@ function keyOccupied(d: Draft, key: string) {
   })
 }
 export function fileKey(filename: string, draft: Draft) {
-  const name = filename.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(-72)
+  const name = filename.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(-72).replace(/\.+$/, '_')
   let n = 0,
     key = ''
   do {
@@ -231,8 +236,11 @@ export function renameAsset(d: Draft, key: string, to: string) {
   if (key === to) return
   if (
     !/^(assets|resources)\/[a-zA-Z0-9_. /-]+$/.test(to) ||
-    to.split('/').some((p) => !p || p === '.' || p === '..') ||
-    Object.keys(d.files).some((k) => k !== key && k.toLowerCase() === to.toLowerCase())
+    to.length > 240 ||
+    to.split('/').some((p) => !p || p.length > 100 || /^ |[ .]$/.test(p) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(p.split('.')[0].trimEnd())) ||
+    (d.files[key].binding != null && !to.startsWith('resources/')) ||
+    keyOccupied(d, to, key)
   )
     throw Error('Invalid or duplicate key')
   references(d, key, to)

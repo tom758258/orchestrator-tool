@@ -6,7 +6,8 @@ export function useText() {
   const { t } = useI18n()
   return (key: string) => t('example.' + key)
 }
-export type Submission = { version: Version; action: 'apply' | 'save' | 'flush'; request: string; draft: Wire | null }
+export type Finish = { request: string; completed: boolean; reset: boolean; message?: string; version: Version }
+export type Submission = { version: Version; action: 'apply' | 'save' | 'flush' | 'status'; request: string; draft: Wire | null }
 export const getSnapshot = () => invoke<Snapshot>('example_snapshot')
 export const same = (a: Version, b: Version) => a.session === b.session && a.revision === b.revision
 export const attachment = (version: Version, token: number) => invoke('example_attachment', { version, token })

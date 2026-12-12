@@ -1264,7 +1264,16 @@ test('Example applies do not mark changed execution resources as a saved standal
     }))
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
   }
+  const submittedVersion = current.version
   await apply({ ...wire, manifest: { ...wire.manifest, title: 'Teaching only' } }, 'teaching')
+  const receipt = vi.mocked(emitTo).mock.calls.find(([, event, data]) =>
+    event === 'example-finish' && (data as { request: string }).request === 'teaching')
+  expect(receipt?.[2]).toMatchObject({ version: current.version, completed: true })
+  vi.mocked(emitTo).mockClear()
+  await act(async () => exampleEvents.get('example-submit')!({
+    payload: { version: submittedVersion, action: 'status', request: 'teaching', draft: null },
+  }))
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish', receipt![2])
   expect(screen.queryByText('Template *')).toBeNull()
   const changed = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
   await apply(changed, 'resource')
@@ -1307,4 +1316,68 @@ test('Example applies do not mark changed execution resources as a saved standal
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(runCalls()).toHaveLength(0)
+})
+
+test('loading an Example defers tool queries until Setup and protects a removed chart before publishing', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = backgroundDraft(1)
+  loaded.tool_instances = [{ id: 'scopes-1', tool: 'scopes', setup: {} }, ...backgroundDraft(1).tool_instances]
+  const chart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
+  loaded.output_views = { charts: [{ ...chart, id: 'chart-1' }] }
+  const document = JSON.stringify({ version: 1, identities: [], components: [
+    { id: 'ref', content: { type: 'chart-reference', props: { chart_id: 'chart-1' } } },
+  ] })
+  const changes: string[] = []
+  let template = JSON.stringify(loaded)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_window') return false
+    if (command === 'example_dependencies') return []
+    if (command === 'get_scopes_capabilities') return { analog_channels: 4, check_error_supported: true }
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string } }
+    changes.push(change.action)
+    template = change.template ?? template
+    return {
+      version: { session: 1, revision: changes.length }, template, saved: true, warnings: [],
+      draft: { manifest: { id: 'demo', title: 'Demo' }, files: {}, document },
+    }
+  })
+  await mount()
+  await selectLive()
+  tab('Setup')
+  vi.mocked(invoke).mockClear()
+  vi.mocked(open).mockResolvedValue('demo.example')
+  const click = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  await click('Load Example')
+  await screen.findByRole('button', { name: 'Edit Example' })
+  await click('Edit Example')
+  const queries = () => vi.mocked(invoke).mock.calls.map(([name]) => name)
+    .filter(name => /capabilities|error_queue|preflight|run_workflow|list_resources|get_tool_status/.test(name))
+  expect(queries()).toEqual([])
+  tab('Setup')
+  await waitFor(() => expect(queries()).toContain('get_scopes_capabilities'))
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await finish(85)
+  tab('Output')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' }).checked).toBe(true)
+  vi.mocked(confirm).mockClear().mockResolvedValueOnce(false)
+  fireEvent.click(screen.getByLabelText('Save charts with template'))
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(changes).toEqual(['open'])
+  fireEvent.click(screen.getByLabelText('Save charts with template'))
+  await click('Remove Chart 1')
+  vi.mocked(confirm).mockClear().mockResolvedValueOnce(false)
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(changes).toEqual(['open'])
+  expect(JSON.parse(template).output_views.charts[0].id).toBe('chart-1')
+  await click('Save Example')
+  expect(changes).toEqual(['open', 'apply', 'save'])
+  expect(JSON.parse(template).output_views.charts).toEqual([])
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(2)
 })

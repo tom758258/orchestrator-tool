@@ -466,8 +466,15 @@ pub(super) fn example_submit(
     draft: Option<Draft>,
     request: String,
 ) -> Result<(), String> {
-    state.0.lock().map_err(err)?.check(version)?;
-    if request.is_empty() || !matches!(action.as_str(), "apply" | "save" | "flush") {
+    // Status only asks the main window for a prior outcome. A successful
+    // submission may already have advanced the session or revision.
+    if action != "status" {
+        state.0.lock().map_err(err)?.check(version)?;
+    }
+    if request.is_empty()
+        || !matches!(action.as_str(), "apply" | "save" | "flush" | "status")
+        || (action == "status" && draft.is_some())
+    {
         return Err("Invalid action".into());
     }
     app.emit_to(

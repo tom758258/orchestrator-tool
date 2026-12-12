@@ -8,7 +8,7 @@ The application starts with a blank Untitled template. Use **New Template** to c
 
 ## Create and read an Example
 
-An `.example` file combines a Template with instructions, pictures, attachments and the files needed by Serial Send File. Loading or previewing it does not run the Workflow or connect to instruments.
+An `.example` file combines a Template with instructions, pictures, attachments and the files needed by Serial Send File. Loading or previewing it does not start external tools, run the Workflow or connect to instruments. If Setup is open when you load an Example, the main window switches to Workflow. Open Setup or select a step that needs tool information to query tool capabilities.
 
 1. Select **Create Example** beside the Template controls to use the current Workflow, including unsaved edits. Review the listed Send File paths before allowing copies. To open an existing package, choose **Load Example**.
 2. In **Edit Example**, select **Document settings** in the structure tree to change the title, description, cover and other details. Select a component or drag it into the document. Edit text and tables directly, then adjust layout and appearance in **Properties**. A selected container receives new items.
@@ -19,9 +19,9 @@ Use **Show Example** to open or hide the reader. Navigate by visible headings, s
 
 ### Pictures, attachments and dependencies
 
-Paste a picture, drop a local file, or use **Resources** to add, replace, rename or save a copy. PNG, JPEG, BMP, GIF and WebP pictures are limited to 20 MiB and 16 million pixels. Preview shows the first frame and keeps the original file. Only unused files can be removed. Check **Used by (draft and applied Workflow)** before confirming bulk removal. Pending changes in the main Workflow are shown separately; apply those changes before removing a formerly required execution resource.
+Paste a picture, drop a local file, or use **Resources** to add, replace, rename or save a copy. PNG, JPEG, BMP, GIF and WebP pictures are limited to 20 MiB and 16 million pixels. Preview shows the first frame and keeps the original file. When renaming, keep image formats unchanged and execution files under resources/. Avoid conflicts with existing file or folder names. Only unused files can be removed. Check **Used by (draft and applied Workflow)** before confirming bulk removal. Pending changes in the main Workflow are shown separately; apply those changes before removing a formerly required execution resource.
 
-During a run you can read or edit instructions. Wait until the run finishes before changing execution files, applying edits, saving the Example or switching Workflows. **Save Template** exports the current Workflow separately. Choose a new destination and keep its exported dependency folder with the JSON file. Enable **Save charts with template** to include charts that the instructions reference.
+During a run you can read or edit instructions. Wait until the run finishes before changing execution files, applying edits, saving the Example or switching Workflows. **Save Template** exports the current Workflow separately. Choose a new destination and keep its exported dependency folder with the JSON file. Enable **Save charts with template** to include charts that the instructions reference. Removing a referenced chart or clearing this option triggers a warning before applying the change. Cancel to keep the previously applied Example.
 
 ## What is saved?
 

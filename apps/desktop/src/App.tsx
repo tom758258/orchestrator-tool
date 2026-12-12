@@ -301,6 +301,9 @@ function App() {
   const [messagesExpanded, setMessagesExpanded] = useState(true)
   const [messageTarget, setMessageTarget] = useState<MessageTargetWire>('message-1')
   const [activeTab, setActiveTab] = useState<ActiveTab>('tools')
+  // Loading an Example must not mount capability probes, even if Setup
+  // was open for the previous Template. Keep Setup mounted after first use.
+  const [deferSetup, setDeferSetup] = useState(false)
   const [executionMode, setExecutionMode] = useState<ExecutionMode>(DEFAULT_EXECUTION_MODE)
   const [lastRunExecutionMode, setLastRunExecutionMode] = useState<ExecutionMode | null>(null)
   const [tools, setTools] = useState<ToolStatus[]>([])
@@ -567,7 +570,11 @@ function App() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportMessage, setExportMessage] = useMessage()
+  const selectedForInsertion = allWorkflowSteps(workflowDraft?.workflow.steps ?? []).find(step => step.id === selectedStepId)
+  const deferPowers = deferSetup && !(selectedForInsertion?.type === 'tool-action' &&
+    workflowDraft?.tool_instances.some(instance => instance.id === selectedForInsertion.target && instance.tool === 'powers'))
   useEffect(() => {
+    if (deferPowers) return
     let cancelled = false
     void Promise.all(powersModels.map(async modelId => {
       const result = await invoke<{ channels: number[] }>('get_powers_capabilities', { modelId, executionMode })
@@ -578,7 +585,7 @@ function App() {
       if (!cancelled) setPowersCapabilityChannels({ key: powersCapabilityKey, models: Object.fromEntries(models) })
     })
     return () => { cancelled = true }
-  }, [executionMode, powersCapabilityKey])
+  }, [executionMode, powersCapabilityKey, deferPowers])
   const outputSteps = outputDefinitions(workflowDraft?.workflow.steps ?? [])
   const pages = outputPages(workflowDraft?.workflow.steps ?? [])
   const streamingPage = pages.some(page => page.name === streamPage) ? streamPage : pages[0]?.name ?? 'Results'
@@ -727,7 +734,9 @@ function App() {
     }
   }, [])
 
-  const installTemplate = useCallback((loadedDraft: WorkflowDraft) => {
+  const installTemplate = useCallback((loadedDraft: WorkflowDraft, example = false) => {
+    setDeferSetup(example)
+    if (example) setActiveTab(tab => tab === 'setup' ? 'workflow' : tab)
     runGenerationRef.current += 1
     runIdRef.current = null
     setWorkflowDraft(workflowOnlyDraft(loadedDraft))
@@ -760,7 +769,7 @@ function App() {
     () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null,
     (draft, replace) => {
       if (replace) {
-        installTemplate(draft)
+        installTemplate(draft, true)
         return
       }
       setWorkflowDraft(workflowOnlyDraft(draft))
@@ -779,6 +788,7 @@ function App() {
       runGenerationRef.current += 1
       runIdRef.current = null
       setWorkflowDraft(workflowOnlyDraft(draft))
+      setDeferSetup(false)
       examples.markTemplate(templateDraftJson(draft, [], false))
       setInteractionCommandDrafts({})
       setTemplateUiGeneration(current => current + 1)
@@ -1945,7 +1955,6 @@ function App() {
     }
   }, [runMetadata, hasRunOutputs, runExportable, hasExportableOutputRows, workflowBusy, exportAllPages, exportFormat, runPage?.name, partialRun, t])
 
-  const selectedForInsertion = allWorkflowSteps(workflowDraft?.workflow.steps ?? []).find(step => step.id === selectedStepId)
   const insertionContainer = selectedForInsertion?.type === 'if'
     ? { parentId: selectedForInsertion.id,
         branch: preferredIfBranch.id === selectedForInsertion.id ? preferredIfBranch.branch : 'then' as StepBranch }
@@ -2207,7 +2216,7 @@ function App() {
           aria-selected={activeTab === 'setup'}
           aria-controls="setup-panel"
           disabled={chartSaving}
-          onClick={() => setActiveTab('setup')}
+          onClick={() => { setDeferSetup(false); setActiveTab('setup') }}
         >
           {t("app.setup")}</button>
         <button
@@ -2366,7 +2375,7 @@ function App() {
             <h2>{t("app.setup")}</h2>
           </div>
           {error && <p className="error" role="alert">{t("app.failedToLoadToolConfiguration")}{error}</p>}
-          {workflowDraft && (
+          {workflowDraft && !deferSetup && (
             <>
               {toolConfigError && <p className="error" role="alert">{t("app.failedToUpdateToolConfiguration2")}{toolConfigError}</p>}
               <ToolSetupEditor
