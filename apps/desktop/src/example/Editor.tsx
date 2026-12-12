@@ -120,7 +120,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     return () => clearTimeout(id)
   }, [history, version, busy])
 
-  async function submit(action: string, request = crypto.randomUUID(), close = false) {
+  async function submit(action: string, request: string = crypto.randomUUID(), close = false) {
     const state = current.current
     if (busyRef.current || composing.current) return
     const draft = historyRef.current.current

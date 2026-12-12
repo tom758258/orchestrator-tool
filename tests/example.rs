@@ -897,7 +897,10 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
         let references = editor.execution_references(&resolved).unwrap();
         assert_eq!(
             references[&binding],
-            ["FG / template.json/step/fg-2", "BG / template.json/step/bg-file"]
+            [
+                "FG / template.json/step/fg-2",
+                "BG / template.json/step/bg-file"
+            ]
         );
         let mut revised: Value = serde_json::from_str(&resolved).unwrap();
         revised["workflow"]["steps"].as_array_mut().unwrap().pop();
