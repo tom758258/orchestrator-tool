@@ -313,7 +313,8 @@ pub(super) async fn example_references(
         s.reference_sequence = sequence;
     }
     if app.get_webview_window(EDITOR).is_some() {
-        app.emit_to(EDITOR, "example-references", version).map_err(err)?;
+        app.emit_to(EDITOR, "example-references", version)
+            .map_err(err)?;
     }
     Ok(())
 }
