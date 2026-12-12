@@ -1595,3 +1595,138 @@ fn special_sources_are_rejected_without_waiting_for_fifo_data() {
     ]);
     assert!(!output.exists());
 }
+
+#[test]
+fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
+    use example::editing::Editor;
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let mut editor = Editor::new(Example::open(&source, Mode::Normal).unwrap()).unwrap();
+    let original = editor.draft().unwrap();
+    let template = editor.current().template().to_json_string().unwrap();
+    let pixel = original.files["assets/pixel.png"].token;
+    assert!(editor.preview(pixel).unwrap().starts_with(b"\x89PNG"));
+    let mut bad = original.clone();
+    bad.files.remove("assets/pixel.png");
+    assert!(editor.revise(&template, bad, &[]).is_err());
+    let bytes = fs::read(source.join("assets/pixel.png")).unwrap();
+    assert!(editor.import("assets/bad.png", &bytes[..33], true).is_err());
+    assert!(editor.import("assets/../escape", &bytes, false).is_err());
+    let mut next = original.clone();
+    next.manifest.title = "New title".into();
+    let file = editor.import("assets/extra.bin", b"hello", false).unwrap();
+    let token = file.token;
+    next.files.insert("assets/extra.bin".into(), file);
+    let mut document: Value = serde_json::from_str(&next.document).unwrap();
+    document["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(component("space", "spacer", json!({"size":20})));
+    next.document = document.to_string();
+    let changed = editor.revise(&template, next, &[]).unwrap();
+    assert_eq!(editor.draft().unwrap().document, original.document);
+    let output = dir.path().join("edited.example");
+    changed.current().pack(&output, false).unwrap();
+    let loaded = Example::open(&output, Mode::Strict).unwrap();
+    assert!(loaded.report.valid());
+    assert_eq!(loaded.manifest.title, "New title");
+    assert_eq!(
+        serde_json::to_value(&loaded.document).unwrap()["components"]
+            .as_array()
+            .unwrap()
+            .len(),
+        editor.current().document.components.len() + 1
+    );
+    let saved = dir.path().join("extra.bin");
+    changed.save_file(token, &saved).unwrap();
+    assert_eq!(fs::read(&saved).unwrap(), b"hello");
+    assert!(changed.save_file(token, &saved).is_err());
+    let mut undo = changed.revise(&template, original, &[]).unwrap();
+    assert_eq!(undo.current().document, editor.current().document);
+    undo.retain(&[], token - 1);
+    undo.save_file(token, &dir.path().join("in-flight"))
+        .unwrap();
+    undo.retain(&[], token);
+    assert!(undo.save_file(token, &dir.path().join("removed")).is_err());
+}
+
+#[test]
+fn editor_keeps_approved_execution_resources_through_rename_and_export() {
+    use example::editing::Editor;
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("test.bin");
+    fs::write(&input, b"abc").unwrap();
+    let mut wire = template();
+    wire["workflow"]["steps"] = json!([{"type":"tool-action","id":"send","target":"serial","action":"send-file","arguments":{"path":input}}]);
+    let json = wire.to_string();
+    assert!(Editor::create("demo", "Demo", &json, &[]).is_err());
+    let e = Editor::create("demo", "Demo", &json, &[input.to_str().unwrap().into()]).unwrap();
+    fs::remove_file(input).unwrap();
+    let json = e.current().template().to_json_string().unwrap();
+    assert!(e.pending(&json).unwrap().is_empty());
+    let mut draft = e.draft().unwrap();
+    let (_, file) = draft.files.pop_first().unwrap();
+    assert!(e.revise(&json, draft.clone(), &[]).is_err());
+    draft.files.insert("resources/renamed.bin".into(), file);
+    let changed = e.revise(&json, draft, &[]).unwrap();
+    let out = dir.path().join("standalone.json");
+    changed.current().extract_template(&out).unwrap();
+    drop(changed);
+    drop(e);
+    assert_eq!(
+        fs::read(
+            read(&out)["workflow"]["steps"][0]["arguments"]["path"]
+                .as_str()
+                .unwrap()
+        )
+        .unwrap(),
+        b"abc"
+    );
+}
+
+#[test]
+fn editor_retains_tombstones_and_cross_document_files() {
+    use example::editing::Editor;
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor =
+        Editor::new(Example::open(&complete_source(dir.path()), Mode::Normal).unwrap()).unwrap();
+    let draft = editor.draft().unwrap();
+    let id = editor
+        .current()
+        .document
+        .identities
+        .iter()
+        .find(|i| i.target.as_deref() == Some("wait"))
+        .unwrap()
+        .id
+        .clone();
+    let template = editor.current().template().to_json_string().unwrap();
+    let next = editor
+        .revise_workflow(&template, draft, &[], std::slice::from_ref(&id))
+        .unwrap();
+    let identities = &next.current().document.identities;
+    assert!(
+        identities
+            .iter()
+            .any(|i| i.id == id && i.deleted_target.as_deref() == Some("wait"))
+    );
+    assert!(
+        identities
+            .iter()
+            .any(|i| i.id != id && i.target.as_deref() == Some("wait"))
+    );
+    let file = dir.path().join("reused.example");
+    next.current().pack(&file, false).unwrap();
+    assert!(!Example::open(&file, Mode::Strict).unwrap().report.valid());
+    let source = editor
+        .import("assets/sample.bin", b"original", false)
+        .unwrap();
+    let clipboard = editor.copy_files(&[source.token]).unwrap();
+    drop(editor);
+    let mut dest = Editor::create("new", "New", &template, &[]).unwrap();
+    let copy = dest.paste_files(&clipboard).unwrap();
+    drop(clipboard);
+    let path = dir.path().join("copy.bin");
+    dest.save_file(copy[&source.token].token, &path).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"original");
+}

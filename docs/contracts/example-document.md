@@ -6,7 +6,7 @@ The root is an object with version (1), identities (array), and components
 (array). A component has id, optional common, and content (a tagged object with
 type and props). Containers store children within their props. Non-container
 components never accept children. Document order is reading order; heading
-levels are 1–3 and their IDs are stable future navigation anchors.
+levels are 1–3 and their IDs are stable navigation anchors.
 
 An ID is a 1–128-character lowercase alphanumeric, hyphen-separated identifier.
 Component IDs must be unique across the document. Core limits the tree to

@@ -16,6 +16,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   Channel: class { constructor(public onmessage: (event: unknown) => void) {} },
 }))
+vi.mock('@tauri-apps/api/event', () => ({ emitTo: async () => {} }))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), open: vi.fn(), save: vi.fn() }))
@@ -1151,4 +1152,46 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
   })
   fireEvent.change(foreground.getByRole('combobox', { name: 'Export format' }), { target: { value: 'csv' } })
   expect(foreground.getByText('Export all Output Pages as separate CSV files. Choose a destination folder.')).toBeTruthy()
+})
+
+test('Example creation requires approval and a failed replacement leaves the current package available for retry', async () => {
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  const changes: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_dependencies') return ['source.bin']
+    if (command === 'example_window') return false
+    if (command !== 'example_change') return existing(command, args)
+    const { change } = args as { change: { action: string; template: string; approved: string[] } }
+    changes.push(change.action)
+    if (change.action === 'open') throw new Error('Invalid Example')
+    if (change.action === 'create') {
+      expect(change.approved).toEqual(['source.bin'])
+      expect(JSON.parse(change.template).workflow).toEqual(state.currentDraft.workflow)
+    }
+    return {
+      version: { session: 1, revision: changes.length },
+      draft: {
+        manifest: { title: 'Training', id: 'training' },
+        document: JSON.stringify({ version: 1, components: [], identities: [] }), files: {},
+      },
+      saved: change.action === 'save', warnings: [], template: change.template,
+    }
+  })
+  await mount()
+  const action = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  await action('Create Example')
+  expect(changes).toEqual([])
+  await action('Create Example')
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  vi.mocked(open).mockResolvedValue('invalid.example')
+  await action('Load Example')
+  expect(screen.getByText(/Invalid Example/)).toBeTruthy()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  await action('Save Example')
+  expect(changes).toEqual(['create', 'open', 'save'])
+  expect(screen.queryByText(/Training \*/)).toBeNull()
+  expect(runCalls()).toHaveLength(0)
 })

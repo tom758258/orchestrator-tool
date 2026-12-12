@@ -742,6 +742,7 @@ pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, T
             ));
         }
     }
+    context.report.images = std::mem::take(&mut context.images);
     let report = std::mem::take(&mut context.report);
     drop(context);
     Ok((manifest, document, template, report))

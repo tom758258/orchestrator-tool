@@ -48,7 +48,7 @@ pub(super) fn read_template_wire(root: &Path) -> Result<Value> {
 
 // Only known execution fields. In particular, arbitrary JSON strings and
 // Scopes output paths are not interpreted as input dependencies.
-fn visit_paths(
+pub(super) fn visit_paths(
     wire: &mut Value,
     mut visit: impl FnMut(&str, &mut Value) -> Result<()>,
 ) -> Result<()> {
@@ -206,7 +206,7 @@ pub(super) fn require_local_drive(path: &Path) -> Result<()> {
     check_local_drive_type(path, drive_type)
 }
 
-fn worker_path(root: &Path, key: &str) -> Result<String> {
+pub(super) fn worker_path(root: &Path, key: &str) -> Result<String> {
     if !key.starts_with("resources/") {
         return Err(resource_error(key, "Send File must reference resources/"));
     }
@@ -302,7 +302,7 @@ fn resource_sources(wire: &mut Value) -> Result<Vec<String>> {
 
 // Reject nonlocal Windows prefixes before any file is opened. Windows also
 // parses forward- and mixed-slash UNC paths as absolute.
-fn validate_import_path(source: &str) -> Result<()> {
+pub(super) fn validate_import_path(source: &str) -> Result<()> {
     let path = Path::new(source);
     let local = path.is_absolute() && !source.starts_with("\\\\");
     #[cfg(windows)]

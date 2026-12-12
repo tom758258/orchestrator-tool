@@ -1,0 +1,547 @@
+//! Only the main window commits a revision. The editor owns its pending
+//! transaction and the viewer can read only applied files.
+use super::ActiveRun;
+use orchestrator_tool::example::{
+    Example, Mode,
+    editing::{Clipboard, Draft, Editor, FileRef},
+    template_resource_sources,
+};
+use serde::{Deserialize, Serialize};
+use std::{path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+
+const EDITOR: &str = "example-editor";
+const VIEWER: &str = "example-viewer";
+
+pub(super) fn allowed(label: &str, command: &str) -> bool {
+    match label {
+        "main" => true,
+        EDITOR | VIEWER => {
+            matches!(
+                command,
+                "example_close" | "example_snapshot" | "example_image" | "example_attachment"
+            ) || label == EDITOR
+                && matches!(
+                    command,
+                    "example_running"
+                        | "example_clipboard"
+                        | "example_import"
+                        | "example_retain"
+                        | "example_submit"
+                )
+        }
+        _ => false,
+    }
+}
+
+fn err(e: impl ToString) -> String {
+    e.to_string()
+}
+
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) struct Version {
+    session: u64,
+    revision: u64,
+}
+
+#[derive(Default)]
+pub(super) struct Sessions(Mutex<Session>);
+#[derive(Default)]
+struct Session {
+    version: Version,
+    editor: Option<Editor>,
+    clipboard: Clipboard,
+    saved: bool,
+}
+#[derive(Serialize)]
+pub(super) struct Snapshot {
+    version: Version,
+    draft: Option<Draft>,
+    template: Option<String>,
+    saved: bool,
+    warnings: Vec<String>,
+}
+impl Session {
+    fn check(&self, v: Version) -> Result<(), String> {
+        if v != self.version {
+            return Err("Example changed. Reload the current revision.".into());
+        }
+        Ok(())
+    }
+    fn editor(&self) -> Result<&Editor, String> {
+        self.editor.as_ref().ok_or("No Example".into())
+    }
+    fn snapshot(&self, main: bool) -> Result<Snapshot, String> {
+        let current = self.editor.as_ref().map(Editor::current);
+        Ok(Snapshot {
+            version: self.version,
+            draft: self
+                .editor
+                .as_ref()
+                .map(Editor::draft)
+                .transpose()
+                .map_err(err)?,
+            template: if main {
+                current
+                    .map(|c| c.template().to_json_string())
+                    .transpose()
+                    .map_err(err)?
+            } else {
+                None
+            },
+            saved: self.saved,
+            warnings: current
+                .map(|c| c.report.diagnostics.iter().map(err).collect())
+                .unwrap_or_default(),
+        })
+    }
+    fn file(&self, v: Version, token: u64, label: &str) -> Result<&Editor, String> {
+        self.check(v)?;
+        let editor = self.editor()?;
+        if label != EDITOR
+            && !editor
+                .draft()
+                .map_err(err)?
+                .files
+                .values()
+                .any(|f| f.token == token)
+        {
+            return Err("File not in the current Example".into());
+        }
+        Ok(editor)
+    }
+}
+
+#[tauri::command]
+pub(super) async fn example_snapshot(
+    window: WebviewWindow,
+    state: State<'_, Sessions>,
+) -> Result<Snapshot, String> {
+    state
+        .0
+        .lock()
+        .map_err(err)?
+        .snapshot(window.label() == "main")
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub(super) enum Change {
+    Open {
+        path: PathBuf,
+    },
+    Create {
+        id: String,
+        title: String,
+        template: String,
+        approved: Vec<String>,
+    },
+    Apply {
+        template: String,
+        draft: Box<Draft>,
+        retired: Vec<String>,
+        approved: Vec<String>,
+    },
+    Save {
+        path: PathBuf,
+        overwrite: bool,
+    },
+    Extract {
+        path: PathBuf,
+        template: String,
+        approved: Vec<String>,
+    },
+    Clear,
+}
+
+impl Session {
+    fn change(&mut self, v: Version, change: Change, run: &ActiveRun) -> Result<Snapshot, String> {
+        self.check(v)?;
+        // Hold the same gate used to register a Run across the check and
+        // publication. Stop acknowledgement does not release this gate.
+        let active = run.0.lock().map_err(err)?;
+        if active.is_some() {
+            return Err("An external operation is active".into());
+        }
+        let saved = matches!(
+            change,
+            Change::Open { .. } | Change::Save { .. } | Change::Clear
+        );
+        let replace = matches!(
+            change,
+            Change::Open { .. } | Change::Create { .. } | Change::Clear
+        );
+        match change {
+            Change::Open { path } => {
+                self.editor = Some(
+                    Editor::new(Example::open(&path, Mode::Normal).map_err(err)?).map_err(err)?,
+                )
+            }
+            Change::Create {
+                id,
+                title,
+                template,
+                approved,
+            } => {
+                self.editor = Some(Editor::create(&id, &title, &template, &approved).map_err(err)?)
+            }
+            Change::Apply {
+                template,
+                draft,
+                retired,
+                approved,
+            } => {
+                self.editor = Some(
+                    self.editor()?
+                        .revise_workflow(&template, *draft, &approved, &retired)
+                        .map_err(err)?,
+                )
+            }
+            Change::Save {
+                ref path,
+                overwrite: false,
+            } if path.try_exists().map_err(err)? => return Err("destination-exists".into()),
+            Change::Save { path, overwrite } => self
+                .editor()?
+                .current()
+                .pack(&path, overwrite)
+                .map_err(err)?,
+            Change::Extract {
+                path,
+                template,
+                approved,
+            } => {
+                let editor = self.editor()?;
+                editor
+                    .revise(&template, editor.draft().map_err(err)?, &approved)
+                    .map_err(err)?
+                    .current()
+                    .extract_template(&path)
+                    .map_err(err)?;
+                return self.snapshot(true);
+            }
+            Change::Clear => {
+                self.editor = None;
+                self.clipboard = Clipboard::default()
+            }
+        }
+        self.saved = saved;
+        if replace {
+            self.version.session += 1
+        }
+        self.version.revision += 1;
+        self.snapshot(true)
+    }
+}
+
+#[tauri::command]
+pub(super) async fn example_change(
+    runs: State<'_, super::StoredRuns>,
+    state: State<'_, Sessions>,
+    run: State<'_, ActiveRun>,
+    version: Version,
+    change: Change,
+) -> Result<Snapshot, String> {
+    let open = matches!(change, Change::Open { .. });
+    let next = state.0.lock().map_err(err)?.change(version, change, &run)?;
+    if open {
+        runs.clear_current();
+    }
+    Ok(next)
+}
+#[tauri::command]
+pub(super) async fn example_dependencies(
+    state: State<'_, Sessions>,
+    version: Version,
+    template: String,
+) -> Result<Vec<String>, String> {
+    let s = state.0.lock().map_err(err)?;
+    s.check(version)?;
+    match &s.editor {
+        Some(e) => e.pending(&template),
+        None => template_resource_sources(&template),
+    }
+    .map_err(err)
+}
+#[tauri::command]
+pub(super) async fn example_image(
+    window: WebviewWindow,
+    state: State<'_, Sessions>,
+    version: Version,
+    token: u64,
+) -> Result<tauri::ipc::Response, String> {
+    let s = state.0.lock().map_err(err)?;
+    let bytes = s
+        .file(version, token, window.label())?
+        .preview(token)
+        .map_err(err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+#[tauri::command]
+pub(super) async fn example_attachment(
+    window: WebviewWindow,
+    state: State<'_, Sessions>,
+    version: Version,
+    token: u64,
+) -> Result<(), String> {
+    let Some(file) = window.dialog().file().blocking_save_file() else {
+        return Ok(());
+    };
+    let path = file.into_path().map_err(err)?;
+    state
+        .0
+        .lock()
+        .map_err(err)?
+        .file(version, token, window.label())?
+        .save_file(token, &path)
+        .map_err(err)
+}
+#[tauri::command]
+pub(super) fn example_running(run: State<'_, ActiveRun>) -> Result<bool, String> {
+    Ok(run.0.lock().map_err(err)?.is_some())
+}
+#[tauri::command]
+pub(super) async fn example_close(window: WebviewWindow) -> Result<(), String> {
+    if !matches!(window.label(), EDITOR | VIEWER) {
+        return Err("Not an Example window".into());
+    }
+    window.destroy().map_err(err)
+}
+#[tauri::command]
+pub(super) async fn example_clipboard(
+    state: State<'_, Sessions>,
+    version: Version,
+    tokens: Option<Vec<u64>>,
+) -> Result<std::collections::BTreeMap<u64, FileRef>, String> {
+    let mut s = state.0.lock().map_err(err)?;
+    s.check(version)?;
+    if let Some(tokens) = tokens {
+        s.clipboard = s.editor()?.copy_files(&tokens).map_err(err)?;
+        return Ok(Default::default());
+    }
+    let Session {
+        editor, clipboard, ..
+    } = &mut *s;
+    editor
+        .as_mut()
+        .ok_or("No Example")?
+        .paste_files(clipboard)
+        .map_err(err)
+}
+
+#[tauri::command]
+pub(super) async fn example_import(
+    run: State<'_, ActiveRun>,
+    state: State<'_, Sessions>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<FileRef, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected binary asset".into());
+    };
+    let header = |key: &str| {
+        request
+            .headers()
+            .get(key)
+            .and_then(|h| h.to_str().ok())
+            .ok_or("Missing import metadata")
+    };
+    let mut s = state.0.lock().map_err(err)?;
+    s.check(serde_json::from_str(header("version")?).map_err(err)?)?;
+    let key = header("key")?;
+    if run.0.lock().map_err(err)?.is_some()
+        && s.editor()?
+            .draft()
+            .map_err(err)?
+            .files
+            .get(key)
+            .is_some_and(|f| f.binding.is_some())
+    {
+        return Err("An external operation is active".into());
+    }
+    s.editor
+        .as_mut()
+        .ok_or("No Example")?
+        .import(key, bytes, header("image")? == "true")
+        .map_err(err)
+}
+#[tauri::command]
+pub(super) async fn example_retain(
+    state: State<'_, Sessions>,
+    version: Version,
+    tokens: Vec<u64>,
+    through: Option<u64>,
+) -> Result<(), String> {
+    let mut s = state.0.lock().map_err(err)?;
+    s.check(version)?;
+    s.editor
+        .as_mut()
+        .ok_or("No Example")?
+        .retain(&tokens, through.unwrap_or(u64::MAX));
+    Ok(())
+}
+#[tauri::command]
+pub(super) fn example_submit(
+    app: AppHandle,
+    state: State<'_, Sessions>,
+    version: Version,
+    action: String,
+    draft: Option<Draft>,
+    request: Option<String>,
+) -> Result<(), String> {
+    state.0.lock().map_err(err)?.check(version)?;
+    if !matches!(action.as_str(), "apply" | "save" | "flush") {
+        return Err("Invalid action".into());
+    }
+    app.emit_to(
+        "main",
+        "example-submit",
+        serde_json::json!({"version":version,"action":action,"draft":draft,"request":request}),
+    )
+    .map_err(err)
+}
+#[tauri::command]
+pub(super) async fn example_window(
+    app: AppHandle,
+    label: String,
+    action: String,
+    title: String,
+) -> Result<bool, String> {
+    if label != EDITOR && label != VIEWER {
+        return Err("Unknown Example window".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        static WINDOWS: Mutex<()> = Mutex::new(());
+        let _guard = WINDOWS.lock().map_err(err)?;
+        if let Some(w) = app.get_webview_window(&label) {
+            match action.as_str() {
+                "close" => {
+                    let (tx, rx) = std::sync::mpsc::channel();
+                    w.on_window_event(move |event| {
+                        if matches!(event, tauri::WindowEvent::Destroyed) {
+                            let _ = tx.send(());
+                        }
+                    });
+                    w.destroy().map_err(err)?;
+                    rx.recv_timeout(std::time::Duration::from_secs(5))
+                        .map_err(err)?;
+                }
+                "open" => {
+                    w.show().map_err(err)?;
+                    w.set_focus().map_err(err)?;
+                }
+                _ => (),
+            }
+            return Ok(true);
+        }
+        if action != "open" {
+            return Ok(false);
+        }
+        let main = app
+            .get_webview_window("main")
+            .ok_or("Main window unavailable")?
+            .url()
+            .map_err(err)?;
+        let editor = label == EDITOR;
+        let child = tauri::WebviewWindowBuilder::new(
+            &app,
+            label,
+            tauri::WebviewUrl::App("index.html".into()),
+        )
+        .title(title)
+        .inner_size(if editor { 1320. } else { 780. }, 820.)
+        .on_navigation(move |url| {
+            url.scheme() == main.scheme()
+                && url.host_str() == main.host_str()
+                && url.port() == main.port()
+                && matches!(url.path(), "/" | "/index.html")
+        })
+        .disable_drag_drop_handler()
+        .build()
+        .map_err(err)?;
+        if !editor {
+            child.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    let _ = app.emit_to("main", "example-redock", ());
+                }
+            });
+        }
+        Ok(true)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn child_windows_have_no_workflow_or_commit_authority() {
+        for label in [EDITOR, VIEWER] {
+            assert!(allowed(label, "example_snapshot"));
+            for name in [
+                "run_workflow_live",
+                "get_tool_status",
+                "example_change",
+                "save_workflow_template",
+            ] {
+                assert!(!allowed(label, name));
+            }
+        }
+        assert!(!allowed(VIEWER, "example_submit"));
+        assert!(allowed(EDITOR, "example_submit"));
+    }
+    #[test]
+    fn stale_revision_and_active_run_cannot_replace_the_session() {
+        let mut s = Session::default();
+        let v = s.version;
+        let run = ActiveRun::default();
+        run.register().unwrap();
+        assert!(s.change(v, Change::Clear, &run).is_err());
+        assert_eq!(s.version, v);
+        run.clear();
+        let next = s.change(v, Change::Clear, &run).unwrap();
+        assert!(s.change(v, Change::Clear, &run).is_err());
+        assert_ne!(v.session, next.version.session);
+    }
+
+    #[test]
+    fn failed_open_or_save_preserves_the_applied_revision_and_destination() {
+        let mut s = Session::default();
+        let run = ActiveRun::default();
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let snapshot = s
+            .change(
+                s.version,
+                Change::Create {
+                    id: "demo".into(),
+                    title: "Example".into(),
+                    template: template.to_string(),
+                    approved: vec![],
+                },
+                &run,
+            )
+            .unwrap();
+        assert!(s.snapshot(false).unwrap().template.is_none());
+        let path = s
+            .editor()
+            .unwrap()
+            .current()
+            .lease()
+            .path()
+            .join("manifest.json");
+        let original = std::fs::read(&path).unwrap();
+        for change in [
+            Change::Open { path: path.clone() },
+            Change::Save {
+                path: path.clone(),
+                overwrite: false,
+            },
+        ] {
+            assert!(s.change(snapshot.version, change, &run).is_err());
+            assert_eq!(s.version, snapshot.version);
+            assert!(!s.saved);
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
+    }
+}

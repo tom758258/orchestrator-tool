@@ -1,0 +1,456 @@
+.ex-editor,
+.ex-viewer,
+.ex-center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+}
+.ex-editor,
+.ex-viewer {
+  height: 100dvh;
+  overflow: hidden;
+}
+.ex-editor .ex-viewer,
+.ex-center {
+  flex: 1;
+}
+.ex-dock {
+  position: fixed;
+  inset: 0 0 0 auto;
+  max-width: 96vw;
+  border-left: 1px solid var(--line);
+  z-index: 8;
+  box-shadow: var(--shadow-md);
+}
+.ex-head {
+  background: var(--panel);
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ex-head strong {
+  margin-right: auto;
+  font-size: 16px;
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+.ex-dock input[type='range'] {
+  width: 100px;
+}
+.ex-editor [role='alert'] {
+  padding: 10px 16px;
+  color: var(--danger);
+  background: var(--danger-surface);
+  overflow: auto;
+  max-height: 18vh;
+}
+.ex-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:is(.ex-editor, .ex-viewer) :is(input, select, textarea, button, .ex-picker) {
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  padding: 6px 9px;
+  font: inherit;
+  background: var(--field);
+}
+:is(.ex-editor, .ex-viewer) :is(button, .ex-picker) {
+  cursor: pointer;
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
+}
+:is(.ex-editor, .ex-viewer) :is(button, .ex-picker):hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-selected);
+  color: var(--accent-strong);
+}
+:is(.ex-editor, .ex-viewer) button:disabled {
+  color: var(--disabled-ink);
+  cursor: default;
+}
+.ex-editor button.ex-primary {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.ex-editor textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.ex-editor input[type='color'] {
+  padding: 2px;
+  min-height: 28px;
+}
+.ex-body,
+.ex-pages {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.ex-toolbox,
+.ex-right,
+.ex-pages nav {
+  flex: none;
+  overflow: auto;
+  background: var(--panel);
+  padding: 14px;
+  border-inline: 1px solid var(--line);
+}
+.ex-toolbox {
+  width: clamp(145px, 15vw, 222px);
+}
+.ex-right {
+  width: clamp(214px, 23vw, 326px);
+  display: grid;
+  grid-template-rows: 3fr 2fr;
+  gap: 15px;
+}
+.ex-right section {
+  overflow: auto;
+  padding: 0 6px;
+}
+.ex-right section + section {
+  border-top: 1px solid var(--line);
+}
+:is(.ex-toolbox, .ex-right) h3 {
+  font-size: 14px;
+  margin: 12px 0;
+}
+:is(.ex-toolbox, .ex-right) h4 {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.ex-toolbox button,
+.ex-tree button {
+  text-align: left;
+  width: 100%;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.ex-editor .ex-grip {
+  touch-action: none;
+  cursor: grab;
+}
+.ex-inspector label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.ex-inspector label :is(input:not([type='checkbox']), select) {
+  margin-left: auto;
+  width: 55%;
+}
+.ex-inspector summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.ex-color {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ex-color label {
+  flex: 1;
+}
+.ex-center > .ex-bar {
+  padding: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.ex-document {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+  background: var(--canvas);
+  overscroll-behavior: contain;
+}
+.ex-document article {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-width: 960px;
+  margin: 16px auto;
+  min-height: calc(100% - 32px);
+  padding: clamp(10px, 3cqw, 32px);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.ex-block {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.ex-block :is(h1, h2, h3, p, ul, ol, figure) {
+  margin: 0.4em 0;
+}
+.ex-block :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+.ex-block figure {
+  display: flex;
+  flex-direction: column;
+}
+.ex-block figure span {
+  min-height: 0;
+  flex: 1;
+}
+.ex-block img {
+  width: var(--image-width);
+  height: var(--image-height);
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: var(--fit);
+}
+.ex-block figcaption {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.ex-layout {
+  display: grid;
+  min-width: 0;
+}
+.ex-unit {
+  min-width: 0;
+}
+.ex-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.ex-editable {
+  position: relative;
+  border: 1px dashed var(--line-strong);
+  padding: 10px;
+  border-radius: 8px;
+}
+.ex-editable.active {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.ex-editable > .ex-grip {
+  border: 0;
+  color: var(--muted);
+  background: var(--panel-soft);
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.ex-slot {
+  height: 7px;
+  border-radius: 4px;
+}
+.dragging .ex-slot {
+  height: 22px;
+  background: var(--surface-selected);
+}
+.dragging .ex-slot.over {
+  background: var(--accent);
+}
+.ex-unit + .ex-slot:last-child {
+  grid-column: 1/-1;
+}
+.ex-editor [role='menu'] {
+  background: var(--panel);
+  padding: 10px;
+  width: 220px;
+  z-index: 10;
+  box-shadow: var(--shadow-md);
+  border-radius: var(--radius);
+}
+.ex-note {
+  border-inline-start: 4px solid var(--accent);
+  padding: 12px;
+  background: var(--surface-selected);
+  border-radius: 4px;
+}
+.ex-note.danger {
+  border-color: var(--danger);
+  background: var(--danger-surface);
+}
+.ex-note.warning {
+  border-color: var(--warning);
+  background: var(--warning-surface);
+}
+.ex-note.tip {
+  border-color: var(--success);
+  background: var(--success-surface);
+}
+.ex-scroll,
+.ex-code pre {
+  overflow: auto;
+}
+.ex-code {
+  background: var(--panel-soft);
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.ex-code textarea {
+  font-family: monospace;
+}
+.ex-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ex-scroll :is(th, td) {
+  border: 1px solid var(--table-line);
+  padding: 6px;
+  text-align: start;
+  white-space: pre-wrap;
+  min-width: 72px;
+}
+.ex-scroll th {
+  background: var(--table-header);
+}
+.ex-scroll td input {
+  width: 100%;
+  min-width: 100px;
+}
+.ex-rich .ex-bar {
+  margin: 6px 0;
+}
+.ex-rich .ex-bar input {
+  width: 72px;
+}
+.ex-rich .ex-bar input[type='color'] {
+  width: 34px;
+}
+.ex-rich .tiptap {
+  min-height: 72px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+}
+.ex-resources {
+  padding: 16px;
+  margin: 0 auto;
+  max-width: 960px;
+  flex: 1;
+  overflow: auto;
+}
+.ex-resources section {
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.ex-resources input:not([type='file']) {
+  flex: 1;
+}
+.ex-picker {
+  position: relative;
+  overflow: hidden;
+}
+.ex-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.ex-viewer {
+  container-type: inline-size;
+}
+.ex-pages nav {
+  width: clamp(150px, 26%, 275px);
+}
+.ex-pages nav div {
+  display: flex;
+  align-items: center;
+}
+.ex-pages nav button {
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.ex-tree, .ex-pages) button[aria-current='true'] {
+  background: var(--surface-selected);
+  color: var(--accent-strong);
+}
+.ex-hit {
+  outline: 3px solid var(--warning);
+}
+@container (max-width:560px) {
+  .ex-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .ex-pages {
+    flex-direction: column;
+  }
+  .ex-pages nav {
+    width: 100%;
+    max-height: 26%;
+    padding: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .ex-body {
+    flex-direction: column;
+    overflow: auto;
+  }
+  .ex-toolbox,
+  .ex-right {
+    width: 100%;
+    max-height: 25vh;
+    padding: 6px;
+  }
+  .ex-toolbox {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .ex-toolbox :is(h3, h4) {
+    display: none;
+  }
+  .ex-right {
+    grid-template-rows: auto;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ex-center {
+    min-height: 44vh;
+  }
+  .app:has(.ex-dock) {
+    width: calc(100% - 32px) !important;
+  }
+}
+
+.ex-block button.ex-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  font: inherit;
+}
+.ex-block figure span:has(img) {
+  display: block;
+}
+.ex-dock {
+  max-width: min(96vw, max(320px, 60vw));
+}
+
+.template-actions:has(button[aria-pressed]) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ex-editor .ex-body .ex-right .ex-inspector {
+  min-height: 0;
+}
+.ex-block .ex-code pre {
+  max-width: 100%;
+}
