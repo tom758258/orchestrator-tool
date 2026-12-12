@@ -220,7 +220,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
       <h4>{t(c.type)}</h4>
       {input('name', p.name, (v) => common('name', v))}
       <label>
-        <input type="checkbox" checked={p.visible !== false} onChange={(e) => common('visible', e.target.checked)} />
+        <input data-example-history type="checkbox" checked={p.visible !== false} onChange={(e) => common('visible', e.target.checked)} />
         {t('visible')}
       </label>
       {c.type === 'heading' && (

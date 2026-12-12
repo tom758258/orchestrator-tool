@@ -91,7 +91,7 @@ export function sanitize(html: string) {
       delete style.highlight
     }
     for (const child of [...node.childNodes]) {
-      if (child instanceof HTMLElement) visit(child, style)
+      if (child.nodeType === Node.ELEMENT_NODE) visit(child as HTMLElement, style)
       else if (child.nodeType === Node.TEXT_NODE && child.textContent &&
                (!['UL', 'OL'].includes(node.tagName) || child.textContent.trim())) {
         let content: Node = child
@@ -115,7 +115,7 @@ export function sanitize(html: string) {
       }
     }
   }
-  for (const node of [...fragment.children]) if (node instanceof HTMLElement) visit(node, {})
+  for (const node of [...fragment.children]) visit(node as HTMLElement, {})
   const root = document.createElement('div')
   root.append(fragment)
   return root.innerHTML
@@ -262,16 +262,17 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
                 .run()
           }}
         />
-        <input title={t('color')} type="color" onChange={(e) => run().setColor(e.target.value).run()} />
+        <input title={t('color')} data-example-history type="color" onChange={(e) => run().setColor(e.target.value).run()} />
         <input
           title={t('highlight')}
+          data-example-history
           type="color"
           defaultValue="#ffed99"
           onChange={(e) => run().setHighlight({ color: e.target.value }).run()}
         />
         <button onClick={() => run().toggleBulletList().run()}>{t('bullet')}</button>
         <button onClick={() => run().toggleOrderedList().run()}>{t('ordered')}</button>
-        <select aria-label={t('alignment')} onChange={(e) => run().setTextAlign(e.target.value).run()}>
+        <select data-example-history aria-label={t('alignment')} onChange={(e) => run().setTextAlign(e.target.value).run()}>
           {['left', 'center', 'right', 'justify'].map((v) => (
             <option key={v} value={v}>
               {t(v)}

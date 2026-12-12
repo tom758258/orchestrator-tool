@@ -447,7 +447,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
             {titles
               .filter((h) => !h.parents.some((p) => collapsed.includes(p)))
               .map((h) => (
-                <div key={h.id} style={{ paddingLeft: (h.level - 1) * 12 }}>
+                <div key={h.id} style={{ paddingLeft: h.parents.length * 12 }}>
                   {parentIds.has(h.id) && (
                     <button
                       onClick={() =>

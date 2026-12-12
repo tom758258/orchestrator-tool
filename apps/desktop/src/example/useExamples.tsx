@@ -46,6 +46,7 @@ export function useExamples(
   const [baseline, markExample] = useState('')
   const lock = useRef(false)
   const activeRequest = useRef<string | null>(null)
+  const submissions = useRef({ revision: -1, ids: new Set<string>() })
   const waiting = useRef<{ id: string; resolve: (s: Submission) => void } | null>(null)
   const snapshot = useRef(empty)
   const pending = useRef(false)
@@ -175,6 +176,12 @@ export function useExamples(
   async function transaction(task: (draft: Wire | null) => Promise<void>, submission?: Submission) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
+    if (submission && same(submission.version, snapshot.current.version)) {
+      if (submissions.current.revision !== submission.version.revision)
+        submissions.current = { revision: submission.version.revision, ids: new Set() }
+      if (submissions.current.ids.has(request)) return
+      submissions.current.ids.add(request)
+    }
     if (lock.current || blocked()) {
       show(t('busy'))
       if (submission)
@@ -283,10 +290,17 @@ export function useExamples(
     })
   }
   async function exportTemplate(path: string) {
-    const template = current()
-    await change('extract', { path, template, approved: await approved(template) })
-    markTemplate(template)
-    return template
+    let exported: string | null = null
+    await transaction(async (draft) => {
+      // Honor the pending-draft decision before exporting execution files.
+      // A standalone save alone does not publish teaching content.
+      if (draft) await commit(draft, false)
+      const template = draft ? snapshot.current.template! : current()
+      await change('extract', { path, template, approved: await approved(template) })
+      markTemplate(template)
+      exported = template
+    })
+    return exported as string | null
   }
   async function create() {
     if (state.draft) {

@@ -331,7 +331,8 @@ impl Editor {
     pub fn execution_references(&self, template: &str) -> Result<BTreeMap<u64, Vec<String>>> {
         let bindings = self.bindings()?;
         let mut refs: BTreeMap<u64, Vec<String>> = BTreeMap::new();
-        resources::visit_paths(&mut resources::template_wire(template)?, |kind, location, value| {
+        let mut wire = resources::template_wire(template)?;
+        resources::visit_paths(&mut wire, |kind, location, value| {
             let path = value
                 .as_str()
                 .ok_or_else(|| invalid("Missing Send File path"))?;

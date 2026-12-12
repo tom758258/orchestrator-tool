@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
+import { emitTo } from '@tauri-apps/api/event'
 import type { ComponentProps } from 'react'
 import App from '../src/App'
 import { I18nProvider } from '../src/i18n/I18nProvider'
@@ -18,7 +19,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 const exampleEvents = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
 vi.mock('@tauri-apps/api/event', () => ({
-  emitTo: async () => {},
+  emitTo: vi.fn(async () => {}),
   listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
     exampleEvents.set(name, handler)
     return () => exampleEvents.delete(name)
@@ -28,7 +29,7 @@ vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ setTheme: async () => {}, onCloseRequested: async () => () => {} }),
 }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), open: vi.fn(), save: vi.fn() }))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), message: vi.fn(), open: vi.fn(), save: vi.fn() }))
 vi.mock('../src/chartPng', () => ({ chartPng: async () => new Uint8Array([137, 80, 78, 71]) }))
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }) }))
 // Chart rendering has its own tests; observe the run snapshot passed across this boundary.
@@ -1207,7 +1208,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
 
 test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
-  state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200 } }]
+  state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
   state.currentDraft.workflow.steps = [
     { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'source.bin' } },
   ]
@@ -1219,11 +1220,22 @@ test('Example applies do not mark changed execution resources as a saved standal
     version: { session: 1, revision: 1 }, draft: wire,
     template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
   }
+  let editorExists = false
+  let pendingDraft: typeof wire | null = null
+  vi.mocked(emitTo).mockImplementation(async (_target, event, request) => {
+    if (event === 'example-flush')
+      exampleEvents.get('example-submit')!({
+        payload: { version: current.version, action: 'flush', request, draft: pendingDraft },
+      })
+  })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'example_snapshot') return { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
     if (command === 'example_references') return undefined
     if (command === 'example_dependencies') return []
-    if (command === 'example_window') return false
+    if (command === 'example_window') {
+      const { label, action } = args as { label: string; action: string }
+      return label === 'example-editor' && action === 'exists' && editorExists
+    }
     if (command !== 'example_change') return original(command, args)
     const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
     if (change.action === 'extract') return current
@@ -1238,6 +1250,7 @@ test('Example applies do not mark changed execution resources as a saved standal
     return current
   })
   render(<App />)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
   const clickAction = async (name: string) => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
@@ -1260,6 +1273,27 @@ test('Example applies do not mark changed execution resources as a saved standal
   expect(screen.getByText('Template *')).toBeTruthy()
   await clickAction('Save Template')
   expect(screen.queryByText('Template *')).toBeNull()
+  // A main-window standalone save must not silently bypass the Editor's
+  // pending resource replacement or report success after cancellation.
+  editorExists = true
+  pendingDraft = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 3 } } }
+  const extracts = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract',
+  )
+  const before = extracts().length
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before)
+  expect(current.draft.files['resources/send.bin'].token).toBe(2)
+  vi.mocked(message).mockResolvedValueOnce('Apply')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before + 1)
+  expect(current.draft.files['resources/send.bin'].token).toBe(3)
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.getByText(/Teaching only \*/)).toBeTruthy()
+  editorExists = false
+  pendingDraft = null
+  vi.mocked(emitTo).mockImplementation(async () => {})
   await clickAction('Show Example')
   await clickAction('Undock')
   expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()

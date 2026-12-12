@@ -137,10 +137,12 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
   const initial = snapshot()
   let resolveUpload!: (value: unknown) => void
   const upload = new Promise((resolve) => { resolveUpload = resolve })
-  vi.mocked(invoke).mockImplementation(async (command) => {
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_import') return upload
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   const { container } = render(<Editor initial={initial} />)
@@ -155,7 +157,11 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true)
   await act(async () => resolveUpload({ token: 2, size: 3, binding: null }))
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false)
-  expect(screen.getByText(/assets\/1-data\.bin/)).toBeTruthy()
+  click('Apply')
+  await waitFor(() => expect(submitted?.files['assets/1-data.bin']?.token).toBe(2))
+  expect(unpack(submitted!).document.components.some((b) =>
+    b.content.type === 'file-attachment' && b.content.props.file === 'assets/1-data.bin',
+  )).toBe(true)
 })
 test('reader restores the selected search hit when moving to another window', () => {
   localStorage.removeItem('example-reading-1')

@@ -123,6 +123,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   async function submit(action: string, request = crypto.randomUUID(), close = false) {
     const state = current.current
     if (busyRef.current || composing.current) return
+    const draft = historyRef.current.current
+    const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.snapshot.draft!))
     pendingSubmit.current = { request, version: state.version }
     closeAfterApply.current = close
     working(true)
@@ -132,7 +134,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         version: state.version,
         action,
         request,
-        draft: state.dirty ? pack(state.draft) : null,
+        draft: dirty ? pack(draft) : null,
       })
     } catch (e) {
       if (pendingSubmit.current?.request === request) {
@@ -180,7 +182,6 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const referenceListener = listen<Version>('example-references', () => void refreshReferences(), {
       target: 'example-editor',
     })
-    void referenceListener.then(refreshReferences)
     const registrations = [
       runListener,
       referenceListener,
@@ -238,7 +239,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       getCurrentWindow().onCloseRequested(async (e) => {
         e.preventDefault()
         if (closed || busyRef.current || composing.current) return
-        if (current.current.dirty) {
+        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.snapshot.draft!))) {
           const result = await message(t('pending'), {
             buttons: { yes: t('apply'), no: t('discard'), cancel: t('cancel') },
           })
@@ -251,6 +252,24 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         await closeEditor()
       }),
     ]
+    // Register all handlers before taking the initial authoritative snapshot.
+    // Only replace a clean idle draft on a revision gap; never overwrite edits.
+    void Promise.all(registrations).then(async () => {
+      const next = await getSnapshot()
+      if (closed || !next.draft || busyRef.current || next.version.revision < current.current.version.revision) return
+      if (!same(current.current.version, next.version)) {
+        const previous = current.current.snapshot.draft!
+        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(previous))) {
+          fail(t('stale'))
+          return
+        }
+        setHistoryNow(start(unpack(next.draft)))
+        select('')
+        setSnapshot(next)
+      } else {
+        await refreshReferences()
+      }
+    }).catch((e) => { if (!closed) fail(e) })
     return () => {
       closed = true
       registrations.forEach((p) => void p.then((off) => off()))

@@ -1199,7 +1199,9 @@ function App() {
       return
     }
 
-    setTemplateIoStatus('saving')
+    // An active Example owns its own flush/commit lock. Do not mark
+    // this window busy before asking that transaction to start.
+    if (!examples.active) setTemplateIoStatus('saving')
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
@@ -1214,6 +1216,10 @@ function App() {
         path,
         templateJson: templateDraftJson(workflowDraft, chartPanels, saveChartsWithTemplate),
       })
+      if (canonicalJson == null) {
+        setTemplateIoStatus('idle')
+        return
+      }
       const canonicalDraft = workflowOnlyDraft(JSON.parse(canonicalJson) as WorkflowDraft)
       setWorkflowDraft(canonicalDraft)
       setStepSelection(current => reconcileSelection(canonicalDraft.workflow.steps, current))
