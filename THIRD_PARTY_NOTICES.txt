@@ -22,6 +22,13 @@ React, React DOM and scheduler - MIT
     https://github.com/facebook/react
 React Flow (@xyflow/react and @xyflow/system) - MIT
     https://github.com/xyflow/xyflow
+Tiptap and ProseMirror - MIT
+    https://github.com/ueberdosis/tiptap
+    https://github.com/ProseMirror
+dnd kit - MIT
+    https://github.com/clauderic/dnd-kit
+DOMPurify - MPL-2.0 OR Apache-2.0
+    https://github.com/cure53/DOMPurify
 ZRender - BSD-3-Clause
     https://github.com/ecomfe/zrender
 D3 modules - ISC and BSD-3-Clause, as declared per package
@@ -52,7 +59,7 @@ Rust and npm dependency notices
 -------------------------------
 Core/CLI and Desktop use Rust dependencies including Clap, Serde, chrono,
 csv, rust_decimal, rust_xlsxwriter, TOML, ureq, imagesize (MIT), rawzip (MIT), zip (MIT),
-flate2 (MIT OR Apache-2.0),
+flate2 (MIT OR Apache-2.0), image (MIT OR Apache-2.0),
 tempfile (MIT OR Apache-2.0), rustix (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT),
 windows-sys (MIT OR Apache-2.0), url (MIT OR Apache-2.0), Tauri and Tauri plugins.
 The exact versions and dependency graphs are tracked in Cargo.lock,

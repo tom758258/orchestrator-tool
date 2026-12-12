@@ -49,5 +49,5 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Run Results](guide/results.md)
 - [Charts](guide/charts.md)
 - [Output Data and Export](guide/results-and-export.md)
-- [Templates and Preferences](guide/templates-and-settings.md)
+- [Templates and Preferences](guide/templates-and-settings.md), including how to create, edit, read and save an Example separately from its Template
 - [Troubleshooting and Safety](guide/troubleshooting.md)

@@ -3,8 +3,8 @@
 See the [document JSON Schema](schemas/example-document.schema.json) for exact
 field names, types, required/optional properties and enums. All objects reject
 unknown fields. Author text and code are plain data. The wire model is
-independent of Tiptap, Fabric and React. This contract describes persisted data,
-not currently available Desktop editing or rendering controls.
+independent of Tiptap, Fabric and React. Desktop edits heading through spacer in
+the table below. It preserves the remaining types as read-only blocks.
 
 ## Common properties
 

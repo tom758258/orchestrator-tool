@@ -1,0 +1,745 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { message } from '@tauri-apps/plugin-dialog'
+import { listen } from '@tauri-apps/api/event'
+import { useText, upload, isImage, getSnapshot, same } from './bridge'
+import {
+  acceptApplied,
+  assetKeyForToken,
+  children,
+  duplicate,
+  edit,
+  fileKey,
+  find,
+  flatten,
+  imageExtension,
+  kinds,
+  make,
+  pack,
+  pasteAsset,
+  place,
+  start,
+  travel,
+  unpack,
+  type Asset,
+  type Block,
+  type Draft,
+  type Kind,
+  type Position,
+  type Snapshot,
+  type Version,
+  type History,
+} from './model'
+import { BlockView, Viewer } from './Viewer'
+import { Inspector, Inline, type Change } from './Inspector'
+import { Resources } from './Resources'
+
+function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
+  return (
+    <button
+      ref={setNodeRef}
+      className="ex-grip"
+      style={{ opacity: isDragging ? 0.45 : 1 }}
+      {...attributes}
+      {...listeners}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+function Slot({ parent, index }: { parent: string; index: number }) {
+  const { isOver, setNodeRef } = useDroppable({ id: 'slot:' + parent + ':' + index, data: { parent, index } })
+  return <div className={'ex-slot' + (isOver ? ' over' : '')} ref={setNodeRef} />
+}
+
+let copied: { block: Block; session: number; files: Record<string, Asset> } | undefined
+const inputTarget = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('input,textarea,select,[contenteditable=true]')
+type Finish = { request: string; completed: boolean; reset: boolean; message?: string; version: Version }
+export default function Editor({ initial }: { initial: Snapshot }) {
+  const t = useText()
+  const [snapshot, setSnapshot] = useState(initial)
+  const { version } = snapshot
+  const [history, setHistory] = useState(() => start(unpack(initial.draft!)))
+  const historyRef = useRef(history)
+  function setHistoryNow(next: History | ((h: History) => History)) {
+    const value = typeof next === 'function' ? next(historyRef.current) : next
+    historyRef.current = value
+    setHistory(value)
+  }
+  const draft = history.current
+  const [selected, select] = useState('')
+  const [error, setError] = useState('')
+  const composing = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const pendingSubmit = useRef<{ request: string; version: Version } | null>(null)
+  function working(value: boolean) {
+    busyRef.current = value
+    setBusy(value)
+  }
+  const [running, setRunning] = useState(false)
+  const closeAfterApply = useRef(false)
+  const [preview, setPreview] = useState(false)
+  const [resources, setResources] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number }>()
+  const [dragging, drag] = useState(false)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const rows = flatten(draft.document.components)
+  const row = rows.find((r) => r.block.id === selected)
+  const block = row?.block
+  const view = { version, draft }
+  const applied = useMemo(() => JSON.stringify(unpack(snapshot.draft!)), [snapshot])
+  const dirty = JSON.stringify(draft) !== applied
+  const fail = (e: unknown) => setError(String(e))
+  const current = useRef({ draft, dirty, version, snapshot })
+  current.current = { draft, dirty, version, snapshot }
+  const picker = useRef<HTMLInputElement>(null)
+  const pending = useRef<{ image: boolean; target: Position } | null>(null)
+
+  const observed = useRef({ session: version.session, through: 0 })
+  const [assetReceipt, setAssetReceipt] = useState(0)
+  function observeTokens(...tokens: number[]) {
+    if (!tokens.length || !same(version, current.current.version)) return
+    observed.current = {
+      session: version.session,
+      through: Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens),
+    }
+    // A failed edit may leave history unchanged and busy updates may batch.
+    // Schedule the existing retain effect for the receipt itself.
+    setAssetReceipt((receipt) => receipt + 1)
+  }
+  useEffect(() => {
+    const tokens = new Set<number>()
+    for (const item of [draft, ...history.past, ...history.future])
+      Object.values(item.files).forEach((f) => tokens.add(f.token))
+    if (copied?.session === version.session) Object.values(copied.files).forEach((f) => tokens.add(f.token))
+    const through = Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens)
+    observed.current = { session: version.session, through }
+    const id = setTimeout(() => {
+      if (!busyRef.current) void invoke('example_retain', { version, through, tokens: [...tokens] }).catch(fail)
+    }, 300)
+    return () => clearTimeout(id)
+  }, [history, version, busy, assetReceipt])
+
+  async function submit(action: string, request: string = crypto.randomUUID(), close = false) {
+    const state = current.current
+    if (busyRef.current || composing.current) return
+    const draft = historyRef.current.current
+    const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.snapshot.draft!))
+    pendingSubmit.current = { request, version: state.version }
+    closeAfterApply.current = close
+    working(true)
+    setError('')
+    try {
+      await invoke('example_submit', {
+        version: state.version,
+        action,
+        request,
+        draft: dirty ? pack(draft) : null,
+      })
+    } catch (e) {
+      if (pendingSubmit.current?.request === request) {
+        pendingSubmit.current = null
+        closeAfterApply.current = false
+        working(false)
+        fail(e)
+      }
+    }
+  }
+  useEffect(() => {
+    let closed = false
+    const runListener = listen<boolean>(
+      'example-running',
+      (e) => {
+        if (closed) return
+        setRunning(e.payload)
+        setHistoryNow((h) => start(h.current))
+      },
+      { target: 'example-editor' },
+    )
+    void runListener
+      .then(() => invoke<boolean>('example_running'))
+      .then((v) => {
+        if (!closed) setRunning(v)
+      })
+      .catch(fail)
+    // Reference projections are metadata, never a replacement for the
+    // current teaching draft or its applied revision.
+    async function refreshReferences() {
+      try {
+        const next = await getSnapshot()
+        if (!closed) setSnapshot((old) =>
+          same(old.version, next.version) &&
+          (next.reference_sequence ?? 0) >= (old.reference_sequence ?? 0)
+            ? { ...old, execution_references: next.execution_references,
+                pending_execution_references: next.pending_execution_references,
+                reference_sequence: next.reference_sequence }
+            : old,
+        )
+      } catch (e) {
+        if (!closed) fail(e)
+      }
+    }
+    const referenceListener = listen<Version>('example-references', () => void refreshReferences(), {
+      target: 'example-editor',
+    })
+    const registrations = [
+      runListener,
+      referenceListener,
+      listen<string>(
+        'example-flush',
+        (e) => {
+          if (!closed) void submit('flush', e.payload)
+        },
+        { target: 'example-editor' },
+      ),
+      listen<Finish>(
+        'example-finish',
+        async ({ payload }) => {
+          const pending = pendingSubmit.current
+          if (closed || !pending || payload.request !== pending.request ||
+              !same(pending.version, current.current.version)) return
+          // Claim this completion before awaiting the snapshot so duplicates
+          // cannot finish the same transaction twice or unlock a later import.
+          pendingSubmit.current = null
+          try {
+            const next = await getSnapshot()
+            if (closed || !next.draft) return
+            if (next.version.revision < payload.version.revision ||
+                next.version.revision < current.current.version.revision) throw Error(t('stale'))
+            if (next.version.session !== current.current.version.session || payload.reset) {
+              setHistoryNow(start(unpack(next.draft)))
+              select('')
+              setResources(false)
+              setPreview(false)
+            } else if (next.version.revision !== current.current.version.revision) {
+              const applied = unpack(next.draft)
+              const previousApplied = unpack(current.current.snapshot.draft!)
+              setHistoryNow((h) => acceptApplied(h, applied, previousApplied))
+            }
+            setSnapshot((old) =>
+              same(old.version, next.version) && (old.reference_sequence ?? 0) > (next.reference_sequence ?? 0)
+                ? { ...next, pending_execution_references: old.pending_execution_references,
+                    reference_sequence: old.reference_sequence }
+                : next,
+            )
+            setError(payload.message ?? '')
+            if (closeAfterApply.current && payload.completed) {
+              current.current = { draft: unpack(next.draft), dirty: false, version: next.version, snapshot: next }
+              await closeEditor()
+            }
+          } catch (e) {
+            fail(e)
+          } finally {
+            closeAfterApply.current = false
+            working(false)
+          }
+        },
+        { target: 'example-editor' },
+      ),
+      getCurrentWindow().onCloseRequested(async (e) => {
+        e.preventDefault()
+        if (closed || busyRef.current || composing.current) return
+        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.snapshot.draft!))) {
+          const result = await message(t('pending'), {
+            buttons: { yes: t('apply'), no: t('discard'), cancel: t('cancel') },
+          })
+          if (result === t('apply') || result === 'Yes') {
+            await submit('apply', undefined, true)
+            return
+          }
+          if (result !== t('discard') && result !== 'No') return
+        }
+        await closeEditor()
+      }),
+    ]
+    // Register all handlers before taking the initial authoritative snapshot.
+    // Only replace a clean idle draft on a revision gap; never overwrite edits.
+    void Promise.all(registrations).then(async () => {
+      const next = await getSnapshot()
+      if (closed || !next.draft || busyRef.current || next.version.revision < current.current.version.revision) return
+      if (!same(current.current.version, next.version)) {
+        const previous = current.current.snapshot.draft!
+        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(previous))) {
+          fail(t('stale'))
+          return
+        }
+        setHistoryNow(start(unpack(next.draft)))
+        select('')
+        setSnapshot(next)
+      } else {
+        await refreshReferences()
+      }
+    }).catch((e) => { if (!closed) fail(e) })
+    return () => {
+      closed = true
+      registrations.forEach((p) => void p.then((off) => off()))
+    }
+  }, [])
+  async function closeEditor() {
+    await invoke('example_retain', { version: current.current.version, through: null, tokens: [] }).catch(fail)
+    await invoke('example_clipboard', { version: current.current.version, tokens: [] }).catch(fail)
+    await invoke('example_close').catch(fail)
+  }
+  function update(next: History) {
+    setHistoryNow(next)
+    setError('')
+  }
+  const change = (fn: Parameters<Change>[0], group?: string) => {
+    try {
+      update(edit(historyRef.current, fn, group, composing.current))
+      return true
+    } catch (e) {
+      fail(e)
+      return false
+    }
+  }
+  function focus(id: string) {
+    select(id)
+    requestAnimationFrame(() => {
+      const node = document.getElementById('edit-' + id)
+      node?.focus({ preventScroll: true })
+      node?.scrollIntoView({ block: 'nearest' })
+    })
+  }
+  function insertion(): Position {
+    const kids = block && children(block)
+    if (kids) return { parent: block!.id, index: kids.length }
+    return row ? { parent: row.parent, index: row.index + 1 } : { parent: '', index: rows.length }
+  }
+  function insert(b: Block, target = insertion(), asset?: [string, Asset]) {
+    const inserted = change((d) => {
+      if (asset) d.files[asset[0]] = asset[1]
+      place(d, b, target)
+    })
+    if (inserted) {
+      focus(b.id)
+      setResources(false)
+    }
+  }
+  function insertFile(key: string, image: boolean, asset?: Asset, target?: Position) {
+    const b = make(image ? 'image' : 'file-attachment')
+    Object.assign(b.content.props, image ? { asset: key } : { file: key })
+    insert(b, target, asset ? [key, asset] : undefined)
+  }
+  async function importFile(file: File, image: boolean, target?: Position) {
+    if (busyRef.current) return
+    working(true)
+    try {
+      const key = fileKey(file.name, draft)
+      const asset = await upload(file, key, image, version)
+      // Observe even if placement is rejected and no history entry is made.
+      observeTokens(asset.token)
+      insertFile(key, image, asset, target)
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  function add(kind: Kind, target = insertion()) {
+    if (kind === 'image' || kind === 'file-attachment') {
+      const image = kind === 'image'
+      pending.current = { image, target }
+      picker.current!.accept = image ? '.jpg,.jpeg,.png,.bmp,.gif,.webp' : ''
+      picker.current!.click()
+    } else {
+      const b = make(kind)
+      if (b.content.type === 'heading') b.content.props.text = t(kind)
+      insert(b, target)
+    }
+  }
+  function move(id: string, to?: Position) {
+    change((d) => place(d, id, to))
+    focus(to ? id : '')
+  }
+  function drop(e: DragEndEvent) {
+    drag(false)
+    const to = e.over?.data.current as Position | undefined
+    if (!to) return
+    const id = String(e.active.id)
+    if (id.startsWith('+')) add(id.slice(1) as Kind, to)
+    else move(id, to)
+  }
+  const siblings = row?.parent ? children(find(draft, row.parent))! : draft.document.components
+  const prev = row ? siblings[row.index - 1] : undefined
+  const parent = rows.find((r) => r.block.id === row?.parent)
+  // Only copy the selected subtree and its reachable assets. References
+  // and graphics stay read-only, including inside a copied container.
+  function editable(b: Block) {
+    return flatten([b]).every((n) => kinds.includes(n.block.content.type as Kind))
+  }
+  async function copy(b: Block) {
+    if (busyRef.current) return
+    const files: Record<string, Asset> = {}
+    for (const {
+      block: { content: c },
+    } of flatten([b])) {
+      const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : null
+      if (key) files[key] = draft.files[key]
+    }
+    working(true)
+    try {
+      await invoke('example_clipboard', { version, tokens: Object.values(files).map((f) => f.token) })
+      copied = { block: b, session: version.session, files }
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  async function paste() {
+    if (!copied || busyRef.current) return
+    const other = copied.session !== version.session
+    const b = duplicate(copied.block)
+    const files = copied.files
+    const target = insertion()
+    working(true)
+    try {
+      // A renamed attachment can share a token with an older copied image.
+      // If its current extension no longer represents that image, use a new
+      // token from the existing clipboard lease rather than aliasing a token.
+      const imageKeys = new Set(
+        flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : []),
+      )
+      const needsCopy = new Set(
+        Object.entries(files).filter(([key, file]) => {
+          const existing = assetKeyForToken(historyRef.current.current, file.token)
+          return !other && imageKeys.has(key) && existing !== undefined &&
+            imageExtension(existing) !== imageExtension(key)
+        }).map(([key]) => key),
+      )
+      const imported = other || needsCopy.size
+        ? await invoke<Record<string, Asset>>('example_clipboard', { version, tokens: null })
+        : null
+      if (imported) {
+        // The clipboard can return handles that this paste does not need.
+        // Include them in the next existing retain/cleanup transaction.
+        observeTokens(...Object.values(imported).map((file) => file.token))
+      }
+      change((d) => {
+        const remap = new Map<string, string>()
+        for (const [key, file] of Object.entries(files)) {
+          const fresh = other || needsCopy.has(key)
+          const source = fresh ? imported?.[file.token] : file
+          if (!source || source.size !== file.size) throw Error(t('crossFile'))
+          remap.set(key, pasteAsset(d, key, source, fresh))
+        }
+        for (const {
+          block: { content: c },
+        } of flatten([b])) {
+          if (c.type === 'image') c.props.asset = remap.get(c.props.asset)!
+          if (c.type === 'file-attachment') c.props.file = remap.get(c.props.file)!
+        }
+        place(d, b, target)
+      })
+      focus(b.id)
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  function command(name: string) {
+    setMenu(undefined)
+    if (name === 'paste') {
+      void paste()
+      return
+    }
+    if (block && ['copy', 'duplicate', 'delete'].includes(name) && !editable(block)) {
+      fail(t('retained'))
+      return
+    }
+    if (!row || !block) return
+    const { index } = row
+    switch (name) {
+      case 'up':
+        if (index > 0) move(selected, { parent: row.parent, index: index - 1 })
+        break
+      case 'down':
+        if (index + 1 < siblings.length) move(selected, { parent: row.parent, index: index + 2 })
+        break
+      case 'in':
+        if (prev && children(prev)) move(selected, { parent: prev.id, index: children(prev)!.length })
+        break
+      case 'out':
+        if (parent) move(selected, { parent: parent.parent, index: parent.index + 1 })
+        break
+      case 'delete':
+        move(selected)
+        break
+      case 'copy':
+        void copy(block)
+        break
+      case 'duplicate':
+        insert(duplicate(block), { parent: row.parent, index: index + 1 })
+        break
+    }
+  }
+  const controls = (
+    <div className="ex-bar">
+      {['up', 'down', 'in', 'out', 'duplicate', 'copy', 'paste', 'delete'].map((name) => (
+        <button
+          key={name}
+          disabled={
+            name !== 'paste' &&
+            (!row ||
+              (['copy', 'duplicate', 'delete'].includes(name) && !editable(row.block)) ||
+              (name === 'up' && !row.index) ||
+              (name === 'down' && row.index === siblings.length - 1) ||
+              (name === 'in' && (!prev || !children(prev))) ||
+              (name === 'out' && !parent))
+          }
+          onClick={() => command(name)}
+        >
+          {t(name)}
+        </button>
+      ))}
+    </div>
+  )
+  function render(items: Block[], parent = ''): ReactNode {
+    return (
+      <>
+        {items.map((b, i) => {
+          const active = selected === b.id
+          const kids = children(b)
+          const inline = active && ['heading', 'rich-text', 'callout', 'code-block', 'table'].includes(b.content.type)
+          return (
+            <div className="ex-unit" key={b.id}>
+              <Slot parent={parent} index={i} />
+              <div
+                tabIndex={0}
+                id={'edit-' + b.id}
+                className={'ex-editable' + (active ? ' active' : '')}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  select(b.id)
+                }}
+                onContextMenu={(e) => {
+                  if (inputTarget(e.target)) return
+                  e.stopPropagation()
+                  e.preventDefault()
+                  select(b.id)
+                  setMenu({ x: e.clientX, y: e.clientY })
+                }}
+              >
+                <Drag id={b.id}>
+                  ⠿ {b.common?.name || t(b.content.type)} {b.common?.visible === false ? '◌' : ''}
+                </Drag>
+                <BlockView
+                  editing
+                  block={b}
+                  view={view}
+                  inline={inline ? <Inline block={b} change={change} /> : undefined}
+                  inside={kids ? render(kids, b.id) : undefined}
+                />
+              </div>
+            </div>
+          )
+        })}
+        <Slot parent={parent} index={items.length} />
+      </>
+    )
+  }
+  return (
+    <main
+      className={'ex-editor' + (dragging ? ' dragging' : '')}
+      onClick={() => setMenu(undefined)}
+      onCompositionStart={() => {
+        composing.current = true
+      }}
+      onCompositionEnd={() => {
+        composing.current = false
+      }}
+      onKeyDown={(e) => {
+        if (busy || preview || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return
+        const mod = e.ctrlKey || e.metaKey,
+          key = e.key.toLowerCase()
+        const typing = inputTarget(e.target)
+        if (mod && (key === 'z' || key === 'y')) {
+          if (typing && !(e.target as Element).closest('[contenteditable=true],[data-example-history]')) return
+          e.preventDefault()
+          update(travel(historyRef.current, e.shiftKey || key === 'y'))
+          return
+        }
+        if (typing) return
+        if (e.altKey && ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(e.key)) {
+          e.preventDefault()
+          command(
+            ({ ArrowUp: 'up', ArrowDown: 'down', ArrowRight: 'in', ArrowLeft: 'out' } as Record<string, string>)[e.key],
+          )
+          return
+        }
+        const cmd = mod
+          ? ({ d: 'duplicate', c: 'copy' } as Record<string, string>)[key]
+          : key === 'delete'
+            ? 'delete'
+            : ''
+        if (cmd) {
+          e.preventDefault()
+          command(cmd)
+        }
+      }}
+      onPaste={(e) => {
+        const f = e.clipboardData.files[0]
+        if (!busy && !preview && f && isImage(f.name)) {
+          e.preventDefault()
+          void importFile(f, true)
+        } else if (!busy && !preview && copied && !inputTarget(e.target)) {
+          e.preventDefault()
+          command('paste')
+        }
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault()
+        const file = e.dataTransfer.files[0]
+        if (!busy && !preview && file) void importFile(file, isImage(file.name))
+      }}
+    >
+      <div className="ex-bar ex-head">
+        <strong>
+          {draft.manifest.title} {dirty ? '*' : ''}
+        </strong>
+        <button disabled={busy || !history.past.length || preview} onClick={() => update(travel(historyRef.current, false))}>
+          {t('undo')}
+        </button>
+        <button disabled={busy || !history.future.length || preview} onClick={() => update(travel(historyRef.current, true))}>
+          {t('redo')}
+        </button>
+        <button
+          onClick={() => {
+            setResources(!resources)
+            setPreview(false)
+          }}
+        >
+          {t('resources')}
+        </button>
+        <button onClick={() => setPreview(!preview)}>{t(preview ? 'edit' : 'preview')}</button>
+        <button
+          disabled={busy || !dirty}
+          onClick={() => {
+            setHistoryNow(start(unpack(snapshot.draft!)))
+            select('')
+            setError('')
+            setPreview(false)
+          }}
+        >
+          {t('cancel')}
+        </button>
+        <button disabled={busy || running} onClick={() => submit('apply')}>
+          {t('apply')}
+        </button>
+        <button className="ex-primary" disabled={busy || running} onClick={() => submit('save')}>
+          {t('save')}
+        </button>
+      </div>
+      {error && <div role="alert">{error}</div>}
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f && pending.current) void importFile(f, pending.current.image, pending.current.target)
+          e.target.value = ''
+        }}
+      />
+      {preview ? (
+        <Viewer view={view} preview />
+      ) : (
+        <div className="ex-body" inert={busy}>
+          {resources ? (
+            <Resources
+              running={running}
+              executionReferences={snapshot.execution_references}
+              pendingExecutionReferences={snapshot.pending_execution_references}
+              draft={draft}
+              version={version}
+              insert={(k, i) => insertFile(k, i)}
+              change={change}
+              error={fail}
+              working={working}
+              observeToken={observeTokens}
+            />
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={pointerWithin}
+              onDragStart={() => drag(true)}
+              onDragCancel={() => drag(false)}
+              onDragEnd={drop}
+            >
+              <aside className="ex-toolbox">
+                <h3>{t('toolbox')}</h3>
+                {kinds.map((k, i) => (
+                  <div key={k}>
+                    {(i === 0 || i === 7) && <h4>{t(i ? 'layout' : 'display')}</h4>}
+                    <Drag id={'+' + k} onClick={() => add(k)}>
+                      ＋ {t(k)}
+                    </Drag>
+                  </div>
+                ))}
+              </aside>
+              <div className="ex-center">
+                {controls}
+                <div className="ex-document" onClick={() => select('')}>
+                  <article>
+                    {!rows.length && <p>{t('empty')}</p>}
+                    {render(draft.document.components)}
+                  </article>
+                </div>
+              </div>
+              <aside className="ex-right">
+                <section className="ex-inspector">
+                  <h3>{t('properties')}</h3>
+                  <Inspector draft={draft} block={block} change={change} />
+                </section>
+                <section className="ex-tree">
+                  <h3>{t('tree')}</h3>
+                  <button onClick={() => select('')}>{t('document')}</button>
+                  {rows.map(({ block: b, depth }) => (
+                    <button
+                      key={b.id}
+                      aria-current={b.id === selected}
+                      style={{ paddingLeft: depth * 12 }}
+                      onClick={() => focus(b.id)}
+                    >
+                      {b.common?.name || t(b.content.type)}
+                    </button>
+                  ))}
+                </section>
+              </aside>
+            </DndContext>
+          )}
+          {menu && (
+            <div
+              role="menu"
+              style={{
+                position: 'fixed',
+                left: Math.min(innerWidth - 235, menu.x),
+                top: Math.min(innerHeight - 180, menu.y),
+              }}
+            >
+              {controls}
+            </div>
+          )}
+        </div>
+      )}
+    </main>
+  )
+}

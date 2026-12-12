@@ -1,0 +1,517 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { invoke } from '@tauri-apps/api/core'
+import { attachment, useText } from './bridge'
+import {
+  children,
+  headings,
+  type Block,
+  type Draft,
+  type Edges,
+  type Paragraph,
+  type Rich,
+  type Version,
+} from './model'
+
+function Picture({ token, version, alt, assetKey }: { token: number; version: Version; alt: string; assetKey: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  const [src, setSrc] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setError('')
+    setSrc('')
+    let url = '',
+      closed = false
+    const load = () =>
+      invoke<ArrayBuffer>('example_image', { token, version, key: assetKey })
+        .then((bytes) => {
+          if (!closed) {
+            url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+            setSrc(url)
+          }
+        })
+        .catch((e) => {
+          if (!closed) setError(String(e))
+        })
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          observer.disconnect()
+          void load()
+        }
+      },
+      { rootMargin: '500px' },
+    )
+    observer.observe(ref.current!)
+    return () => {
+      closed = true
+      observer.disconnect()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [token, assetKey, version.session, version.revision])
+  return <span ref={ref}>{error ? <span role="alert">{error}</span> : src ? <img src={src} alt={alt} /> : alt}</span>
+}
+
+function Text({ paragraph: p }: { paragraph: Paragraph }) {
+  return (
+    <p style={{ textAlign: p.alignment as CSSProperties['textAlign'] }}>
+      {p.spans.map(({ text, style: s }, i) => {
+        const content = (
+          <span
+            style={{
+              whiteSpace: 'pre-wrap',
+              fontSize: s?.font_size,
+              fontWeight: s?.bold ? 'bold' : undefined,
+              fontStyle: s?.italic ? 'italic' : undefined,
+              color: s?.color,
+              backgroundColor: s?.highlight,
+              verticalAlign: s?.script === 'superscript' ? 'super' : s?.script === 'subscript' ? 'sub' : undefined,
+              textDecoration: [s?.strike ? 'line-through' : '', s?.underline ? 'underline' : ''].join(' '),
+            }}
+          >
+            {text}
+          </span>
+        )
+        return s?.link && /^https?:\/\//.test(s.link) ? (
+          <button className="ex-link" key={i} onClick={() => navigator.clipboard.writeText(s.link!)} title={s.link}>
+            {content}
+          </button>
+        ) : (
+          <span key={i}>{content}</span>
+        )
+      })}
+    </p>
+  )
+}
+function RichView({ value }: { value: Rich }) {
+  return value.blocks.map((block, i) => {
+    if (block.type === 'paragraph') return <Text key={i} paragraph={block.props} />
+    const Tag = block.type === 'bullet-list' ? 'ul' : 'ol'
+    return (
+      <Tag key={i}>
+        {block.props.items.map((p, j) => (
+          <li key={j}>
+            <Text paragraph={p} />
+          </li>
+        ))}
+      </Tag>
+    )
+  })
+}
+function edges(e?: Edges) {
+  return e ? [e.top, e.right, e.bottom, e.left].map((n) => n + 'px').join(' ') : undefined
+}
+
+export type View = { draft: Draft; version: Version }
+export function BlockView({
+  block,
+  view,
+  inside,
+  inline,
+  editing,
+  number,
+}: {
+  block: Block
+  view: View
+  inside?: ReactNode
+  editing?: boolean
+  inline?: ReactNode
+  number?: string
+}) {
+  const c = block.content,
+    p = block.common,
+    border = p?.border
+  const t = useText()
+  const [error, setError] = useState('')
+  function body() {
+    switch (c.type) {
+      case 'heading': {
+        const Tag = (['h1', 'h2', 'h3'] as const)[c.props.level - 1]
+        return (
+          <Tag
+            style={{
+              fontSize: c.props.font_size,
+              color: c.props.color,
+              textAlign: c.props.alignment as CSSProperties['textAlign'],
+            }}
+          >
+            {number && number + ' '}
+            {inline ?? c.props.text}
+          </Tag>
+        )
+      }
+      case 'rich-text':
+        return inline ?? <RichView value={c.props} />
+      case 'image': {
+        const { asset, alignment, caption, preserve_aspect } = c.props
+        const file = view.draft.files[asset]
+        return (
+          <figure
+            style={
+              {
+                textAlign: alignment === 'stretch' ? 'center' : (alignment as CSSProperties['textAlign']),
+                height: p?.height,
+                '--image-height': p?.height ? '100%' : 'auto',
+                '--fit': preserve_aspect ? 'contain' : 'fill',
+                '--image-width': alignment === 'stretch' || p?.width ? '100%' : 'auto',
+              } as CSSProperties
+            }
+          >
+            {file && (
+              <Picture key={file.token} token={file.token} assetKey={asset} version={view.version} alt={caption || asset} />
+            )}
+            <figcaption>{caption}</figcaption>
+          </figure>
+        )
+      }
+      case 'callout':
+        return (
+          <aside className={'ex-note ' + c.props.tone}>
+            <strong>{c.props.title || t(c.props.tone)}</strong>
+            {inline ?? <RichView value={c.props.text} />}
+          </aside>
+        )
+      case 'table':
+        return (
+          inline ?? (
+            <div className="ex-scroll">
+              <table>
+                {c.props.headers && (
+                  <thead>
+                    <tr>
+                      {c.props.headers.map((h, i) => (
+                        <th key={i}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                )}
+                <tbody>
+                  {c.props.rows.map((row, i) => (
+                    <tr key={i}>
+                      {row.map((cell, j) => (
+                        <td key={j}>{cell}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )
+      case 'code-block':
+        return (
+          <div className="ex-code">
+            <div className="ex-bar">
+              {c.props.language}
+              <button data-example-search-exclude onClick={() => navigator.clipboard.writeText(c.props.text).catch((e) => setError(String(e)))}>
+                {t('copy')}
+              </button>
+            </div>
+            {inline ?? <pre>{c.props.text}</pre>}
+          </div>
+        )
+      case 'file-attachment': {
+        const f = view.draft.files[c.props.file]
+        return (
+          <div className="ex-bar">
+            <strong>{c.props.label}</strong>
+            {c.props.file} · {f?.size} B{' '}
+            <button data-example-search-exclude disabled={!f} onClick={() => attachment(view.version, f.token).catch((e) => setError(String(e)))}>
+              {t('saveAs')}
+            </button>
+          </div>
+        )
+      }
+      case 'column':
+      case 'grid':
+      case 'row': {
+        const columns =
+          c.type === 'row'
+            ? c.props.widths
+                .filter((_, i) => editing || c.props.children[i].common?.visible !== false)
+                .map((w) => 'minmax(0,' + w + 'fr)')
+                .join(' ')
+            : c.type === 'grid'
+              ? 'repeat(' + c.props.columns + ',minmax(0,1fr))'
+              : '1fr'
+        return (
+          <div className="ex-layout" style={{ gap: c.props.gap, gridTemplateColumns: columns }}>
+            {inside ?? nested()}
+          </div>
+        )
+      }
+      case 'panel':
+        return (
+          <section className="ex-panel">
+            <strong>{c.props.title}</strong>
+            {inside ?? nested()}
+          </section>
+        )
+      case 'divider':
+        return <hr style={{ border: 0, borderTop: c.props.thickness + 'px solid ' + c.props.color }} />
+      case 'spacer':
+        return <div style={{ height: c.props.size }} />
+      default:
+        return (
+          <aside className="ex-note">
+            {t(c.type)} · {t('retained')} {c.props.note}
+          </aside>
+        )
+    }
+  }
+  function nested() {
+    return children(block)
+      ?.filter((b) => b.common?.visible !== false)
+      .map((b) => <BlockView key={b.id} view={view} block={b} />)
+  }
+  return (
+    <div
+      data-component={block.id}
+      className="ex-block"
+      style={{
+        width: p?.width,
+        minHeight: p?.height,
+        justifySelf: p?.alignment,
+        alignSelf: p?.alignment,
+        margin: edges(p?.margin),
+        padding: edges(p?.padding),
+        backgroundColor: p?.background,
+        border: border && border.width + 'px solid ' + border.color,
+        borderRadius: border?.radius,
+      }}
+    >
+      {body()}
+      {error && <div role="alert">{error}</div>}
+    </div>
+  )
+}
+
+type Reading = {
+  query: string
+  match?: string
+  chapter?: string
+  anchor: string
+  offset: number
+  collapsed: string[]
+  numbered: boolean
+  toc: boolean
+}
+export function Viewer({ view, preview = false, tools }: { view: View; preview?: boolean; tools?: ReactNode }) {
+  const t = useText()
+  const doc = useRef<HTMLDivElement>(null)
+  const key = preview ? '' : 'example-reading-' + view.version.session
+  const [reading, set] = useState<Reading>(() => {
+    try {
+      const json = key && localStorage.getItem(key)
+      if (json) return JSON.parse(json)
+    } catch {
+      /* Use defaults. */
+    }
+    return { query: '', anchor: '', offset: 0, collapsed: [], numbered: false, toc: true }
+  })
+  const { query, collapsed, numbered, toc } = reading
+  const [active, setActive] = useState(reading.chapter ?? '')
+  const chapter = useRef(reading.chapter ?? '')
+  const navigationTop = useRef<number | null>(null)
+  const blocks = view.draft.document.components
+  const titles = headings(blocks)
+  const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
+  const searchBox = useRef<HTMLInputElement>(null)
+  const position = useRef({ anchor: reading.anchor, offset: reading.offset })
+  function selectChapter(id: string) {
+    chapter.current = id
+    setActive(id)
+  }
+  function scrollTo(target: HTMLElement) {
+    const viewport = doc.current!
+    viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 6
+  }
+  function go(id: string) {
+    const all = nodes()
+    const index = all.findIndex((n) => n.dataset.component === id)
+    if (index < 0) return
+    scrollTo(all[index])
+    const heading = all.slice(0, index + 1).reverse()
+      .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))
+    selectChapter(heading?.dataset.component ?? titles[0]?.id ?? '')
+    // Scroll may be clamped, or may not generate an event at all.
+    // Ignore the resulting scroll event until the viewport actually moves again.
+    navigationTop.current = doc.current!.scrollTop
+    remember()
+  }
+  function persist() {
+    try {
+      if (key) localStorage.setItem(key, JSON.stringify({ ...reading, ...position.current, chapter: chapter.current }))
+    } catch {
+      /* Reading still works without storage. */
+    }
+  }
+  function remember() {
+    const top = doc.current!.getBoundingClientRect().top
+    const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
+    const current = above.at(-1)
+    position.current = {
+      anchor: current?.dataset.component ?? '',
+      offset: current ? top - current.getBoundingClientRect().top : 0,
+    }
+    if (
+      navigationTop.current === null ||
+      Math.abs(doc.current!.scrollTop - navigationTop.current) > 0.5 ||
+      !titles.some((h) => h.id === chapter.current)
+    ) {
+      navigationTop.current = null
+      selectChapter(
+        above.reverse().find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
+          titles[0]?.id ??
+          '',
+      )
+    }
+    persist()
+  }
+  useLayoutEffect(() => {
+    const { anchor, offset } = position.current
+    const target = nodes().find((n) => n.dataset.component === anchor)
+    if (target) {
+      scrollTo(target)
+      doc.current!.scrollTop += offset + 6
+    }
+    navigationTop.current = titles.some((h) => h.id === chapter.current) ? doc.current!.scrollTop : null
+    remember()
+  }, [view.version.revision, toc, numbered])
+  useEffect(() => {
+    persist()
+  }, [reading])
+  useEffect(() => {
+    if (!preview && reading.query) searchBox.current?.focus({ preventScroll: true })
+  }, [])
+  const selected = titles.findIndex((h) => h.id === active)
+  const parentIds = new Set(titles.flatMap((h) => h.parents))
+  const numberMap = new Map(titles.map((h) => [h.id, h.number]))
+  function tree(items: Block[]): ReactNode {
+    return items
+      .filter((b) => b.common?.visible !== false)
+      .map((block) => {
+        const nested = children(block)
+        return (
+          <BlockView
+            key={block.id}
+            block={block}
+            view={view}
+            number={numbered ? numberMap.get(block.id) : undefined}
+            inside={nested ? tree(nested) : undefined}
+          />
+        )
+      })
+  }
+  function matchingNodes() {
+    if (!query) return []
+    return nodes().filter((n) => {
+      if (n.querySelector('[data-component]'))
+        return n.querySelector(':scope > .ex-panel > strong')?.textContent?.toLowerCase().includes(query.toLowerCase())
+      // Exclude action labels and operational errors, but keep link buttons
+      // that contain the author's actual rich text.
+      const walker = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, {
+        acceptNode: (node) => node.parentElement?.closest('[data-example-search-exclude], [role="alert"]')
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+      })
+      let text = ''
+      while (walker.nextNode()) text += walker.currentNode.textContent ?? ''
+      return text.toLowerCase().includes(query.toLowerCase())
+    })
+  }
+  function search(back: boolean) {
+    const matches = matchingNodes()
+    if (!matches.length) {
+      set((old) => ({ ...old, match: '' }))
+      return
+    }
+    const found = matches.findIndex((n) => n.dataset.component === reading.match)
+    const index = ((found < 0 && back ? 0 : found) + (back ? -1 : 1) + matches.length) % matches.length
+    const match = matches[index].dataset.component!
+    set((old) => ({ ...old, match }))
+    go(match)
+  }
+  const [hits, setHits] = useState('')
+  // Component IDs are stable across remount and Dock/Undock. Never persist
+  // a DOM node or array index that can become invalid after a revision.
+  useLayoutEffect(() => {
+    nodes().forEach((n) => n.classList.remove('ex-hit'))
+    if (!query || reading.match === undefined) {
+      setHits('')
+      return
+    }
+    const matches = matchingNodes()
+    const index = matches.findIndex((n) => n.dataset.component === reading.match)
+    if (index >= 0) matches[index].classList.add('ex-hit')
+    else if (reading.match) set((old) => ({ ...old, match: '' }))
+    setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
+  }, [query, reading.match, view.version.revision, numbered])
+  return (
+    <section className="ex-viewer">
+      <div className="ex-bar ex-head">
+        {tools}
+        <button onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
+        <button disabled={selected <= 0} onClick={() => go(titles[selected - 1].id)}>
+          {t('previous')}
+        </button>
+        <button disabled={selected + 1 >= titles.length} onClick={() => go(titles[selected + 1].id)}>
+          {t('next')}
+        </button>
+        <input
+          aria-label={t('search')}
+          ref={searchBox}
+          type="search"
+          placeholder={t('search')}
+          value={query}
+          onChange={(e) => {
+            set({ ...reading, query: e.target.value, match: undefined })
+          }}
+          onKeyDown={(e) => {
+            if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
+          }}
+        />
+        <button disabled={!query} onClick={() => search(false)}>
+          {t('search')}
+        </button>
+        {hits}
+      </div>
+      <div className="ex-pages">
+        {toc && (
+          <nav>
+            <label>
+              <input type="checkbox" checked={numbered} onChange={() => set({ ...reading, numbered: !numbered })} />
+              {t('numbering')}
+            </label>
+            {titles
+              .filter((h) => !h.parents.some((p) => collapsed.includes(p)))
+              .map((h) => (
+                <div key={h.id} style={{ paddingLeft: h.parents.length * 12 }}>
+                  {parentIds.has(h.id) && (
+                    <button
+                      onClick={() =>
+                        set({
+                          ...reading,
+                          collapsed: collapsed.includes(h.id)
+                            ? collapsed.filter((x) => x !== h.id)
+                            : [...collapsed, h.id],
+                        })
+                      }
+                    >
+                      {collapsed.includes(h.id) ? '▸' : '▾'}
+                    </button>
+                  )}
+                  <button aria-current={active === h.id} onClick={() => go(h.id)}>
+                    {numbered && h.number + ' '}
+                    {h.text}
+                  </button>
+                </div>
+              ))}
+          </nav>
+        )}
+        <div className="ex-document" ref={doc} onScroll={remember}>
+          <article>{tree(blocks)}</article>
+        </div>
+      </div>
+    </section>
+  )
+}

@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
+import { emitTo } from '@tauri-apps/api/event'
 import type { ComponentProps } from 'react'
 import App from '../src/App'
 import { I18nProvider } from '../src/i18n/I18nProvider'
@@ -16,9 +17,19 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   Channel: class { constructor(public onmessage: (event: unknown) => void) {} },
 }))
+const exampleEvents = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+vi.mock('@tauri-apps/api/event', () => ({
+  emitTo: vi.fn(async () => {}),
+  listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+    exampleEvents.set(name, handler)
+    return () => exampleEvents.delete(name)
+  },
+}))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), open: vi.fn(), save: vi.fn() }))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ setTheme: async () => {}, onCloseRequested: async () => () => {} }),
+}))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), message: vi.fn(), open: vi.fn(), save: vi.fn() }))
 vi.mock('../src/chartPng', () => ({ chartPng: async () => new Uint8Array([137, 80, 78, 71]) }))
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }) }))
 // Chart rendering has its own tests; observe the run snapshot passed across this boundary.
@@ -1151,4 +1162,149 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
   })
   fireEvent.change(foreground.getByRole('combobox', { name: 'Export format' }), { target: { value: 'csv' } })
   expect(foreground.getByText('Export all Output Pages as separate CSV files. Choose a destination folder.')).toBeTruthy()
+})
+
+test('Example creation requires approval and a failed replacement leaves the current package available for retry', async () => {
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  const changes: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_dependencies') return ['source.bin']
+    if (command === 'example_window') return false
+    if (command !== 'example_change') return existing(command, args)
+    const { change } = args as { change: { action: string; template: string; approved: string[] } }
+    changes.push(change.action)
+    if (change.action === 'open') throw new Error('Invalid Example')
+    if (change.action === 'create') {
+      expect(change.approved).toEqual(['source.bin'])
+      expect(JSON.parse(change.template).workflow).toEqual(state.currentDraft.workflow)
+    }
+    return {
+      version: { session: 1, revision: changes.length },
+      draft: {
+        manifest: { title: 'Training', id: 'training' },
+        document: JSON.stringify({ version: 1, components: [], identities: [] }), files: {},
+      },
+      saved: change.action === 'save', warnings: [], template: change.template,
+    }
+  })
+  await mount()
+  const action = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  await action('Create Example')
+  expect(changes).toEqual([])
+  await action('Create Example')
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  vi.mocked(open).mockResolvedValue('invalid.example')
+  await action('Load Example')
+  expect(screen.getByText(/Invalid Example/)).toBeTruthy()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  await action('Save Example')
+  expect(changes).toEqual(['create', 'open', 'save'])
+  expect(screen.queryByText(/Training \*/)).toBeNull()
+  expect(runCalls()).toHaveLength(0)
+})
+
+test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
+  state.currentDraft.workflow.steps = [
+    { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'source.bin' } },
+  ]
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const file = { token: 1, size: 3, binding: 1 }
+  const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
+    document: JSON.stringify({ version: 1, identities: [], components: [] }) }
+  let current = {
+    version: { session: 1, revision: 1 }, draft: wire,
+    template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
+  }
+  let editorExists = false
+  let pendingDraft: typeof wire | null = null
+  vi.mocked(emitTo).mockImplementation(async (_target, event, request) => {
+    if (event === 'example-flush')
+      exampleEvents.get('example-submit')!({
+        payload: { version: current.version, action: 'flush', request, draft: pendingDraft },
+      })
+  })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+    if (command === 'example_references') return undefined
+    if (command === 'example_dependencies') return []
+    if (command === 'example_window') {
+      const { label, action } = args as { label: string; action: string }
+      return label === 'example-editor' && action === 'exists' && editorExists
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
+    if (change.action === 'extract') return current
+    if (change.action === 'create' || change.action === 'apply') {
+      const value = JSON.parse(change.template!)
+      value.workflow.steps[0].arguments.path = '/workspace/' + current.version.revision + '/send.bin'
+      current = { ...current, template: JSON.stringify(value), draft: change.draft ?? wire,
+        saved: false, version: { session: 1, revision: current.version.revision + 1 } }
+    } else if (change.action === 'save') {
+      current = { ...current, saved: true, version: { session: 1, revision: current.version.revision + 1 } }
+    }
+    return current
+  })
+  render(<App />)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  const clickAction = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  await clickAction('Create Example')
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  async function apply(next: typeof wire, request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: current.version, action: 'apply', request, draft: next },
+    }))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
+  }
+  await apply({ ...wire, manifest: { ...wire.manifest, title: 'Teaching only' } }, 'teaching')
+  expect(screen.queryByText('Template *')).toBeNull()
+  const changed = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
+  await apply(changed, 'resource')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Example')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  // A main-window standalone save must not silently bypass the Editor's
+  // pending resource replacement or report success after cancellation.
+  editorExists = true
+  pendingDraft = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 3 } } }
+  const extracts = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract',
+  )
+  const before = extracts().length
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before)
+  expect(current.draft.files['resources/send.bin'].token).toBe(2)
+  vi.mocked(message).mockResolvedValueOnce('Apply')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before + 1)
+  expect(current.draft.files['resources/send.bin'].token).toBe(3)
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.getByText(/Teaching only \*/)).toBeTruthy()
+  editorExists = false
+  pendingDraft = null
+  vi.mocked(emitTo).mockImplementation(async () => {})
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('false'))
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(runCalls()).toHaveLength(0)
 })

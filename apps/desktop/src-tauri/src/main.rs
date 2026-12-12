@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop_config;
+mod examples;
 mod powers_commands;
 mod stored_run;
 mod stream_csv;
@@ -994,6 +995,65 @@ fn main() {
         return;
     }
 
+    let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        examples::example_snapshot,
+        examples::example_change,
+        examples::example_dependencies,
+        examples::example_references,
+        examples::example_image,
+        examples::example_attachment,
+        examples::example_import,
+        examples::example_clipboard,
+        examples::example_close,
+        examples::example_running,
+        examples::example_retain,
+        examples::example_submit,
+        examples::example_window,
+        open_help,
+        tool_commands::get_tool_status,
+        tool_commands::list_live_resources,
+        tool_commands::get_electronicload_capabilities,
+        tool_commands::discover_electronicload_resources,
+        tool_commands::electronicload_settings_operation,
+        desktop_config::identify_and_save_electronicload_resource,
+        tool_commands::read_and_drain_errors,
+        tool_commands::check_meters_error_queue_support,
+        tool_commands::get_meters_capabilities,
+        tool_commands::get_powers_capabilities,
+        tool_commands::get_scopes_capabilities,
+        check_live_preflight,
+        powers_commands::refresh_powers_status,
+        powers_commands::clear_powers_protection,
+        run_workflow_simulation,
+        get_simulation_sample_requirements,
+        get_background_output,
+        get_background_chart_series,
+        export_background_datasets,
+        run_workflow_live,
+        request_workflow_stop,
+        request_global_workflow_stop,
+        desktop_config::get_live_resources,
+        desktop_config::get_live_backends,
+        desktop_config::get_live_resource_identities,
+        desktop_config::set_live_resource,
+        desktop_config::remove_live_resource,
+        desktop_config::set_tool_executable,
+        desktop_config::reset_tool_executable,
+        template_commands::create_workflow_draft,
+        template_commands::validate_workflow_draft,
+        template_commands::save_workflow_template,
+        template_commands::load_workflow_template,
+        template_commands::check_serial_send_files,
+        get_last_run_page_rows,
+        get_last_run_executions,
+        get_last_run_messages,
+        get_last_run_chart_series,
+        get_last_run_histogram,
+        get_last_run_box_plot,
+        clear_last_run,
+        export_last_run_pages,
+        save_chart_png
+    ];
     let result = tauri::Builder::default()
         .manage(ActiveRun::default())
         .manage(StoredRuns::default())
@@ -1023,52 +1083,17 @@ fn main() {
 
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            open_help,
-            tool_commands::get_tool_status,
-            tool_commands::list_live_resources,
-            tool_commands::get_electronicload_capabilities,
-            tool_commands::discover_electronicload_resources,
-            tool_commands::electronicload_settings_operation,
-            desktop_config::identify_and_save_electronicload_resource,
-            tool_commands::read_and_drain_errors,
-            tool_commands::check_meters_error_queue_support,
-            tool_commands::get_meters_capabilities,
-            tool_commands::get_powers_capabilities,
-            tool_commands::get_scopes_capabilities,
-            check_live_preflight,
-            powers_commands::refresh_powers_status,
-            powers_commands::clear_powers_protection,
-            run_workflow_simulation,
-            get_simulation_sample_requirements,
-            get_background_output,
-            get_background_chart_series,
-            export_background_datasets,
-            run_workflow_live,
-            request_workflow_stop,
-            request_global_workflow_stop,
-            desktop_config::get_live_resources,
-            desktop_config::get_live_backends,
-            desktop_config::get_live_resource_identities,
-            desktop_config::set_live_resource,
-            desktop_config::remove_live_resource,
-            desktop_config::set_tool_executable,
-            desktop_config::reset_tool_executable,
-            template_commands::create_workflow_draft,
-            template_commands::validate_workflow_draft,
-            template_commands::save_workflow_template,
-            template_commands::load_workflow_template,
-            template_commands::check_serial_send_files,
-            get_last_run_page_rows,
-            get_last_run_executions,
-            get_last_run_messages,
-            get_last_run_chart_series,
-            get_last_run_histogram,
-            get_last_run_box_plot,
-            clear_last_run,
-            export_last_run_pages,
-            save_chart_png
-        ])
+        .manage(examples::Sessions::default())
+        .invoke_handler(move |invoke| {
+            if !examples::allowed(
+                invoke.message.webview_ref().label(),
+                invoke.message.command(),
+            ) {
+                invoke.resolver.reject("Command unavailable in this window");
+                return true;
+            }
+            dispatch(invoke)
+        })
         .run(tauri::generate_context!());
 
     if let Err(error) = result {

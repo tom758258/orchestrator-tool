@@ -1,0 +1,144 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  make,
+  place,
+  duplicate,
+  flatten,
+  children,
+  headings,
+  renameAsset,
+  references,
+  edit,
+  start,
+  travel,
+  acceptApplied,
+  executionFingerprint,
+  pasteAsset,
+} from '../src/example/model.ts'
+
+const empty = () => ({ document: { components: [] }, manifest: {}, files: {} })
+test('moving preserves row ratios and IDs, copying a subtree allocates new IDs and cycles are rejected', () => {
+  const d = empty(),
+    row = make('row'),
+    panel = make('panel'),
+    heading = make('heading')
+  d.document.components.push(row, panel)
+  place(d, heading, { parent: row.id, index: 0 })
+  place(d, make('spacer'), { parent: row.id, index: 1 })
+  row.content.props.widths = [2, 3]
+  place(d, heading.id, { parent: row.id, index: 2 })
+  assert.deepEqual(row.content.props.widths, [3, 2])
+  place(d, row.id, { parent: panel.id, index: 0 })
+  assert.throws(() => place(d, panel.id, { parent: row.id, index: 0 }))
+  assert.equal(children(row)[1].id, heading.id)
+  const ids = flatten([panel, duplicate(panel)]).map((n) => n.block.id)
+  assert.equal(new Set(ids).size, 8)
+  place(d, heading.id, { parent: '', index: 0 })
+  assert.deepEqual(row.content.props.widths, [3])
+  let parent = panel
+  for (let depth = 2; depth <= 20; depth++) {
+    const col = make('column')
+    place(d, col, { parent: parent.id, index: 0 })
+    parent = col
+  }
+  assert.throws(() => place(d, make('divider'), { parent: parent.id, index: 0 }))
+})
+test('contents follows visible headings and maintains hierarchy through nested layout edits', () => {
+  const top = make('heading'),
+    nested = make('heading'),
+    group = make('grid')
+  nested.content.props.level = 3
+  children(group).push(nested)
+  assert.deepEqual(
+    headings([top, group]).map((h) => [h.id, h.number, h.parents]),
+    [
+      [top.id, '1', []],
+      [nested.id, '1.1', [top.id]],
+    ],
+  )
+  group.common = { visible: false }
+  assert.deepEqual(
+    headings([top, group]).map((h) => h.id),
+    [top.id],
+  )
+})
+test('undo and redo keep the correct file across grouped text edits, renaming and graphic references', () => {
+  const d = empty(),
+    key = 'assets/a.png',
+    name = 'assets/b.png'
+  d.files[key] = { token: 15, size: 100, binding: null }
+  d.manifest.cover = key
+  d.document.components = [
+    { id: 'chart', content: { type: 'chart-reference', props: { expected_image: key } } },
+    {
+      id: 'graphic',
+      content: {
+        type: 'graphic-canvas',
+        props: {
+          background: { asset: key },
+          objects: [
+            { shape: { type: 'group', props: { children: [{ shape: { type: 'image', props: { asset: key } } }] } } },
+          ],
+        },
+      },
+    },
+  ]
+  let h = edit(start(d), (d) => (d.manifest.title = '甲'), 'title')
+  h = edit(h, (d) => (d.manifest.title = '甲乙'), 'title')
+  h = edit(h, (d) => renameAsset(d, key, name))
+  assert.deepEqual(references(h.current, name), ['cover', 'chart', 'graphic', 'graphic'])
+  const previous = travel(h, false)
+  assert.equal(previous.current.files[key].token, 15)
+  assert.equal(travel(previous, true).current.files[name].token, 15)
+  assert.deepEqual(travel(previous, false).current, d)
+  assert.throws(() => renameAsset(h.current, name, 'assets/../outside.png'))
+})
+
+test('heading numbers use actual parents even when levels are skipped and revisited', () => {
+  const blocks = [1, 3, 2, 3, 3, 1, 3, 2].map((level) => {
+    const b = make('heading')
+    b.content.props.level = level
+    return b
+  })
+  assert.deepEqual(headings(blocks).map((h) => h.number), ['1', '1.1', '1.2', '1.2.1', '1.2.2', '2', '2.1', '2.2'])
+  assert.deepEqual(headings(blocks).map((h) => h.parents.length), [0, 1, 1, 2, 2, 0, 1, 1])
+})
+test('applying newly introduced Workflow dependencies cannot restore an obsolete teaching draft', () => {
+  const original = empty()
+  const h = edit(start(original), (d) => d.document.components.push(make('heading')))
+  const applied = structuredClone(h.current)
+  applied.files['resources/send.bin'] = { token: 42, size: 3, binding: 42 }
+  const safe = acceptApplied(h, applied, original)
+  assert.equal(travel(safe, false).current.files['resources/send.bin'].token, 42)
+  assert.equal(safe.past.length, 0)
+  const teaching = edit(safe, (d) => d.document.components.push(make('spacer')))
+  const next = acceptApplied(teaching, teaching.current, applied)
+  assert.deepEqual(travel(next, false).current, applied)
+  const renamed = structuredClone(applied)
+  renameAsset(renamed, 'resources/send.bin', 'resources/new.bin')
+  assert.notEqual(executionFingerprint(renamed), executionFingerprint(applied))
+  assert.equal(acceptApplied(teaching, renamed, applied).past.length, teaching.past.length)
+  assert.deepEqual(references(renamed, 'resources/new.bin', undefined, { 42: ['FG / send', 'BG / send2'] }), ['FG / send', 'BG / send2'])
+})
+
+test('clipboard paste reuses renamed tokens and retains replaced bytes without a second execution binding', () => {
+  const d = empty()
+  const original = { token: 15, size: 100, binding: 15 }
+  d.files['resources/a.png'] = original
+  renameAsset(d, 'resources/a.png', 'resources/b.png')
+  assert.equal(pasteAsset(d, 'resources/a.png', original), 'resources/b.png')
+  assert.deepEqual(Object.keys(d.files), ['resources/b.png'])
+  const replaced = { token: 16, size: 120, binding: 15 }
+  d.files['resources/b.png'] = replaced
+  d.files['resources/A.PNG'] = { token: 17, size: 10, binding: null }
+  // The first generated name also conflicts with an existing directory.
+  d.files['assets/1-a.png/child.bin'] = { token: 18, size: 1, binding: null }
+  const key = pasteAsset(d, 'resources/a.png', original)
+  assert.equal(key, 'assets/2-a.png')
+  assert.notEqual(key.toLowerCase(), 'resources/a.png')
+  assert.deepEqual(d.files[key], { ...original, binding: null })
+  assert.deepEqual(d.files['resources/b.png'], replaced)
+  assert.equal(new Set(Object.values(d.files).map((f) => f.token)).size, Object.keys(d.files).length)
+  assert.equal(pasteAsset(d, 'resources/a.png', original), key)
+})

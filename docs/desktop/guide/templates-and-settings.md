@@ -6,6 +6,23 @@
 
 The application starts with a blank Untitled template. Use **New Template** to create a new one, **Open Template** to load an existing one, and **Save Template** to save the current template.
 
+## Create and read an Example
+
+An `.example` file combines a Template with instructions, pictures, attachments and the files needed by Serial Send File. Loading or previewing it does not run the Workflow or connect to instruments.
+
+1. Select **Create Example** beside the Template controls to use the current Workflow, including unsaved edits. Review the listed Send File paths before allowing copies. To open an existing package, choose **Load Example**.
+2. In **Edit Example**, select **Document settings** in the structure tree to change the title, description, cover and other details. Select a component or drag it into the document. Edit text and tables directly, then adjust layout and appearance in **Properties**. A selected container receives new items.
+3. Use the move buttons, right-click menu or Alt with the arrow keys to reorder or nest items. With focus outside text fields, use Ctrl+C and Ctrl+V to copy and paste, Ctrl+D to duplicate, or Delete to remove. Use **Undo** and **Redo**, or Ctrl+Z and Ctrl+Y in document editing fields, for recent changes. The history is limited and resets when switching packages, starting a run, or applying a changed set of Workflow execution dependencies.
+4. **Preview** shows the draft. **Apply** updates the current Example and reader in memory. **Cancel** returns to the last applied version. **Save Example** applies the changes and writes the package. An asterisk indicates unsaved changes. If writing fails, retry saving the applied version. Saving a Template and saving an Example are separate actions. Changing an execution resource leaves the standalone Template unsaved until **Save Template** succeeds.
+
+Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run. Existing Workflow references and graphic canvases are preserved as read-only blocks. Review warnings about missing targets.
+
+### Pictures, attachments and dependencies
+
+Paste a picture, drop a local file, or use **Resources** to add, replace, rename or save a copy. PNG, JPEG, BMP, GIF and WebP pictures are limited to 20 MiB and 16 million pixels. Preview shows the first frame and keeps the original file. Only unused files can be removed. Check **Used by (draft and applied Workflow)** before confirming bulk removal. Pending changes in the main Workflow are shown separately; apply those changes before removing a formerly required execution resource.
+
+During a run you can read or edit instructions. Wait until the run finishes before changing execution files, applying edits, saving the Example or switching Workflows. **Save Template** exports the current Workflow separately. Choose a new destination and keep its exported dependency folder with the JSON file. Enable **Save charts with template** to include charts that the instructions reference.
+
 ## What is saved?
 
 | Data | Storage |
