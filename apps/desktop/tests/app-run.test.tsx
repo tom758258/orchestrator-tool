@@ -16,9 +16,18 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   Channel: class { constructor(public onmessage: (event: unknown) => void) {} },
 }))
-vi.mock('@tauri-apps/api/event', () => ({ emitTo: async () => {} }))
+const exampleEvents = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+vi.mock('@tauri-apps/api/event', () => ({
+  emitTo: async () => {},
+  listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+    exampleEvents.set(name, handler)
+    return () => exampleEvents.delete(name)
+  },
+}))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ setTheme: async () => {}, onCloseRequested: async () => () => {} }),
+}))
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), open: vi.fn(), save: vi.fn() }))
 vi.mock('../src/chartPng', () => ({ chartPng: async () => new Uint8Array([137, 80, 78, 71]) }))
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }) }))
@@ -1193,5 +1202,75 @@ test('Example creation requires approval and a failed replacement leaves the cur
   await action('Save Example')
   expect(changes).toEqual(['create', 'open', 'save'])
   expect(screen.queryByText(/Training \*/)).toBeNull()
+  expect(runCalls()).toHaveLength(0)
+})
+
+test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200 } }]
+  state.currentDraft.workflow.steps = [
+    { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'source.bin' } },
+  ]
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const file = { token: 1, size: 3, binding: 1 }
+  const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
+    document: JSON.stringify({ version: 1, identities: [], components: [] }) }
+  let current = {
+    version: { session: 1, revision: 1 }, draft: wire,
+    template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
+  }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+    if (command === 'example_references') return undefined
+    if (command === 'example_dependencies') return []
+    if (command === 'example_window') return false
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
+    if (change.action === 'extract') return current
+    if (change.action === 'create' || change.action === 'apply') {
+      const value = JSON.parse(change.template!)
+      value.workflow.steps[0].arguments.path = '/workspace/' + current.version.revision + '/send.bin'
+      current = { ...current, template: JSON.stringify(value), draft: change.draft ?? wire,
+        saved: false, version: { session: 1, revision: current.version.revision + 1 } }
+    } else if (change.action === 'save') {
+      current = { ...current, saved: true, version: { session: 1, revision: current.version.revision + 1 } }
+    }
+    return current
+  })
+  render(<App />)
+  const clickAction = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  await clickAction('Create Example')
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  async function apply(next: typeof wire, request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: current.version, action: 'apply', request, draft: next },
+    }))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
+  }
+  await apply({ ...wire, manifest: { ...wire.manifest, title: 'Teaching only' } }, 'teaching')
+  expect(screen.queryByText('Template *')).toBeNull()
+  const changed = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
+  await apply(changed, 'resource')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Example')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('false'))
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(runCalls()).toHaveLength(0)
 })

@@ -14,19 +14,108 @@ import { useText } from './bridge'
 export function validLink(url: string) {
   return /^https?:\/\/[^/?#]/.test(url) && !/[\s\\\p{Cc}]/u.test(url) && URL.canParse(url)
 }
+// Convert only concrete colors and dimensions to the wire model. CSS
+// variables, relative sizes, URLs and other style values never cross it.
+function hexColor(value: unknown, resolveName = true): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().toLowerCase()
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(text)?.[1]
+  if (hex) return '#' + (hex.length < 5 ? [...hex].map((c) => c + c).join('') : hex)
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(\d*\.?\d+))?\s*\)$/.exec(text)
+  if (rgb) {
+    const channels = rgb.slice(1, 4).map(Number)
+    const alpha = rgb[4] === undefined ? 1 : Number(rgb[4])
+    if (channels.some((n) => n > 255) || alpha < 0 || alpha > 1) return undefined
+    if (alpha !== 1) channels.push(Math.round(alpha * 255))
+    return '#' + channels.map((n) => n.toString(16).padStart(2, '0')).join('')
+  }
+  // Resolve a simple CSS color name without inserting untrusted markup.
+  if (resolveName && /^[a-z]+$/.test(text) &&
+      !['inherit', 'initial', 'unset', 'revert', 'currentcolor'].includes(text)) {
+    const sample = document.createElement('span')
+    sample.style.color = text
+    if (!sample.style.color) return undefined
+    sample.hidden = true
+    document.body.append(sample)
+    try {
+      return hexColor(getComputedStyle(sample).color, false)
+    } finally {
+      sample.remove()
+    }
+  }
+}
+function fontPixels(value: unknown): number | undefined {
+  if (typeof value !== 'string') return undefined
+  const m = /^(\d+(?:\.\d+)?|\.\d+)(px|pt)$/i.exec(value.trim())
+  if (!m) return undefined
+  const px = Math.round(Number(m[1]) * (m[2].toLowerCase() === 'pt' ? 4 / 3 : 1) * 100) / 100
+  return px >= 0.01 && px <= 100_000 ? px : undefined
+}
+type PasteStyle = Font & { alignment?: string }
+
 export function sanitize(html: string) {
   // Template contents are inert, including image and frame requests.
   const template = document.createElement('template')
   template.innerHTML = html
   const fragment = DOMPurify.sanitize(template.content, {
     RETURN_DOM_FRAGMENT: true,
-    ALLOWED_TAGS: ['b', 'strong', 'em', 'i', 's', 'del', 'u', 'p', 'ul', 'ol', 'li', 'a', 'mark', 'sub', 'sup', 'br'],
-    ALLOWED_ATTR: ['href'],
+    ALLOWED_TAGS: ['span', 'b', 'strong', 'em', 'i', 's', 'del', 'u', 'p', 'ul', 'ol', 'li', 'a', 'mark', 'sub', 'sup', 'br'],
+    ALLOWED_ATTR: ['href', 'style'],
     ALLOW_DATA_ATTR: false,
   })
   if (!fragment) return ''
-  for (const link of fragment.querySelectorAll('a'))
-    if (!validLink(link.getAttribute('href') ?? '')) link.removeAttribute('href')
+  // DOMPurify strips active markup. Rebuild inline formatting from a
+  // typed whitelist before moving the fragment into any live element.
+  function visit(node: HTMLElement, inherited: PasteStyle) {
+    const css = node.style
+    const style: PasteStyle = { ...inherited }
+    const color = hexColor(css.color)
+    const size = fontPixels(css.fontSize)
+    const highlight = hexColor(css.backgroundColor)
+    if (color) style.color = color
+    if (size !== undefined) style.font_size = size
+    if (highlight) style.highlight = highlight
+    if (css.fontWeight === 'bold' || /^[6-9]00$/.test(css.fontWeight)) style.bold = true
+    if (css.fontStyle === 'italic' || css.fontStyle === 'oblique') style.italic = true
+    const decoration = (css.textDecorationLine || css.textDecoration).split(/\s+/)
+    if (decoration.includes('underline')) style.underline = true
+    if (decoration.includes('line-through')) style.strike = true
+    if (css.verticalAlign === 'super' || css.verticalAlign === 'sub')
+      style.script = css.verticalAlign === 'super' ? 'superscript' : 'subscript'
+    if (['left', 'center', 'right', 'justify'].includes(css.textAlign)) style.alignment = css.textAlign
+    node.removeAttribute('style')
+    if (node.tagName === 'P' && style.alignment) node.style.textAlign = style.alignment
+    if (node.tagName === 'A' && !validLink(node.getAttribute('href') ?? '')) node.removeAttribute('href')
+    if (node.tagName === 'MARK' && style.highlight) {
+      node.style.backgroundColor = style.highlight
+      delete style.highlight
+    }
+    for (const child of [...node.childNodes]) {
+      if (child instanceof HTMLElement) visit(child, style)
+      else if (child.nodeType === Node.TEXT_NODE && child.textContent &&
+               (!['UL', 'OL'].includes(node.tagName) || child.textContent.trim())) {
+        let content: Node = child
+        function wrap(tag: string, format?: (el: HTMLElement) => void) {
+          const element = document.createElement(tag)
+          format?.(element)
+          content.parentNode!.replaceChild(element, content)
+          element.append(content)
+          content = element
+        }
+        if (style.color || style.font_size !== undefined) wrap('span', (el) => {
+          if (style.color) el.style.color = style.color
+          if (style.font_size !== undefined) el.style.fontSize = style.font_size + 'px'
+        })
+        if (style.highlight) wrap('mark', (el) => { el.style.backgroundColor = style.highlight! })
+        if (style.bold) wrap('strong')
+        if (style.italic) wrap('em')
+        if (style.underline) wrap('u')
+        if (style.strike) wrap('s')
+        if (style.script) wrap(style.script === 'superscript' ? 'sup' : 'sub')
+      }
+    }
+  }
+  for (const node of [...fragment.children]) if (node instanceof HTMLElement) visit(node, {})
   const root = document.createElement('div')
   root.append(fragment)
   return root.innerHTML
@@ -72,10 +161,12 @@ function readParagraph(node: JSONContent): Paragraph {
         for (const key of flags) if (type === key) style[key] = true
         if (type === 'superscript' || type === 'subscript') style.script = type
         if (type === 'link' && validLink(attrs?.href)) style.link = attrs?.href
-        if (type === 'highlight') style.highlight = attrs?.color ?? '#ffed99'
+        if (type === 'highlight') style.highlight = hexColor(attrs?.color) ?? '#ffed99'
         if (type === 'textStyle') {
-          if (attrs?.color) style.color = attrs.color
-          if (attrs?.fontSize) style.font_size = parseFloat(attrs.fontSize)
+          const color = hexColor(attrs?.color)
+          const size = fontPixels(attrs?.fontSize)
+          if (color) style.color = color
+          if (size !== undefined) style.font_size = size
         }
       }
       return { text: span.type === 'hardBreak' ? '\n' : (span.text ?? ''), style }
@@ -96,12 +187,8 @@ export function fromTip(doc: JSONContent): Rich {
     }),
   }
 }
-export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich) => void }) {
-  const t = useText()
-  const [link, setLink] = useState('')
-  const last = useRef(JSON.stringify(value))
-  const editor = useEditor({
-    extensions: [
+export function richExtensions() {
+  return [
       StarterKit.configure({
         undoRedo: false,
         heading: false,
@@ -120,7 +207,14 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
       Highlight.configure({ multicolor: true }),
       Subscript,
       Superscript,
-    ],
+  ]
+}
+export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich) => void }) {
+  const t = useText()
+  const [link, setLink] = useState('')
+  const last = useRef(JSON.stringify(value))
+  const editor = useEditor({
+    extensions: richExtensions(),
     content: toTip(value),
     editorProps: {
       transformPastedHTML: sanitize,
@@ -157,6 +251,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         ))}
         <input
           title={t('font_size')}
+          data-example-history
           type="number"
           min={1}
           placeholder="px"

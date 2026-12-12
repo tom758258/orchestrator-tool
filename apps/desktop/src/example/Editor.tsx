@@ -13,8 +13,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
-import { useText, upload, isImage, getSnapshot } from './bridge'
+import { useText, upload, isImage, getSnapshot, same } from './bridge'
 import {
+  acceptApplied,
   children,
   duplicate,
   edit,
@@ -33,6 +34,7 @@ import {
   type Kind,
   type Position,
   type Snapshot,
+  type Version,
   type History,
 } from './model'
 import { BlockView, Viewer } from './Viewer'
@@ -62,17 +64,29 @@ function Slot({ parent, index }: { parent: string; index: number }) {
 let copied: { block: Block; session: number; files: Record<string, Asset> } | undefined
 const inputTarget = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input,textarea,select,[contenteditable=true]')
-type Finish = { completed: boolean; reset: boolean; message?: string; revision: number }
+type Finish = { request: string; completed: boolean; reset: boolean; message?: string; version: Version }
 export default function Editor({ initial }: { initial: Snapshot }) {
   const t = useText()
   const [snapshot, setSnapshot] = useState(initial)
   const { version } = snapshot
   const [history, setHistory] = useState(() => start(unpack(initial.draft!)))
+  const historyRef = useRef(history)
+  function setHistoryNow(next: History | ((h: History) => History)) {
+    const value = typeof next === 'function' ? next(historyRef.current) : next
+    historyRef.current = value
+    setHistory(value)
+  }
   const draft = history.current
   const [selected, select] = useState('')
   const [error, setError] = useState('')
   const composing = useRef(false)
-  const [busy, working] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const busyRef = useRef(false)
+  const pendingSubmit = useRef<{ request: string; version: Version } | null>(null)
+  function working(value: boolean) {
+    busyRef.current = value
+    setBusy(value)
+  }
   const [running, setRunning] = useState(false)
   const closeAfterApply = useRef(false)
   const [preview, setPreview] = useState(false)
@@ -87,8 +101,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const applied = useMemo(() => JSON.stringify(unpack(snapshot.draft!)), [snapshot])
   const dirty = JSON.stringify(draft) !== applied
   const fail = (e: unknown) => setError(String(e))
-  const current = useRef({ draft, dirty, busy, version })
-  current.current = { draft, dirty, busy, version }
+  const current = useRef({ draft, dirty, version, snapshot })
+  current.current = { draft, dirty, version, snapshot }
   const picker = useRef<HTMLInputElement>(null)
   const pending = useRef<{ image: boolean; target: Position } | null>(null)
 
@@ -101,14 +115,16 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const through = Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens)
     observed.current = { session: version.session, through }
     const id = setTimeout(() => {
-      if (!current.current.busy) void invoke('example_retain', { version, through, tokens: [...tokens] }).catch(fail)
+      if (!busyRef.current) void invoke('example_retain', { version, through, tokens: [...tokens] }).catch(fail)
     }, 300)
     return () => clearTimeout(id)
   }, [history, version, busy])
 
-  async function submit(action: string, request?: string) {
+  async function submit(action: string, request = crypto.randomUUID(), close = false) {
     const state = current.current
-    if (state.busy || composing.current) return
+    if (busyRef.current || composing.current) return
+    pendingSubmit.current = { request, version: state.version }
+    closeAfterApply.current = close
     working(true)
     setError('')
     try {
@@ -119,9 +135,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         draft: state.dirty ? pack(state.draft) : null,
       })
     } catch (e) {
-      closeAfterApply.current = false
-      working(false)
-      fail(e)
+      if (pendingSubmit.current?.request === request) {
+        pendingSubmit.current = null
+        closeAfterApply.current = false
+        working(false)
+        fail(e)
+      }
     }
   }
   useEffect(() => {
@@ -131,7 +150,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       (e) => {
         if (closed) return
         setRunning(e.payload)
-        setHistory((h) => start(h.current))
+        setHistoryNow((h) => start(h.current))
       },
       { target: 'example-editor' },
     )
@@ -141,8 +160,30 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         if (!closed) setRunning(v)
       })
       .catch(fail)
+    // Reference projections are metadata, never a replacement for the
+    // current teaching draft or its applied revision.
+    async function refreshReferences() {
+      try {
+        const next = await getSnapshot()
+        if (!closed) setSnapshot((old) =>
+          same(old.version, next.version) &&
+          (next.reference_sequence ?? 0) >= (old.reference_sequence ?? 0)
+            ? { ...old, execution_references: next.execution_references,
+                pending_execution_references: next.pending_execution_references,
+                reference_sequence: next.reference_sequence }
+            : old,
+        )
+      } catch (e) {
+        if (!closed) fail(e)
+      }
+    }
+    const referenceListener = listen<Version>('example-references', () => void refreshReferences(), {
+      target: 'example-editor',
+    })
+    void referenceListener.then(refreshReferences)
     const registrations = [
       runListener,
+      referenceListener,
       listen<string>(
         'example-flush',
         (e) => {
@@ -153,26 +194,42 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       listen<Finish>(
         'example-finish',
         async ({ payload }) => {
-          if (closed || payload.revision < current.current.version.revision) return
+          const pending = pendingSubmit.current
+          if (closed || !pending || payload.request !== pending.request ||
+              !same(pending.version, current.current.version)) return
+          // Claim this completion before awaiting the snapshot so duplicates
+          // cannot finish the same transaction twice or unlock a later import.
+          pendingSubmit.current = null
           try {
             const next = await getSnapshot()
-            if (closed || !next.draft || next.version.revision < current.current.version.revision) return
+            if (closed || !next.draft) return
+            if (next.version.revision < payload.version.revision ||
+                next.version.revision < current.current.version.revision) throw Error(t('stale'))
             if (next.version.session !== current.current.version.session || payload.reset) {
-              setHistory(start(unpack(next.draft)))
+              setHistoryNow(start(unpack(next.draft)))
               select('')
               setResources(false)
               setPreview(false)
             } else if (next.version.revision !== current.current.version.revision) {
               const applied = unpack(next.draft)
-              setHistory((h) => ({ ...h, current: applied, group: undefined }))
+              const previousApplied = unpack(current.current.snapshot.draft!)
+              setHistoryNow((h) => acceptApplied(h, applied, previousApplied))
             }
-            setSnapshot(next)
+            setSnapshot((old) =>
+              same(old.version, next.version) && (old.reference_sequence ?? 0) > (next.reference_sequence ?? 0)
+                ? { ...next, pending_execution_references: old.pending_execution_references,
+                    reference_sequence: old.reference_sequence }
+                : next,
+            )
             setError(payload.message ?? '')
-            if (closeAfterApply.current && payload.completed) await closeEditor()
-            closeAfterApply.current = false
+            if (closeAfterApply.current && payload.completed) {
+              current.current = { draft: unpack(next.draft), dirty: false, version: next.version, snapshot: next }
+              await closeEditor()
+            }
           } catch (e) {
             fail(e)
           } finally {
+            closeAfterApply.current = false
             working(false)
           }
         },
@@ -180,14 +237,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       ),
       getCurrentWindow().onCloseRequested(async (e) => {
         e.preventDefault()
-        if (closed || current.current.busy) return
+        if (closed || busyRef.current || composing.current) return
         if (current.current.dirty) {
           const result = await message(t('pending'), {
             buttons: { yes: t('apply'), no: t('discard'), cancel: t('cancel') },
           })
           if (result === t('apply') || result === 'Yes') {
-            closeAfterApply.current = true
-            await submit('apply')
+            await submit('apply', undefined, true)
             return
           }
           if (result !== t('discard') && result !== 'No') return
@@ -206,12 +262,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     await invoke('example_close').catch(fail)
   }
   function update(next: History) {
-    setHistory(next)
+    setHistoryNow(next)
     setError('')
   }
   const change: Change = (fn, group) => {
     try {
-      update(edit(history, fn, group, composing.current))
+      update(edit(historyRef.current, fn, group, composing.current))
     } catch (e) {
       fail(e)
     }
@@ -243,6 +299,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     insert(b, target, asset ? [key, asset] : undefined)
   }
   async function importFile(file: File, image: boolean, target?: Position) {
+    if (busyRef.current) return
     working(true)
     try {
       const key = fileKey(file, draft)
@@ -286,6 +343,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     return flatten([b]).every((n) => kinds.includes(n.block.content.type as Kind))
   }
   async function copy(b: Block) {
+    if (busyRef.current) return
     const files: Record<string, Asset> = {}
     for (const {
       block: { content: c },
@@ -304,7 +362,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     }
   }
   async function paste() {
-    if (!copied) return
+    if (!copied || busyRef.current) return
     const other = copied.session !== version.session
     const b = duplicate(copied.block)
     const files = copied.files
@@ -459,9 +517,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           key = e.key.toLowerCase()
         const typing = inputTarget(e.target)
         if (mod && (key === 'z' || key === 'y')) {
-          if (typing && !(e.target as Element).closest('[contenteditable=true]')) return
+          if (typing && !(e.target as Element).closest('[contenteditable=true],[data-example-history]')) return
           e.preventDefault()
-          update(travel(history, e.shiftKey || key === 'y'))
+          update(travel(historyRef.current, e.shiftKey || key === 'y'))
           return
         }
         if (typing) return
@@ -503,10 +561,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         <strong>
           {draft.manifest.title} {dirty ? '*' : ''}
         </strong>
-        <button disabled={busy || !history.past.length || preview} onClick={() => update(travel(history, false))}>
+        <button disabled={busy || !history.past.length || preview} onClick={() => update(travel(historyRef.current, false))}>
           {t('undo')}
         </button>
-        <button disabled={busy || !history.future.length || preview} onClick={() => update(travel(history, true))}>
+        <button disabled={busy || !history.future.length || preview} onClick={() => update(travel(historyRef.current, true))}>
           {t('redo')}
         </button>
         <button
@@ -521,7 +579,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         <button
           disabled={busy || !dirty}
           onClick={() => {
-            setHistory(start(unpack(snapshot.draft!)))
+            setHistoryNow(start(unpack(snapshot.draft!)))
             select('')
             setError('')
             setPreview(false)
@@ -554,6 +612,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           {resources ? (
             <Resources
               running={running}
+              executionReferences={snapshot.execution_references}
+              pendingExecutionReferences={snapshot.pending_execution_references}
               draft={draft}
               version={version}
               insert={(k, i) => insertFile(k, i)}

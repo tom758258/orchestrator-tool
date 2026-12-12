@@ -46,6 +46,7 @@ export default function Child({ editor }: { editor: boolean }) {
     </Suspense>
   ) : (
     <Viewer
+      key={state.version.session}
       tools={<button onClick={() => invoke('example_close').catch((e) => fail(String(e)))}>{t('dock')}</button>}
       view={{ draft: unpack(state.draft), version: state.version }}
     />

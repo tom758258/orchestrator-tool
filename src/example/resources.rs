@@ -50,7 +50,7 @@ pub(super) fn read_template_wire(root: &Path) -> Result<Value> {
 // Scopes output paths are not interpreted as input dependencies.
 pub(super) fn visit_paths(
     wire: &mut Value,
-    mut visit: impl FnMut(&str, &mut Value) -> Result<()>,
+    mut visit: impl FnMut(&str, &str, &mut Value) -> Result<()>,
 ) -> Result<()> {
     let mut serial_targets = BTreeSet::new();
     let instances = wire["tool_instances"]
@@ -71,7 +71,7 @@ pub(super) fn visit_paths(
     fn steps(
         nodes: &mut Value,
         serial_targets: &BTreeSet<String>,
-        visit: &mut impl FnMut(&str, &mut Value) -> Result<()>,
+        visit: &mut impl FnMut(&str, &str, &mut Value) -> Result<()>,
     ) -> Result<()> {
         let nodes = nodes
             .as_array_mut()
@@ -89,7 +89,7 @@ pub(super) fn visit_paths(
                     let path = step
                         .pointer_mut("/arguments/path")
                         .ok_or_else(|| resource_error(&location, "missing Send File path"))?;
-                    visit(&location, path)?;
+                    visit("FG", &location, path)?;
                 }
                 Some("bg-interaction")
                     if step["operation"]["kind"] == "command"
@@ -98,7 +98,7 @@ pub(super) fn visit_paths(
                     let path = step
                         .pointer_mut("/operation/arguments/path")
                         .ok_or_else(|| resource_error(&location, "missing Send File path"))?;
-                    visit(&location, path)?;
+                    visit("BG", &location, path)?;
                 }
                 Some("for" | "while" | "if") => {
                     let branches: &[&str] = if step["type"] == "if" {
@@ -264,7 +264,7 @@ pub(super) fn worker_path(root: &Path, key: &str) -> Result<String> {
 pub(super) fn resolve(root: &Path, wire: &Value) -> Result<(Template, BTreeSet<String>)> {
     let mut wire = wire.clone();
     let mut used = BTreeSet::new();
-    visit_paths(&mut wire, |location, value| {
+    visit_paths(&mut wire, |_, location, value| {
         let key = value
             .as_str()
             .ok_or_else(|| resource_error(location, "Send File path must be a string"))?
@@ -290,7 +290,7 @@ pub fn template_resource_sources(template_json: &str) -> Result<Vec<String>> {
 
 fn resource_sources(wire: &mut Value) -> Result<Vec<String>> {
     let mut sources = BTreeSet::new();
-    visit_paths(wire, |location, value| {
+    visit_paths(wire, |_, location, value| {
         let path = value
             .as_str()
             .ok_or_else(|| resource_error(location, "Send File path must be a string"))?;
@@ -380,7 +380,7 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
             total += size;
             mapping.insert(source.clone(), key);
         }
-        visit_paths(&mut wire, |location, value| {
+        visit_paths(&mut wire, |_, location, value| {
             let key = value
                 .as_str()
                 .and_then(|source| mapping.get(source))

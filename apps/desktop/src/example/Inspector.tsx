@@ -17,6 +17,7 @@ function TableEditor({ table, onChange }: { table: Table; onChange: (table: Tabl
     row.map((v, j) => (
       <td key={j}>
         <input
+          data-example-history
           aria-label={(i < 0 ? t('headers') : String(i + 1)) + ' / ' + (j + 1)}
           value={v}
           onChange={(e) =>
@@ -35,6 +36,7 @@ function TableEditor({ table, onChange }: { table: Table; onChange: (table: Tabl
       <div className="ex-bar">
         <label>
           <input
+            data-example-history
             type="checkbox"
             checked={!!headers}
             disabled={!!headers && !rows.length}
@@ -111,6 +113,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
     case 'code-block':
       return (
         <textarea
+          data-example-history
           aria-label={t(c.type)}
           rows={c.type === 'heading' ? 1 : 5}
           value={c.props.text}
@@ -141,7 +144,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
     <label key={name}>
       {t(name)}
       {options ? (
-        <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <select data-example-history value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           {options.map((k) => (
             <option key={k} value={k}>
               {k.includes('/') || /^\d+$/.test(k) ? k : t(k || 'auto')}
@@ -150,6 +153,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
         </select>
       ) : (
         <input
+          data-example-history
           type={type}
           step={type === 'number' ? 'any' : undefined}
           value={value ?? ''}
@@ -234,6 +238,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
           {input('alignment', c.props.alignment, (v) => prop('alignment', v), ['start', 'center', 'end', 'stretch'])}
           <label>
             <input
+              data-example-history
               type="checkbox"
               checked={c.props.preserve_aspect}
               onChange={(e) => prop('preserve_aspect', e.target.checked)}
@@ -258,6 +263,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
           <label key={i}>
             {t('ratio')} {i + 1}
             <input
+              data-example-history
               type="number"
               step="any"
               value={v}

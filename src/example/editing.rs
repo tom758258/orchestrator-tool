@@ -158,7 +158,7 @@ impl Editor {
     fn index_files(&mut self) -> Result<()> {
         let root = self.current.workspace.path();
         let mut execution = BTreeSet::new();
-        resources::visit_paths(&mut resources::read_template_wire(&root)?, |_, v| {
+        resources::visit_paths(&mut resources::read_template_wire(&root)?, |_, _, v| {
             execution.insert(
                 v.as_str()
                     .ok_or_else(|| invalid("Missing path"))?
@@ -326,6 +326,24 @@ impl Editor {
         }
         Ok(map)
     }
+    /// List all recognized execution references by stable draft binding.
+    /// Use the canonical Core traversal, including FG/BG and nested steps.
+    pub fn execution_references(&self, template: &str) -> Result<BTreeMap<u64, Vec<String>>> {
+        let bindings = self.bindings()?;
+        let mut refs: BTreeMap<u64, Vec<String>> = BTreeMap::new();
+        resources::visit_paths(&mut resources::template_wire(template)?, |kind, location, value| {
+            let path = value
+                .as_str()
+                .ok_or_else(|| invalid("Missing Send File path"))?;
+            if let Some(id) = bindings.get(path) {
+                refs.entry(*id)
+                    .or_default()
+                    .push(format!("{kind} / {location}"));
+            }
+            Ok(())
+        })?;
+        Ok(refs)
+    }
     pub fn pending(&self, template: &str) -> Result<Vec<String>> {
         let map = self.bindings()?;
         Ok(template_resource_sources(template)?
@@ -394,7 +412,7 @@ impl Editor {
             left -= fs::metadata(destination)?.len();
             added.insert(path, key);
         }
-        resources::visit_paths(&mut wire, |_, v| {
+        resources::visit_paths(&mut wire, |_, _, v| {
             let path = v
                 .as_str()
                 .ok_or_else(|| invalid("Missing Send File path"))?;

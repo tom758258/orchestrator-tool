@@ -12,6 +12,8 @@ import {
   edit,
   start,
   travel,
+  acceptApplied,
+  executionFingerprint,
 } from '../src/example/model.ts'
 
 const empty = () => ({ document: { components: [] }, manifest: {}, files: {} })
@@ -90,4 +92,31 @@ test('undo and redo keep the correct file across grouped text edits, renaming an
   assert.equal(travel(previous, true).current.files[name].token, 15)
   assert.deepEqual(travel(previous, false).current, d)
   assert.throws(() => renameAsset(h.current, name, 'assets/../outside.png'))
+})
+
+test('heading numbers use actual parents even when levels are skipped and revisited', () => {
+  const blocks = [1, 3, 2, 3, 3, 1, 3, 2].map((level) => {
+    const b = make('heading')
+    b.content.props.level = level
+    return b
+  })
+  assert.deepEqual(headings(blocks).map((h) => h.number), ['1', '1.1', '1.2', '1.2.1', '1.2.2', '2', '2.1', '2.2'])
+  assert.deepEqual(headings(blocks).map((h) => h.parents.length), [0, 1, 1, 2, 2, 0, 1, 1])
+})
+test('applying newly introduced Workflow dependencies cannot restore an obsolete teaching draft', () => {
+  const original = empty()
+  const h = edit(start(original), (d) => d.document.components.push(make('heading')))
+  const applied = structuredClone(h.current)
+  applied.files['resources/send.bin'] = { token: 42, size: 3, binding: 42 }
+  const safe = acceptApplied(h, applied, original)
+  assert.equal(travel(safe, false).current.files['resources/send.bin'].token, 42)
+  assert.equal(safe.past.length, 0)
+  const teaching = edit(safe, (d) => d.document.components.push(make('spacer')))
+  const next = acceptApplied(teaching, teaching.current, applied)
+  assert.deepEqual(travel(next, false).current, applied)
+  const renamed = structuredClone(applied)
+  renameAsset(renamed, 'resources/send.bin', 'resources/new.bin')
+  assert.notEqual(executionFingerprint(renamed), executionFingerprint(applied))
+  assert.equal(acceptApplied(teaching, renamed, applied).past.length, teaching.past.length)
+  assert.deepEqual(references(renamed, 'resources/new.bin', undefined, { 42: ['FG / send', 'BG / send2'] }), ['FG / send', 'BG / send2'])
 })

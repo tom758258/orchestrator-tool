@@ -883,6 +883,27 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     // in either mode. Exercise both supported Send File wire locations.
     let packaged_path = root.join("template.json");
     let packaged = read(&packaged_path);
+    {
+        use example::editing::Editor;
+        let editor = Editor::new(Example::open(&root, Mode::Normal).unwrap()).unwrap();
+        let resolved = editor.current().template().to_json_string().unwrap();
+        let draft = editor.draft().unwrap();
+        let key = packaged
+            .pointer("/workflow/steps/0/steps/0/else_steps/0/steps/0/arguments/path")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let binding = draft.files[key].binding.unwrap();
+        let references = editor.execution_references(&resolved).unwrap();
+        assert_eq!(
+            references[&binding],
+            ["FG / template.json/step/fg-2", "BG / template.json/step/bg-file"]
+        );
+        let mut revised: Value = serde_json::from_str(&resolved).unwrap();
+        revised["workflow"]["steps"].as_array_mut().unwrap().pop();
+        let refs = editor.execution_references(&revised.to_string()).unwrap();
+        assert_eq!(refs[&binding], ["FG / template.json/step/fg-2"]);
+    }
     for pointer in [
         "/workflow/steps/0/steps/0/then_steps/0/arguments/path",
         "/workflow/steps/1/steps/0/operation/arguments/path",

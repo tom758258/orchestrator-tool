@@ -999,6 +999,7 @@ fn main() {
         examples::example_snapshot,
         examples::example_change,
         examples::example_dependencies,
+        examples::example_references,
         examples::example_image,
         examples::example_attachment,
         examples::example_import,

@@ -2,6 +2,7 @@
 // persisted. Tokens, selection and history belong to the current session.
 export type Version = { session: number; revision: number }
 export type Asset = { token: number; size: number; binding: number | null }
+export type ExecutionReferences = Record<string, string[]>
 export type Manifest = {
   id: string
   title: string
@@ -20,6 +21,9 @@ export type Snapshot = {
   template: string | null
   saved: boolean
   warnings: string[]
+  execution_references?: ExecutionReferences
+  pending_execution_references?: ExecutionReferences | null
+  reference_sequence?: number
 }
 export type Draft = Omit<Wire, 'document'> & {
   document: {
@@ -153,7 +157,7 @@ export function place(d: Draft, item: string | Block, target?: Position) {
     dest.widths?.splice(index, 0, ratio)
   }
 }
-export function references(d: Draft, key: string, rename?: string) {
+export function references(d: Draft, key: string, rename?: string, execution?: ExecutionReferences) {
   const refs: string[] = []
   const visit = (owner: string, field: string | undefined, update: (key: string) => void) => {
     if (field !== key) return
@@ -161,7 +165,11 @@ export function references(d: Draft, key: string, rename?: string) {
     if (rename) update(rename)
   }
   visit('cover', d.manifest.cover, (k) => (d.manifest.cover = k))
-  if (d.files[key]?.binding != null) refs.push('Serial Send File')
+  const binding = d.files[key]?.binding
+  if (binding != null) {
+    const uses = execution?.[binding]
+    refs.push(...(uses?.length ? uses : ['Serial Send File']))
+  }
   for (const {
     block: { id, content: c },
   } of flatten(d.document.components)) {
@@ -195,22 +203,44 @@ export function renameAsset(d: Draft, key: string, to: string) {
 }
 
 export function headings(blocks: Block[]) {
-  const counts = [0, 0, 0]
-  const trail: string[] = []
+  const trail: { id: string; level: number; number: string; children: number }[] = []
+  let roots = 0
   return flatten(blocks, true).flatMap(({ block: { id, content } }) => {
     if (content.type !== 'heading') return []
     const { level, text } = content.props
-    counts[level - 1]++
-    counts.fill(0, level)
-    trail.length = level - 1
-    const parents = trail.filter(Boolean)
-    trail.push(id)
-    return [{ id, text, level, parents, number: counts.slice(0, level).filter(Boolean).join('.') }]
+    while (trail.length && trail[trail.length - 1].level >= level) trail.pop()
+    const parent = trail[trail.length - 1]
+    const number = parent ? parent.number + '.' + ++parent.children : String(++roots)
+    const parents = trail.map((h) => h.id)
+    trail.push({ id, level, number, children: 0 })
+    return [{ id, text, level, parents, number }]
   })
+}
+
+// The binding identity survives resource rename/replacement. A changed set
+// of Workflow dependencies is a boundary for teaching history.
+export function executionBindings(d: Pick<Draft, 'files'>) {
+  return Object.values(d.files)
+    .flatMap((f) => (f.binding == null ? [] : [f.binding]))
+    .sort((a, b) => a - b)
+}
+
+export function executionFingerprint(d: Pick<Draft, 'files'>) {
+  return JSON.stringify(
+    Object.entries(d.files)
+      .filter(([, f]) => f.binding != null)
+      .map(([key, f]) => [key, f.binding, f.token])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  )
 }
 
 export type History = { past: Draft[]; current: Draft; future: Draft[]; group?: string; time?: number }
 export const start = (current: Draft): History => ({ past: [], current, future: [] })
+export function acceptApplied(h: History, current: Draft, previousApplied: Draft): History {
+  return JSON.stringify(executionBindings(previousApplied)) !== JSON.stringify(executionBindings(current))
+    ? start(current)
+    : { ...h, current, group: undefined }
+}
 const sizes = new WeakMap<Draft, number>()
 export function edit(h: History, change: (d: Draft) => void, group?: string, composing = false): History {
   const current = structuredClone(h.current)

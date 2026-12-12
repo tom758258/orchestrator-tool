@@ -7,12 +7,22 @@ use orchestrator_tool::example::{
     template_resource_sources,
 };
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 const EDITOR: &str = "example-editor";
 const VIEWER: &str = "example-viewer";
+static WINDOWS: Mutex<()> = Mutex::new(());
+static VIEWER_EPOCH: AtomicU64 = AtomicU64::new(0);
+type ExecutionReferences = BTreeMap<u64, Vec<String>>;
 
 pub(super) fn allowed(label: &str, command: &str) -> bool {
     match label {
@@ -53,6 +63,8 @@ struct Session {
     editor: Option<Editor>,
     clipboard: Clipboard,
     saved: bool,
+    pending_execution_references: Option<ExecutionReferences>,
+    reference_sequence: u64,
 }
 #[derive(Serialize)]
 pub(super) struct Snapshot {
@@ -61,6 +73,9 @@ pub(super) struct Snapshot {
     template: Option<String>,
     saved: bool,
     warnings: Vec<String>,
+    execution_references: ExecutionReferences,
+    pending_execution_references: Option<ExecutionReferences>,
+    reference_sequence: u64,
 }
 impl Session {
     fn check(&self, v: Version) -> Result<(), String> {
@@ -91,6 +106,17 @@ impl Session {
                 None
             },
             saved: self.saved,
+            execution_references: self
+                .editor
+                .as_ref()
+                .map(|editor| {
+                    let template = editor.current().template().to_json_string().map_err(err)?;
+                    editor.execution_references(&template).map_err(err)
+                })
+                .transpose()?
+                .unwrap_or_default(),
+            pending_execution_references: self.pending_execution_references.clone(),
+            reference_sequence: self.reference_sequence,
             warnings: current
                 .map(|c| c.report.diagnostics.iter().map(err).collect())
                 .unwrap_or_default(),
@@ -227,6 +253,8 @@ impl Session {
             }
         }
         self.saved = saved;
+        self.pending_execution_references = None;
+        self.reference_sequence = 0;
         if replace {
             self.version.session += 1
         }
@@ -264,6 +292,32 @@ pub(super) async fn example_dependencies(
     }
     .map_err(err)
 }
+// This is a read-only projection of the main window's unsaved Workflow,
+// not an applied revision. Invalid intermediate edits leave the applied
+// references available and cannot authorize deletion of a bound file.
+#[tauri::command]
+pub(super) async fn example_references(
+    app: AppHandle,
+    state: State<'_, Sessions>,
+    version: Version,
+    sequence: u64,
+    template: String,
+) -> Result<(), String> {
+    {
+        let mut s = state.0.lock().map_err(err)?;
+        s.check(version)?;
+        if sequence <= s.reference_sequence {
+            return Ok(());
+        }
+        s.pending_execution_references = s.editor()?.execution_references(&template).ok();
+        s.reference_sequence = sequence;
+    }
+    if app.get_webview_window(EDITOR).is_some() {
+        app.emit_to(EDITOR, "example-references", version).map_err(err)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub(super) async fn example_image(
     window: WebviewWindow,
@@ -302,11 +356,26 @@ pub(super) fn example_running(run: State<'_, ActiveRun>) -> Result<bool, String>
     Ok(run.0.lock().map_err(err)?.is_some())
 }
 #[tauri::command]
-pub(super) async fn example_close(window: WebviewWindow) -> Result<(), String> {
-    if !matches!(window.label(), EDITOR | VIEWER) {
+pub(super) async fn example_close(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    if window.label() == VIEWER {
+        let epoch = VIEWER_EPOCH.load(Ordering::Acquire);
+        return app
+            .emit_to(
+                "main",
+                "example-viewer-action",
+                serde_json::json!({"action":"dock","epoch":epoch}),
+            )
+            .map_err(err);
+    }
+    if window.label() != EDITOR {
         return Err("Not an Example window".into());
     }
-    window.destroy().map_err(err)
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = WINDOWS.lock().map_err(err)?;
+        destroy_window(&window)
+    })
+    .await
+    .map_err(err)?
 }
 #[tauri::command]
 pub(super) async fn example_clipboard(
@@ -387,10 +456,10 @@ pub(super) fn example_submit(
     version: Version,
     action: String,
     draft: Option<Draft>,
-    request: Option<String>,
+    request: String,
 ) -> Result<(), String> {
     state.0.lock().map_err(err)?.check(version)?;
-    if !matches!(action.as_str(), "apply" | "save" | "flush") {
+    if request.is_empty() || !matches!(action.as_str(), "apply" | "save" | "flush") {
         return Err("Invalid action".into());
     }
     app.emit_to(
@@ -400,32 +469,34 @@ pub(super) fn example_submit(
     )
     .map_err(err)
 }
+fn destroy_window(w: &WebviewWindow) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    w.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            let _ = tx.send(());
+        }
+    });
+    w.destroy().map_err(err)?;
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(err)
+}
+
 #[tauri::command]
 pub(super) async fn example_window(
     app: AppHandle,
     label: String,
     action: String,
     title: String,
+    epoch: Option<u64>,
 ) -> Result<bool, String> {
     if label != EDITOR && label != VIEWER {
         return Err("Unknown Example window".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        static WINDOWS: Mutex<()> = Mutex::new(());
         let _guard = WINDOWS.lock().map_err(err)?;
         if let Some(w) = app.get_webview_window(&label) {
             match action.as_str() {
-                "close" => {
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    w.on_window_event(move |event| {
-                        if matches!(event, tauri::WindowEvent::Destroyed) {
-                            let _ = tx.send(());
-                        }
-                    });
-                    w.destroy().map_err(err)?;
-                    rx.recv_timeout(std::time::Duration::from_secs(5))
-                        .map_err(err)?;
-                }
+                "close" => destroy_window(&w)?,
                 "open" => {
                     w.show().map_err(err)?;
                     w.set_focus().map_err(err)?;
@@ -460,9 +531,16 @@ pub(super) async fn example_window(
         .build()
         .map_err(err)?;
         if !editor {
+            let epoch = epoch.unwrap_or_default();
+            VIEWER_EPOCH.store(epoch, Ordering::Release);
             child.on_window_event(move |event| {
-                if matches!(event, tauri::WindowEvent::Destroyed) {
-                    let _ = app.emit_to("main", "example-redock", ());
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = app.emit_to(
+                        "main",
+                        "example-viewer-action",
+                        serde_json::json!({"action":"hide","epoch":epoch}),
+                    );
                 }
             });
         }
@@ -483,6 +561,7 @@ mod tests {
                 "run_workflow_live",
                 "get_tool_status",
                 "example_change",
+                "example_references",
                 "save_workflow_template",
             ] {
                 assert!(!allowed(label, name));

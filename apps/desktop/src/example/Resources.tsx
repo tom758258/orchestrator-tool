@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { confirm } from '@tauri-apps/plugin-dialog'
 import { attachment, isImage, upload, useText } from './bridge'
-import { references, renameAsset, type Draft, type Version } from './model'
+import { references, renameAsset, type Draft, type Version, type ExecutionReferences } from './model'
 import type { Change } from './Inspector'
 
 export function fileKey(file: File, draft: Draft) {
@@ -16,6 +16,8 @@ export function fileKey(file: File, draft: Draft) {
 }
 type Props = {
   running: boolean
+  executionReferences?: ExecutionReferences
+  pendingExecutionReferences?: ExecutionReferences | null
   draft: Draft
   change: Change
   version: Version
@@ -23,10 +25,17 @@ type Props = {
   error: (e: unknown) => void
   working: (value: boolean) => void
 }
-export function Resources({ running, draft, change, version, insert, error, working }: Props) {
+export function Resources({
+  running, draft, change, version, insert, error, working, executionReferences, pendingExecutionReferences,
+}: Props) {
   const t = useText()
   const [names, setNames] = useState<Record<string, string>>({})
-  const entries = Object.entries(draft.files).map(([key, file]) => ({ key, file, refs: references(draft, key) }))
+  const entries = Object.entries(draft.files).map(([key, file]) => ({
+    key, file, refs: references(draft, key, undefined, executionReferences),
+    applied: file.binding == null ? [] : executionReferences?.[file.binding] ?? [],
+    pending: file.binding == null || pendingExecutionReferences == null
+      ? null : pendingExecutionReferences[file.binding] ?? [],
+  }))
   const unused = entries.filter((e) => !e.refs.length)
   async function add(file: File, replace?: string) {
     working(true)
@@ -61,7 +70,7 @@ export function Resources({ running, draft, change, version, insert, error, work
   async function clean() {
     if (await confirm(t('confirmClean')))
       change((d) => {
-        for (const { key } of unused) if (!references(d, key).length) delete d.files[key]
+        for (const { key } of unused) if (!references(d, key, undefined, executionReferences).length) delete d.files[key]
       })
   }
   return (
@@ -72,7 +81,7 @@ export function Resources({ running, draft, change, version, insert, error, work
           {t('clean')} ({unused.length})
         </button>
       </div>
-      {entries.map(({ key, file, refs }) => (
+      {entries.map(({ key, file, refs, applied, pending }) => (
         <section key={key}>
           <div className="ex-bar">
             <input
@@ -93,6 +102,9 @@ export function Resources({ running, draft, change, version, insert, error, work
           <p>
             {t('references')} · {refs.join(', ') || t('unused')}
           </p>
+          {pending && JSON.stringify(pending) !== JSON.stringify(applied) && (
+            <p>{t('pendingReferences')} · {pending.join(', ') || t('unused')}</p>
+          )}
           <div className="ex-bar">
             {picker(t('replace'), key)}
             <button onClick={() => attachment(version, file.token).catch(error)}>{t('saveAs')}</button>
@@ -102,7 +114,7 @@ export function Resources({ running, draft, change, version, insert, error, work
               disabled={refs.length > 0}
               onClick={() =>
                 change((d) => {
-                  if (!references(d, key).length) delete d.files[key]
+                  if (!references(d, key, undefined, executionReferences).length) delete d.files[key]
                 })
               }
             >

@@ -283,7 +283,15 @@ export function BlockView({
   )
 }
 
-type Reading = { query: string; anchor: string; offset: number; collapsed: string[]; numbered: boolean; toc: boolean }
+type Reading = {
+  query: string
+  match?: string
+  anchor: string
+  offset: number
+  collapsed: string[]
+  numbered: boolean
+  toc: boolean
+}
 export function Viewer({ view, preview = false, tools }: { view: View; preview?: boolean; tools?: ReactNode }) {
   const t = useText()
   const doc = useRef<HTMLDivElement>(null)
@@ -364,25 +372,42 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
         )
       })
   }
-  function search(back: boolean) {
-    const matches = nodes().filter((n) => {
+  function matchingNodes() {
+    if (!query) return []
+    return nodes().filter((n) => {
       const text = n.querySelector('[data-component]')
         ? n.querySelector(':scope > .ex-panel > strong')?.textContent
         : n.textContent
       return text?.toLowerCase().includes(query.toLowerCase())
     })
+  }
+  function search(back: boolean) {
+    const matches = matchingNodes()
     if (!matches.length) {
-      setHits('0')
+      set((old) => ({ ...old, match: '' }))
       return
     }
-    const found = matches.findIndex((n) => n.classList.contains('ex-hit'))
+    const found = matches.findIndex((n) => n.dataset.component === reading.match)
     const index = ((found < 0 && back ? 0 : found) + (back ? -1 : 1) + matches.length) % matches.length
-    nodes().forEach((n) => n.classList.remove('ex-hit'))
-    matches[index].classList.add('ex-hit')
-    setHits(index + 1 + ' / ' + matches.length)
-    go(matches[index].dataset.component!)
+    const match = matches[index].dataset.component!
+    set((old) => ({ ...old, match }))
+    go(match)
   }
   const [hits, setHits] = useState('')
+  // Component IDs are stable across remount and Dock/Undock. Never persist
+  // a DOM node or array index that can become invalid after a revision.
+  useLayoutEffect(() => {
+    nodes().forEach((n) => n.classList.remove('ex-hit'))
+    if (!query || reading.match === undefined) {
+      setHits('')
+      return
+    }
+    const matches = matchingNodes()
+    const index = matches.findIndex((n) => n.dataset.component === reading.match)
+    if (index >= 0) matches[index].classList.add('ex-hit')
+    else if (reading.match) set((old) => ({ ...old, match: '' }))
+    setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
+  }, [query, reading.match, view.version.revision, numbered])
   return (
     <section className="ex-viewer">
       <div className="ex-bar ex-head">
@@ -401,9 +426,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
           placeholder={t('search')}
           value={query}
           onChange={(e) => {
-            set({ ...reading, query: e.target.value })
-            setHits('')
-            nodes().forEach((n) => n.classList.remove('ex-hit'))
+            set({ ...reading, query: e.target.value, match: undefined })
           }}
           onKeyDown={(e) => {
             if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
