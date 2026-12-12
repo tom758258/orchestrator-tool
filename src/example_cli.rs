@@ -130,7 +130,12 @@ impl ExampleArgs {
                     if !example.report.valid() {
                         return ExitCode::FAILURE;
                     }
-                    example.pack(&destination, overwrite)
+                    // The ZIP writer may emit a diagnostic without a trailing newline.
+                    if let Err(error) = example.pack(&destination, overwrite) {
+                        eprintln!("\n{error}");
+                        return ExitCode::FAILURE;
+                    }
+                    Ok(())
                 }
                 Err(error) => Err(error),
             },

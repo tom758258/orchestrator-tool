@@ -367,6 +367,7 @@ fn example_cli_round_trip_and_json_error_status() {
         "{stderr}"
     );
     assert!(stderr.contains("io [filesystem]"), "{stderr}");
+    assert_eq!(stderr.lines().rev().nth(1), Some(""), "{stderr}");
     assert_eq!(fs::read(archive).unwrap(), before);
 
     let normal_unpacked = test_dir.path().join("normal-unpacked");
