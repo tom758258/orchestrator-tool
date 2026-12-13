@@ -474,3 +474,6 @@
   overflow-wrap: anywhere;
   max-height: 18vh;
 }
+
+/* Viewer compensates image layout changes using its own reading anchor. */
+.ex-viewer .ex-document { overflow-anchor: none; }
