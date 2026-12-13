@@ -65,7 +65,7 @@ function Slot({ parent, index }: { parent: string; index: number }) {
   return <div className={'ex-slot' + (isOver ? ' over' : '')} ref={setNodeRef} />
 }
 
-let copied: { block: Block; session: number; files: Record<string, Asset> } | undefined
+let copied: { block: Block; session: number; request: string; files: Record<string, Asset> } | undefined
 const inputTarget = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input,textarea,select,[contenteditable=true]')
 export default function Editor({ initial }: { initial: Snapshot }) {
@@ -159,12 +159,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         draft: dirty ? pack(draft) : null,
       })
     } catch (e) {
-      if (pendingSubmit.current?.request === request) {
-        pendingSubmit.current = null
-        closeAfterApply.current = false
-        working(false)
-        fail(e)
-      }
+      // Rejection does not prove the event was never delivered. Keep the
+      // request and lock until the main window reports its outcome; the
+      // existing status check can recover a lost submit or finish reply.
+      if (pendingSubmit.current?.request === request) fail(e)
     }
   }
   // A lost completion must not strand the editor. Only ask about the
@@ -447,10 +445,14 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : null
       if (key) files[key] = draft.files[key]
     }
+    const request = crypto.randomUUID()
+    // An uncertain copy must not leave the old frontend block paired with
+    // a potentially replaced native clipboard.
+    copied = undefined
     working(true)
     try {
-      await invoke('example_clipboard', { version, tokens: Object.values(files).map((f) => f.token) })
-      copied = { block: b, session: version.session, files }
+      await invoke('example_clipboard', { version, request, tokens: Object.values(files).map((f) => f.token) })
+      copied = { block: b, session: version.session, request, files }
     } catch (e) {
       fail(e)
     } finally {
@@ -459,9 +461,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }
   async function paste() {
     if (!copied || busyRef.current) return
-    const other = copied.session !== version.session
-    const b = duplicate(copied.block)
-    const files = copied.files
+    const { session, request, block: sourceBlock, files } = copied
+    const other = session !== version.session
+    const b = duplicate(sourceBlock)
     const target = insertion()
     working(true)
     try {
@@ -479,7 +481,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         }).map(([key]) => key),
       )
       const imported = other || needsCopy.size
-        ? await invoke<Record<string, Asset>>('example_clipboard', { version, tokens: null })
+        ? await invoke<Record<string, Asset>>('example_clipboard', { version, request, tokens: null })
         : null
       if (imported) {
         // The clipboard can return handles that this paste does not need.

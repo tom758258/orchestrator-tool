@@ -69,7 +69,7 @@ pub(super) struct Sessions(Mutex<Session>);
 struct Session {
     version: Version,
     editor: Option<Editor>,
-    clipboard: Clipboard,
+    clipboard: Option<(String, Clipboard)>,
     saved: bool,
     pending_execution_references: Option<ExecutionReferences>,
     reference_sequence: u64,
@@ -92,7 +92,31 @@ impl Session {
         if let Some(editor) = &mut self.editor {
             editor.retain(&[], u64::MAX);
         }
-        self.clipboard = Clipboard::default();
+        self.clipboard = None;
+    }
+
+    fn clipboard_files(
+        &mut self,
+        request: String,
+        tokens: Option<Vec<u64>>,
+    ) -> Result<BTreeMap<u64, FileRef>, String> {
+        if request.is_empty() || request.len() > 128 {
+            return Err("Invalid clipboard request".into());
+        }
+        if let Some(tokens) = tokens {
+            let files = self.editor()?.copy_files(&tokens).map_err(err)?;
+            self.clipboard = Some((request, files));
+            return Ok(Default::default());
+        }
+        let (owner, files) = self.clipboard.as_ref().ok_or("Copy the component again")?;
+        if owner != &request {
+            return Err("Copy the component again".into());
+        }
+        self.editor
+            .as_mut()
+            .ok_or("No Example")?
+            .paste_files(files)
+            .map_err(err)
     }
 
     fn check(&self, v: Version) -> Result<(), String> {
@@ -329,7 +353,7 @@ impl Session {
             }
             Change::Clear => {
                 self.editor = None;
-                self.clipboard = Clipboard::default()
+                self.clipboard = None
             }
             Change::ReplaceTemplate { run_id } => {
                 // The version and active-operation checks above precede both
@@ -340,7 +364,7 @@ impl Session {
                     runs.clear_current();
                 }
                 self.editor = None;
-                self.clipboard = Clipboard::default();
+                self.clipboard = None;
             }
         }
         self.saved = saved;
@@ -478,22 +502,12 @@ pub(super) async fn example_close(window: WebviewWindow, app: AppHandle) -> Resu
 pub(super) async fn example_clipboard(
     state: State<'_, Sessions>,
     version: Version,
+    request: String,
     tokens: Option<Vec<u64>>,
-) -> Result<std::collections::BTreeMap<u64, FileRef>, String> {
+) -> Result<BTreeMap<u64, FileRef>, String> {
     let mut s = state.0.lock().map_err(err)?;
     s.check(version)?;
-    if let Some(tokens) = tokens {
-        s.clipboard = s.editor()?.copy_files(&tokens).map_err(err)?;
-        return Ok(Default::default());
-    }
-    let Session {
-        editor, clipboard, ..
-    } = &mut *s;
-    editor
-        .as_mut()
-        .ok_or("No Example")?
-        .paste_files(clipboard)
-        .map_err(err)
+    s.clipboard_files(request, tokens)
 }
 
 #[tauri::command]
@@ -590,6 +604,13 @@ fn destroy_window(w: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(super) enum WindowReply {
+    Exists(bool),
+    ViewerEpoch(u64),
+}
+
 #[tauri::command]
 pub(super) async fn example_window(
     app: AppHandle,
@@ -597,7 +618,7 @@ pub(super) async fn example_window(
     action: String,
     title: String,
     epoch: Option<u64>,
-) -> Result<bool, String> {
+) -> Result<WindowReply, String> {
     if label != EDITOR && label != VIEWER {
         return Err("Unknown Example window".into());
     }
@@ -614,10 +635,13 @@ pub(super) async fn example_window(
                 }
                 _ => (),
             }
-            return Ok(true);
+            if label == VIEWER && matches!(action.as_str(), "open" | "exists") {
+                return Ok(WindowReply::ViewerEpoch(VIEWER_EPOCH.load(Ordering::Acquire)));
+            }
+            return Ok(WindowReply::Exists(true));
         }
         if action != "open" {
-            return Ok(false);
+            return Ok(WindowReply::Exists(false));
         }
         let main = app
             .get_webview_window("main")
@@ -655,7 +679,11 @@ pub(super) async fn example_window(
                 }
             });
         }
-        Ok(true)
+        Ok(if editor {
+            WindowReply::Exists(true)
+        } else {
+            WindowReply::ViewerEpoch(epoch.unwrap_or_default())
+        })
     })
     .await
     .map_err(err)?
@@ -720,12 +748,45 @@ mod tests {
 
         let editor = s.editor.as_mut().unwrap();
         let history = editor.import("assets/undo.bin", b"draft", false).unwrap();
-        s.clipboard = editor.copy_files(&[history.token]).unwrap();
+        s.clipboard = Some(("history".into(), editor.copy_files(&[history.token]).unwrap()));
         s.editor_closed();
         let editor = s.editor.as_mut().unwrap();
         assert!(editor.copy_files(&[history.token]).is_err());
         assert!(editor.copy_files(&[token]).is_ok());
-        assert!(editor.paste_files(&s.clipboard).unwrap().is_empty());
+        assert!(s.clipboard.is_none());
+    }
+
+    #[test]
+    fn clipboard_requires_the_copy_request_even_when_session_tokens_repeat() {
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let template = template.to_string();
+        let mut first = Editor::create("first", "First", &template, &[]).unwrap();
+        let a = first.import("assets/a.bin", b"AAAA", false).unwrap();
+        let mut second = Editor::create("second", "Second", &template, &[]).unwrap();
+        let b = second.import("assets/b.bin", b"BBBB", false).unwrap();
+        assert_eq!(a.token, b.token);
+        assert_eq!(a.size, b.size);
+        let mut s = Session {
+            editor: Some(first),
+            ..Default::default()
+        };
+        s.clipboard_files("first-copy".into(), Some(vec![a.token]))
+            .unwrap();
+        s.editor = Some(second);
+        // A successful second copy may have lost its IPC response. An
+        // earlier frontend copy must never read its replacement bytes.
+        s.clipboard_files("second-copy".into(), Some(vec![b.token]))
+            .unwrap();
+        assert!(s.clipboard_files("first-copy".into(), None).is_err());
+        let pasted = s.clipboard_files("second-copy".into(), None).unwrap();
+        assert_eq!(pasted[&b.token].size, b.size);
+        assert_ne!(pasted[&b.token].token, b.token);
+        assert!(
+            s.editor()
+                .unwrap()
+                .copy_files(&[pasted[&b.token].token])
+                .is_ok()
+        );
     }
 
     #[test]

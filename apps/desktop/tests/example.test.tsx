@@ -185,7 +185,7 @@ test('late run reads and duplicate events preserve editing history, focus recove
   expect(disabled('Undo')).toBe(false)
 })
 
-test('a lost completion can be recovered without reapplying or losing a rejected draft', async () => {
+test.each([false, true])('a lost completion can be recovered without reapplying or losing a rejected draft (submit reply lost: %s)', async (loseReply) => {
   const initial = snapshot()
   let current = initial
   const writes: string[] = []
@@ -205,6 +205,7 @@ test('a lost completion can be recovered without reapplying or losing a rejected
     request = s.request
     writes.push(s.action)
     if (writes.length === 2) current = { ...initial, version: { session: 1, revision: 2 }, draft: s.draft }
+    if (loseReply) throw Error('Submit reply unavailable')
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   render(<Editor initial={initial} />)
@@ -225,8 +226,16 @@ test('a lost completion can be recovered without reapplying or losing a rejected
   expect(disabled('Cancel')).toBe(true)
   expect(unpack(current.draft!).document.components).toHaveLength(2)
   expect(writes).toEqual(['apply', 'apply'])
+  finished = false
   await act(async () => handlers.get('example-flush')!({ payload: 'next' }))
   expect(writes.at(-1)).toBe('flush')
+  expect(disabled('Apply')).toBe(true)
+  await refocus()
+  expect(disabled('Apply')).toBe(true)
+  finished = true
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(writes).toEqual(['apply', 'apply', 'flush'])
 })
 
 test('reader filters hidden content, numbers headings and searches visible text without showing editing controls', () => {
@@ -610,6 +619,71 @@ test('pasting a copied attachment after rename submits one resource and a new co
     { file: 'assets/b.bin', label: '' },
   ])
   expect(new Set(result.document.components.map((b) => b.id)).size).toBe(2)
+})
+
+test('an uncertain copy cannot paste a previous session attachment against the replacement clipboard', async () => {
+  const makeSession = (session: number, name: string): Snapshot => {
+    const s = snapshot()
+    const d = unpack(s.draft!)
+    const attachment = make('file-attachment')
+    Object.assign(attachment.content.props, { file: 'assets/' + name + '.bin', label: name })
+    d.document.components = [attachment]
+    d.files['assets/' + name + '.bin'] = { token: 1, size: 4, binding: null }
+    return { ...s, version: { session, revision: session }, draft: { ...d, document: JSON.stringify(d.document) } }
+  }
+  const first = makeSession(1, 'first')
+  const second = makeSession(2, 'second')
+  let current = first
+  let owner = ''
+  let failCopy = false
+  let submitted: Snapshot['draft'] = null
+  const pasteRequests: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+    if (command === 'example_clipboard') {
+      const { request, tokens } = args as { request: string; tokens: number[] | null }
+      if (tokens !== null) {
+        owner = request
+        if (failCopy) throw Error('Copy reply lost')
+        return {}
+      }
+      pasteRequests.push(request)
+      if (owner !== request) throw Error('Copy the component again')
+      return { 1: { token: 2, size: 4, binding: null } }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const mounted = render(<Editor initial={first} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  const firstRequest = owner
+  // The same native editor survives a main-window package replacement.
+  // Model a new session in the frontend while preserving its copied block.
+  mounted.unmount()
+  current = second
+  render(<Editor initial={second} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  failCopy = true
+  click('Copy')
+  await screen.findByText(/Copy reply lost/)
+  expect(owner).not.toBe(firstRequest)
+  click('Paste')
+  expect(pasteRequests).toEqual([])
+  expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(1)
+  failCopy = false
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Paste')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(2)
+  expect(Object.keys(result.files)).toEqual(['assets/second.bin'])
 })
 
 test('chapter buttons and contents preserve explicit selection when scrolling cannot move further', () => {

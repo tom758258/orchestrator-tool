@@ -1229,6 +1229,7 @@ async function mountSerialExample() {
   }
   let created = false
   let editorExists = false
+  let viewerEpoch: number | false = false
   let pendingDraft: typeof wire | null = null
   vi.mocked(emitTo).mockImplementation(async (_target, event, request) => {
     if (event === 'example-flush')
@@ -1241,7 +1242,18 @@ async function mountSerialExample() {
     if (command === 'example_references') return undefined
     if (command === 'example_dependencies') return []
     if (command === 'example_window') {
-      const { label, action } = args as { label: string; action: string }
+      const { label, action, epoch } = args as { label: string; action: string; epoch?: number }
+      if (label === 'example-viewer') {
+        if (action === 'open') {
+          if (viewerEpoch === false) viewerEpoch = epoch!
+          return viewerEpoch
+        }
+        if (action === 'close') {
+          viewerEpoch = false
+          return true
+        }
+        if (action === 'exists') return viewerEpoch
+      }
       return label === 'example-editor' && action === 'exists' && editorExists
     }
     if (command !== 'example_change') return original(command, args)
@@ -1301,6 +1313,56 @@ test('Example main retries a failed listener before opening windows and updates 
       expect(invoke).toHaveBeenCalledWith('example_window', expect.objectContaining({ label, title, action: 'title' }))
     }
   }
+})
+
+test('reader reconciles lost native open and close replies without adopting a nonexistent epoch', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Show Example')
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let loseOpen = true
+  let loseRead = false
+  let loseClose = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== 'example_window') return original(command, args)
+    const { label, action } = args as { label: string; action: string }
+    if (label !== 'example-viewer') return original(command, args)
+    if (action === 'exists' && loseRead) {
+      loseRead = false
+      throw Error('Window status unavailable')
+    }
+    const result = await original(command, args)
+    if (action === 'open' && loseOpen) {
+      loseOpen = false
+      loseRead = true
+      throw Error('Open reply lost')
+    }
+    if (action === 'close' && loseClose) {
+      loseClose = false
+      throw Error('Close reply lost')
+    }
+    return result
+  })
+  await app.clickAction('Undock')
+  await screen.findByText(/Window status unavailable/)
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  const opens = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_window' &&
+    (args as { label: string; action: string }).label === 'example-viewer' &&
+    (args as { action: string }).action === 'open',
+  )
+  expect(opens()).toHaveLength(1)
+  loseClose = true
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
 })
 
 test('Example file selection excludes concurrent Apply and exports the confirmed Send File revision', async () => {

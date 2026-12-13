@@ -104,7 +104,7 @@ export function useExamples(
     if (e !== cancelled) show(String(e))
   }
   const child = (label: string, action: string, epoch?: number) =>
-    invoke<boolean>('example_window', { label, action, title: t(label), epoch })
+    invoke<boolean | number>('example_window', { label, action, title: t(label), epoch })
   const editorTitle = t(editor), viewerTitle = t(viewer)
   useEffect(() => {
     if (!state.draft || !('__TAURI_INTERNALS__' in window)) return
@@ -115,14 +115,34 @@ export function useExamples(
     modeRef.current = next
     setMode(next)
   }
-  // Serialize the existing window operations, and ignore a native close
-  // intent belonging to a window that has already been replaced.
+  // Serialize window operations. Native existence and the actual epoch,
+  // not the last acknowledged UI mode, determine which reader is alive.
+  // This also reconciles a previous open/close whose reply was lost.
   function transitionViewer(next: ViewerMode, epoch?: number) {
     const task = viewerQueue.current.then(async () => {
-      if (epoch !== undefined && (epoch !== viewerEpoch.current || modeRef.current !== 'float')) return
-      if (next === modeRef.current) return
-      if (modeRef.current === 'float') await child(viewer, 'close')
-      if (next === 'float') await child(viewer, 'open', ++viewerEpoch.current)
+      const native = await child(viewer, 'exists')
+      if (epoch !== undefined && native !== epoch) return
+      if (typeof native === 'number') {
+        viewerEpoch.current = Math.max(viewerEpoch.current, native)
+        if (next !== 'float') {
+          try {
+            await child(viewer, 'close')
+          } catch (e) {
+            // A destroy may have completed despite the rejected reply.
+            if (await child(viewer, 'exists') !== false) throw e
+          }
+        }
+      } else if (next === 'float') {
+        let actual: boolean | number
+        try {
+          actual = await child(viewer, 'open', ++viewerEpoch.current)
+        } catch (e) {
+          actual = await child(viewer, 'exists')
+          if (typeof actual !== 'number') throw e
+        }
+        if (typeof actual !== 'number') throw Error(t('stale'))
+        viewerEpoch.current = Math.max(viewerEpoch.current, actual)
+      }
       display(next)
     })
     viewerQueue.current = task.catch(fail)
