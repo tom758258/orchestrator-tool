@@ -1185,19 +1185,25 @@ function App() {
         setTemplateIoStatus('idle')
         return false
       }
-      const loadedDraft = await prepareLastRunReplacement(
-        async () => JSON.parse(await invoke<string>('load_workflow_template', { path })) as WorkflowDraft,
+      // Finish fallible checks before replacing the Workflow or clearing its Run.
+      // A missing-file list is still a successful load with a warning.
+      const { loadedDraft, fileErrors, savedSignature } = await prepareLastRunReplacement(
+        async () => {
+          const loadedDraft = JSON.parse(await invoke<string>('load_workflow_template', { path })) as WorkflowDraft
+          const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
+            (step.type === 'tool-action' && step.action === 'send-file' &&
+              loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
+            (step.type === 'bg-interaction' && step.operation.kind === 'command' && step.operation.command === 'serial-send-file'))
+            ? await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(loadedDraft) }) ?? []
+            : []
+          const savedSignature = templateDraftJson(workflowOnlyDraft(loadedDraft), savedChartsToPanels(loadedDraft.output_views?.charts ?? []), !!loadedDraft.output_views)
+          return { loadedDraft, fileErrors, savedSignature }
+        },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
       )
       installTemplate(loadedDraft)
-      examples.markTemplate(templateDraftJson(workflowOnlyDraft(loadedDraft), savedChartsToPanels(loadedDraft.output_views?.charts ?? []), !!loadedDraft.output_views))
-      const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
-        (step.type === 'tool-action' && step.action === 'send-file' &&
-          loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
-        (step.type === 'bg-interaction' && step.operation.kind === 'command' && step.operation.command === 'serial-send-file'))
-        ? await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(loadedDraft) }) ?? []
-        : []
+      examples.markTemplate(savedSignature)
       setTemplateIoMessage(fileErrors.length > 0
         ? uiMessage("app.templateFileWarning", { value1: fileErrors.join('\n') })
         : uiMessage("app.templateLoaded"))
@@ -2924,7 +2930,7 @@ function App() {
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}
                 saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
-                selections={backgroundChartSelections} />}
+                selections={backgroundChartSelections} isEditingLocked={examples.isBusy} />}
               {runWorkflowSnapshot && <LiveMonitors key={`monitors-${displayedRun?.run_id ?? 'starting'}`}
                 runId={displayedRun?.run_id ?? null} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
