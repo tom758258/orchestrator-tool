@@ -782,20 +782,24 @@ function App() {
       clearValidation()
     })
 
-  const createDraft = useCallback(async () => {
+  const createDraft = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
     setDraftLoading(true)
     try {
-      const draft = await prepareLastRunReplacement(
-        async () => JSON.parse(await invoke<string>('create_workflow_draft')) as WorkflowDraft,
+      const { draft, savedSignature } = await prepareLastRunReplacement(
+        async () => {
+          const draft = JSON.parse(await invoke<string>('create_workflow_draft')) as WorkflowDraft
+          return { draft, savedSignature: templateDraftJson(draft, [], false) }
+        },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
+        commitReplacement,
       )
       runGenerationRef.current += 1
       runIdRef.current = null
       setWorkflowDraft(workflowOnlyDraft(draft))
       setDeferSetup(false)
-      examples.markTemplate(templateDraftJson(draft, [], false))
+      examples.markTemplate(savedSignature)
       setInteractionCommandDrafts({})
       setTemplateUiGeneration(current => current + 1)
       setUnavailableCategoriesExpanded(false)
@@ -1170,9 +1174,10 @@ function App() {
     }
   }, [workflowDraft, chartPanels, saveChartsWithTemplate, validateTemplate, clearValidation, clearRunFeedback])
 
-  const handleLoadTemplate = useCallback(async () => {
+  const handleLoadTemplate = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
     setTemplateIoStatus('loading')
+    setDraftCreationError(null)
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
@@ -1201,6 +1206,7 @@ function App() {
         },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
+        commitReplacement,
       )
       installTemplate(loadedDraft)
       examples.markTemplate(savedSignature)

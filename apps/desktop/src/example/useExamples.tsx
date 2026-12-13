@@ -148,10 +148,22 @@ export function useExamples(
   }
   async function change(action: string, fields: object = {}) {
     const previous = snapshot.current
-    const next = await invoke<Snapshot>('example_change', {
-      version: previous.version,
-      change: { action, ...fields },
-    })
+    let next: Snapshot
+    try {
+      next = await invoke<Snapshot>('example_change', {
+        version: previous.version,
+        change: { action, ...fields },
+      })
+    } catch (e) {
+      // A lost reply can follow an already committed replacement. Read the
+      // authoritative session before deciding whether to install the Template.
+      if (action !== 'replace-template') throw e
+      const recovered = await getSnapshot().catch(() => null)
+      if (!recovered || recovered.draft !== null ||
+          recovered.version.session !== previous.version.session + 1 ||
+          recovered.version.revision !== previous.version.revision + 1) throw e
+      next = recovered
+    }
     if (action === 'extract') return
     retired.current.clear()
     setRemoved(false)
@@ -172,7 +184,7 @@ export function useExamples(
       if (action === 'open' || (!templateDirty && !executionChanged)) markTemplate(updated)
     }
     if (action === 'open') await transitionViewer('dock').catch(fail)
-    if (action === 'clear') await transitionViewer('hidden').catch(fail)
+    if (action === 'clear' || action === 'replace-template') await transitionViewer('hidden').catch(fail)
   }
   async function flush(id: string) {
     if (!snapshot.current.draft || !(await child(editor, 'exists'))) return null
@@ -305,15 +317,14 @@ export function useExamples(
     if (draft) await commit(draft, false)
     if ((dirty || draft || templateDirty) && !(await confirm(t('discardAll')))) throw cancelled
   }
-  async function replaceTemplate(replace: () => Promise<boolean>) {
+  async function replaceTemplate(replace: (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>) {
     if (!state.draft) {
       await replace()
       return
     }
     await transaction(async (draft) => {
       await discard(draft)
-      if (!(await replace())) throw cancelled
-      await change('clear')
+      if (!(await replace((runId) => change('replace-template', { run_id: runId })))) throw cancelled
     })
   }
   async function exportTemplate(choose: () => Promise<string | null>) {

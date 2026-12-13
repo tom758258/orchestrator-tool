@@ -1338,7 +1338,7 @@ test('Example file selection excludes concurrent Apply and exports the confirmed
   expect(screen.getByText(/Training \*/)).toBeTruthy()
 })
 
-test('a failed Serial file check preserves the active Example and Template until a successful replacement', async () => {
+test('failed Template preparation or replacement preserves the active Example until a successful retry', async () => {
   const app = await mountSerialExample()
   await app.clickAction('Create Example')
   await app.clickAction('Save Example')
@@ -1346,14 +1346,17 @@ test('a failed Serial file check preserves the active Example and Template until
   const replacement = { ...structuredClone(state.currentDraft), name: 'Replacement' }
   const original = vi.mocked(invoke).getMockImplementation()!
   let rejectCheck = true
+  let rejectReplacement = true
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'load_workflow_template') return JSON.stringify(replacement)
     if (command === 'check_serial_send_files') {
       if (rejectCheck) throw Error('Serial file check failed')
       return ['missing replacement.bin']
     }
-    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'clear')
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template') {
+      if (rejectReplacement) throw Error('Example replacement rejected')
       return { version: { session: 2, revision: before.version.revision + 1 }, draft: null, template: null, saved: true, warnings: [] }
+    }
     return original(command, args)
   })
   vi.mocked(open).mockResolvedValue('replacement.json')
@@ -1362,7 +1365,7 @@ test('a failed Serial file check preserves the active Example and Template until
   expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
   expect(app.current).toBe(before)
   expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
-    change: expect.objectContaining({ action: 'clear' }),
+    change: expect.objectContaining({ action: 'replace-template' }),
   }))
   // Exporting the still-active Example must use the original Template, not the failed replacement.
   await app.clickAction('Save Template')
@@ -1374,13 +1377,55 @@ test('a failed Serial file check preserves the active Example and Template until
     workflow: { steps: JSON.parse(before.template).workflow.steps },
   })
   rejectCheck = false
+  for (const action of ['New Template', 'Open Template']) {
+    await app.clickAction(action)
+    expect(screen.getByText(/Example replacement rejected/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+    expect(app.current).toBe(before)
+    // The active Template is still the original one, including its Send File.
+    await app.clickAction('Save Template')
+    const extracts = vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+      command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract')
+    expect(JSON.parse((extracts.at(-1)![1] as { change: { template: string } }).change.template)).toMatchObject({
+      name: JSON.parse(before.template).name,
+      workflow: { steps: JSON.parse(before.template).workflow.steps },
+    })
+  }
+  rejectReplacement = false
   await app.clickAction('Open Template')
   expect(screen.getByText(/missing replacement\.bin/)).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
   expect(invoke).toHaveBeenCalledWith('example_change', expect.objectContaining({
-    version: before.version, change: { action: 'clear' },
+    version: before.version, change: { action: 'replace-template', run_id: null },
   }))
   expect((await savedDraft()).name).toBe('Replacement')
+})
+
+test('a lost Template replacement response recovers the committed empty Example session', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  const before = app.current
+  const replacement = { ...structuredClone(state.currentDraft), name: 'Recovered replacement' }
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let committed = false
+  const cleared = { version: { session: before.version.session + 1, revision: before.version.revision + 1 },
+    draft: null, template: null, saved: true, warnings: [] }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'load_workflow_template') return JSON.stringify(replacement)
+    if (command === 'check_serial_send_files') return []
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template') {
+      committed = true
+      throw Error('Replacement response lost')
+    }
+    if (command === 'example_snapshot' && committed) return cleared
+    return original(command, args)
+  })
+  vi.mocked(open).mockResolvedValue('replacement.json')
+  await app.clickAction('Open Template')
+  expect(committed).toBe(true)
+  expect(screen.queryByText(/Replacement response lost/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  expect((await savedDraft()).name).toBe('Recovered replacement')
 })
 
 test('Example save can retry as soon as the failure reaches the editor', async () => {

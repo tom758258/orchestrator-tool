@@ -192,10 +192,20 @@ pub(super) enum Change {
         approved: Vec<String>,
     },
     Clear,
+    #[serde(rename = "replace-template")]
+    ReplaceTemplate {
+        run_id: Option<u64>,
+    },
 }
 
 impl Session {
-    fn change(&mut self, v: Version, change: Change, run: &ActiveRun) -> Result<Snapshot, String> {
+    fn change(
+        &mut self,
+        v: Version,
+        change: Change,
+        run: &ActiveRun,
+        runs: &super::StoredRuns,
+    ) -> Result<Snapshot, String> {
         self.check(v)?;
         // Hold the same gate used to register a Run across the check and
         // publication. Stop acknowledgement does not release this gate.
@@ -205,17 +215,24 @@ impl Session {
         }
         let saved = matches!(
             change,
-            Change::Open { .. } | Change::Save { .. } | Change::Clear
+            Change::Open { .. }
+                | Change::Save { .. }
+                | Change::Clear
+                | Change::ReplaceTemplate { .. }
         );
         let replace = matches!(
             change,
-            Change::Open { .. } | Change::Create { .. } | Change::Clear
+            Change::Open { .. }
+                | Change::Create { .. }
+                | Change::Clear
+                | Change::ReplaceTemplate { .. }
         );
         match change {
             Change::Open { path } => {
                 self.editor = Some(
                     Editor::new(Example::open(&path, Mode::Normal).map_err(err)?).map_err(err)?,
-                )
+                );
+                runs.clear_current();
             }
             Change::Create {
                 id,
@@ -264,6 +281,17 @@ impl Session {
                 self.editor = None;
                 self.clipboard = Clipboard::default()
             }
+            Change::ReplaceTemplate { run_id } => {
+                // The version and active-operation checks above precede both
+                // changes. A stale run ID must leave the entire session intact.
+                if let Some(id) = run_id {
+                    runs.clear(id)?;
+                } else {
+                    runs.clear_current();
+                }
+                self.editor = None;
+                self.clipboard = Clipboard::default();
+            }
         }
         self.saved = saved;
         self.pending_execution_references = None;
@@ -278,16 +306,19 @@ impl Session {
 
 #[tauri::command]
 pub(super) async fn example_change(
+    app: AppHandle,
     runs: State<'_, super::StoredRuns>,
     state: State<'_, Sessions>,
     run: State<'_, ActiveRun>,
     version: Version,
     change: Change,
 ) -> Result<Snapshot, String> {
-    let open = matches!(change, Change::Open { .. });
-    let next = state.0.lock().map_err(err)?.change(version, change, &run)?;
-    if open {
-        runs.clear_current();
+    let apply = matches!(change, Change::Apply { .. });
+    let mut session = state.0.lock().map_err(err)?;
+    let next = session.change(version, change, &run, &runs)?;
+    // Main-window publication without an editor has no draft history to keep.
+    if apply && app.get_webview_window(EDITOR).is_none() {
+        session.editor_closed();
     }
     Ok(next)
 }
@@ -627,6 +658,7 @@ mod tests {
                     approved: vec![],
                 },
                 &ActiveRun::default(),
+                &super::super::StoredRuns::default(),
             )
             .unwrap();
         let current = next.version;
@@ -651,12 +683,50 @@ mod tests {
         let v = s.version;
         let run = ActiveRun::default();
         run.register().unwrap();
-        assert!(s.change(v, Change::Clear, &run).is_err());
+        let runs = super::super::StoredRuns::default();
+        assert!(s.change(v, Change::Clear, &run, &runs).is_err());
         assert_eq!(s.version, v);
         run.clear();
-        let next = s.change(v, Change::Clear, &run).unwrap();
-        assert!(s.change(v, Change::Clear, &run).is_err());
+        let next = s.change(v, Change::Clear, &run, &runs).unwrap();
+        assert!(s.change(v, Change::Clear, &run, &runs).is_err());
         assert_ne!(v.session, next.version.session);
+    }
+
+    #[test]
+    fn replacing_template_checks_session_and_run_before_clearing_either() {
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let template = template.to_string();
+        let editor = Editor::create("demo", "Example", &template, &[]).unwrap();
+        let runs = super::super::StoredRuns::default();
+        let stored = runs.begin(editor.current().template().clone());
+        let mut s = Session {
+            editor: Some(editor),
+            ..Default::default()
+        };
+        let v = s.version;
+        let run = ActiveRun::default();
+        let replacement = || Change::ReplaceTemplate { run_id: Some(1) };
+        run.register().unwrap();
+        assert!(s.change(v, replacement(), &run, &runs).is_err());
+        run.clear();
+        assert!(
+            s.change(
+                v,
+                Change::ReplaceTemplate { run_id: Some(2) },
+                &run,
+                &runs,
+            )
+            .is_err()
+        );
+        let stale = Version { revision: 1, ..v };
+        assert!(s.change(stale, replacement(), &run, &runs).is_err());
+        assert_eq!(s.version, v);
+        assert!(s.editor.is_some());
+        assert!(std::sync::Arc::ptr_eq(&stored, &runs.get(1).unwrap()));
+        let next = s.change(v, replacement(), &run, &runs).unwrap();
+        assert!(next.draft.is_none());
+        assert_ne!(next.version.session, v.session);
+        assert!(runs.get(1).is_err());
     }
 
     #[test]
@@ -664,6 +734,7 @@ mod tests {
         let mut s = Session::default();
         let run = ActiveRun::default();
         let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let runs = super::super::StoredRuns::default();
         let snapshot = s
             .change(
                 s.version,
@@ -674,6 +745,7 @@ mod tests {
                     approved: vec![],
                 },
                 &run,
+                &runs,
             )
             .unwrap();
         assert!(s.snapshot(false).unwrap().template.is_none());
@@ -692,7 +764,7 @@ mod tests {
                 overwrite: false,
             },
         ] {
-            assert!(s.change(snapshot.version, change, &run).is_err());
+            assert!(s.change(snapshot.version, change, &run, &runs).is_err());
             assert_eq!(s.version, snapshot.version);
             assert!(!s.saved);
             assert_eq!(std::fs::read(&path).unwrap(), original);

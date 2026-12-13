@@ -1792,6 +1792,66 @@ fn editor_keeps_approved_execution_resources_through_rename_and_export() {
 }
 
 #[test]
+fn editor_releases_obsolete_snapshots_and_keeps_history_bytes() {
+    use example::editing::Editor;
+    let dir = tempfile::tempdir().unwrap();
+    let mut editor =
+        Editor::new(Example::open(&complete_source(dir.path()), Mode::Normal).unwrap()).unwrap();
+    let initial = editor.draft().unwrap();
+    let mut previous = editor.current().lease().path();
+    let mut current_template = editor.current().template().to_json_string().unwrap();
+    for n in 0u8..4 {
+        let input = dir.path().join(format!("dependency-{n}.bin"));
+        fs::write(&input, [n]).unwrap();
+        let mut wire: Value = serde_json::from_str(&current_template).unwrap();
+        wire["workflow"]["steps"].as_array_mut().unwrap().push(json!({
+            "type": "tool-action",
+            "id": format!("dependency-{n}"),
+            "target": "serial",
+            "action": "send-file",
+            "arguments": {"path": input}
+        }));
+        let template = wire.to_string();
+        let approved = editor.pending(&template).unwrap();
+        assert_eq!(approved.len(), 1);
+        let draft = editor.draft().unwrap();
+        editor = editor.revise(&template, draft, &approved).unwrap();
+        editor.retain(&[], u64::MAX);
+        assert!(!previous.exists(), "obsolete snapshot still exists");
+        previous = editor.current().lease().path();
+        current_template = editor.current().template().to_json_string().unwrap();
+    }
+    let pixel = initial.files["assets/pixel.png"].token;
+    let preview = editor.preview(pixel, "assets/pixel.png").unwrap();
+    let mut draft = editor.draft().unwrap();
+    let file = editor.import("assets/history.bin", b"history", false).unwrap();
+    draft.files.insert("assets/history.bin".into(), file.clone());
+    editor = editor.revise(&current_template, draft, &[]).unwrap();
+    current_template = editor.current().template().to_json_string().unwrap();
+    let lease = editor.current().lease();
+    let old = lease.path();
+    let history = editor.draft().unwrap();
+    let mut draft = history.clone();
+    draft.files.remove("assets/history.bin");
+    editor = editor.revise(&current_template, draft, &[]).unwrap();
+    editor.retain(&[file.token], u64::MAX);
+    assert!(old.exists());
+    drop(lease);
+    assert!(!old.exists());
+    let copy = dir.path().join("history-copy.bin");
+    editor.save_file(file.token, &copy).unwrap();
+    assert_eq!(fs::read(copy).unwrap(), b"history");
+    assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
+    let template = editor.current().template().to_json_string().unwrap();
+    let restored = editor.revise(&template, history, &[]).unwrap();
+    let restored_path = dir.path().join("restored.bin");
+    restored.save_file(file.token, &restored_path).unwrap();
+    assert_eq!(fs::read(restored_path).unwrap(), b"history");
+    editor.retain(&[], u64::MAX);
+    assert!(editor.save_file(file.token, &dir.path().join("expired")).is_err());
+}
+
+#[test]
 fn editor_imports_execution_dependencies_without_package_key_collisions() {
     use example::editing::Editor;
     let dir = tempfile::tempdir().unwrap();

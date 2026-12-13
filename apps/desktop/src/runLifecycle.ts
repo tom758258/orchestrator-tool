@@ -25,8 +25,10 @@ export async function prepareLastRunReplacement<T>(
   loadReplacement: () => Promise<T>,
   currentRunId: number | null,
   clearRun: (runId: number) => Promise<void>,
+  commitReplacement?: (runId: number | null) => Promise<void>,
 ): Promise<T> {
   const replacement = await loadReplacement()
-  if (currentRunId !== null) await clearRun(currentRunId)
+  if (commitReplacement) await commitReplacement(currentRunId)
+  else if (currentRunId !== null) await clearRun(currentRunId)
   return replacement
 }

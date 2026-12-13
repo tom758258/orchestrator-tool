@@ -84,9 +84,14 @@ or guarantee permanent paths after a user moves or modifies exported files.
 Each loaded snapshot has its own process-managed temporary workspace.
 An Example owns a lease; a cloned Workspace lease keeps the entire snapshot
 alive until the last holder releases it. Consumers must not mutate the
-snapshot in place. Future current/draft/history/export/run ownership will use
-the same lease; Stop ACK is not terminal Worker completion. The implementation
-does not connect Run/Stop to this lease or change any Worker cleanup contract.
+snapshot in place. Desktop current and editing assets use these leases.
+Apply keeps stable file tokens and rebinds unchanged bytes to the newly
+validated snapshot. History-only files retain their own immutable bytes,
+without pinning an otherwise obsolete package. Clipboard and other actual
+lease holders still keep their source alive until released. A main-window
+Apply without an editor drops unneeded editing history. Future Run ownership
+will use the same lease; Stop ACK is not terminal Worker completion. This
+does not connect Run/Stop to the lease or change Worker cleanup contracts.
 On Linux the private workspace root is scoped to the effective UID within
 the selected temporary directory, and must be owned by that UID with no group
 or other permission bits. Before creation or cleanup, the selected temporary

@@ -588,17 +588,36 @@ impl Editor {
             next: self.next,
         };
         result.index_files()?;
-        // Reuse the original immutable file leases. One edited file in
-        // history must not pin a full extra package after each Apply.
+        // Keep the stable token, but point it at the identical bytes in
+        // the new snapshot. Otherwise each new dependency pins an entire
+        // older package even when no history or clipboard needs it.
         for (key, old) in draft.files {
             let new = result
                 .files
                 .get_mut(&key)
                 .ok_or_else(|| invalid("Missing asset"))?;
-            result.sources.remove(&new.token);
+            let source = result
+                .sources
+                .remove(&new.token)
+                .ok_or_else(|| invalid("Missing asset source"))?;
+            result.sources.insert(old.token, source);
             new.token = old.token;
             if new.binding.is_some() {
                 new.binding = old.binding;
+            }
+        }
+        // A history-only token may need bytes no longer in the new package.
+        // Retain just that file, not the rest of the previous package.
+        let previous_root = self.current.workspace.path();
+        for source in result.sources.values_mut() {
+            if source.workspace.path() == previous_root {
+                let workspace = Workspace::new()?;
+                package::copy_file(
+                    &previous_root.join(&source.key),
+                    &workspace.path().join(&source.key),
+                    MAX_FILE,
+                )?;
+                source.workspace = workspace;
             }
         }
         Ok(result)
