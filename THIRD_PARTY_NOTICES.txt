@@ -61,8 +61,12 @@ Core/CLI and Desktop use Rust dependencies including Clap, Serde, chrono,
 csv, rust_decimal, rust_xlsxwriter, TOML, ureq, imagesize (MIT), rawzip (MIT), zip (MIT),
 flate2 (MIT OR Apache-2.0), image (MIT OR Apache-2.0),
 zune-core and zune-jpeg (MIT OR Apache-2.0 OR Zlib),
+rusty_jpeg ((MIT OR Apache-2.0) AND IJG),
 tempfile (MIT OR Apache-2.0), rustix (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT),
 windows-sys (MIT OR Apache-2.0), url (MIT OR Apache-2.0), Tauri and Tauri plugins.
+This software is based in part on the work of the Independent JPEG Group.
+The rusty_jpeg package supplies its upstream LICENSE-MIT, LICENSE-APACHE
+and NOTICE.md; preserve these in the distribution's dependency notices.
 The exact versions and dependency graphs are tracked in Cargo.lock,
 apps/desktop/src-tauri/Cargo.lock and apps/desktop/package-lock.json.
 
