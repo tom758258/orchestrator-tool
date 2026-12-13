@@ -1463,11 +1463,11 @@ test('committed Example replies recover without replaying writes, including a te
     return recovered
   })
   await app.clickAction('Create Example')
-  expect(screen.getByText(/Training \\*/)).toBeTruthy()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
   lost = 'apply'
   const changed = { ...app.wire, manifest: { ...app.wire.manifest, title: 'Applied Example' } }
   await app.apply(changed, 'lost-apply')
-  expect(screen.getByText(/Applied Example \\*/)).toBeTruthy()
+  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
   expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
     expect.objectContaining({ request: 'lost-apply', completed: true, version: app.current.version }))
   lost = 'save'
@@ -1483,7 +1483,7 @@ test('committed Example replies recover without replaying writes, including a te
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
   snapshotUnavailable = false
   await app.clickAction('Retry')
-  expect(screen.queryByText(/Applied Example \\*/)).toBeNull()
+  expect(screen.queryByText(/Applied Example \*/)).toBeNull()
   lost = 'extract'
   await app.clickAction('Save Template')
   expect(screen.queryByText('Template *')).toBeNull()
