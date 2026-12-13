@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { emitTo } from '@tauri-apps/api/event'
 import type { ComponentProps } from 'react'
+import type { Snapshot, Version } from '../src/example/model'
 import App from '../src/App'
 import { I18nProvider } from '../src/i18n/I18nProvider'
 import type ResultChart from '../src/ResultChart'
@@ -1169,7 +1170,9 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
 test('Example creation requires approval and a failed replacement leaves the current package available for retry', async () => {
   const existing = vi.mocked(invoke).getMockImplementation()!
   const changes: string[] = []
+  let committed: unknown
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot' && committed) return committed
     if (command === 'example_dependencies') return ['source.bin']
     if (command === 'example_window') return false
     if (command !== 'example_change') return existing(command, args)
@@ -1180,7 +1183,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
       expect(change.approved).toEqual(['source.bin'])
       expect(JSON.parse(change.template).workflow).toEqual(state.currentDraft.workflow)
     }
-    return {
+    committed = {
       version: { session: 1, revision: changes.length },
       draft: {
         manifest: { title: 'Training', id: 'training' },
@@ -1188,6 +1191,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
       },
       saved: change.action === 'save', warnings: [], template: change.template,
     }
+    return committed
   })
   await mount()
   const action = async (name: string) => {
@@ -1223,6 +1227,7 @@ async function mountSerialExample() {
     version: { session: 1, revision: 1 }, draft: wire,
     template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
   }
+  let created = false
   let editorExists = false
   let pendingDraft: typeof wire | null = null
   vi.mocked(emitTo).mockImplementation(async (_target, event, request) => {
@@ -1232,7 +1237,7 @@ async function mountSerialExample() {
       })
   })
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'example_snapshot') return { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+    if (command === 'example_snapshot') return created ? current : { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
     if (command === 'example_references') return undefined
     if (command === 'example_dependencies') return []
     if (command === 'example_window') {
@@ -1243,6 +1248,7 @@ async function mountSerialExample() {
     const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
     if (change.action === 'extract') return current
     if (change.action === 'create' || change.action === 'apply') {
+      created = true
       const value = JSON.parse(change.template!)
       value.workflow.steps[0].arguments.path = '/workspace/' + current.version.revision + '/send.bin'
       current = { ...current, template: JSON.stringify(value), draft: change.draft ?? wire,
@@ -1333,6 +1339,7 @@ test('Example file selection excludes concurrent Apply and exports the confirmed
   expect(invoke).toHaveBeenCalledWith('example_change', {
     version: app.current.version,
     change: { action: 'extract', path: 'new.json', template: app.current.template, approved: [] },
+    request: expect.any(String),
   })
   expect(screen.queryByText('Template *')).toBeNull()
   expect(screen.getByText(/Training \*/)).toBeTruthy()
@@ -1408,13 +1415,15 @@ test('a lost Template replacement response recovers the committed empty Example 
   const replacement = { ...structuredClone(state.currentDraft), name: 'Recovered replacement' }
   const original = vi.mocked(invoke).getMockImplementation()!
   let committed = false
-  const cleared = { version: { session: before.version.session + 1, revision: before.version.revision + 1 },
+  const cleared: Snapshot = { version: { session: before.version.session + 1, revision: before.version.revision + 1 },
     draft: null, template: null, saved: true, warnings: [] }
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'load_workflow_template') return JSON.stringify(replacement)
     if (command === 'check_serial_send_files') return []
     if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template') {
       committed = true
+      cleared.last_change = { request: (args as { request: string }).request, action: 'replace-template',
+        before: before.version, after: cleared.version }
       throw Error('Replacement response lost')
     }
     if (command === 'example_snapshot' && committed) return cleared
@@ -1426,6 +1435,59 @@ test('a lost Template replacement response recovers the committed empty Example 
   expect(screen.queryByText(/Replacement response lost/)).toBeNull()
   expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
   expect((await savedDraft()).name).toBe('Recovered replacement')
+})
+
+test('committed Example replies recover without replaying writes, including a temporarily unavailable snapshot', async () => {
+  const app = await mountSerialExample()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let lost = 'create'
+  let snapshotUnavailable = false
+  let recovered: Snapshot | undefined
+  const writes: { action: string; request: string }[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot' && recovered) {
+      if (snapshotUnavailable) throw Error('Snapshot temporarily unavailable')
+      return recovered
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change, version, request } = args as { change: { action: string }; version: Version; request: string }
+    writes.push({ action: change.action, request })
+    let next = await original(command, args) as Snapshot
+    if (change.action === 'open') next = { ...next,
+      version: { session: version.session + 1, revision: version.revision + 1 },
+      draft: { ...next.draft!, manifest: { ...next.draft!.manifest, title: 'Recovered Example' } }, saved: true }
+    recovered = { ...next, last_change: { request, action: change.action, before: version, after: next.version } }
+    if (change.action === lost) throw Error('Committed reply lost')
+    return recovered
+  })
+  await app.clickAction('Create Example')
+  expect(screen.getByText(/Training \\*/)).toBeTruthy()
+  lost = 'apply'
+  const changed = { ...app.wire, manifest: { ...app.wire.manifest, title: 'Applied Example' } }
+  await app.apply(changed, 'lost-apply')
+  expect(screen.getByText(/Applied Example \\*/)).toBeTruthy()
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+    expect.objectContaining({ request: 'lost-apply', completed: true, version: app.current.version }))
+  lost = 'save'
+  snapshotUnavailable = true
+  await app.clickAction('Save Example')
+  await screen.findByText(/Snapshot temporarily unavailable/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+  snapshotUnavailable = false
+  await app.clickAction('Retry')
+  expect(screen.queryByText(/Applied Example \\*/)).toBeNull()
+  lost = 'extract'
+  await app.clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  lost = 'open'
+  vi.mocked(open).mockResolvedValue('other.example')
+  await app.clickAction('Load Example')
+  expect(screen.getByText('Example Recovered Example')).toBeTruthy()
+  expect(screen.queryByText(/Committed reply lost/)).toBeNull()
+  expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'extract', 'open'])
+  expect(new Set(writes.map(w => w.request)).size).toBe(writes.length)
+  expect(runCalls()).toHaveLength(0)
 })
 
 test('Example save can retry as soon as the failure reaches the editor', async () => {
