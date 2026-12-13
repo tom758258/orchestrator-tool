@@ -12,22 +12,27 @@ import {
   type Version,
 } from './model'
 
-function Picture({ token, version, alt, assetKey, priority, onSettled }: {
+function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSettled }: {
   token: number; version: Version; alt: string; assetKey: string
-  priority?: boolean; onSettled?: (loaded: boolean) => void
+  priority?: boolean; onBeforeLayout?: () => void; onSettled?: (loaded: boolean) => void
 }) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, setSrc] = useState('')
+  const [decoded, setDecoded] = useState(false)
   const [error, setError] = useState('')
   const loadNow = useRef<() => void>(() => {})
   const settled = useRef(onSettled)
   settled.current = onSettled
+  const beforeLayout = useRef(onBeforeLayout)
+  beforeLayout.current = onBeforeLayout
   useLayoutEffect(() => {
     if (error) settled.current?.(false)
-  }, [error])
+    else if (decoded) settled.current?.(true)
+  }, [error, decoded])
   useEffect(() => {
     setError('')
     setSrc('')
+    setDecoded(false)
     let url = '',
       closed = false,
       started = false
@@ -43,7 +48,10 @@ function Picture({ token, version, alt, assetKey, priority, onSettled }: {
           }
         })
         .catch((e) => {
-          if (!closed) setError(String(e))
+          if (!closed) {
+            beforeLayout.current?.()
+            setError(String(e))
+          }
         })
     }
     const observer = new IntersectionObserver(
@@ -67,9 +75,13 @@ function Picture({ token, version, alt, assetKey, priority, onSettled }: {
   }, [priority, token, assetKey, version.session, version.revision])
   return (
     <span ref={ref} data-example-picture>
-      {error ? <span role="alert">{error}</span> : src ? (
-        <img src={src} alt={alt} onLoad={() => settled.current?.(true)} onError={() => settled.current?.(false)} />
-      ) : alt}
+      {error ? <span role="alert">{error}</span> : <>
+        {!decoded && alt}
+        {src && <img src={src} alt={alt}
+          style={decoded ? undefined : { position: 'absolute', width: 0, height: 0, opacity: 0 }}
+          onLoad={() => { beforeLayout.current?.(); setDecoded(true) }}
+          onError={() => settled.current?.(false)} />}
+      </>}
     </span>
   )
 }
@@ -134,6 +146,7 @@ export function BlockView({
   number,
   priorityImage,
   onImageSettled,
+  onBeforeImageLayout,
 }: {
   block: Block
   view: View
@@ -143,6 +156,7 @@ export function BlockView({
   number?: string
   priorityImage?: string
   onImageSettled?: (id: string, loaded: boolean) => void
+  onBeforeImageLayout?: (id: string) => void
 }) {
   const c = block.content,
     p = block.common,
@@ -188,6 +202,7 @@ export function BlockView({
                 key={file.token + ':' + asset + ':' + view.version.session + ':' + view.version.revision}
                 token={file.token} assetKey={asset} version={view.version} alt={caption || asset}
                 priority={priorityImage === block.id}
+                onBeforeLayout={() => onBeforeImageLayout?.(block.id)}
                 onSettled={(loaded) => onImageSettled?.(block.id, loaded)}
               />
             )}
@@ -352,6 +367,24 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, imageFraction: reading.imageFraction })
   const [priorityImage, setPriorityImage] = useState(reading.anchor)
   const pendingImage = useRef<Position | null>(null)
+  const layoutAnchor = useRef<{ target: HTMLElement; contentTop: number } | null>(null)
+  function beforeImageLayout(id: string) {
+    // The image is decoded out of flow until this point. Capture the
+    // visible content, not the old reading position from another window.
+    if (layoutAnchor.current || pendingImage.current?.anchor === id) return
+    const viewport = doc.current!
+    const bounds = viewport.getBoundingClientRect()
+    const visible = nodes().filter((n) => {
+      if (n.dataset.component === id || n.querySelector('[data-component]')) return false
+      const rect = n.getBoundingClientRect()
+      return rect.bottom > bounds.top && rect.top < bounds.bottom
+    })
+    const target = visible.find((n) => !n.querySelector('[data-example-picture]')) ?? visible[0]
+    if (target) layoutAnchor.current = {
+      target,
+      contentTop: target.getBoundingClientRect().top - bounds.top + viewport.scrollTop,
+    }
+  }
   function cancelImageRestore() {
     pendingImage.current = null
     if (doc.current) doc.current.style.overflowAnchor = ''
@@ -369,7 +402,22 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   }
   function imageSettled(id: string, loaded: boolean) {
     const saved = pendingImage.current
-    if (!saved || saved.anchor !== id) return
+    if (!saved || saved.anchor !== id) {
+      const anchor = layoutAnchor.current
+      layoutAnchor.current = null
+      const viewport = doc.current!
+      if (anchor && viewport.contains(anchor.target)) {
+        const delta = anchor.target.getBoundingClientRect().top - viewport.getBoundingClientRect().top +
+          viewport.scrollTop - anchor.contentTop
+        const explicit = navigationTop.current !== null &&
+          Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
+        viewport.scrollTop += delta
+        if (explicit) navigationTop.current = viewport.scrollTop
+        remember()
+      }
+      return
+    }
+    layoutAnchor.current = null
     const target = nodes().find((n) => n.dataset.component === id)
     cancelImageRestore()
     if (target) {
@@ -389,6 +437,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   }
   function go(id: string) {
     cancelImageRestore()
+    layoutAnchor.current = null
     const all = nodes()
     const index = all.findIndex((n) => n.dataset.component === id)
     if (index < 0) return
@@ -441,6 +490,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   }
   useLayoutEffect(() => {
     cancelImageRestore()
+    layoutAnchor.current = null
     const saved = position.current
     const target = nodes().find((n) => n.dataset.component === saved.anchor)
     if (target) {
@@ -483,6 +533,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
             number={numbered ? numberMap.get(block.id) : undefined}
             priorityImage={priorityImage}
             onImageSettled={imageSettled}
+            onBeforeImageLayout={beforeImageLayout}
             inside={nested ? tree(nested) : undefined}
           />
         )
