@@ -1804,13 +1804,16 @@ fn editor_releases_obsolete_snapshots_and_keeps_history_bytes() {
         let input = dir.path().join(format!("dependency-{n}.bin"));
         fs::write(&input, [n]).unwrap();
         let mut wire: Value = serde_json::from_str(&current_template).unwrap();
-        wire["workflow"]["steps"].as_array_mut().unwrap().push(json!({
-            "type": "tool-action",
-            "id": format!("dependency-{n}"),
-            "target": "serial",
-            "action": "send-file",
-            "arguments": {"path": input}
-        }));
+        wire["workflow"]["steps"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({
+                "type": "tool-action",
+                "id": format!("dependency-{n}"),
+                "target": "serial",
+                "action": "send-file",
+                "arguments": {"path": input}
+            }));
         let template = wire.to_string();
         let approved = editor.pending(&template).unwrap();
         assert_eq!(approved.len(), 1);
@@ -1824,8 +1827,12 @@ fn editor_releases_obsolete_snapshots_and_keeps_history_bytes() {
     let pixel = initial.files["assets/pixel.png"].token;
     let preview = editor.preview(pixel, "assets/pixel.png").unwrap();
     let mut draft = editor.draft().unwrap();
-    let file = editor.import("assets/history.bin", b"history", false).unwrap();
-    draft.files.insert("assets/history.bin".into(), file.clone());
+    let file = editor
+        .import("assets/history.bin", b"history", false)
+        .unwrap();
+    draft
+        .files
+        .insert("assets/history.bin".into(), file.clone());
     editor = editor.revise(&current_template, draft, &[]).unwrap();
     current_template = editor.current().template().to_json_string().unwrap();
     let lease = editor.current().lease();
@@ -1848,7 +1855,11 @@ fn editor_releases_obsolete_snapshots_and_keeps_history_bytes() {
     restored.save_file(file.token, &restored_path).unwrap();
     assert_eq!(fs::read(restored_path).unwrap(), b"history");
     editor.retain(&[], u64::MAX);
-    assert!(editor.save_file(file.token, &dir.path().join("expired")).is_err());
+    assert!(
+        editor
+            .save_file(file.token, &dir.path().join("expired"))
+            .is_err()
+    );
 }
 
 #[test]

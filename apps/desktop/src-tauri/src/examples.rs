@@ -710,13 +710,8 @@ mod tests {
         assert!(s.change(v, replacement(), &run, &runs).is_err());
         run.clear();
         assert!(
-            s.change(
-                v,
-                Change::ReplaceTemplate { run_id: Some(2) },
-                &run,
-                &runs,
-            )
-            .is_err()
+            s.change(v, Change::ReplaceTemplate { run_id: Some(2) }, &run, &runs,)
+                .is_err()
         );
         let stale = Version { revision: 1, ..v };
         assert!(s.change(stale, replacement(), &run, &runs).is_err());
