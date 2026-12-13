@@ -24,6 +24,7 @@ export type Snapshot = {
   execution_references?: ExecutionReferences
   pending_execution_references?: ExecutionReferences | null
   reference_sequence?: number
+  last_change?: { request: string; action: string; before: Version; after: Version } | null
 }
 export type Draft = Omit<Wire, 'document'> & {
   document: {
