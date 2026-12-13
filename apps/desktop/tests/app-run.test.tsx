@@ -1441,6 +1441,7 @@ test('committed Example replies recover without replaying writes, including a te
   const app = await mountSerialExample()
   const original = vi.mocked(invoke).getMockImplementation()!
   let lost = 'create'
+  let rejected = ''
   let snapshotUnavailable = false
   let recovered: Snapshot | undefined
   const writes: { action: string; request: string }[] = []
@@ -1452,6 +1453,7 @@ test('committed Example replies recover without replaying writes, including a te
     if (command !== 'example_change') return original(command, args)
     const { change, version, request } = args as { change: { action: string }; version: Version; request: string }
     writes.push({ action: change.action, request })
+    if (change.action === rejected) throw Error('Write rejected')
     let next = await original(command, args) as Snapshot
     if (change.action === 'open') next = { ...next,
       version: { session: version.session + 1, revision: version.revision + 1 },
@@ -1469,6 +1471,11 @@ test('committed Example replies recover without replaying writes, including a te
   expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
     expect.objectContaining({ request: 'lost-apply', completed: true, version: app.current.version }))
   lost = 'save'
+  rejected = 'save'
+  await app.clickAction('Save Example')
+  expect(screen.getByText(/Write rejected/)).toBeTruthy()
+  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
+  rejected = ''
   snapshotUnavailable = true
   await app.clickAction('Save Example')
   await screen.findByText(/Snapshot temporarily unavailable/)
@@ -1485,7 +1492,7 @@ test('committed Example replies recover without replaying writes, including a te
   await app.clickAction('Load Example')
   expect(screen.getByText('Example Recovered Example')).toBeTruthy()
   expect(screen.queryByText(/Committed reply lost/)).toBeNull()
-  expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'extract', 'open'])
+  expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'save', 'extract', 'open'])
   expect(new Set(writes.map(w => w.request)).size).toBe(writes.length)
   expect(runCalls()).toHaveLength(0)
 })
