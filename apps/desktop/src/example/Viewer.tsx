@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
 import {
   children,
@@ -50,7 +51,7 @@ function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSe
         .catch((e) => {
           if (!closed) {
             beforeLayout.current?.()
-            setError(String(e))
+            flushSync(() => setError(String(e)))
           }
         })
     }
@@ -79,7 +80,13 @@ function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSe
         {!decoded && alt}
         {src && <img src={src} alt={alt}
           style={decoded ? undefined : { position: 'absolute', width: 0, height: 0, opacity: 0 }}
-          onLoad={() => { beforeLayout.current?.(); setDecoded(true) }}
+          onLoad={() => {
+            if (decoded) return
+            beforeLayout.current?.()
+            // Measure and compensate in the same layout turn, before paint
+            // or another user navigation can invalidate the captured anchor.
+            flushSync(() => setDecoded(true))
+          }}
           onError={() => settled.current?.(false)} />}
       </>}
     </span>
@@ -496,7 +503,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     if (target) {
       const picture = target.querySelector(':scope > figure [data-example-picture]')
       const image = picture?.querySelector('img')
-      if (picture && !picture.querySelector('[role="alert"]') && !image?.complete) {
+      if (picture && !picture.querySelector('[role="alert"]') && (!image?.complete || image.style.position === 'absolute')) {
         // Preserve the actual anchor until its real layout is available.
         pendingImage.current = saved
         doc.current!.style.overflowAnchor = 'none'
