@@ -55,6 +55,14 @@ pub(super) struct Version {
     revision: u64,
 }
 
+#[derive(Clone, Debug, Serialize)]
+struct ChangeReceipt {
+    request: String,
+    action: &'static str,
+    before: Version,
+    after: Version,
+}
+
 #[derive(Default)]
 pub(super) struct Sessions(Mutex<Session>);
 #[derive(Default)]
@@ -65,6 +73,7 @@ struct Session {
     saved: bool,
     pending_execution_references: Option<ExecutionReferences>,
     reference_sequence: u64,
+    last_change: Option<ChangeReceipt>,
 }
 #[derive(Serialize)]
 pub(super) struct Snapshot {
@@ -76,6 +85,7 @@ pub(super) struct Snapshot {
     execution_references: ExecutionReferences,
     pending_execution_references: Option<ExecutionReferences>,
     reference_sequence: u64,
+    last_change: Option<ChangeReceipt>,
 }
 impl Session {
     fn editor_closed(&mut self) {
@@ -124,6 +134,11 @@ impl Session {
                 .unwrap_or_default(),
             pending_execution_references: self.pending_execution_references.clone(),
             reference_sequence: self.reference_sequence,
+            last_change: if main {
+                self.last_change.clone()
+            } else {
+                None
+            },
             warnings: current
                 .map(|c| c.report.diagnostics.iter().map(err).collect())
                 .unwrap_or_default(),
@@ -199,6 +214,22 @@ pub(super) enum Change {
 }
 
 impl Session {
+    fn record_change(
+        &mut self,
+        request: &str,
+        action: &'static str,
+        before: Version,
+    ) -> Result<Snapshot, String> {
+        self.last_change = Some(ChangeReceipt {
+            request: request.to_owned(),
+            action,
+            before,
+            after: self.version,
+        });
+        self.snapshot(true)
+    }
+
+    #[cfg(test)]
     fn change(
         &mut self,
         v: Version,
@@ -206,7 +237,30 @@ impl Session {
         run: &ActiveRun,
         runs: &super::StoredRuns,
     ) -> Result<Snapshot, String> {
+        self.change_recorded(v, change, run, runs, "test")
+    }
+
+    fn change_recorded(
+        &mut self,
+        v: Version,
+        change: Change,
+        run: &ActiveRun,
+        runs: &super::StoredRuns,
+        request: &str,
+    ) -> Result<Snapshot, String> {
         self.check(v)?;
+        if request.is_empty() || request.len() > 128 {
+            return Err("Invalid Example request".into());
+        }
+        let action = match &change {
+            Change::Open { .. } => "open",
+            Change::Create { .. } => "create",
+            Change::Apply { .. } => "apply",
+            Change::Save { .. } => "save",
+            Change::Extract { .. } => "extract",
+            Change::Clear => "clear",
+            Change::ReplaceTemplate { .. } => "replace-template",
+        };
         // Hold the same gate used to register a Run across the check and
         // publication. Stop acknowledgement does not release this gate.
         let active = run.0.lock().map_err(err)?;
@@ -275,7 +329,7 @@ impl Session {
                     .current()
                     .extract_template(&path)
                     .map_err(err)?;
-                return self.snapshot(true);
+                return self.record_change(request, action, v);
             }
             Change::Clear => {
                 self.editor = None;
@@ -300,7 +354,7 @@ impl Session {
             self.version.session += 1
         }
         self.version.revision += 1;
-        self.snapshot(true)
+        self.record_change(request, action, v)
     }
 }
 
@@ -312,10 +366,11 @@ pub(super) async fn example_change(
     run: State<'_, ActiveRun>,
     version: Version,
     change: Change,
+    request: String,
 ) -> Result<Snapshot, String> {
     let apply = matches!(change, Change::Apply { .. });
     let mut session = state.0.lock().map_err(err)?;
-    let next = session.change(version, change, &run, &runs)?;
+    let next = session.change_recorded(version, change, &run, &runs, &request)?;
     // Main-window publication without an editor has no draft history to keep.
     if apply && app.get_webview_window(EDITOR).is_none() {
         session.editor_closed();
@@ -690,6 +745,12 @@ mod tests {
         let next = s.change(v, Change::Clear, &run, &runs).unwrap();
         assert!(s.change(v, Change::Clear, &run, &runs).is_err());
         assert_ne!(v.session, next.version.session);
+        let receipt = s.snapshot(true).unwrap().last_change.unwrap();
+        assert_eq!(receipt.request, "test");
+        assert_eq!(receipt.action, "clear");
+        assert_eq!(receipt.before, v);
+        assert_eq!(receipt.after, next.version);
+        assert!(s.snapshot(false).unwrap().last_change.is_none());
     }
 
     #[test]
