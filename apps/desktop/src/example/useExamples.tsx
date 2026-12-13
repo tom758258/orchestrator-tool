@@ -526,6 +526,7 @@ export function useExamples(
     buttons,
     dock,
     busy,
+    isBusy: () => lock.current,
     active,
     exportTemplate,
     replaceTemplate,
