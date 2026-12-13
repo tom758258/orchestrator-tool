@@ -302,8 +302,8 @@ export function richExtensions() {
       FontSize,
       TextAlign.configure({ types: ['paragraph'], defaultAlignment: 'left' }),
       Highlight.configure({ multicolor: true }),
-      Subscript,
-      Superscript,
+      Subscript.extend({ excludes: 'subscript superscript' }),
+      Superscript.extend({ excludes: 'superscript subscript' }),
   ]
 }
 export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich) => void }) {

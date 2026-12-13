@@ -1669,6 +1669,31 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
             assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
         }
     }
+    // A damaged entropy-coded scan can still have the outer EOI marker.
+    let mut seed = 3u32;
+    let noisy = image::RgbImage::from_fn(160, 160, |_, _| {
+        let mut byte = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        };
+        image::Rgb([byte(), byte(), byte()])
+    });
+    let mut encoded = std::io::Cursor::new(Vec::new());
+    let format = image::ImageFormat::Jpeg;
+    noisy.write_to(&mut encoded, format).unwrap();
+    let jpeg = encoded.into_inner();
+    let key = "assets/scan.jpg";
+    let valid = editor.import(key, &jpeg, true).unwrap();
+    assert!(editor.preview(valid.token, key).is_ok());
+    let mut damaged = jpeg[..jpeg.len() / 2].to_vec();
+    damaged.extend_from_slice(&jpeg[jpeg.len() - 2..]);
+    assert!(editor.import(key, &damaged, true).is_err());
+    let file = editor.import(key, &damaged, false).unwrap();
+    let mut replacement = original.clone();
+    replacement.manifest.cover = Some(key.into());
+    replacement.files.insert(key.into(), file);
+    assert!(editor.revise(&template, replacement, &[]).is_err());
+    assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
     assert!(editor.import("assets/../escape", &bytes, false).is_err());
     let mut next = original.clone();
     next.manifest.title = "New title".into();

@@ -84,6 +84,22 @@ test('editor previews and applies a teaching draft, keeps history after apply an
   fireEvent.keyDown(heading, { key: 'z', ctrlKey: true, isComposing: true })
   expect(heading.value).toBe('開始操作')
   fireEvent.compositionEnd(heading)
+  // Candidate updates within one composition share a transaction; a new
+  // composition starts another, even within the ordinary grouping window.
+  fireEvent.compositionStart(heading)
+  fireEvent.change(heading, { target: { value: 't' } })
+  fireEvent.change(heading, { target: { value: '台' } })
+  fireEvent.compositionEnd(heading)
+  fireEvent.compositionStart(heading)
+  fireEvent.change(heading, { target: { value: '台灣' } })
+  fireEvent.compositionEnd(heading)
+  click('Undo')
+  expect(heading.value).toBe('台')
+  click('Redo')
+  expect(heading.value).toBe('台灣')
+  click('Undo')
+  click('Undo')
+  expect(heading.value).toBe('開始操作')
   click('Preview')
   expect(screen.getByRole('heading', { name: '開始操作' })).toBeTruthy()
   expect(unpack(initial.draft!).document.components).toHaveLength(1)
@@ -570,6 +586,15 @@ test('pasting a copied attachment after rename submits one resource and a new co
   click('Resources')
   fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
   click('Rename')
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Undo')
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  click('Redo')
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Cancel')
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
   click('Resources')
   click('Paste')
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
@@ -889,5 +914,153 @@ test('editor survives a snapshot error and follows the main language without dis
   } finally {
     mounted.unmount()
     localStorage.removeItem('orchestrator-tool.locale')
+  }
+})
+
+// Control only the native picker response; the rendered Editor, version
+// handshake, resource manager and draft submission use product code.
+test('file picker results belong to the initiating document and selection', async () => {
+  const initial = snapshot()
+  let current = initial
+  const uploads: unknown[] = []
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_import') {
+      uploads.push(args)
+      return { token: 99, size: 3, binding: null }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  const { unmount } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const picker = () => document.body.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File(['abc'], 'old.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
+  const deliver = (input: HTMLInputElement) => act(async () => {
+    fireEvent.change(input, { target: { files: [file] } })
+  })
+  async function switchTo(session: number) {
+    const request = 'switch-' + session
+    await act(async () => handlers.get('example-flush')!({ payload: request }))
+    current = { ...snapshot(), version: { session, revision: session } }
+    current.draft!.files['assets/keep.bin'] = { token: session, size: 3, binding: null }
+    await act(async () => handlers.get('example-finish')!({
+      payload: { request, version: current.version, completed: true, reset: true },
+    }))
+  }
+  click('＋ Attachment')
+  const old = picker()
+  await switchTo(2)
+  await deliver(old)
+  expect(uploads).toHaveLength(0)
+
+  click('Resources')
+  click('Add file')
+  const oldResource = picker()
+  await switchTo(3)
+  await deliver(oldResource)
+  expect(uploads).toHaveLength(0)
+
+  click('Resources')
+  click('Replace')
+  const oldReplace = picker()
+  fireEvent.change(screen.getByDisplayValue('assets/keep.bin'), { target: { value: 'assets/renamed.bin' } })
+  click('Rename')
+  await deliver(oldReplace)
+  expect(uploads).toHaveLength(0)
+  expect(screen.getByDisplayValue('assets/renamed.bin')).toBeTruthy()
+  click('Resources')
+
+  click('＋ Attachment')
+  const cancelled = picker()
+  fireEvent(cancelled, new Event('cancel'))
+  click('＋ Attachment')
+  const fresh = picker()
+  expect(fresh).not.toBe(cancelled)
+  await deliver(cancelled)
+  expect(uploads).toHaveLength(0)
+  await deliver(fresh)
+  await waitFor(() => expect(uploads).toHaveLength(1))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({
+    'assets/renamed.bin': { token: 3, size: 3, binding: null },
+    'assets/1-old.bin': { token: 99, size: 3, binding: null },
+  })
+  expect(result.document.components.filter((b) => b.content.type === 'file-attachment')).toHaveLength(1)
+  unmount()
+})
+
+test('superscript and subscript replace each other in the actual rich text schema', () => {
+  const editor = new TiptapEditor({ extensions: richExtensions(), content: '<p>Demo文字</p>' })
+  try {
+    editor.commands.selectAll()
+    editor.commands.toggleMark('superscript')
+    editor.commands.toggleMark('subscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: { script: 'subscript' } }] },
+    })
+    editor.commands.toggleMark('superscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: { script: 'superscript' } }] },
+    })
+    editor.commands.toggleMark('superscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: {} }] },
+    })
+  } finally {
+    editor.destroy()
+  }
+})
+
+test('a stored image anchor waits for the picture and never overrides subsequent navigation', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-1'
+  localStorage.setItem(key, JSON.stringify({
+    query: '', anchor: image.id, offset: 700, imageFraction: 0.5,
+    collapsed: [], numbered: false, toc: true,
+  }))
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_image') return new ArrayBuffer(4)
+  })
+  const mounted = render(<Viewer view={{ draft, version: s.version }} />)
+  try {
+    const img = await screen.findByRole('img', { name: 'Tall image' })
+    expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/a.png' })
+    expect(JSON.parse(localStorage.getItem(key)!).imageFraction).toBe(0.5)
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const block = img.closest<HTMLElement>('[data-component]')!
+    // jsdom has no layout. Model the loaded image at its new rendered size.
+    const rect = () => new DOMRect(0, 100 - viewport.scrollTop, 320, 1000)
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(rect)
+    vi.spyOn(block, 'getBoundingClientRect').mockImplementation(rect)
+    fireEvent.load(img)
+    expect(viewport.scrollTop).toBeCloseTo(600)
+    expect(JSON.parse(localStorage.getItem(key)!).imageFraction).toBeCloseTo(0.5)
+
+    mounted.rerender(<Viewer view={{ draft, version: { ...s.version, revision: 2 } }} />)
+    const reloaded = await screen.findByRole('img', { name: 'Tall image' })
+    fireEvent.wheel(viewport)
+    viewport.scrollTop = 10
+    fireEvent.scroll(viewport)
+    fireEvent.load(reloaded)
+    expect(viewport.scrollTop).toBe(10)
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
   }
 })

@@ -2412,6 +2412,8 @@ dependencies = [
  "url",
  "windows-sys 0.61.2",
  "zip",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

@@ -13,7 +13,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { message } from '@tauri-apps/plugin-dialog'
 import { listen } from '@tauri-apps/api/event'
-import { useText, upload, isImage, getSnapshot, same, type Finish } from './bridge'
+import { useText, upload, isImage, getSnapshot, same, useFilePicker, type Finish } from './bridge'
 import {
   acceptApplied,
   assetKeyForToken,
@@ -93,6 +93,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     setBusy(value)
   }
   const [running, setRunning] = useState(false)
+  const runningRef = useRef(false)
   const closeAfterApply = useRef(false)
   const [preview, setPreview] = useState(false)
   const [resources, setResources] = useState(false)
@@ -109,8 +110,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   // Native events and delayed asset replies can precede the next render.
   // Publish the applied revision before unlocking the editor.
   const current = useRef(initial)
-  const picker = useRef<HTMLInputElement>(null)
-  const pending = useRef<{ image: boolean; target: Position } | null>(null)
+  const { chooseFile, cancelFilePicker } = useFilePicker()
+  useEffect(() => cancelFilePicker(), [version.session, version.revision, resources, preview, cancelFilePicker])
 
   const observed = useRef({ session: version.session, through: 0 })
   const [assetReceipt, setAssetReceipt] = useState(0)
@@ -191,6 +192,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       if (closed || active === value) return
       if (active !== undefined) setHistoryNow((h) => start(h.current))
       active = value
+      runningRef.current = value
       setRunning(value)
     }
     async function refreshRun() {
@@ -401,9 +403,16 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   function add(kind: Kind, target = insertion()) {
     if (kind === 'image' || kind === 'file-attachment') {
       const image = kind === 'image'
-      pending.current = { image, target }
-      picker.current!.accept = image ? '.jpg,.jpeg,.png,.bmp,.gif,.webp' : ''
-      picker.current!.click()
+      if (busyRef.current || !same(version, current.current.version)) return
+      try {
+        chooseFile(image ? '.jpg,.jpeg,.png,.bmp,.gif,.webp' : '', (file) => {
+          // The insertion target belongs to the draft that opened the picker.
+          if (!same(version, current.current.version) || draft !== historyRef.current.current) return
+          void importFile(file, image, target)
+        })
+      } catch (e) {
+        fail(e)
+      }
     } else {
       const b = make(kind)
       if (b.content.type === 'heading') b.content.props.text = t(kind)
@@ -611,6 +620,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       className={'ex-editor' + (dragging ? ' dragging' : '')}
       onClick={() => setMenu(undefined)}
       onCompositionStart={() => {
+        if (!composing.current) setHistoryNow((h) => ({ ...h, group: undefined, time: undefined }))
         composing.current = true
       }}
       onCompositionEnd={() => {
@@ -700,16 +710,6 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         </button>
       </div>
       {error && <div role="alert">{error}</div>}
-      <input
-        hidden
-        ref={picker}
-        type="file"
-        onChange={(e) => {
-          const f = e.target.files?.[0]
-          if (f && pending.current) void importFile(f, pending.current.image, pending.current.target)
-          e.target.value = ''
-        }}
-      />
       {preview ? (
         <Viewer view={view} preview />
       ) : (
@@ -717,6 +717,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           {resources ? (
             <Resources
               running={running}
+              chooseFile={chooseFile}
               executionReferences={snapshot.execution_references}
               pendingExecutionReferences={snapshot.pending_execution_references}
               draft={draft}
@@ -727,7 +728,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               }}
               error={fail}
               working={(value) => {
-                if (!same(version, current.current.version) || (value && busyRef.current)) return false
+                if (!same(version, current.current.version) ||
+                    (value && (busyRef.current || draft !== historyRef.current.current || running !== runningRef.current)))
+                  return false
                 working(value)
                 return true
               }}

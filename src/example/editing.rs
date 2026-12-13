@@ -129,6 +129,7 @@ fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     };
     let input = Cursor::new(bytes);
     match format {
+        ImageFormat::Jpeg => return decode_jpeg(bytes, w, h),
         ImageFormat::Gif => {
             let mut decoder = image::codecs::gif::GifDecoder::new(input).map_err(invalid)?;
             decoder.set_limits(limits.clone()).map_err(invalid)?;
@@ -151,6 +152,49 @@ fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
         _ => {}
     }
     reader().decode().map_err(invalid)
+}
+
+// The image crate deliberately uses the JPEG decoder's tolerant mode. For
+// teaching assets, an EOI marker is not enough: reject a damaged scan instead
+// of silently filling missing pixels. Reuse its already locked decoder.
+fn decode_jpeg(bytes: &[u8], width: u32, height: u32) -> Result<DynamicImage> {
+    use zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options::DecoderOptions};
+
+    let options = DecoderOptions::default()
+        .set_strict_mode(true)
+        .set_max_width(width as usize)
+        .set_max_height(height as usize);
+    let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    decoder.decode_headers().map_err(invalid)?;
+    let color = decoder.input_colorspace().unwrap_or(ColorSpace::RGB);
+    let color = match color {
+        ColorSpace::Luma | ColorSpace::LumaA | ColorSpace::RGB | ColorSpace::RGBA => color,
+        _ => ColorSpace::RGB,
+    };
+    decoder.set_options(decoder.options().jpeg_set_out_colorspace(color));
+    let Some(size) = decoder.output_buffer_size() else {
+        return Err(invalid("Invalid JPEG dimensions"));
+    };
+    if size > 128 * 1024 * 1024 {
+        return Err(invalid("Image allocation limit"));
+    }
+    let pixels = decoder.decode().map_err(invalid)?;
+    let image = match color {
+        ColorSpace::Luma => {
+            image::ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageLuma8)
+        }
+        ColorSpace::LumaA => {
+            image::ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageLumaA8)
+        }
+        ColorSpace::RGB => {
+            image::ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageRgb8)
+        }
+        ColorSpace::RGBA => {
+            image::ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageRgba8)
+        }
+        _ => None,
+    };
+    image.ok_or_else(|| invalid("Invalid JPEG output"))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

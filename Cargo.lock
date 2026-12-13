@@ -777,6 +777,8 @@ dependencies = [
  "url",
  "windows-sys",
  "zip 8.6.0",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

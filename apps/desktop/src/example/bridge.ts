@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import type { Asset, Snapshot, Version, Wire } from './model'
 
@@ -22,4 +22,39 @@ export async function upload(file: File, key: string, image: boolean, version: V
   return invoke<Asset>('example_import', new Uint8Array(await file.arrayBuffer()), {
     headers: { version: JSON.stringify(version), key, image: String(image) },
   })
+}
+
+// Each selection owns a separate input and callback, so a cancelled,
+// superseded or unmounted picker cannot dispatch into a later selection.
+export function useFilePicker() {
+  const pending = useRef<HTMLInputElement | null>(null)
+  const cancelFilePicker = useCallback(() => {
+    const input = pending.current
+    pending.current = null
+    input?.remove()
+  }, [])
+  useEffect(() => cancelFilePicker, [cancelFilePicker])
+  function chooseFile(accept: string, onFile: (file: File) => void) {
+    cancelFilePicker()
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.hidden = true
+    input.accept = accept
+    pending.current = input
+    const finish = (file?: File) => {
+      if (pending.current !== input) return
+      cancelFilePicker()
+      if (file) onFile(file)
+    }
+    input.addEventListener('change', () => finish(input.files?.[0]), { once: true })
+    input.addEventListener('cancel', () => finish(), { once: true })
+    document.body.append(input)
+    try {
+      input.click()
+    } catch (e) {
+      finish()
+      throw e
+    }
+  }
+  return { chooseFile, cancelFilePicker }
 }

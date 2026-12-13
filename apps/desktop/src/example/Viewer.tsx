@@ -12,17 +12,30 @@ import {
   type Version,
 } from './model'
 
-function Picture({ token, version, alt, assetKey }: { token: number; version: Version; alt: string; assetKey: string }) {
+function Picture({ token, version, alt, assetKey, priority, onSettled }: {
+  token: number; version: Version; alt: string; assetKey: string
+  priority?: boolean; onSettled?: (loaded: boolean) => void
+}) {
   const ref = useRef<HTMLSpanElement>(null)
   const [src, setSrc] = useState('')
   const [error, setError] = useState('')
+  const loadNow = useRef<() => void>(() => {})
+  const settled = useRef(onSettled)
+  settled.current = onSettled
+  useLayoutEffect(() => {
+    if (error) settled.current?.(false)
+  }, [error])
   useEffect(() => {
     setError('')
     setSrc('')
     let url = '',
-      closed = false
-    const load = () =>
-      invoke<ArrayBuffer>('example_image', { token, version, key: assetKey })
+      closed = false,
+      started = false
+    const load = () => {
+      if (started || closed) return
+      started = true
+      observer.disconnect()
+      void invoke<ArrayBuffer>('example_image', { token, version, key: assetKey })
         .then((bytes) => {
           if (!closed) {
             url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
@@ -32,23 +45,33 @@ function Picture({ token, version, alt, assetKey }: { token: number; version: Ve
         .catch((e) => {
           if (!closed) setError(String(e))
         })
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
-          observer.disconnect()
-          void load()
-        }
+        if (entry.isIntersecting) load()
       },
       { rootMargin: '500px' },
     )
+    loadNow.current = load
     observer.observe(ref.current!)
     return () => {
       closed = true
+      loadNow.current = () => {}
       observer.disconnect()
       if (url) URL.revokeObjectURL(url)
     }
   }, [token, assetKey, version.session, version.revision])
-  return <span ref={ref}>{error ? <span role="alert">{error}</span> : src ? <img src={src} alt={alt} /> : alt}</span>
+  // A reading anchor may be outside the initial placeholder viewport.
+  useEffect(() => {
+    if (priority) loadNow.current()
+  }, [priority, token, assetKey, version.session, version.revision])
+  return (
+    <span ref={ref} data-example-picture>
+      {error ? <span role="alert">{error}</span> : src ? (
+        <img src={src} alt={alt} onLoad={() => settled.current?.(true)} onError={() => settled.current?.(false)} />
+      ) : alt}
+    </span>
+  )
 }
 
 function Text({ paragraph: p }: { paragraph: Paragraph }) {
@@ -109,6 +132,8 @@ export function BlockView({
   inline,
   editing,
   number,
+  priorityImage,
+  onImageSettled,
 }: {
   block: Block
   view: View
@@ -116,6 +141,8 @@ export function BlockView({
   editing?: boolean
   inline?: ReactNode
   number?: string
+  priorityImage?: string
+  onImageSettled?: (id: string, loaded: boolean) => void
 }) {
   const c = block.content,
     p = block.common,
@@ -157,7 +184,12 @@ export function BlockView({
             }
           >
             {file && (
-              <Picture key={file.token} token={file.token} assetKey={asset} version={view.version} alt={caption || asset} />
+              <Picture
+                key={file.token + ':' + asset + ':' + view.version.session + ':' + view.version.revision}
+                token={file.token} assetKey={asset} version={view.version} alt={caption || asset}
+                priority={priorityImage === block.id}
+                onSettled={(loaded) => onImageSettled?.(block.id, loaded)}
+              />
             )}
             <figcaption>{caption}</figcaption>
           </figure>
@@ -290,6 +322,7 @@ type Reading = {
   chapter?: string
   anchor: string
   offset: number
+  imageFraction?: number
   collapsed: string[]
   numbered: boolean
   toc: boolean
@@ -315,7 +348,37 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
-  const position = useRef({ anchor: reading.anchor, offset: reading.offset })
+  type Position = Pick<Reading, 'anchor' | 'offset' | 'imageFraction'>
+  const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, imageFraction: reading.imageFraction })
+  const [priorityImage, setPriorityImage] = useState(reading.anchor)
+  const pendingImage = useRef<Position | null>(null)
+  function cancelImageRestore() {
+    pendingImage.current = null
+    if (doc.current) doc.current.style.overflowAnchor = ''
+  }
+  function restorePosition(target: HTMLElement, saved: Position) {
+    const image = target.querySelector<HTMLImageElement>('img')
+    const viewport = doc.current!
+    if (image && saved.imageFraction !== undefined) {
+      const rect = image.getBoundingClientRect()
+      viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + saved.imageFraction * rect.height
+    } else {
+      scrollTo(target)
+      viewport.scrollTop += saved.offset + 6
+    }
+  }
+  function imageSettled(id: string, loaded: boolean) {
+    const saved = pendingImage.current
+    if (!saved || saved.anchor !== id) return
+    const target = nodes().find((n) => n.dataset.component === id)
+    cancelImageRestore()
+    if (target) {
+      if (loaded) restorePosition(target, saved)
+      else scrollTo(target)
+    }
+    navigationTop.current = doc.current!.scrollTop
+    remember()
+  }
   function selectChapter(id: string) {
     chapter.current = id
     setActive(id)
@@ -325,6 +388,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 6
   }
   function go(id: string) {
+    cancelImageRestore()
     const all = nodes()
     const index = all.findIndex((n) => n.dataset.component === id)
     if (index < 0) return
@@ -345,12 +409,21 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     }
   }
   function remember() {
+    // Do not publish the placeholder position while restoring an image.
+    if (pendingImage.current) {
+      if (Math.abs(doc.current!.scrollTop - (navigationTop.current ?? 0)) <= 0.5) return
+      cancelImageRestore()
+    }
     const top = doc.current!.getBoundingClientRect().top
     const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
     const current = above.at(-1)
+    const image = current?.querySelector<HTMLImageElement>(':scope > figure img')
+    const rect = image?.getBoundingClientRect()
     position.current = {
       anchor: current?.dataset.component ?? '',
       offset: current ? top - current.getBoundingClientRect().top : 0,
+      imageFraction: rect && rect.height > 0 && top >= rect.top && top < rect.bottom
+        ? (top - rect.top) / rect.height : undefined,
     }
     if (
       navigationTop.current === null ||
@@ -367,11 +440,23 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     persist()
   }
   useLayoutEffect(() => {
-    const { anchor, offset } = position.current
-    const target = nodes().find((n) => n.dataset.component === anchor)
+    cancelImageRestore()
+    const saved = position.current
+    const target = nodes().find((n) => n.dataset.component === saved.anchor)
     if (target) {
-      scrollTo(target)
-      doc.current!.scrollTop += offset + 6
+      const picture = target.querySelector(':scope > figure [data-example-picture]')
+      const image = picture?.querySelector('img')
+      if (picture && !picture.querySelector('[role="alert"]') && !image?.complete) {
+        // Preserve the actual anchor until its real layout is available.
+        pendingImage.current = saved
+        doc.current!.style.overflowAnchor = 'none'
+        setPriorityImage(saved.anchor)
+        scrollTo(target)
+        navigationTop.current = doc.current!.scrollTop
+        return
+      }
+      if (image?.complete && !image.naturalHeight) scrollTo(target)
+      else restorePosition(target, saved)
     }
     navigationTop.current = titles.some((h) => h.id === chapter.current) ? doc.current!.scrollTop : null
     remember()
@@ -396,6 +481,8 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
             block={block}
             view={view}
             number={numbered ? numberMap.get(block.id) : undefined}
+            priorityImage={priorityImage}
+            onImageSettled={imageSettled}
             inside={nested ? tree(nested) : undefined}
           />
         )
@@ -514,7 +601,15 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
               ))}
           </nav>
         )}
-        <div className="ex-document" ref={doc} onScroll={remember}>
+        <div
+          className="ex-document" ref={doc} onScroll={remember}
+          onWheel={cancelImageRestore} onTouchStart={cancelImageRestore}
+          onPointerDown={(e) => { if (e.target === doc.current) cancelImageRestore() }}
+          onKeyDown={(e) => {
+            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key))
+              cancelImageRestore()
+          }}
+        >
           <article>{tree(blocks)}</article>
         </div>
       </div>

@@ -6,6 +6,7 @@ import type { Change } from './Inspector'
 
 type Props = {
   running: boolean
+  chooseFile: (accept: string, onFile: (file: File) => void) => void
   executionReferences?: ExecutionReferences
   pendingExecutionReferences?: ExecutionReferences | null
   draft: Draft
@@ -17,10 +18,14 @@ type Props = {
   observeToken: (token: number) => void
 }
 export function Resources({
-  running, draft, change, version, insert, error, working, observeToken, executionReferences, pendingExecutionReferences,
+  running, chooseFile, draft, change, version, insert, error, working, observeToken, executionReferences, pendingExecutionReferences,
 }: Props) {
   const t = useText()
-  const [names, setNames] = useState<Record<string, string>>({})
+  // Name inputs belong to the displayed draft, not a key which can
+  // disappear and reappear through Undo, Redo or Cancel.
+  const [nameDraft, setNameDraft] = useState<{ draft: Draft; values: Record<string, string> }>({ draft, values: {} })
+  if (nameDraft.draft !== draft) setNameDraft({ draft, values: {} })
+  const names = nameDraft.draft === draft ? nameDraft.values : {}
   const entries = Object.entries(draft.files).map(([key, file]) => ({
     key, file, refs: references(draft, key, undefined, executionReferences),
     applied: file.binding == null ? [] : executionReferences?.[file.binding] ?? [],
@@ -45,18 +50,19 @@ export function Resources({
   }
   function picker(text: string, key?: string) {
     return (
-      <label className="ex-picker">
+      <button
+        className="ex-picker"
+        disabled={running && !!key && draft.files[key].binding != null}
+        onClick={() => {
+          try {
+            chooseFile('', (file) => void add(file, key))
+          } catch (e) {
+            error(e)
+          }
+        }}
+      >
         {text}
-        <input
-          type="file"
-          disabled={running && !!key && draft.files[key].binding != null}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) void add(file, key)
-            e.target.value = ''
-          }}
-        />
-      </label>
+      </button>
     )
   }
   async function clean() {
@@ -91,7 +97,7 @@ export function Resources({
             <input
               aria-label={t('name')}
               value={names[key] ?? key}
-              onChange={(e) => setNames({ ...names, [key]: e.target.value })}
+              onChange={(e) => setNameDraft({ draft, values: { ...names, [key]: e.target.value } })}
             />
             <button
               disabled={running && file.binding != null}
