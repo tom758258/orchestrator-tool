@@ -1106,8 +1106,15 @@ test('a decoded image above visible text compensates only its layout displacemen
   }
 })
 
-test('rich text alignment reflects current content after edits and external history restoration', async () => {
-  const right: Rich = { blocks: [{ type: 'paragraph', props: { alignment: 'right', spans: [{ text: 'Right' }] } }] }
+test.each(['paragraph', 'ordered-list'] as const)('rich text alignment in %s follows edits and external history restoration', async (kind) => {
+  const paragraph = { alignment: 'right', spans: [{ text: 'Right' }] }
+  const right: Rich = { blocks: [kind === 'paragraph'
+    ? { type: 'paragraph', props: paragraph }
+    : { type: 'ordered-list', props: { items: [paragraph] } }] }
+  const alignment = (rich: Rich) => {
+    const block = rich.blocks[0]
+    return block.type === 'paragraph' ? block.props.alignment : block.props.items[0].alignment
+  }
   const changed = vi.fn<(value: Rich) => void>()
   vi.stubGlobal('requestAnimationFrame', () => 0)
   const mounted = render(<RichEditor value={right} onChange={changed} />)
@@ -1115,7 +1122,7 @@ test('rich text alignment reflects current content after edits and external hist
   expect(select.value).toBe('right')
   fireEvent.change(select, { target: { value: 'center' } })
   expect(select.value).toBe('center')
-  expect(changed.mock.calls.at(-1)?.[0].blocks[0]).toMatchObject({ props: { alignment: 'center' } })
+  expect(alignment(changed.mock.calls.at(-1)![0])).toBe('center')
   const centered = changed.mock.calls.at(-1)![0]
   mounted.rerender(<RichEditor value={centered} onChange={changed} />)
   mounted.rerender(<RichEditor value={right} onChange={changed} />)
@@ -1126,5 +1133,5 @@ test('rich text alignment reflects current content after edits and external hist
   await waitFor(() => expect(select.value).toBe('right'))
   changed.mockClear()
   fireEvent.change(select, { target: { value: 'center' } })
-  expect(changed.mock.calls.at(-1)?.[0].blocks[0]).toMatchObject({ props: { alignment: 'center' } })
+  expect(alignment(changed.mock.calls.at(-1)![0])).toBe('center')
 })
