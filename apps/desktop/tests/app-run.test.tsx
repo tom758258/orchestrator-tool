@@ -1338,6 +1338,51 @@ test('Example file selection excludes concurrent Apply and exports the confirmed
   expect(screen.getByText(/Training \*/)).toBeTruthy()
 })
 
+test('a failed Serial file check preserves the active Example and Template until a successful replacement', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Save Example')
+  const before = app.current
+  const replacement = { ...structuredClone(state.currentDraft), name: 'Replacement' }
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let rejectCheck = true
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'load_workflow_template') return JSON.stringify(replacement)
+    if (command === 'check_serial_send_files') {
+      if (rejectCheck) throw Error('Serial file check failed')
+      return ['missing replacement.bin']
+    }
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'clear')
+      return { version: { session: 2, revision: before.version.revision + 1 }, draft: null, template: null, saved: true, warnings: [] }
+    return original(command, args)
+  })
+  vi.mocked(open).mockResolvedValue('replacement.json')
+  await app.clickAction('Open Template')
+  expect(screen.getByText(/Serial file check failed/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+  expect(app.current).toBe(before)
+  expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
+    change: expect.objectContaining({ action: 'clear' }),
+  }))
+  // Exporting the still-active Example must use the original Template, not the failed replacement.
+  await app.clickAction('Save Template')
+  const extract = vi.mocked(invoke).mock.calls.find(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract')
+  expect(extract).toBeTruthy()
+  expect(JSON.parse((extract![1] as { change: { template: string } }).change.template)).toMatchObject({
+    name: JSON.parse(before.template).name,
+    workflow: { steps: JSON.parse(before.template).workflow.steps },
+  })
+  rejectCheck = false
+  await app.clickAction('Open Template')
+  expect(screen.getByText(/missing replacement\.bin/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  expect(invoke).toHaveBeenCalledWith('example_change', expect.objectContaining({
+    version: before.version, change: { action: 'clear' },
+  }))
+  expect((await savedDraft()).name).toBe('Replacement')
+})
+
 test('Example save can retry as soon as the failure reaches the editor', async () => {
   const app = await mountSerialExample()
   await app.clickAction('Create Example')
@@ -1463,10 +1508,38 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   await finish(85)
   tab('Output')
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' }).checked).toBe(true)
-  vi.mocked(confirm).mockClear().mockResolvedValueOnce(false)
-  fireEvent.click(screen.getByLabelText('Save charts with template'))
+  const saveCharts = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' })
+  const addChart = () => screen.getByRole<HTMLButtonElement>('button', { name: '+ Add Chart' })
+  const removeChart = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Remove Chart 1' })
+  // Save Template owns the same transaction while its destination picker is pending.
+  const destination = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(destination.promise)
+  await click('Save Template')
+  expect(saveCharts().matches(':disabled')).toBe(true)
+  expect(addChart().matches(':disabled')).toBe(true)
+  expect(removeChart().matches(':disabled')).toBe(true)
+  await act(async () => destination.resolve(null))
+  expect(saveCharts().matches(':disabled')).toBe(false)
+  expect(addChart().matches(':disabled')).toBe(false)
+  expect(removeChart().matches(':disabled')).toBe(false)
+  expect(changes).toEqual(['open'])
+
+  // Keep the Chart warning pending during Save Example. Neither the persisted
+  // checkbox nor the chart list may be changed by another main-window action.
+  const warning = deferred<boolean>()
+  vi.mocked(confirm).mockClear().mockReturnValueOnce(warning.promise)
+  fireEvent.click(saveCharts())
   await click('Save Example')
   expect(confirm).toHaveBeenCalledTimes(1)
+  expect(saveCharts().matches(':disabled')).toBe(true)
+  expect(addChart().matches(':disabled')).toBe(true)
+  expect(removeChart().matches(':disabled')).toBe(true)
+  fireEvent.click(saveCharts())
+  fireEvent.click(removeChart())
+  await act(async () => warning.resolve(false))
+  expect(saveCharts().checked).toBe(false)
+  expect(saveCharts().matches(':disabled')).toBe(false)
+  expect(removeChart().matches(':disabled')).toBe(false)
   expect(changes).toEqual(['open'])
   fireEvent.click(screen.getByLabelText('Save charts with template'))
   await click('Remove Chart 1')
