@@ -742,11 +742,16 @@ mod tests {
         assert!(s.change(v, Change::Clear, &run, &runs).is_err());
         assert_eq!(s.version, v);
         run.clear();
-        let next = s.change(v, Change::Clear, &run, &runs).unwrap();
-        assert!(s.change(v, Change::Clear, &run, &runs).is_err());
+        let next = s
+            .change_recorded(v, Change::Clear, &run, &runs, "committed")
+            .unwrap();
+        assert!(
+            s.change_recorded(v, Change::Clear, &run, &runs, "stale")
+                .is_err()
+        );
         assert_ne!(v.session, next.version.session);
         let receipt = s.snapshot(true).unwrap().last_change.unwrap();
-        assert_eq!(receipt.request, "test");
+        assert_eq!(receipt.request, "committed");
         assert_eq!(receipt.action, "clear");
         assert_eq!(receipt.before, v);
         assert_eq!(receipt.after, next.version);
@@ -820,8 +825,14 @@ mod tests {
                 overwrite: false,
             },
         ] {
-            assert!(s.change(snapshot.version, change, &run, &runs).is_err());
+            assert!(
+                s.change_recorded(snapshot.version, change, &run, &runs, "failed")
+                    .is_err()
+            );
             assert_eq!(s.version, snapshot.version);
+            let receipt = s.snapshot(true).unwrap().last_change.unwrap();
+            assert_eq!(receipt.action, "create");
+            assert_eq!(receipt.after, snapshot.version);
             assert!(!s.saved);
             assert_eq!(std::fs::read(&path).unwrap(), original);
         }
