@@ -722,9 +722,15 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               draft={draft}
               version={version}
               insert={(k, i) => insertFile(k, i)}
-              change={change}
+              change={(fn, group) => {
+                if (same(version, current.current.version)) change(fn, group)
+              }}
               error={fail}
-              working={working}
+              working={(value) => {
+                if (!same(version, current.current.version) || (value && busyRef.current)) return false
+                working(value)
+                return true
+              }}
               observeToken={observeTokens}
             />
           ) : (

@@ -13,7 +13,7 @@ type Props = {
   version: Version
   insert: (key: string, image: boolean) => void
   error: (e: unknown) => void
-  working: (value: boolean) => void
+  working: (value: boolean) => boolean
   observeToken: (token: number) => void
 }
 export function Resources({
@@ -29,7 +29,7 @@ export function Resources({
   }))
   const unused = entries.filter((e) => !e.refs.length)
   async function add(file: File, replace?: string) {
-    working(true)
+    if (!working(true)) return
     try {
       const key = replace ?? fileKey(file.name, draft)
       const asset = await upload(file, key, isImage(key), version)
@@ -60,10 +60,22 @@ export function Resources({
     )
   }
   async function clean() {
-    if (await confirm(t('confirmClean')))
-      change((d) => {
-        for (const { key } of unused) if (!references(d, key, undefined, executionReferences).length) delete d.files[key]
-      })
+    // A pending confirmation owns the same draft transaction as an upload.
+    // Main-window flush, apply and close must not replace it before the reply.
+    if (!working(true)) return
+    try {
+      if (await confirm(t('confirmClean')))
+        change((d) => {
+          for (const { key, file } of unused) {
+            if (d.files[key]?.token === file.token && !references(d, key, undefined, executionReferences).length)
+              delete d.files[key]
+          }
+        })
+    } catch (e) {
+      error(e)
+    } finally {
+      working(false)
+    }
   }
   return (
     <div className="ex-resources">

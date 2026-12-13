@@ -5,7 +5,7 @@ import Editor from '../src/example/Editor'
 import Child from '../src/example/Child'
 import { I18nProvider, useI18n } from '../src/i18n/I18nProvider'
 import { emitTo } from '@tauri-apps/api/event'
-import { message } from '@tauri-apps/plugin-dialog'
+import { confirm, message } from '@tauri-apps/plugin-dialog'
 import { Viewer } from '../src/example/Viewer'
 import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
 import { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
@@ -313,6 +313,98 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
     b.content.type === 'file-attachment' && b.content.props.file === 'assets/1-data.bin',
   )).toBe(true)
 })
+test('pending resource cleanup blocks a session switch, releases on cancel or error and preserves other files', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const unusedKey = 'assets/unused.bin'
+  const keptKey = 'assets/keep.bin'
+  const executionKey = 'resources/send.bin'
+  draft.files = {
+    [unusedKey]: { token: 1, size: 3, binding: null },
+    [keptKey]: { token: 2, size: 3, binding: null },
+    [executionKey]: { token: 3, size: 3, binding: 3 },
+  }
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: keptKey })
+  draft.document.components.push(attachment)
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let current = initial
+  const submissions: { request: string; draft: Snapshot['draft'] }[] = []
+  let closed = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') submissions.push(args as (typeof submissions)[number])
+    if (command === 'example_close') closed = true
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('＋ Heading')
+  click('Resources')
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  const clean = () => click('Remove unused (1)')
+
+  // A main-window Load/New/Save uses this same flush handshake.
+  let answer!: (value: boolean) => void
+  vi.mocked(confirm).mockReturnValueOnce(new Promise<boolean>((resolve) => { answer = resolve }))
+  clean()
+  for (const name of ['Apply', 'Save Example', 'Cancel', 'Undo']) expect(disabled(name)).toBe(true)
+  await act(async () => handlers.get('example-flush')!({ payload: 'switch-during-clean' }))
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'switch-during-clean', version: initial.version, completed: false, reset: false },
+  }))
+  const preventDefault = vi.fn()
+  await act(async () => closeRequest.current!({ preventDefault }))
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(closed).toBe(false)
+  expect(submissions).toHaveLength(0)
+  // Run notifications must not unlock a pending resource confirmation.
+  await act(async () => handlers.get('example-running')!({ payload: true }))
+  await act(async () => handlers.get('example-running')!({ payload: false }))
+  expect(disabled('Apply')).toBe(true)
+  await act(async () => answer(false))
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(false)
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+
+  vi.mocked(confirm).mockRejectedValueOnce(Error('Confirmation failed'))
+  clean()
+  expect((await screen.findByRole('alert')).textContent).toContain('Confirmation failed')
+  expect(disabled('Apply')).toBe(false)
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+
+  vi.mocked(confirm).mockResolvedValueOnce(true)
+  clean()
+  await waitFor(() => expect(screen.queryByDisplayValue(unusedKey)).toBeNull())
+  expect(screen.getByDisplayValue(keptKey)).toBeTruthy()
+  expect(screen.getByDisplayValue(executionKey)).toBeTruthy()
+  click('Undo')
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+  click('Redo')
+  expect(screen.queryByDisplayValue(unusedKey)).toBeNull()
+
+  // The next flush succeeds and a different Example can reuse the same key.
+  await act(async () => handlers.get('example-flush')!({ payload: 'switch-after-clean' }))
+  expect(submissions).toHaveLength(1)
+  expect(submissions[0].request).toBe('switch-after-clean')
+  expect(submissions[0].draft!.files).toEqual({
+    [keptKey]: draft.files[keptKey],
+    [executionKey]: draft.files[executionKey],
+  })
+  current = snapshot()
+  current.version = { session: initial.version.session + 1, revision: initial.version.revision + 1 }
+  current.draft!.files[unusedKey] = { token: 9, size: 4, binding: null }
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'switch-after-clean', version: current.version, completed: true, reset: true },
+  }))
+  click('Resources')
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+  expect(disabled('Cancel')).toBe(true)
+  await act(async () => handlers.get('example-flush')!({ payload: 'verify-new-example' }))
+  expect(submissions[1]).toMatchObject({ request: 'verify-new-example', draft: null })
+})
+
 test('failed native close preserves redo and copied attachment for the next apply', async () => {
   const initial = snapshot()
   let submitted: Snapshot['draft'] = null
