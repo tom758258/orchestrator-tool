@@ -8,7 +8,7 @@ import { emitTo } from '@tauri-apps/api/event'
 import { confirm, message } from '@tauri-apps/plugin-dialog'
 import { Viewer } from '../src/example/Viewer'
 import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
-import { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
+import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 
 const rejectOnce = vi.hoisted(() => new Set<string>())
@@ -1063,4 +1063,68 @@ test('a stored image anchor waits for the picture and never overrides subsequent
     mounted.unmount()
     localStorage.removeItem(key)
   }
+})
+
+test('a decoded image above visible text compensates only its layout displacement', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), heading = make('heading')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  Object.assign(heading.content.props, { text: 'Destination' })
+  draft.document.components = [image, heading]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-1'
+  localStorage.removeItem(key)
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_image') return new ArrayBuffer(4)
+  })
+  const mounted = render(<Viewer view={{ draft, version: s.version }} />)
+  try {
+    const img = await screen.findByRole('img', { name: 'Tall image' })
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const target = screen.getByRole('heading', { name: 'Destination' }).closest<HTMLElement>('[data-component]')!
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 320, 854))
+    // Model browser geometry while the image is out of flow and after it expands.
+    vi.spyOn(target, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, (img.style.position === 'absolute' ? 100 : 1460) - viewport.scrollTop, 320, 36))
+    viewport.scrollTop = 20
+    fireEvent.scroll(viewport)
+    const before = target.getBoundingClientRect().top
+    fireEvent.load(img)
+    expect(target.getBoundingClientRect().top).toBeCloseTo(before)
+    expect(viewport.scrollTop).toBeCloseTo(1380)
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
+})
+
+test('rich text alignment reflects current content after edits and external history restoration', async () => {
+  const right: Rich = { blocks: [{ type: 'paragraph', props: { alignment: 'right', spans: [{ text: 'Right' }] } }] }
+  const changed = vi.fn<(value: Rich) => void>()
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const mounted = render(<RichEditor value={right} onChange={changed} />)
+  const select = await screen.findByLabelText<HTMLSelectElement>('Alignment')
+  expect(select.value).toBe('right')
+  fireEvent.change(select, { target: { value: 'center' } })
+  expect(select.value).toBe('center')
+  expect(changed.mock.calls.at(-1)?.[0].blocks[0]).toMatchObject({ props: { alignment: 'center' } })
+  const centered = changed.mock.calls.at(-1)![0]
+  mounted.rerender(<RichEditor value={centered} onChange={changed} />)
+  mounted.rerender(<RichEditor value={right} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('right'))
+  mounted.rerender(<RichEditor value={centered} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('center'))
+  mounted.rerender(<RichEditor value={right} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('right'))
+  changed.mockClear()
+  fireEvent.change(select, { target: { value: 'center' } })
+  expect(changed.mock.calls.at(-1)?.[0].blocks[0]).toMatchObject({ props: { alignment: 'center' } })
 })
