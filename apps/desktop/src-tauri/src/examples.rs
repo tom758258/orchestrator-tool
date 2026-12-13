@@ -134,11 +134,7 @@ impl Session {
                 .unwrap_or_default(),
             pending_execution_references: self.pending_execution_references.clone(),
             reference_sequence: self.reference_sequence,
-            last_change: if main {
-                self.last_change.clone()
-            } else {
-                None
-            },
+            last_change: if main { self.last_change.clone() } else { None },
             warnings: current
                 .map(|c| c.report.diagnostics.iter().map(err).collect())
                 .unwrap_or_default(),
