@@ -636,7 +636,9 @@ pub(super) async fn example_window(
                 _ => (),
             }
             if label == VIEWER && matches!(action.as_str(), "open" | "exists") {
-                return Ok(WindowReply::ViewerEpoch(VIEWER_EPOCH.load(Ordering::Acquire)));
+                return Ok(WindowReply::ViewerEpoch(
+                    VIEWER_EPOCH.load(Ordering::Acquire),
+                ));
             }
             return Ok(WindowReply::Exists(true));
         }
@@ -748,7 +750,10 @@ mod tests {
 
         let editor = s.editor.as_mut().unwrap();
         let history = editor.import("assets/undo.bin", b"draft", false).unwrap();
-        s.clipboard = Some(("history".into(), editor.copy_files(&[history.token]).unwrap()));
+        s.clipboard = Some((
+            "history".into(),
+            editor.copy_files(&[history.token]).unwrap(),
+        ));
         s.editor_closed();
         let editor = s.editor.as_mut().unwrap();
         assert!(editor.copy_files(&[history.token]).is_err());
