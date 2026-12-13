@@ -39,6 +39,8 @@ export function useExamples(
   const [connectionError, setConnectionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, show] = useState('')
+  const [recoveryError, setRecoveryError] = useState('')
+  const recovery = useRef<(() => void) | null>(null)
   type ViewerMode = 'dock' | 'float' | 'hidden'
   const [mode, setMode] = useState<ViewerMode>('hidden')
   const modeRef = useRef<ViewerMode>('hidden')
@@ -146,23 +148,42 @@ export function useExamples(
     if (paths.length && !(await confirm(t('import') + '\n\n' + paths.join('\n')))) throw cancelled
     return paths
   }
+  async function recoverChange(request: string, action: string, previous: Snapshot, failure: unknown) {
+    // A rejected reply may have followed a successful disk write or revision
+    // change. Keep the transaction locked until the authoritative receipt
+    // is known; retry only the read, never the original command.
+    for (;;) {
+      let recovered: Snapshot | undefined
+      let problem = t('stale')
+      try {
+        recovered = await getSnapshot()
+      } catch (e) {
+        problem = String(e)
+      }
+      if (recovered) {
+        const receipt = recovered.last_change
+        if (receipt?.request === request && receipt.action === action &&
+            same(receipt.before, previous.version) && same(receipt.after, recovered.version)) return recovered
+        if (same(recovered.version, previous.version)) throw failure
+      }
+      await new Promise<void>((resolve) => {
+        recovery.current = resolve
+        setRecoveryError(problem)
+      })
+    }
+  }
   async function change(action: string, fields: object = {}) {
     const previous = snapshot.current
+    const request = crypto.randomUUID()
     let next: Snapshot
     try {
       next = await invoke<Snapshot>('example_change', {
         version: previous.version,
         change: { action, ...fields },
+        request,
       })
     } catch (e) {
-      // A lost reply can follow an already committed replacement. Read the
-      // authoritative session before deciding whether to install the Template.
-      if (action !== 'replace-template') throw e
-      const recovered = await getSnapshot().catch(() => null)
-      if (!recovered || recovered.draft !== null ||
-          recovered.version.session !== previous.version.session + 1 ||
-          recovered.version.revision !== previous.version.revision + 1) throw e
-      next = recovered
+      next = await recoverChange(request, action, previous, e)
     }
     if (action === 'extract') return
     retired.current.clear()
@@ -547,6 +568,14 @@ export function useExamples(
       <>
         {connectionError && <p role="alert">
           {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+        </p>}
+        {recoveryError && <p role="alert">
+          {recoveryError} <button onClick={() => {
+            const resume = recovery.current
+            recovery.current = null
+            setRecoveryError('')
+            resume?.()
+          }}>{t('retry')}</button>
         </p>}
         {error && <p role="alert">{error}</p>}
         {!!state.warnings.length && (
