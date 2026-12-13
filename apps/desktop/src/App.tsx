@@ -1221,14 +1221,20 @@ function App() {
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
-      const path = await save({
+      const choose = () => save({
         filters: [{ name: t('app.jsonTemplate'), extensions: ['json'] }],
       })
+      if (examples.active) {
+        // The Example transaction installs any applied resource changes.
+        if (await examples.exportTemplate(choose)) setTemplateIoMessage(uiMessage("app.templateSaved"))
+        return
+      }
+      const path = await choose()
       if (!path) {
         setTemplateIoStatus('idle')
         return
       }
-      const canonicalJson = examples.active ? await examples.exportTemplate(path) : await invoke<string>('save_workflow_template', {
+      const canonicalJson = await invoke<string>('save_workflow_template', {
         path,
         templateJson: templateDraftJson(workflowDraft, chartPanels, saveChartsWithTemplate),
       })

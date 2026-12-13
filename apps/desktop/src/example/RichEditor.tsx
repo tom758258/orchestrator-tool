@@ -49,7 +49,7 @@ function fontPixels(value: unknown): number | undefined {
   if (typeof value !== 'string') return undefined
   const m = /^(\d+(?:\.\d+)?|\.\d+)(px|pt)$/i.exec(value.trim())
   if (!m) return undefined
-  const px = Math.round(Number(m[1]) * (m[2].toLowerCase() === 'pt' ? 4 / 3 : 1) * 100) / 100
+  const px = m[2].toLowerCase() === 'pt' ? Math.round(Number(m[1]) * 400 / 3) / 100 : Number(m[1])
   return px >= 0.01 && px <= 100_000 ? px : undefined
 }
 type PasteStyle = Font & { alignment?: string }
@@ -78,14 +78,20 @@ function flattenLists(root: HTMLElement) {
           continue
         }
         if (item.tagName !== 'LI') continue
-        let paragraph = document.createElement('p')
+        const alignment = (item as HTMLElement).style.textAlign
+        const newParagraph = () => {
+          const p = document.createElement('p')
+          p.style.textAlign = alignment
+          return p
+        }
+        let paragraph = newParagraph()
         let emitted = false
         function flush() {
           if (paragraph.textContent?.trim() || paragraph.querySelector('br')) {
             append(current.tagName, paragraph)
             emitted = true
           }
-          paragraph = document.createElement('p')
+          paragraph = newParagraph()
         }
         for (const child of [...item.childNodes]) {
           if (child instanceof HTMLElement && (child.tagName === 'UL' || child.tagName === 'OL')) {
@@ -140,7 +146,7 @@ export function sanitize(html: string) {
       style.script = css.verticalAlign === 'super' ? 'superscript' : 'subscript'
     if (['left', 'center', 'right', 'justify'].includes(css.textAlign)) style.alignment = css.textAlign
     node.removeAttribute('style')
-    if (node.tagName === 'P' && style.alignment) node.style.textAlign = style.alignment
+    if ((node.tagName === 'P' || node.tagName === 'LI') && style.alignment) node.style.textAlign = style.alignment
     if (node.tagName === 'A' && !validLink(node.getAttribute('href') ?? '')) node.removeAttribute('href')
     if (node.tagName === 'MARK' && style.highlight) {
       node.style.backgroundColor = style.highlight

@@ -1,5 +1,6 @@
 import { allWorkflowSteps } from '../workflow'
 import { useEffect, useRef, useState, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -33,6 +34,9 @@ export function useExamples(
 ) {
   const t = useText()
   const [state, set] = useState(empty)
+  const [ready, setReady] = useState(!('__TAURI_INTERNALS__' in window))
+  const [attempt, retry] = useState(0)
+  const [connectionError, setConnectionError] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, show] = useState('')
   type ViewerMode = 'dock' | 'float' | 'hidden'
@@ -99,6 +103,12 @@ export function useExamples(
   }
   const child = (label: string, action: string, epoch?: number) =>
     invoke<boolean>('example_window', { label, action, title: t(label), epoch })
+  const editorTitle = t(editor), viewerTitle = t(viewer)
+  useEffect(() => {
+    if (!state.draft || !('__TAURI_INTERNALS__' in window)) return
+    void child(editor, 'title').catch(fail)
+    void child(viewer, 'title').catch(fail)
+  }, [editorTitle, viewerTitle, !!state.draft])
   function display(next: ViewerMode) {
     modeRef.current = next
     setMode(next)
@@ -188,11 +198,14 @@ export function useExamples(
   }
   // Freeze the editor for main-window replacements and saves. A failed
   // replacement releases the editor with its exact pending draft intact.
-  async function transaction(task: (draft: Wire | null) => Promise<void>, submission?: Submission) {
+  async function transaction(
+    task: (draft: Wire | null, path: string) => Promise<void>,
+    { submission, choose }: { submission?: Submission; choose?: () => Promise<string | null> } = {},
+  ) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
     if (submission && !claim(submission)) return
-    if (lock.current || blocked()) {
+    if (!ready || lock.current || blocked()) {
       show(t('busy'))
       if (submission)
         await finish({ request, version: snapshot.current.version, message: t('busy'), completed: false, reset: false })
@@ -207,6 +220,10 @@ export function useExamples(
       completed = false
     const before = snapshot.current.version
     try {
+      // Own the session while the dialog is open. Cancel before asking
+      // the editor to apply or discard any pending work.
+      const path = choose ? await choose() : ''
+      if (path === null) throw cancelled
       const s = submission ?? (await flush(request))
       if (s && !same(s.version, snapshot.current.version)) throw Error(t('stale'))
       let draft = s?.draft ?? null
@@ -218,7 +235,7 @@ export function useExamples(
           reset = true
         } else if (result !== buttons.yes && result !== 'Yes') throw cancelled
       }
-      await task(draft)
+      await task(draft, path)
       completed = true
     } catch (e) {
       reset = false
@@ -236,12 +253,14 @@ export function useExamples(
         }
         if (!snapshot.current.draft) await child(editor, 'close').catch(fail)
       }
-      if (before.session || submission)
-        await finish({ request, version: after, message: reason, reset, completed })
-      if (after.revision !== before.revision) await emitTo(viewer, 'example-update', after).catch(fail)
+      // A completion enables immediate retry. Publish the new render
+      // (including App's workflow busy flag) before notifying the editor.
       activeRequest.current = null
       lock.current = false
-      setBusy(false)
+      flushSync(() => setBusy(false))
+      if (after.revision !== before.revision) void emitTo(viewer, 'example-update', after).catch(fail)
+      if (before.session || submission)
+        await finish({ request, version: after, message: reason, reset, completed })
     }
   }
   async function commit(draft: Wire | null, write: boolean) {
@@ -297,18 +316,18 @@ export function useExamples(
       await change('clear')
     })
   }
-  async function exportTemplate(path: string) {
-    let exported: string | null = null
-    await transaction(async (draft) => {
+  async function exportTemplate(choose: () => Promise<string | null>) {
+    let exported = false
+    await transaction(async (draft, path) => {
       // Honor the pending-draft decision before exporting execution files.
       // A standalone save alone does not publish teaching content.
       if (draft) await commit(draft, false)
       const template = draft ? snapshot.current.template! : current()
       await change('extract', { path, template, approved: await approved(template) })
-      markTemplate(template)
-      exported = template
-    })
-    return exported as string | null
+      markTemplate(draft ? canonical(JSON.parse(template)) : template)
+      exported = true
+    }, { choose })
+    return exported
   }
   async function create() {
     if (state.draft) {
@@ -327,12 +346,10 @@ export function useExamples(
     })
   }
   async function load() {
-    const path = await open({ ...filter, multiple: false })
-    if (!path) return
-    await transaction(async (draft) => {
+    await transaction(async (draft, path) => {
       await discard(draft)
       await change('open', { path })
-    })
+    }, { choose: () => open({ ...filter, multiple: false }) })
   }
   async function toggle() {
     await transitionViewer(modeRef.current === 'hidden' ? 'dock' : 'hidden')
@@ -367,13 +384,14 @@ export function useExamples(
           }).catch(fail)
         return
       }
-      void transaction((draft) => commit(draft, s.action === 'save'), s)
+      void transaction((draft) => commit(draft, s.action === 'save'), { submission: s })
     },
     viewer({ action, epoch }) {
       if (action === 'dock' || action === 'hide')
         void transitionViewer(action === 'dock' ? 'dock' : 'hidden', epoch).catch(fail)
     },
     async close() {
+      if (lock.current) return false
       if (!state.draft) return true
       let ok = false
       await transaction(async (draft) => {
@@ -387,6 +405,7 @@ export function useExamples(
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return
     let done = false
+    setConnectionError('')
     const regs = [
       listen<Submission>(
         'example-submit',
@@ -429,13 +448,14 @@ export function useExamples(
             display('dock')
           }
         }
+        if (!done) setReady(true)
       })
-      .catch(fail)
+      .catch((e) => { if (!done) setConnectionError(String(e)) })
     return () => {
       done = true
-      regs.forEach((p) => void p.then((off) => off()))
+      regs.forEach((p) => void p.then((off) => off()).catch(() => {}))
     }
-  }, [])
+  }, [attempt])
   const active = !!state.draft
   const dock =
     mode === 'dock' && applied ? (
@@ -475,17 +495,17 @@ export function useExamples(
         <div className="template-action-buttons">
           <button
             className="action-button"
-            disabled={busy || !workflow || (!active && disabled)}
+            disabled={!ready || busy || !workflow || (!active && disabled)}
             onClick={() => create().catch(fail)}
           >
             {t(active ? 'edit' : 'create')}
           </button>
-          <button className="action-button" disabled={busy || disabled || !workflow} onClick={() => load().catch(fail)}>
+          <button className="action-button" disabled={!ready || busy || disabled || !workflow} onClick={() => load().catch(fail)}>
             {t('load')}
           </button>
           <button
             className="action-button"
-            disabled={busy || disabled || !active}
+            disabled={!ready || busy || disabled || !active}
             onClick={() => transaction((d) => commit(d, true))}
           >
             {t('save')}
@@ -513,6 +533,9 @@ export function useExamples(
     templateDirty,
     status: (
       <>
+        {connectionError && <p role="alert">
+          {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+        </p>}
         {error && <p role="alert">{error}</p>}
         {!!state.warnings.length && (
           <details>

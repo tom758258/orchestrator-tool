@@ -84,7 +84,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const [error, setError] = useState('')
   const composing = useRef(false)
   const [busy, setBusy] = useState(false)
-  const busyRef = useRef(false)
+  const busyRef = useRef(true)
+  const [ready, setReady] = useState(false)
+  const [attempt, retry] = useState(0)
   const pendingSubmit = useRef<{ request: string; version: Version } | null>(null)
   function working(value: boolean) {
     busyRef.current = value
@@ -104,8 +106,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const applied = useMemo(() => JSON.stringify(unpack(snapshot.draft!)), [snapshot])
   const dirty = JSON.stringify(draft) !== applied
   const fail = (e: unknown) => setError(String(e))
-  const current = useRef({ draft, dirty, version, snapshot })
-  current.current = { draft, dirty, version, snapshot }
+  // Native events and delayed asset replies can precede the next render.
+  // Publish the applied revision before unlocking the editor.
+  const current = useRef(initial)
   const picker = useRef<HTMLInputElement>(null)
   const pending = useRef<{ image: boolean; target: Position } | null>(null)
 
@@ -129,7 +132,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const through = Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens)
     observed.current = { session: version.session, through }
     const id = setTimeout(() => {
-      if (!busyRef.current) void invoke('example_retain', { version, through, tokens: [...tokens] }).catch(fail)
+      if (busyRef.current || !same(version, current.current.version)) return
+      void invoke('example_retain', { version, through, tokens: [...tokens] }).catch((e) => {
+        // An earlier cleanup may arrive after a successful apply or save.
+        if (same(version, current.current.version)) fail(e)
+      })
     }, 300)
     return () => clearTimeout(id)
   }, [history, version, busy, assetReceipt])
@@ -138,7 +145,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const state = current.current
     if (busyRef.current || composing.current) return
     const draft = historyRef.current.current
-    const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.snapshot.draft!))
+    const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.draft!))
     pendingSubmit.current = { request, version: state.version }
     closeAfterApply.current = close
     working(true)
@@ -176,21 +183,30 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }, [busy])
   useEffect(() => {
     let closed = false
+    setError('')
+    let runSequence = 0
+    let active: boolean | undefined
+    let failed = false
+    function updateRun(value: boolean) {
+      if (closed || active === value) return
+      if (active !== undefined) setHistoryNow((h) => start(h.current))
+      active = value
+      setRunning(value)
+    }
+    async function refreshRun() {
+      const sequence = ++runSequence
+      const value = await invoke<boolean>('example_running')
+      if (sequence === runSequence) updateRun(value)
+    }
+    const recheck = () => void refreshRun().catch((e) => { if (!closed) fail(e) })
     const runListener = listen<boolean>(
       'example-running',
       (e) => {
-        if (closed) return
-        setRunning(e.payload)
-        setHistoryNow((h) => start(h.current))
+        ++runSequence
+        updateRun(e.payload)
       },
       { target: 'example-editor' },
     )
-    void runListener
-      .then(() => invoke<boolean>('example_running'))
-      .then((v) => {
-        if (!closed) setRunning(v)
-      })
-      .catch(fail)
     // Reference projections are metadata, never a replacement for the
     // current teaching draft or its applied revision.
     async function refreshReferences() {
@@ -208,7 +224,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         if (!closed) fail(e)
       }
     }
-    const referenceListener = listen<Version>('example-references', () => void refreshReferences(), {
+    const referenceListener = listen<Version>('example-references', () => {
+      if (closed) return
+      recheck()
+      void refreshReferences()
+    }, {
       target: 'example-editor',
     })
     const registrations = [
@@ -242,7 +262,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               setPreview(false)
             } else if (next.version.revision !== current.current.version.revision) {
               const applied = unpack(next.draft)
-              const previousApplied = unpack(current.current.snapshot.draft!)
+              const previousApplied = unpack(current.current.draft!)
               setHistoryNow((h) => acceptApplied(h, applied, previousApplied))
             }
             setSnapshot((old) =>
@@ -251,11 +271,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     reference_sequence: old.reference_sequence }
                 : next,
             )
+            current.current = next
             setError(payload.message ?? '')
-            if (closeAfterApply.current && payload.completed) {
-              current.current = { draft: unpack(next.draft), dirty: false, version: next.version, snapshot: next }
-              await closeEditor()
-            }
+            if (closeAfterApply.current && payload.completed) await closeEditor()
           } catch (e) {
             // If the snapshot could not be read, retry the same receipt.
             pendingSubmit.current = pending
@@ -271,45 +289,57 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       ),
       getCurrentWindow().onCloseRequested(async (e) => {
         e.preventDefault()
-        if (closed || busyRef.current || composing.current) return
-        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.snapshot.draft!))) {
-          const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
-          const result = await message(t('pending'), { buttons })
-          if (result === buttons.yes || result === 'Yes') {
-            await submit('apply', undefined, true)
-            return
+        if (closed) return
+        if (failed) return closeEditor()
+        if (busyRef.current || composing.current) return
+        working(true)
+        try {
+          if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.draft!))) {
+            const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
+            const result = await message(t('pending'), { buttons })
+            if (result === buttons.yes || result === 'Yes') {
+              working(false)
+              await submit('apply', undefined, true)
+              return
+            }
+            if (result !== buttons.no && result !== 'No') return
           }
-          if (result !== buttons.no && result !== 'No') return
+          await closeEditor()
+        } catch (e) {
+          fail(e)
+        } finally {
+          if (!pendingSubmit.current) working(false)
         }
-        await closeEditor()
       }),
     ]
-    // Register all handlers before taking the initial authoritative snapshot.
-    // Only replace a clean idle draft on a revision gap; never overwrite edits.
+    // No editable draft until the close guard and all submission handlers
+    // are installed. A retry always reads a fresh snapshot after subscribing.
     void Promise.all(registrations).then(async () => {
-      const next = await getSnapshot()
-      if (closed || !next.draft || busyRef.current || next.version.revision < current.current.version.revision) return
-      if (!same(current.current.version, next.version)) {
-        const previous = current.current.snapshot.draft!
-        if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(previous))) {
-          fail(t('stale'))
-          return
-        }
-        setHistoryNow(start(unpack(next.draft)))
-        select('')
-        setSnapshot(next)
-      } else {
-        await refreshReferences()
-      }
-    }).catch((e) => { if (!closed) fail(e) })
+      if (closed) return
+      window.addEventListener('focus', recheck)
+      const [next] = await Promise.all([getSnapshot(), refreshRun()])
+      if (closed) return
+      if (!next.draft || next.version.revision < current.current.version.revision) throw Error(t('stale'))
+      if (!same(current.current.version, next.version)) setHistoryNow(start(unpack(next.draft)))
+      setSnapshot((old) =>
+        same(old.version, next.version) && (old.reference_sequence ?? 0) > (next.reference_sequence ?? 0)
+          ? old : next,
+      )
+      current.current = next
+      working(false)
+      setReady(true)
+    }).catch((e) => {
+      failed = true
+      if (!closed) fail(e)
+    })
     return () => {
       closed = true
-      registrations.forEach((p) => void p.then((off) => off()))
+      window.removeEventListener('focus', recheck)
+      registrations.forEach((p) => void p.then((off) => off()).catch(() => {}))
     }
-  }, [])
+  }, [attempt])
   async function closeEditor() {
-    await invoke('example_retain', { version: current.current.version, through: null, tokens: [] }).catch(fail)
-    await invoke('example_clipboard', { version: current.current.version, tokens: [] }).catch(fail)
+    // Native cleanup follows Destroyed. A failed close keeps history usable.
     await invoke('example_close').catch(fail)
   }
   function update(next: History) {
@@ -571,6 +601,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       </>
     )
   }
+  if (!ready) return error ? (
+    <div className="ex-bar" role="alert">
+      {error} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+    </div>
+  ) : null
   return (
     <main
       className={'ex-editor' + (dragging ? ' dragging' : '')}

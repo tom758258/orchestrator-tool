@@ -78,6 +78,13 @@ pub(super) struct Snapshot {
     reference_sequence: u64,
 }
 impl Session {
+    fn editor_closed(&mut self) {
+        if let Some(editor) = &mut self.editor {
+            editor.retain(&[], u64::MAX);
+        }
+        self.clipboard = Clipboard::default();
+    }
+
     fn check(&self, v: Version) -> Result<(), String> {
         if v != self.version {
             return Err("Example changed. Reload the current revision.".into());
@@ -493,7 +500,12 @@ fn destroy_window(w: &WebviewWindow) -> Result<(), String> {
     });
     w.destroy().map_err(err)?;
     rx.recv_timeout(std::time::Duration::from_secs(5))
-        .map_err(err)
+        .map_err(err)?;
+    // Still under WINDOWS, before a replacement editor can acquire new files.
+    if w.label() == EDITOR {
+        w.state::<Sessions>().0.lock().map_err(err)?.editor_closed();
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -512,7 +524,9 @@ pub(super) async fn example_window(
         if let Some(w) = app.get_webview_window(&label) {
             match action.as_str() {
                 "close" => destroy_window(&w)?,
+                "title" => w.set_title(&title).map_err(err)?,
                 "open" => {
+                    w.set_title(&title).map_err(err)?;
                     w.show().map_err(err)?;
                     w.set_focus().map_err(err)?;
                 }
@@ -620,6 +634,15 @@ mod tests {
         assert!(s.file(current, token, VIEWER, Some(old_key)).is_err());
         assert!(s.file(current, token + 1, VIEWER, Some(key)).is_err());
         assert!(s.file(v, token, VIEWER, Some(key)).is_err());
+
+        let editor = s.editor.as_mut().unwrap();
+        let history = editor.import("assets/undo.bin", b"draft", false).unwrap();
+        s.clipboard = editor.copy_files(&[history.token]).unwrap();
+        s.editor_closed();
+        let editor = s.editor.as_mut().unwrap();
+        assert!(editor.copy_files(&[history.token]).is_err());
+        assert!(editor.copy_files(&[token]).is_ok());
+        assert!(editor.paste_files(&s.clipboard).unwrap().is_empty());
     }
 
     #[test]

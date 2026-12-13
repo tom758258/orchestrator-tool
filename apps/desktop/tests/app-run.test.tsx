@@ -17,12 +17,14 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   Channel: class { constructor(public onmessage: (event: unknown) => void) {} },
 }))
+const rejectListener = vi.hoisted(() => new Set<string>())
 const exampleEvents = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
 vi.mock('@tauri-apps/api/event', () => ({
   emitTo: vi.fn(async () => {}),
   listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+    if (rejectListener.delete(name)) throw Error('Registration failed')
     exampleEvents.set(name, handler)
-    return () => exampleEvents.delete(name)
+    return () => { if (exampleEvents.get(name) === handler) exampleEvents.delete(name) }
   },
 }))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
@@ -1206,7 +1208,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
   expect(runCalls()).toHaveLength(0)
 })
 
-test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
+async function mountSerialExample() {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   localStorage.removeItem('orchestrator-tool.theme')
   state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
@@ -1250,12 +1252,112 @@ test('Example applies do not mark changed execution resources as a saved standal
     }
     return current
   })
-  render(<App />)
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
   const clickAction = async (name: string) => {
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
+  async function apply(next: typeof wire, request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: current.version, action: 'apply', request, draft: next },
+    }))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
+  }
+  return {
+    clickAction, apply, file, wire,
+    get current() { return current },
+    pending(draft: typeof wire | null) {
+      editorExists = !!draft
+      pendingDraft = draft
+    },
+  }
+}
+
+test('Example main retries a failed listener before opening windows and updates both native titles', async () => {
+  rejectListener.add('example-submit')
+  const app = await mountSerialExample()
+  await screen.findByText(/Registration failed/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(true)
+  await app.clickAction('Retry')
+  await app.clickAction('Create Example')
+  await app.apply(app.wire, 'after-retry')
+  expect(app.current.version.revision).toBe(3)
+  await app.clickAction('Show Example')
+  await app.clickAction('Undock')
+  for (const [button, editor, viewer] of [
+    ['Switch language to 繁體中文', '範例編輯器', '範例閱讀器'],
+    ['切換語言為 English', 'Example editor', 'Example viewer'],
+  ]) {
+    vi.mocked(invoke).mockClear()
+    await app.clickAction(button)
+    for (const [label, title] of [['example-editor', editor], ['example-viewer', viewer]]) {
+      expect(invoke).toHaveBeenCalledWith('example_window', expect.objectContaining({ label, title, action: 'title' }))
+    }
+  }
+})
+
+test('Example file selection excludes concurrent Apply and exports the confirmed Send File revision', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Save Example')
+  const saved = app.current
+  const next = { ...app.wire, files: { 'resources/send.bin': { ...app.file, token: 2 } } }
+  app.pending(next)
+  async function whileChoosing(request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: saved.version, action: 'apply', request, draft: next },
+    }))
+    expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+      expect.objectContaining({ request, completed: false }))
+    expect(app.current).toBe(saved)
+  }
+  const load = deferred<string | null>()
+  vi.mocked(open).mockReturnValueOnce(load.promise)
+  await app.clickAction('Load Example')
+  await whileChoosing('during-load')
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await act(async () => load.resolve('other.example'))
+  expect(app.current).toBe(saved)
+  expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
+    change: expect.objectContaining({ action: 'open' }),
+  }))
+  const path = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(path.promise)
+  await app.clickAction('Save Template')
+  await whileChoosing('during-export')
+  vi.mocked(message).mockResolvedValueOnce('Apply')
+  await act(async () => path.resolve('new.json'))
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(2)
+  expect(app.current.saved).toBe(false)
+  expect(invoke).toHaveBeenCalledWith('example_change', {
+    version: app.current.version,
+    change: { action: 'extract', path: 'new.json', template: app.current.template, approved: [] },
+  })
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+})
+
+test('Example save can retry as soon as the failure reaches the editor', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  vi.mocked(save).mockRejectedValueOnce(Error('Write failed'))
+  const submit = (request: string) => exampleEvents.get('example-submit')!({
+    payload: { version: app.current.version, action: 'save', request, draft: null },
+  })
+  vi.mocked(emitTo).mockImplementation(async (_, event, data) => {
+    if (event === 'example-finish' && (data as { request: string }).request === 'first') submit('retry')
+  })
+  await act(async () => submit('first'))
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(app.current.saved).toBe(true)
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+    expect.objectContaining({ request: 'retry', completed: true }))
+})
+
+test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
+  const app = await mountSerialExample()
+  const { clickAction, apply, wire, file, pending } = app
   await clickAction('Create Example')
   await clickAction('Switch theme to Light')
   expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-theme', 'light')
@@ -1264,24 +1366,18 @@ test('Example applies do not mark changed execution resources as a saved standal
   await clickAction('Switch theme to System')
   await clickAction('Save Template')
   expect(screen.queryByText('Template *')).toBeNull()
-  async function apply(next: typeof wire, request: string) {
-    await act(async () => exampleEvents.get('example-submit')!({
-      payload: { version: current.version, action: 'apply', request, draft: next },
-    }))
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
-  }
-  const submittedVersion = current.version
+  const submittedVersion = app.current.version
   await apply({ ...wire, manifest: { ...wire.manifest, title: 'Teaching only' } }, 'teaching')
   const receipt = vi.mocked(emitTo).mock.calls.find(([, event, data]) =>
     event === 'example-finish' && (data as { request: string }).request === 'teaching')
-  expect(receipt?.[2]).toMatchObject({ version: current.version, completed: true })
+  expect(receipt?.[2]).toMatchObject({ version: app.current.version, completed: true })
   vi.mocked(emitTo).mockClear()
   await act(async () => exampleEvents.get('example-submit')!({
     payload: { version: submittedVersion, action: 'status', request: 'teaching', draft: null },
   }))
   expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish', receipt![2])
   expect(screen.queryByText('Template *')).toBeNull()
-  const changed = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
+  const changed = { ...app.current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
   await apply(changed, 'resource')
   expect(screen.getByText('Template *')).toBeTruthy()
   await clickAction('Save Example')
@@ -1290,8 +1386,7 @@ test('Example applies do not mark changed execution resources as a saved standal
   expect(screen.queryByText('Template *')).toBeNull()
   // A main-window standalone save must not silently bypass the Editor's
   // pending resource replacement or report success after cancellation.
-  editorExists = true
-  pendingDraft = { ...current.draft, files: { 'resources/send.bin': { ...file, token: 3 } } }
+  pending({ ...app.current.draft, files: { 'resources/send.bin': { ...file, token: 3 } } })
   const extracts = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
     command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract',
   )
@@ -1299,15 +1394,14 @@ test('Example applies do not mark changed execution resources as a saved standal
   vi.mocked(message).mockResolvedValueOnce('Cancel')
   await clickAction('Save Template')
   expect(extracts()).toHaveLength(before)
-  expect(current.draft.files['resources/send.bin'].token).toBe(2)
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(2)
   vi.mocked(message).mockResolvedValueOnce('Apply')
   await clickAction('Save Template')
   expect(extracts()).toHaveLength(before + 1)
-  expect(current.draft.files['resources/send.bin'].token).toBe(3)
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(3)
   expect(screen.queryByText('Template *')).toBeNull()
   expect(screen.getByText(/Teaching only \*/)).toBeTruthy()
-  editorExists = false
-  pendingDraft = null
+  pending(null)
   vi.mocked(emitTo).mockImplementation(async () => {})
   await clickAction('Show Example')
   await clickAction('Undock')

@@ -11,19 +11,22 @@ import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/exam
 import { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 
+const rejectOnce = vi.hoisted(() => new Set<string>())
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
 const closeRequest = vi.hoisted(() => ({ current: undefined as undefined | ((e: { preventDefault: () => void }) => Promise<void>) }))
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({
   emitTo: vi.fn(async () => {}),
   listen: async (name: string, fn: () => Promise<void>) => {
+    if (rejectOnce.delete(name)) throw Error('Registration failed')
     handlers.set(name, fn)
-    return () => handlers.delete(name)
+    return () => { if (handlers.get(name) === fn) handlers.delete(name) }
   },
 }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     onCloseRequested: async (handler: NonNullable<typeof closeRequest.current>) => {
+      if (rejectOnce.delete('close')) throw Error('Registration failed')
       closeRequest.current = handler
       return () => { if (closeRequest.current === handler) closeRequest.current = undefined }
     },
@@ -68,6 +71,7 @@ test('editor previews and applies a teaching draft, keeps history after apply an
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)
   click('＋ Heading')
   const heading = screen.getByLabelText<HTMLTextAreaElement>('Heading')
@@ -99,6 +103,72 @@ test('editor previews and applies a teaching draft, keeps history after apply an
   click('Cancel')
   expect(screen.getByRole('heading', { name: '開始操作' })).toBeTruthy()
 })
+test.each(['example-finish', 'close'])('editor waits for %s registration and retry restores draft protection', async (event) => {
+  const initial = snapshot()
+  rejectOnce.add(event)
+  const writes: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') {
+      const { action, request } = args as { action: string; request: string }
+      writes.push(action)
+      await handlers.get('example-finish')!({
+        payload: { request, version: initial.version, completed: false, reset: false },
+      })
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('alert')
+  expect(screen.queryByRole('button', { name: '＋ Heading' })).toBeNull()
+  click('Retry')
+  await screen.findByRole('button', { name: 'Apply' })
+  click('＋ Heading')
+  await act(async () => { click('Apply') })
+  await act(async () => handlers.get('example-flush')!({ payload: 'flush' }))
+  expect(writes).toEqual(['apply', 'flush'])
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  const preventDefault = vi.fn()
+  await act(async () => closeRequest.current!({ preventDefault }))
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(screen.getByLabelText('Heading')).toBeTruthy()
+  click('Undo')
+  expect(screen.queryByLabelText('Heading')).toBeNull()
+})
+
+test('late run reads and duplicate events preserve editing history, focus recovers a missed stop', async () => {
+  const initial = snapshot()
+  let resolve!: (active: boolean) => void
+  const delayed = new Promise<boolean>((done) => { resolve = done })
+  let first = true
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_running') {
+      if (first) { first = false; return delayed }
+      return false
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await waitFor(() => expect(first).toBe(false))
+  const running = () => act(async () => handlers.get('example-running')!({ payload: true }))
+  await running()
+  await act(async () => resolve(false))
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  expect(disabled('Apply')).toBe(true)
+  click('＋ Heading')
+  await running()
+  expect(disabled('Undo')).toBe(false)
+  await act(async () => { fireEvent.focus(window) })
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Undo')).toBe(true)
+  expect(screen.getByLabelText('Heading')).toBeTruthy()
+  click('＋ Spacer')
+  await act(async () => handlers.get('example-references')!({ payload: initial.version }))
+  expect(disabled('Undo')).toBe(false)
+})
+
 test('a lost completion can be recovered without reapplying or losing a rejected draft', async () => {
   const initial = snapshot()
   let current = initial
@@ -122,6 +192,7 @@ test('a lost completion can be recovered without reapplying or losing a rejected
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
   const refocus = () => act(async () => { fireEvent.focus(window) })
   click('＋ Heading')
@@ -224,6 +295,7 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   const file = new File(['abc'], 'data.bin')
   Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
   fireEvent.drop(container.querySelector('main')!, { dataTransfer: { files: [file] } })
@@ -241,6 +313,38 @@ test('a timed-out flush cannot release an outstanding resource upload', async ()
     b.content.type === 'file-attachment' && b.content.props.file === 'assets/1-data.bin',
   )).toBe(true)
 })
+test('failed native close preserves redo and copied attachment for the next apply', async () => {
+  const initial = snapshot()
+  let submitted: Snapshot['draft'] = null
+  let released = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: 4, size: 1, binding: null }
+    if (command === 'example_close') throw Error('Cannot close')
+    if (command === 'example_retain' || command === 'example_clipboard') {
+      const { tokens, through } = args as { tokens: number[]; through?: number | null }
+      if ((through == null || through >= 4) && !tokens.includes(4)) released = true
+    }
+    if (command === 'example_submit' && !released) submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const file = new File(['a'], 'a.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97]).buffer })
+  await act(async () => { fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [file] } }) })
+  await act(async () => { click('Copy') })
+  click('Undo')
+  await act(async () => closeRequest.current!({ preventDefault: () => {} }))
+  expect(screen.getByRole('alert').textContent).toContain('Cannot close')
+  click('Redo')
+  await act(async () => { click('Paste') })
+  click('Apply')
+  expect(submitted!.files['assets/1-a.bin'].token).toBe(4)
+  expect(unpack(submitted!).document.components.filter(b => b.content.type === 'file-attachment')).toHaveLength(2)
+})
+
 test('failed insertion releases an uploaded file without losing current or copied resources', async () => {
   const initial = snapshot(), draft = unpack(initial.draft!)
   initial.version = { session: 77, revision: 1 }
@@ -266,6 +370,7 @@ test('failed insertion releases an uploaded file without losing current or copie
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   click('Attachment')
   click('Copy')
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
@@ -366,6 +471,7 @@ test('pasting a copied attachment after rename submits one resource and a new co
   })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   click('Attachment')
   click('Copy')
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
@@ -463,6 +569,7 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
     if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
   })
   render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
   click('Image')
   click('Copy')
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
@@ -486,8 +593,24 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
 })
 
 
+test('editing adjacent text preserves a fractional font size', () => {
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: { alignment: 'left', spans: [
+    { text: 'Keep', style: { font_size: 16.875 } }, { text: 'next', style: {} },
+  ] } }] }
+  const editor = new TiptapEditor({ extensions: richExtensions(), content: toTip(rich) })
+  try {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    editor.commands.insertContent('!')
+    expect(fromTip(editor.getJSON()).blocks[0].props).toMatchObject({
+      spans: [{ text: 'Keep', style: { font_size: 16.875 } }, { text: 'next!' }],
+    })
+  } finally {
+    editor.destroy()
+  }
+})
+
 test('mixed pasted lists preserve order and kind in the editor and preview without permitting nested items', () => {
-  const html = '<ul><li><b>Parent</b><ol><li>First</li><li>Second</li></ol></li><li>Tail</li></ul>'
+  const html = '<ul><li><b>Parent</b><ol><li style="text-align:right">First</li><li><p style="text-align:right">Second</p></li></ol></li><li>Tail</li></ul>'
   const editor = new TiptapEditor({
     extensions: richExtensions(),
     content: '<p></p>',
@@ -507,6 +630,9 @@ test('mixed pasted lists preserve order and kind in the editor and preview witho
     ])
     expect(rich.blocks.find((block) => block.type === 'bullet-list')).toMatchObject({
       type: 'bullet-list', props: { items: [{ spans: [{ text: 'Parent', style: { bold: true } }] }] },
+    })
+    expect(rich.blocks.find((block) => block.type === 'ordered-list')).toMatchObject({
+      props: { items: [{ alignment: 'right' }, { alignment: 'right' }] },
     })
     expect(editor.view.dom.querySelector('li ul,li ol')).toBeNull()
     expect(fromTip(toTip(rich))).toEqual(rich)

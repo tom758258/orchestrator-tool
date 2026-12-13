@@ -1646,6 +1646,29 @@ fn editor_applies_only_valid_snapshots_and_preserves_all_components() {
         assert!(editor.revise(&template, replacement, &[]).is_err());
         assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
     }
+    // A tolerant decoder may still return pixels after losing the end of a file.
+    let image =
+        image::RgbImage::from_fn(96, 96, |x, y| image::Rgb([x as u8, y as u8, (x * y) as u8]));
+    for (key, format) in [
+        ("assets/new.jpg", image::ImageFormat::Jpeg),
+        ("assets/new.webp", image::ImageFormat::WebP),
+    ] {
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut encoded, format).unwrap();
+        let data = encoded.into_inner();
+        let valid = editor.import(key, &data, true).unwrap();
+        assert!(editor.preview(valid.token, key).is_ok());
+        for length in [data.len() / 2, data.len() - 2] {
+            let partial = &data[..length];
+            assert!(editor.import(key, partial, true).is_err(), "{key} {length}");
+            let file = editor.import(key, partial, false).unwrap();
+            let mut replacement = original.clone();
+            replacement.manifest.cover = Some(key.into());
+            replacement.files.insert(key.into(), file);
+            assert!(editor.revise(&template, replacement, &[]).is_err());
+            assert_eq!(editor.preview(pixel, "assets/pixel.png").unwrap(), preview);
+        }
+    }
     assert!(editor.import("assets/../escape", &bytes, false).is_err());
     let mut next = original.clone();
     next.manifest.title = "New title".into();

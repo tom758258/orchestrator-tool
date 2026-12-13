@@ -46,6 +46,35 @@ fn check_png(bytes: &[u8]) -> Result<()> {
     Err(invalid("Invalid or incomplete PNG ending"))
 }
 
+// Skip length-delimited metadata (which can contain a complete thumbnail)
+// and byte-stuffed scan data to find the outer JPEG end marker.
+fn check_jpeg(bytes: &[u8]) -> Result<()> {
+    let mut rest = &bytes[2..];
+    while let Some(offset) = rest.iter().position(|&b| b == 0xff) {
+        rest = &rest[offset..];
+        while let Some(tail) = rest.strip_prefix(&[0xff]) {
+            rest = tail;
+        }
+        let Some((&marker, tail)) = rest.split_first() else {
+            break;
+        };
+        rest = tail;
+        match marker {
+            0xd9 => return Ok(()),
+            0 | 1 | 0xd0..=0xd7 => continue,
+            _ => {
+                let [a, b, ..] = *rest else { break };
+                let size = u16::from_be_bytes([a, b]) as usize;
+                if size < 2 || size > rest.len() {
+                    break;
+                }
+                rest = &rest[size..];
+            }
+        }
+    }
+    Err(invalid("Incomplete JPEG"))
+}
+
 fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     let format = image::guess_format(bytes).map_err(invalid)?;
     if ImageFormat::from_path(key).ok() != Some(format)
@@ -60,8 +89,17 @@ fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     {
         return Err(invalid("Unsupported image or extension mismatch"));
     }
-    if format == ImageFormat::Png {
-        check_png(bytes)?;
+    match format {
+        ImageFormat::Png => check_png(bytes)?,
+        ImageFormat::Jpeg => check_jpeg(bytes)?,
+        ImageFormat::WebP => {
+            // The decoder can finish a frame before reading all of its RIFF data.
+            let size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+            if size > bytes.len() - 8 {
+                return Err(invalid("Incomplete WebP"));
+            }
+        }
+        _ => {}
     }
     let mut limits = Limits::default();
     limits.max_alloc = Some(128 * 1024 * 1024);
