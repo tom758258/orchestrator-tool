@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { EditorContent, useEditor, type JSONContent } from '@tiptap/react'
+import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Extension, Node as TiptapNode } from '@tiptap/core'
 import { TextStyle, Color, FontSize } from '@tiptap/extension-text-style'
@@ -331,6 +331,10 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
     last.current = json
     editor.commands.setContent(toTip(value), { emitUpdate: false })
   }, [value, editor])
+  const alignment = useEditorState({
+    editor,
+    selector: ({ editor: current }) => current?.state.selection.$from.parent.attrs.textAlign ?? 'left',
+  })
   if (!editor) return null
   const run = () => editor.chain().focus()
   return (
@@ -370,7 +374,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         <button onClick={() => run().toggleBulletList().run()}>{t('bullet')}</button>
         <button onClick={() => run().toggleOrderedList().run()}>{t('ordered')}</button>
         <small>{t('flatLists')}</small>
-        <select data-example-history aria-label={t('alignment')} onChange={(e) => run().setTextAlign(e.target.value).run()}>
+        <select data-example-history aria-label={t('alignment')} value={alignment ?? 'left'} onChange={(e) => run().setTextAlign(e.target.value).run()}>
           {['left', 'center', 'right', 'justify'].map((v) => (
             <option key={v} value={v}>
               {t(v)}
