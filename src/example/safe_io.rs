@@ -77,136 +77,6 @@ fn windows_directory_with_access(path: &Path, access: u32) -> Result<File> {
     Ok(file)
 }
 
-// A workspace is private to the account, not just located on a local drive.
-// Inspect the OS-provided ACL on a checked handle. Accept ordinary account,
-// SYSTEM and Administrators grants, and inherit-only CREATOR OWNER grants.
-// Fail closed on shared or unfamiliar ACLs rather than guessing effective rights.
-#[cfg(windows)]
-fn windows_private_workspace(path: &Path) -> Result<()> {
-    use std::{
-        mem::size_of,
-        os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
-        ptr::{self, null_mut},
-    };
-    use windows_sys::Win32::{
-        Foundation::LocalFree,
-        Security::{
-            ACCESS_ALLOWED_ACE, ACE_HEADER, ACL,
-            Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
-            DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetTokenInformation, INHERIT_ONLY_ACE,
-            IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
-            WinBuiltinAdministratorsSid, WinCreatorOwnerSid, WinLocalSystemSid,
-        },
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
-    };
-
-    struct Descriptor(*mut std::ffi::c_void);
-    impl Drop for Descriptor {
-        fn drop(&mut self) {
-            // SAFETY: GetSecurityInfo allocates this descriptor with LocalAlloc.
-            unsafe { LocalFree(self.0) };
-        }
-    }
-
-    let directory = windows_directory_with_access(path, 0x20081)?;
-    let mut token = null_mut();
-    // SAFETY: valid process pseudo-handle and writable token out parameter.
-    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    // SAFETY: successful OpenProcessToken returned an owned, closable handle.
-    let token = unsafe { OwnedHandle::from_raw_handle(token) };
-    let mut length = 0;
-    // SAFETY: zero-sized query obtains the required token information length.
-    unsafe { GetTokenInformation(token.as_raw_handle(), TokenUser, null_mut(), 0, &mut length) };
-    if length < size_of::<TOKEN_USER>() as u32 {
-        return Err(unsafe_path(path, "cannot read account identity"));
-    }
-    let mut user = vec![0usize; (length as usize).div_ceil(size_of::<usize>())];
-    // SAFETY: the aligned buffer has at least length writable bytes.
-    if unsafe {
-        GetTokenInformation(
-            token.as_raw_handle(),
-            TokenUser,
-            user.as_mut_ptr().cast(),
-            length,
-            &mut length,
-        )
-    } == 0
-    {
-        return Err(io::Error::last_os_error().into());
-    }
-    // SAFETY: successful TokenUser query initialized the structure and its SID.
-    let account = unsafe { (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-    let mut owner = null_mut();
-    let mut acl: *mut ACL = null_mut();
-    let mut descriptor = null_mut();
-    // SAFETY: the checked directory handle and out parameters are valid.
-    let status = unsafe {
-        GetSecurityInfo(
-            directory.as_raw_handle(),
-            SE_FILE_OBJECT,
-            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
-            &mut owner,
-            null_mut(),
-            &mut acl,
-            null_mut(),
-            &mut descriptor,
-        )
-    };
-    if status != 0 {
-        return Err(io::Error::from_raw_os_error(status as i32).into());
-    }
-    let _descriptor = Descriptor(descriptor);
-    let trusted = |sid: PSID| {
-        // SAFETY: SID pointers come from the live token or OS security descriptor.
-        !sid.is_null()
-            && unsafe {
-                EqualSid(account, sid) != 0
-                    || IsWellKnownSid(sid, WinLocalSystemSid) != 0
-                    || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0
-            }
-    };
-    if acl.is_null() || !trusted(owner) {
-        return Err(unsafe_path(
-            path,
-            "workspace must have a private account ACL",
-        ));
-    }
-    // SAFETY: the successful OS query returned a live ACL in the descriptor.
-    for index in 0..u32::from(unsafe { (*acl).AceCount }) {
-        let mut ace = null_mut();
-        // SAFETY: index is within the OS-provided ACL, and ace is writable.
-        if unsafe { GetAce(acl, index, &mut ace) } == 0 {
-            return Err(io::Error::last_os_error().into());
-        }
-        // SAFETY: GetAce returned a pointer to the ACE header in the live ACL.
-        let header = unsafe { &*ace.cast::<ACE_HEADER>() };
-        match header.AceType {
-            1 => {} // ACCESS_DENIED_ACE_TYPE grants no access.
-            0 if usize::from(header.AceSize) >= size_of::<ACCESS_ALLOWED_ACE>() => {
-                // SAFETY: an ordinary allow ACE contains its SID at SidStart.
-                let sid = unsafe {
-                    ptr::addr_of!((*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart)
-                        .cast_mut()
-                        .cast()
-                };
-                let creator_owner = u32::from(header.AceFlags) & INHERIT_ONLY_ACE != 0
-                    // SAFETY: sid points to the SID in the OS-provided ACE.
-                    && unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) != 0 };
-                if !trusted(sid) && !creator_owner {
-                    return Err(unsafe_path(
-                        path,
-                        "workspace ACL grants another account access",
-                    ));
-                }
-            }
-            _ => return Err(unsafe_path(path, "unsupported workspace ACL entry")),
-        }
-    }
-    Ok(())
-}
-
 // Rename the checked directory itself, without releasing its no-delete-share
 // handle or looking up its source pathname again.
 #[cfg(windows)]
@@ -385,6 +255,8 @@ impl Directory {
         self.ensure_current()
     }
 
+    // Windows workspaces inherit the per-user profile's permissions. Linux
+    // keeps its existing owner-only workspace and trusted publication checks.
     pub(super) fn ensure_private_workspace(&self) -> Result<()> {
         self.ensure_output_parent()?;
         #[cfg(target_os = "linux")]
@@ -401,8 +273,6 @@ impl Directory {
                 ));
             }
         }
-        #[cfg(windows)]
-        windows_private_workspace(&self.original)?;
         Ok(())
     }
 
@@ -509,8 +379,8 @@ impl Directory {
     }
 }
 
-// The caller must already own/check the parent. On Windows its trusted ACL
-// is inherited; workspace callers also verify the resulting account ACL.
+// The caller must already own/check the parent. On Windows permissions
+// are inherited from the chosen parent.
 pub(super) fn private_tempdir(parent: &Path, prefix: &str) -> Result<tempfile::TempDir> {
     let mut builder = tempfile::Builder::new();
     builder.prefix(prefix);

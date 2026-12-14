@@ -34,11 +34,11 @@ The standalone import API lists source paths before approval. The CLI requires
 new names under resources/, preserving byte content; identical source strings
 may share one file, different sources with the same basename never overwrite.
 Original files can be changed or deleted after import without changing the
-snapshot. Before opening any dependency, import rejects nonlocal Windows path
-prefixes (including UNC with forward or mixed slashes and device namespaces).
-Windows imports use ordinary absolute drive-qualified paths on known local
-volumes; a mapped network drive is not local. Unknown or unavailable drive
-types are also rejected before opening the resource.
+snapshot. Before opening any dependency, import rejects Windows UNC paths
+(including forward or mixed slashes) and device namespaces. Ordinary absolute
+drive-qualified import sources may be on local or mapped drives; normal file
+access and regular-file checks still apply. Only the copied local snapshot,
+not the original source path, is used for Worker execution.
 Source folder or archive inputs are copied into program-owned
 temporary workspaces, not reopened during validation/execution.
 
@@ -98,13 +98,14 @@ or other permission bits. Before creation or cleanup, the selected temporary
 directory hierarchy must be owned by the effective UID or root, with any shared
 writable directories sticky; the workspace root itself remains private.
 Trusted sticky /tmp and private temporary directories are supported.
-Windows checks the selected temporary directory before creating the workspace
-root, pins its non-reparse ancestors, and requires an account-private ACL on
-the temporary directory, root and newly created workspace before copying any
-content. Ordinary grants to the current account, SYSTEM, Administrators and
-inherit-only CREATOR OWNER are supported; shared or unfamiliar ACLs fail closed.
+Windows creates workspaces under the current user's
+`%LOCALAPPDATA%/orchestrator-tool-example-workspaces` directory on a local
+drive, using the profile's inherited Windows permissions. It checks and pins
+non-reparse directories without inspecting account ACLs or modifying system
+permissions. The old TEMP workspace root is not scanned or migrated.
+Use the normal user profile directory, not an untrusted shared directory.
 The root remains pinned while any workspace lease exists. Both platforms use
-the private workspace mechanism for archive scratch and Pack revalidation.
+the workspace mechanism for archive scratch and Pack revalidation.
 Abandoned workspace cleanup only considers recognized entries under
 the current private root with a valid owner marker and an obtainable exclusive
 process lock. Unknown or locked entries, other accounts' roots, and the legacy

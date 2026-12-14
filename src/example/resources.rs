@@ -300,13 +300,13 @@ fn resource_sources(wire: &mut Value) -> Result<Vec<String>> {
     Ok(sources.into_iter().collect())
 }
 
-// Reject nonlocal Windows prefixes before any file is opened. Windows also
-// parses forward- and mixed-slash UNC paths as absolute.
+// Import sources may use mapped drives, but not UNC or device namespaces.
+// Windows also parses forward- and mixed-slash UNC paths as absolute.
 pub(super) fn validate_import_path(source: &str) -> Result<()> {
     let path = Path::new(source);
-    let local = path.is_absolute() && !source.starts_with("\\\\");
+    let valid = path.is_absolute() && !source.starts_with("\\\\");
     #[cfg(windows)]
-    let local = local && {
+    let valid = valid && {
         use std::path::{Component, Prefix};
 
         if let Some(Component::Prefix(prefix)) = path.components().next() {
@@ -315,16 +315,16 @@ pub(super) fn validate_import_path(source: &str) -> Result<()> {
             false
         }
     };
-    if !local {
+    if !valid {
         return Err(resource_error(
             source,
-            "Send File requires a local absolute path",
+            "Send File import requires an ordinary absolute path",
         ));
     }
     Ok(())
 }
 
-/// Import approved local file dependencies into a new, caller-owned package
+/// Import approved file dependencies into a new, caller-owned package
 /// directory. A failed import removes only the newly created resources folder.
 pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Value> {
     let mut wire = template_wire(template_json)?;
@@ -334,8 +334,6 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     }
     for source in &sources {
         validate_import_path(source)?;
-        #[cfg(windows)]
-        require_local_drive(Path::new(source))?;
     }
     #[cfg(windows)]
     require_local_drive(root)?;
@@ -438,7 +436,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn drive_type_must_be_known_and_local() {
+    fn worker_drive_type_must_be_known_and_local() {
         let path = Path::new(r"Z:\data\command.bin");
         for kind in [2, 3, 5, 6] {
             assert!(check_local_drive_type(path, kind).is_ok(), "{kind}");
@@ -455,7 +453,11 @@ mod tests {
 
     #[test]
     fn import_requires_an_absolute_drive_prefix_before_io() {
-        for source in [r"C:\data\command.bin", "C:/data/command.bin"] {
+        for source in [
+            r"C:\data\command.bin",
+            "C:/data/command.bin",
+            r"Z:\data\command.bin",
+        ] {
             assert!(validate_import_path(source).is_ok(), "{source}");
         }
         // This check is pure: a regression must not attempt a network lookup.

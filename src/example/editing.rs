@@ -490,8 +490,6 @@ impl Editor {
         let mut index = 0;
         for path in approved {
             resources::validate_import_path(path)?;
-            #[cfg(windows)]
-            resources::require_local_drive(Path::new(path))?;
             // Generated files live directly under resources/. A folded key
             // can also be occupied by an implicit directory in the package.
             let key = loop {
