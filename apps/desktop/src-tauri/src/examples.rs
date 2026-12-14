@@ -1162,7 +1162,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(applied.reading_id, snapshot.reading_id);
-        let output = Editor::create("output", "Output", &template, &[]).unwrap();
+        let output = Editor::create("output", "Output", &template.to_string(), &[]).unwrap();
         let destination = output.current().lease().path().join("reader.example");
         let saved = s
             .change_recorded(
