@@ -1005,6 +1005,7 @@ fn main() {
         examples::example_import,
         examples::example_clipboard,
         examples::example_clipboard_image,
+        examples::example_clipboard_marker,
         examples::example_close,
         examples::example_running,
         examples::example_retain,

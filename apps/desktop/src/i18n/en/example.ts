@@ -47,6 +47,7 @@ export default {
   'example.duplicate': 'Duplicate',
   'example.copy': 'Copy',
   'example.paste': 'Paste',
+  'example.copyAgain': 'The clipboard no longer contains this component. Copy it again.',
   'example.delete': 'Delete',
   'example.saveAs': 'Save as',
   'example.confirmClean': 'Remove all unused files from this draft?',

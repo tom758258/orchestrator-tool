@@ -11,6 +11,7 @@ import Link from '@tiptap/extension-link'
 import DOMPurify from 'dompurify'
 import type { Font, Paragraph, Rich } from './model'
 import { useText } from './bridge'
+import { isClipboardMarker } from './clipboard'
 
 export function validLink(url: string) {
   return /^https?:\/\/[^/?#]/.test(url) && !/[\s\\\p{Cc}]/u.test(url) && URL.canParse(url)
@@ -306,25 +307,54 @@ export function richExtensions() {
       Superscript.extend({ excludes: 'superscript subscript' }),
   ]
 }
+function hasSanitizedText(html: string) {
+  if (!html) return false
+  const template = document.createElement('template')
+  template.innerHTML = sanitize(html)
+  return !!template.content.textContent?.trim() || !!template.content.querySelector('br')
+}
+export function hasPasteText(data: DataTransfer) {
+  return !!data.getData('text/plain') || hasSanitizedText(data.getData('text/html'))
+}
 export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich, separate?: boolean) => void }) {
   const t = useText()
   const [link, setLink] = useState('')
   const last = useRef(JSON.stringify(value))
   const fontPending = useRef(false)
   const fontCommit = useRef(false)
+  const plainFallback = useRef(false)
   const editor = useEditor({
     extensions: richExtensions(),
     content: toTip(value),
     editorProps: {
       transformPastedHTML: sanitize,
       handleDrop: () => true,
-      handlePaste: (_, event) => !!event.clipboardData?.files.length,
+      handlePaste: (view, event) => {
+        if (plainFallback.current) return false
+        const data = event.clipboardData
+        if (!data) return false
+        const plain = data.getData('text/plain')
+        const html = data.getData('text/html')
+        if (!data.files.length && !html && isClipboardMarker(plain)) return true
+        // If HTML has no safe text, retain an available plain representation.
+        // Use the existing ProseMirror text pipeline, not a second HTML parser.
+        if (plain && html && !hasSanitizedText(html)) {
+          plainFallback.current = true
+          try {
+            view.pasteText(plain, event)
+          } finally {
+            plainFallback.current = false
+          }
+          return true
+        }
+        return !!data.files.length && !hasPasteText(data)
+      },
       handleClick: (_, __, event) => !!(event.target as Element)?.closest('a'),
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor, transaction }) => {
       const rich = fromTip(editor.getJSON())
       last.current = JSON.stringify(rich)
-      onChange(rich, fontCommit.current)
+      onChange(rich, fontCommit.current || transaction.getMeta('paste') === true)
     },
   })
   useEffect(() => {

@@ -44,6 +44,8 @@ import {
 import { BlockView, Viewer } from './Viewer'
 import { Inspector, Inline, type Change } from './Inspector'
 import { Resources } from './Resources'
+import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from './clipboard'
+import { hasPasteText } from './RichEditor'
 
 function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
@@ -420,43 +422,53 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     Object.assign(b.content.props, image ? { asset: key } : { file: key })
     return insert(b, target, asset ? [key, asset] : undefined)
   }
-  async function importFile(file: File, image: boolean, target?: Position, name = file.name) {
+  async function importFile(file: File, image: boolean, target?: Position, name = file.name, fromPaste = false) {
     if (busyRef.current) return
-    working(true)
+    if (fromPaste) {
+      target ??= insertion()
+      preserveFocus()
+    }
+    working(true, fromPaste)
     try {
       const key = fileKey(name, draft)
       const asset = await upload(file, key, image, version)
       // Observe even if placement is rejected and no history entry is made.
       observeTokens(asset.token)
-      insertFile(key, image, asset, target)
+      if (fromPaste && !pasteContextCurrent()) return
+      if (insertFile(key, image, asset, target) && fromPaste) returnFocus.current = null
     } catch (e) {
       fail(e)
     } finally {
       working(false)
     }
   }
-  async function pasteMissingImage(allowComponent: boolean) {
+  function pasteContextCurrent() {
+    return authoring.current && same(version, current.current.version) && draft === historyRef.current.current
+  }
+  const clipboardMatches = (request: string) =>
+    invoke<boolean>('example_clipboard_marker', { version, request, write: false })
+  async function pasteMissingImage(allowComponent: boolean, probeMarker: boolean) {
     if (busyRef.current) return
     const target = insertion()
+    const source = copied
     preserveFocus()
     working(true, true)
     try {
-      // Some native WebViews omit in-memory image data from paste events.
-      // The native fallback is read-only, then uses the normal asset import.
+      // An empty WebView event is not proof of either a component or an image.
+      // Check the exact current OS marker before considering the PNG fallback.
+      if (probeMarker && source && await clipboardMatches(source.request)) {
+        if (allowComponent && pasteContextCurrent()) await pasteCopied(source, target)
+        return
+      }
+      if (!pasteContextCurrent()) return
       const bytes = await invoke<ArrayBuffer>('example_clipboard_image', { version })
-      if (!authoring.current || !same(version, current.current.version) || draft !== historyRef.current.current) return
+      if (!pasteContextCurrent()) return
       if (bytes?.byteLength) {
         const key = fileKey('clipboard.png', draft)
         const asset = await upload(new Uint8Array(bytes), key, true, version)
         observeTokens(asset.token)
-        if (!authoring.current || !same(version, current.current.version) || draft !== historyRef.current.current) return
+        if (!pasteContextCurrent()) return
         if (insertFile(key, true, asset, target)) returnFocus.current = null
-      } else if (allowComponent && copied) {
-        // This was a component paste, not an OS image. Keep its existing
-        // request identity and normal clipboard/history validation.
-        returnFocus.current = null
-        working(false)
-        await paste()
       }
     } catch (e) {
       fail(e)
@@ -519,6 +531,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     working(true, true)
     try {
       await invoke('example_clipboard', { version, request, tokens: Object.values(files).map((f) => f.token) })
+      if (!pasteContextCurrent()) return
+      if (!await invoke<boolean>('example_clipboard_marker', { version, request, write: true }))
+        throw Error(t('copyAgain'))
+      if (!pasteContextCurrent()) return
       copied = { block: b, session: version.session, request, files }
     } catch (e) {
       fail(e)
@@ -528,54 +544,68 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }
   async function paste() {
     if (!copied || busyRef.current) return
-    const { session, request, block: sourceBlock, files } = copied
-    const other = session !== version.session
-    const b = duplicate(sourceBlock)
+    const source = copied
     const target = insertion()
-    working(true)
+    preserveFocus()
+    working(true, true)
     try {
-      // A renamed attachment can share a token with an older copied image.
-      // If its current extension no longer represents that image, use a new
-      // token from the existing clipboard lease rather than aliasing a token.
-      const imageKeys = new Set(
-        flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : []),
-      )
-      const needsCopy = new Set(
-        Object.entries(files).filter(([key, file]) => {
-          const existing = assetKeyForToken(historyRef.current.current, file.token)
-          return !other && imageKeys.has(key) && existing !== undefined &&
-            imageExtension(existing) !== imageExtension(key)
-        }).map(([key]) => key),
-      )
-      const imported = other || needsCopy.size
-        ? await invoke<Record<string, Asset>>('example_clipboard', { version, request, tokens: null })
-        : null
-      if (imported) {
-        // The clipboard can return handles that this paste does not need.
-        // Include them in the next existing retain/cleanup transaction.
-        observeTokens(...Object.values(imported).map((file) => file.token))
+      if (!await clipboardMatches(source.request)) {
+        if (pasteContextCurrent()) fail(t('copyAgain'))
+        return
       }
-      const inserted = change((d) => {
-        const remap = new Map<string, string>()
-        for (const [key, file] of Object.entries(files)) {
-          const fresh = other || needsCopy.has(key)
-          const source = fresh ? imported?.[file.token] : file
-          if (!source || source.size !== file.size) throw Error(t('crossFile'))
-          remap.set(key, pasteAsset(d, key, source, fresh))
-        }
-        for (const {
-          block: { content: c },
-        } of flatten([b])) {
-          if (c.type === 'image') c.props.asset = remap.get(c.props.asset)!
-          if (c.type === 'file-attachment') c.props.file = remap.get(c.props.file)!
-        }
-        place(d, b, target)
-      })
-      if (inserted) focus(b.id)
+      await pasteCopied(source, target)
     } catch (e) {
       fail(e)
     } finally {
       working(false)
+    }
+  }
+  async function pasteCopied(sourceCopy: NonNullable<typeof copied>, target: Position) {
+    if (!pasteContextCurrent()) return
+    const { session, request, block: sourceBlock, files } = sourceCopy
+    const other = session !== version.session
+    const b = duplicate(sourceBlock)
+    // A renamed attachment can share a token with an older copied image.
+    // If its current extension no longer represents that image, use a new
+    // token from the existing clipboard lease rather than aliasing a token.
+    const imageKeys = new Set(
+      flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : []),
+    )
+    const needsCopy = new Set(
+      Object.entries(files).filter(([key, file]) => {
+        const existing = assetKeyForToken(historyRef.current.current, file.token)
+        return !other && imageKeys.has(key) && existing !== undefined &&
+          imageExtension(existing) !== imageExtension(key)
+      }).map(([key]) => key),
+    )
+    const imported = other || needsCopy.size
+      ? await invoke<Record<string, Asset>>('example_clipboard', { version, request, tokens: null })
+      : null
+    if (imported) {
+      // The clipboard can return handles that this paste does not need.
+      // Include them in the next existing retain/cleanup transaction.
+      observeTokens(...Object.values(imported).map((file) => file.token))
+    }
+    if (!pasteContextCurrent()) return
+    const inserted = change((d) => {
+      const remap = new Map<string, string>()
+      for (const [key, file] of Object.entries(files)) {
+        const fresh = other || needsCopy.has(key)
+        const source = fresh ? imported?.[file.token] : file
+        if (!source || source.size !== file.size) throw Error(t('crossFile'))
+        remap.set(key, pasteAsset(d, key, source, fresh))
+      }
+      for (const {
+        block: { content: c },
+      } of flatten([b])) {
+        if (c.type === 'image') c.props.asset = remap.get(c.props.asset)!
+        if (c.type === 'file-attachment') c.props.file = remap.get(c.props.file)!
+      }
+      place(d, b, target)
+    })
+    if (inserted) {
+      returnFocus.current = null
+      focus(b.id)
     }
   }
   function command(name: string) {
@@ -728,29 +758,34 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         }
       }}
       onPasteCapture={(e) => {
-        if (busyRef.current || preview || resources || composing.current || !componentTarget(e.target)) return
-        const typing = inputTarget(e.target)
-        // Native text and number fields keep their own clipboard behavior.
-        if (typing && !(e.target as Element).closest('[contenteditable=true]')) return
+        if (busyRef.current || preview || composing.current) return
         const data = e.clipboardData
+        const plain = data.getData('text/plain')
+        const html = data.getData('text/html')
+        const marker = !data.files.length && !html && isClipboardMarker(plain)
+        const typing = inputTarget(e.target)
+        const scope: PasteScope = resources || !componentTarget(e.target) ? 'native'
+          : typing ? ((e.target as Element).closest('[contenteditable=true]') ? 'rich' : 'native')
+            : 'component'
         const extensions: Record<string, string> = {
           'image/png': 'png', 'image/jpeg': 'jpg', 'image/bmp': 'bmp',
           'image/gif': 'gif', 'image/webp': 'webp',
         }
         const file = Array.from(data.files).find((f) => isImage(f.name) || extensions[f.type])
-        if (file) {
-          e.preventDefault()
-          e.stopPropagation()
+        const empty = !data.types.length && !plain && !html
+        const probe = !data.files.length && (empty || Array.from(data.types).some((type) => type.startsWith('image/')))
+        const intent = pasteIntent(scope, marker, scope === 'rich' && hasPasteText(data), !!file, probe)
+        if (intent === 'native') return
+        e.preventDefault()
+        e.stopPropagation()
+        if (intent === 'component') {
+          if (copied && plain === clipboardMarker(copied.request)) void paste()
+          else fail(t('copyAgain'))
+        } else if (intent === 'image' && file) {
           const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
-          void importFile(file, true, undefined, name)
-        } else if (!data.files.length && (!data.types.length || Array.from(data.types).some((type) => type.startsWith('image/')))) {
-          e.preventDefault()
-          e.stopPropagation()
-          void pasteMissingImage(!typing && !data.types.length)
-        } else if (!data.files.length && copied && !typing) {
-          e.preventDefault()
-          e.stopPropagation()
-          command('paste')
+          void importFile(file, true, undefined, name, true)
+        } else if (intent === 'probe') {
+          void pasteMissingImage(scope === 'component', empty)
         }
       }}
       onDragOver={(e) => e.preventDefault()}

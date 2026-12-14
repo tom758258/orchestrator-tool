@@ -47,6 +47,7 @@ export default {
   'example.duplicate': '建立副本',
   'example.copy': '複製',
   'example.paste': '貼上',
+  'example.copyAgain': '剪貼簿已不包含此元件，請重新複製。',
   'example.delete': '刪除',
   'example.saveAs': '另存',
   'example.confirmClean': '確定要從草稿移除全部未使用檔案嗎？',

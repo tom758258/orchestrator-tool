@@ -26,7 +26,7 @@ type ExecutionReferences = BTreeMap<u64, Vec<String>>;
 
 pub(super) fn allowed(label: &str, command: &str) -> bool {
     match label {
-        "main" => true,
+        "main" => command != "example_clipboard_marker",
         EDITOR | VIEWER => {
             matches!(
                 command,
@@ -37,6 +37,7 @@ pub(super) fn allowed(label: &str, command: &str) -> bool {
                     "example_running"
                         | "example_clipboard"
                         | "example_clipboard_image"
+                        | "example_clipboard_marker"
                         | "example_import"
                         | "example_retain"
                         | "example_submit"
@@ -511,6 +512,185 @@ pub(super) async fn example_clipboard(
     s.clipboard_files(request, tokens)
 }
 
+// A component copy replaces the system clipboard with only an opaque
+// request marker. Never return arbitrary OS text or serialize assets into it.
+fn component_marker(request: &str) -> Result<String, String> {
+    if request.len() != 36
+        || request.bytes().enumerate().any(|(i, b)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                b != b'-'
+            } else {
+                !b.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err("Invalid clipboard request".into());
+    }
+    Ok(format!("orchestrator-example-component:{request}"))
+}
+
+#[tauri::command]
+pub(super) async fn example_clipboard_marker(
+    window: WebviewWindow,
+    state: State<'_, Sessions>,
+    version: Version,
+    request: String,
+    write: bool,
+) -> Result<bool, String> {
+    if window.label() != EDITOR {
+        return Err("Clipboard marker unavailable in this window".into());
+    }
+    let marker = component_marker(&request)?;
+    let owns_request = |s: &Session| {
+        s.clipboard
+            .as_ref()
+            .is_some_and(|(owner, _)| owner == &request)
+    };
+    {
+        let s = state.0.lock().map_err(err)?;
+        s.check(version)?;
+        if !owns_request(&s) {
+            return if write {
+                Err("Copy the component again".into())
+            } else {
+                Ok(false)
+            };
+        }
+    }
+    let matched = native_clipboard_marker(window, marker, write).await?;
+    let s = state.0.lock().map_err(err)?;
+    s.check(version)?;
+    if !owns_request(&s) || (write && !matched) {
+        return Err("Copy the component again".into());
+    }
+    Ok(matched)
+}
+
+#[cfg(target_os = "linux")]
+async fn native_clipboard_marker(
+    window: WebviewWindow,
+    marker: String,
+    write: bool,
+) -> Result<bool, String> {
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    window
+        .app_handle()
+        .run_on_main_thread(move || {
+            let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+            if write {
+                clipboard.set_text(&marker);
+            }
+            let target = gtk::gdk::Atom::intern("UTF8_STRING");
+            clipboard.request_contents(&target, move |_, data| {
+                let matched =
+                    data.length() == marker.len() as i32 && data.data() == marker.as_bytes();
+                let _ = send.send(matched);
+            });
+        })
+        .map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        receive
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[cfg(windows)]
+async fn native_clipboard_marker(
+    window: WebviewWindow,
+    marker: String,
+    write: bool,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use windows_sys::Win32::{
+            Foundation::GlobalFree,
+            System::{
+                DataExchange::{
+                    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
+                    OpenClipboard, SetClipboardData,
+                },
+                Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock},
+                Ole::CF_UNICODETEXT,
+            },
+        };
+        let hwnd = window.hwnd().map_err(err)?.0;
+        let expected: Vec<u16> = marker.encode_utf16().chain(std::iter::once(0)).collect();
+        let size = std::mem::size_of_val(expected.as_slice());
+        let format = u32::from(CF_UNICODETEXT);
+        // Clipboard ownership and HGLOBAL lifetime stay on this thread.
+        if unsafe { OpenClipboard(hwnd) } == 0 {
+            return Err("Could not open the system clipboard".into());
+        }
+        struct OpenGuard;
+        impl Drop for OpenGuard {
+            fn drop(&mut self) {
+                unsafe { CloseClipboard() };
+            }
+        }
+        let _guard = OpenGuard;
+        if write {
+            let handle = unsafe { GlobalAlloc(GMEM_MOVEABLE, size) };
+            if handle.is_null() {
+                return Err("Could not allocate clipboard marker".into());
+            }
+            let data = unsafe { GlobalLock(handle) };
+            if data.is_null() {
+                unsafe { GlobalFree(handle) };
+                return Err("Could not lock clipboard marker".into());
+            }
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    expected.as_ptr(),
+                    data.cast::<u16>(),
+                    expected.len(),
+                );
+                GlobalUnlock(handle);
+            }
+            if unsafe { EmptyClipboard() } == 0
+                || unsafe { SetClipboardData(format, handle) }.is_null()
+            {
+                unsafe { GlobalFree(handle) };
+                return Err("Could not write clipboard marker".into());
+            }
+            // On success Windows owns the handle.
+            return Ok(true);
+        }
+        if unsafe { IsClipboardFormatAvailable(format) } == 0 {
+            return Ok(false);
+        }
+        let handle = unsafe { GetClipboardData(format) };
+        if handle.is_null() {
+            return Err("Could not read clipboard marker".into());
+        }
+        if unsafe { GlobalSize(handle) } < size {
+            return Ok(false);
+        }
+        let data = unsafe { GlobalLock(handle) };
+        if data.is_null() {
+            return Err("Could not lock clipboard marker".into());
+        }
+        // Only compare the bounded expected bytes, including the terminator.
+        // The system owns this handle and must not be freed here.
+        let matched =
+            unsafe { std::slice::from_raw_parts(data.cast::<u16>(), expected.len()) } == expected;
+        unsafe { GlobalUnlock(handle) };
+        Ok(matched)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+async fn native_clipboard_marker(
+    _window: WebviewWindow,
+    _marker: String,
+    _write: bool,
+) -> Result<bool, String> {
+    Err("System clipboard unavailable on this platform".into())
+}
+
 // WebKitGTK can omit in-memory image bytes from a native paste event.
 // Read only the PNG clipboard target on explicit Editor paste, without
 // decoding in GTK or granting Viewer/main access to the OS clipboard.
@@ -758,6 +938,9 @@ mod tests {
         }
         assert!(!allowed(VIEWER, "example_submit"));
         assert!(!allowed(VIEWER, "example_clipboard_image"));
+        assert!(!allowed(VIEWER, "example_clipboard_marker"));
+        assert!(!allowed("main", "example_clipboard_marker"));
+        assert!(allowed(EDITOR, "example_clipboard_marker"));
         assert!(allowed(EDITOR, "example_submit"));
         assert!(allowed(EDITOR, "example_clipboard_image"));
     }
@@ -813,6 +996,12 @@ mod tests {
 
     #[test]
     fn clipboard_requires_the_copy_request_even_when_session_tokens_repeat() {
+        let request = "6fd6bdbb-43c6-4a46-a4a7-d086cd834722";
+        assert_eq!(
+            component_marker(request).unwrap(),
+            format!("orchestrator-example-component:{request}")
+        );
+        assert!(component_marker("arbitrary external text").is_err());
         let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
         let template = template.to_string();
         let mut first = Editor::create("first", "First", &template, &[]).unwrap();

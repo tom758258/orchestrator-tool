@@ -10,6 +10,7 @@ import { Viewer } from '../src/example/Viewer'
 import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
 import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
+import { clipboardMarker } from '../src/example/clipboard'
 
 const rejectOnce = vi.hoisted(() => new Set<string>())
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
@@ -435,6 +436,7 @@ test('failed native close preserves redo and copied attachment for the next appl
   let submitted: Snapshot['draft'] = null
   let released = false
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_import') return { token: 4, size: 1, binding: null }
@@ -480,6 +482,7 @@ test('failed insertion releases an uploaded file without losing current or copie
   let token = 1
   let submitted: Snapshot['draft'] = null
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_import') return { token: ++token, size: 3, binding: null }
@@ -503,13 +506,13 @@ test('failed insertion releases an uploaded file without losing current or copie
     version: initial.version, through: 2, tokens: [1],
   }))
   for (let attempt = 0; attempt < 2; attempt++) {
-    click('Paste')
+    await act(async () => { click('Paste') })
     expect(screen.getByRole('alert')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Deepest container', current: true })).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
   }
   click('Attachment')
-  click('Paste')
+  await act(async () => { click('Paste') })
   expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(2)
   click('Undo')
   click('Attachment')
@@ -582,6 +585,7 @@ test('pasting a copied attachment after rename submits one resource and a new co
   initial.draft = { ...draft, document: JSON.stringify(draft.document) }
   let submitted: Snapshot['draft'] = null
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
@@ -605,7 +609,7 @@ test('pasting a copied attachment after rename submits one resource and a new co
   fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
   click('Rename')
   click('Resources')
-  click('Paste')
+  await act(async () => { click('Paste') })
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
   click('Undo')
   click('Redo')
@@ -639,6 +643,7 @@ test('an uncertain copy cannot paste a previous session attachment against the r
   let submitted: Snapshot['draft'] = null
   const pasteRequests: string[] = []
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return current
     if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
@@ -672,13 +677,13 @@ test('an uncertain copy cannot paste a previous session attachment against the r
   click('Copy')
   await screen.findByText(/Copy reply lost/)
   expect(owner).not.toBe(firstRequest)
-  click('Paste')
+  await act(async () => { click('Paste') })
   expect(pasteRequests).toEqual([])
   expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(1)
   failCopy = false
   click('Copy')
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
-  click('Paste')
+  await act(async () => { click('Paste') })
   click('Apply')
   await waitFor(() => expect(submitted).not.toBeNull())
   const result = unpack(submitted!)
@@ -698,6 +703,7 @@ test('component shortcuts respect Resources and Copy restores canvas focus after
   let copyReply = new Promise((resolve) => { resolveCopy = resolve })
   let submitted: Snapshot['draft'] = null
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_clipboard') return copyReply
@@ -715,7 +721,7 @@ test('component shortcuts respect Resources and Copy restores canvas focus after
     { key: 'Delete' }, { key: 'ArrowDown', altKey: true },
     { key: 'd', ctrlKey: true }, { key: 'c', ctrlKey: true },
   ]) fireEvent.keyDown(replace, key)
-  fireEvent.paste(replace, { clipboardData: { files: [], types: [] } })
+  fireEvent.paste(replace, { clipboardData: { files: [], types: [], getData: () => '' } })
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
   expect(screen.getByRole('button', { name: 'Replace' })).toBeTruthy()
@@ -738,7 +744,7 @@ test('component shortcuts respect Resources and Copy restores canvas focus after
   expect(document.activeElement).toBe(document.body)
   await act(async () => resolveCopy({}))
   expect(document.activeElement).toBe(wrapper)
-  fireEvent.paste(wrapper, { clipboardData: { files: [], types: [] } })
+  fireEvent.paste(wrapper, { clipboardData: { files: [], types: [], getData: () => '' } })
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
   copyReply = new Promise((resolve) => { resolveCopy = resolve })
   act(() => wrapper.focus())
@@ -824,6 +830,7 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
     if (command === 'example_running') return false
     if (command === 'example_snapshot') return initial
     if (command === 'example_clipboard' && (args as { tokens: number[] | null }).tokens === null)
@@ -840,7 +847,7 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
   fireEvent.change(screen.getByDisplayValue('assets/a.png'), { target: { value: 'assets/a.bin' } })
   click('Rename')
   click('Resources')
-  click('Paste')
+  await act(async () => { click('Paste') })
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
   click('Apply')
   await waitFor(() => expect(submitted).not.toBeNull())
@@ -939,7 +946,7 @@ test.each(['event', 'native'] as const)('image paste through %s data uses the or
   await screen.findByTitle('Font size')
   const target = container.querySelector<HTMLElement>('.tiptap')!
   act(() => target.focus())
-  const paste = (files: File[]) => fireEvent.paste(target, { clipboardData: { files, types: [] } })
+  const paste = (files: File[]) => fireEvent.paste(target, { clipboardData: { files, types: [], getData: () => '' } })
   // A native empty clipboard in a rich-text body cannot paste an old
   // internal component or create a phantom resource.
   paste([])
@@ -976,6 +983,124 @@ test.each(['event', 'native'] as const)('image paste through %s data uses the or
   expect(key).toMatch(/\.png$/)
   expect(result.document.components[1].content.props).toMatchObject({ asset: key })
   expect(result.files[key]).toEqual({ token: 1, size: 4, binding: null })
+})
+
+test.each(['rich-text', 'callout'] as const)('mixed image MIME preserves valid text in %s', async (kind) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const block = make(kind)
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: 'Teaching' }],
+  } }] }
+  Object.assign(block.content.props, kind === 'callout' ? { text: rich } : rich)
+  draft.document.components = [block]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard_image') return new ArrayBuffer(0)
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click(kind === 'callout' ? 'Callout' : 'Rich text')
+  await screen.findByTitle('Font size')
+  const target = container.querySelector<HTMLElement>('.tiptap')! as HTMLElement & { editor: TiptapEditor }
+  const selectAll = () => act(() => { target.editor.commands.setTextSelection({ from: 1, to: 9 }) })
+  const paste = (files: File[], html: string) => fireEvent.paste(target, { clipboardData: {
+    files, types: ['text/plain', 'text/html', 'image/png'],
+    getData: (type: string) => type === 'text/html' ? html : type === 'text/plain' ? '繁體中文' : '',
+  } })
+  selectAll()
+  paste([], '<p><strong>繁體中文</strong></p>')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  expect(target.querySelector('strong')?.textContent).toBe('繁體中文')
+  click('Undo')
+  await waitFor(() => expect(target.textContent).toBe('Teaching'))
+  selectAll()
+  paste([], '<img src="https://example.test/image.png">')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  click('Undo')
+  await waitFor(() => expect(target.textContent).toBe('Teaching'))
+  selectAll()
+  paste([new File(['image'], 'pasted.png', { type: 'image/png' })], '<p><strong>繁體中文</strong></p>')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'example_clipboard_image' || cmd === 'example_import')).toHaveLength(0)
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(1)
+  expect(result.files).toEqual({})
+  const props = result.document.components[0].content.props
+  expect(kind === 'callout' ? (props as { text: Rich }).text : props).toMatchObject({
+    blocks: [{ props: { spans: [{ text: '繁體中文', style: { bold: true } }] } }],
+  })
+})
+
+test('component copy replaces an old OS image and external copies invalidate it', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Original heading' })
+  draft.document.components = [heading]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  const png = new Uint8Array([137, 80, 78, 71])
+  let osMarker = ''
+  let osImage = png.buffer
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard') return {}
+    if (command === 'example_clipboard_marker') {
+      const { request, write } = args as { request: string; write: boolean }
+      if (write) {
+        osMarker = request
+        osImage = new ArrayBuffer(0)
+      }
+      return osMarker === request
+    }
+    if (command === 'example_clipboard_image') return osImage
+    if (command === 'example_import') return { token: 1, size: png.length, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Heading')
+  const wrapper = container.querySelector<HTMLElement>('#edit-' + heading.id)!
+  const emptyPaste = () => fireEvent.paste(wrapper, { clipboardData: { files: [], types: [], getData: () => '' } })
+  await act(async () => { fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true }) })
+  expect(osMarker).not.toBe('')
+  fireEvent.paste(wrapper, { clipboardData: {
+    files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? clipboardMarker(osMarker) : '',
+  } })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  click('Undo')
+  emptyPaste()
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  click('Undo')
+  osMarker = ''
+  osImage = png.buffer
+  emptyPaste()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy())
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  click('Undo')
+  await act(async () => { click('Paste') })
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  fireEvent.paste(wrapper, { clipboardData: {
+    files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? 'external text' : '',
+  } })
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components.map((b) => b.content.type)).toEqual(['heading', 'image'])
+  expect(Object.values(result.files)).toEqual([{ token: 1, size: png.length, binding: null }])
 })
 
 test('editing adjacent text preserves a fractional font size', () => {
