@@ -70,6 +70,7 @@ pub(super) struct Sessions(Mutex<Session>);
 #[derive(Default)]
 struct Session {
     version: Version,
+    reading_id: Option<String>,
     editor: Option<Editor>,
     clipboard: Option<(String, Clipboard)>,
     saved: bool,
@@ -80,6 +81,7 @@ struct Session {
 #[derive(Serialize)]
 pub(super) struct Snapshot {
     version: Version,
+    reading_id: Option<String>,
     draft: Option<Draft>,
     template: Option<String>,
     saved: bool,
@@ -134,6 +136,7 @@ impl Session {
         let current = self.editor.as_ref().map(Editor::current);
         Ok(Snapshot {
             version: self.version,
+            reading_id: self.reading_id.clone(),
             draft: self
                 .editor
                 .as_ref()
@@ -373,7 +376,8 @@ impl Session {
         self.pending_execution_references = None;
         self.reference_sequence = 0;
         if replace {
-            self.version.session += 1
+            self.version.session += 1;
+            self.reading_id = self.editor.as_ref().map(|_| request.to_owned());
         }
         self.version.revision += 1;
         self.record_change(request, action, v)
@@ -1111,6 +1115,8 @@ mod tests {
             )
             .unwrap();
         assert!(s.snapshot(false).unwrap().template.is_none());
+        assert_eq!(snapshot.reading_id.as_deref(), Some("test"));
+        assert_eq!(s.snapshot(false).unwrap().reading_id, snapshot.reading_id);
         let path = s
             .editor()
             .unwrap()
@@ -1131,11 +1137,60 @@ mod tests {
                     .is_err()
             );
             assert_eq!(s.version, snapshot.version);
+            assert_eq!(s.snapshot(false).unwrap().reading_id, snapshot.reading_id);
             let receipt = s.snapshot(true).unwrap().last_change.unwrap();
             assert_eq!(receipt.action, "create");
             assert_eq!(receipt.after, snapshot.version);
             assert!(!s.saved);
             assert_eq!(std::fs::read(&path).unwrap(), original);
         }
+
+        let mut draft = s.editor().unwrap().draft().unwrap();
+        draft.manifest.id = "renamed".into();
+        let applied = s
+            .change_recorded(
+                snapshot.version,
+                Change::Apply {
+                    template: template.to_string(),
+                    draft: Box::new(draft),
+                    retired: vec![],
+                    approved: vec![],
+                },
+                &run,
+                &runs,
+                "apply",
+            )
+            .unwrap();
+        assert_eq!(applied.reading_id, snapshot.reading_id);
+        let output = Editor::create("output", "Output", &template, &[]).unwrap();
+        let destination = output.current().lease().path().join("reader.example");
+        let saved = s
+            .change_recorded(
+                applied.version,
+                Change::Save {
+                    path: destination.clone(),
+                    overwrite: false,
+                },
+                &run,
+                &runs,
+                "save",
+            )
+            .unwrap();
+        assert_eq!(saved.reading_id, snapshot.reading_id);
+        let reopened = s
+            .change_recorded(
+                saved.version,
+                Change::Open { path: destination },
+                &run,
+                &runs,
+                "another-open",
+            )
+            .unwrap();
+        assert_eq!(reopened.reading_id.as_deref(), Some("another-open"));
+        assert_eq!(s.snapshot(false).unwrap().reading_id, reopened.reading_id);
+        let cleared = s
+            .change_recorded(reopened.version, Change::Clear, &run, &runs, "clear")
+            .unwrap();
+        assert!(cleared.reading_id.is_none());
     }
 }

@@ -1224,7 +1224,7 @@ async function mountSerialExample() {
   const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
     document: JSON.stringify({ version: 1, identities: [], components: [] }) }
   let current = {
-    version: { session: 1, revision: 1 }, draft: wire,
+    version: { session: 1, revision: 1 }, draft: wire, reading_id: crypto.randomUUID(),
     template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
   }
   let created = false
@@ -1319,6 +1319,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   const app = await mountSerialExample()
   await app.clickAction('Create Example')
   await app.clickAction('Show Example')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
   const original = vi.mocked(invoke).getMockImplementation()!
   let loseOpen = true
   let loseRead = false
@@ -1363,6 +1364,8 @@ test('reader reconciles lost native open and close replies without adopting a no
   expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
 
 test('Example file selection excludes concurrent Apply and exports the confirmed Send File revision', async () => {

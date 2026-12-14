@@ -15,8 +15,11 @@ export type Manifest = {
   cover?: string
 }
 export type Wire = { manifest: Manifest; document: string; files: Record<string, Asset> }
+// Reading state is window-session UI data, not part of the Example package.
+export const readingKey = (id?: string | null) => id ? 'example-reading-session-' + id : ''
 export type Snapshot = {
   version: Version
+  reading_id?: string | null
   draft: Wire | null
   template: string | null
   saved: boolean

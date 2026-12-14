@@ -204,16 +204,16 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
   const c = block.content
   const p = block.common ?? {}
   if (!kinds.includes(c.type as (typeof kinds)[number])) return <p>{t('retained')}</p>
-  const common = (field: keyof Common, v: unknown) =>
+  const common = (field: keyof Common, v: unknown, part?: string) =>
     change(
       (d) => {
         const b = find(d, block.id)
         b.common = { ...b.common, [field]: v }
       },
-      block.id + '-common-' + field,
+      block.id + '-common-' + field + (part ? ':' + part : ''),
     )
-  const prop = (field: string, v: unknown) =>
-    change((d) => Object.assign(find(d, block.id).content.props, { [field]: v }), block.id + '-' + field)
+  const prop = (field: string, v: unknown, part?: string) =>
+    change((d) => Object.assign(find(d, block.id).content.props, { [field]: v }), block.id + '-' + field + (part ? ':' + part : ''))
   const border = p.border ?? { color: '#94a3b8', width: 0, radius: 0 }
   return (
     <>
@@ -271,6 +271,7 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
                 prop(
                   'widths',
                   c.props.widths.map((w, j) => (i === j ? Number(e.target.value) : w)),
+                  String(i),
                 )
               }
             />
@@ -301,16 +302,16 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
           <details key={field}>
             <summary>{t(field)}</summary>
             {(['top', 'right', 'bottom', 'left'] as const).map((side) =>
-              number(side, edges[side], (v) => common(field, { ...edges, [side]: v ?? 0 })),
+              number(side, edges[side], (v) => common(field, { ...edges, [side]: v ?? 0 }, side)),
             )}
           </details>
         )
       })}
       <details>
         <summary>{t('border')}</summary>
-        {number('width', border.width, (v) => common('border', { ...border, width: v ?? 0 }))}
-        {number('radius', border.radius, (v) => common('border', { ...border, radius: v ?? 0 }))}
-        {input('color', border.color, (v) => common('border', { ...border, color: v }), undefined, 'color')}
+        {number('width', border.width, (v) => common('border', { ...border, width: v ?? 0 }, 'width'))}
+        {number('radius', border.radius, (v) => common('border', { ...border, radius: v ?? 0 }, 'radius'))}
+        {input('color', border.color, (v) => common('border', { ...border, color: v }, 'color'), undefined, 'color')}
         <button onClick={() => common('border', undefined)}>{t('reset')}</button>
       </details>
     </>

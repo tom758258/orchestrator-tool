@@ -11,6 +11,7 @@ import {
   type Paragraph,
   type Rich,
   type Version,
+  readingKey,
 } from './model'
 
 function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSettled }: {
@@ -77,7 +78,7 @@ function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSe
   return (
     <span ref={ref} data-example-picture>
       {error ? <span role="alert">{error}</span> : <>
-        {!decoded && alt}
+        {!decoded && <span data-example-search-exclude>{alt}</span>}
         {src && <img src={src} alt={alt}
           style={decoded ? undefined : { position: 'absolute', width: 0, height: 0, opacity: 0 }}
           onLoad={() => {
@@ -349,10 +350,10 @@ type Reading = {
   numbered: boolean
   toc: boolean
 }
-export function Viewer({ view, preview = false, tools }: { view: View; preview?: boolean; tools?: ReactNode }) {
+export function Viewer({ view, preview = false, tools, readingId }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null }) {
   const t = useText()
   const doc = useRef<HTMLDivElement>(null)
-  const key = preview ? '' : 'example-reading-' + view.version.session
+  const key = preview ? '' : readingKey(readingId)
   const [reading, set] = useState<Reading>(() => {
     try {
       const json = key && localStorage.getItem(key)

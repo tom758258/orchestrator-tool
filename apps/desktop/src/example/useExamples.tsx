@@ -8,7 +8,7 @@ import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { savedChartsToPanels, type ChartPanel } from '../chartPanels'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
 import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
-import { executionFingerprint, flatten, unpack, type Snapshot, type Wire } from './model'
+import { executionFingerprint, flatten, readingKey, unpack, type Snapshot, type Wire } from './model'
 import { Viewer } from './Viewer'
 import './example.css'
 
@@ -272,6 +272,7 @@ export function useExamples(
       reset = false,
       completed = false
     const before = snapshot.current.version
+    const previousReadingKey = readingKey(snapshot.current.reading_id)
     try {
       // Own the session while the dialog is open. Cancel before asking
       // the editor to apply or discard any pending work.
@@ -300,7 +301,7 @@ export function useExamples(
       const after = snapshot.current.version
       if (after.session !== before.session) {
         try {
-          localStorage.removeItem('example-reading-' + before.session)
+          if (previousReadingKey) localStorage.removeItem(previousReadingKey)
         } catch {
           /* Storage may be disabled. */
         }
@@ -514,6 +515,7 @@ export function useExamples(
       <aside className="ex-dock" style={{ width }}>
         <Viewer
           key={state.version.session}
+          readingId={state.reading_id}
           view={{ draft: applied, version: state.version }}
           tools={
             <>

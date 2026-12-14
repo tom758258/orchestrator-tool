@@ -36,6 +36,7 @@ vi.mock('@tauri-apps/api/window', () => ({
 vi.mock('@tauri-apps/plugin-dialog', () => ({ message: vi.fn(), confirm: vi.fn() }))
 const snapshot = (): Snapshot => ({
   version: { session: 1, revision: 1 },
+  reading_id: 'test-reading',
   saved: true,
   template: null,
   warnings: [],
@@ -530,31 +531,39 @@ test('failed insertion releases an uploaded file without losing current or copie
 })
 
 test('reader restores the selected search hit when moving to another window', () => {
-  localStorage.removeItem('example-reading-1')
+  localStorage.removeItem('example-reading-session-test-reading')
   const s = snapshot(), draft = unpack(s.draft!)
   const first = make('heading'), second = make('heading')
   Object.assign(first.content.props, { text: 'match one' })
   Object.assign(second.content.props, { text: 'match two' })
   draft.document.components = [first, second]
   const view = { draft, version: s.version }
-  const mounted = render(<Viewer view={view} />)
+  const mounted = render(<Viewer readingId={s.reading_id} view={view} />)
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'match' } })
   click('Search')
   click('Search')
   expect(screen.getByText('2 / 2')).toBeTruthy()
   mounted.unmount()
-  const restored = render(<Viewer view={view} />)
+  const restored = render(<Viewer readingId={s.reading_id} view={view} />)
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('match')
   expect(screen.getByText('2 / 2')).toBeTruthy()
   expect(screen.getByRole('heading', { name: 'match two' }).closest('[data-component]')?.classList.contains('ex-hit')).toBe(true)
   click('Search')
   expect(screen.getByText('1 / 2')).toBeTruthy()
-  restored.rerender(<Viewer view={{ draft: { ...draft, document: { ...draft.document, components: [second] } }, version: { ...s.version, revision: 2 } }} />)
+  restored.rerender(<Viewer readingId={s.reading_id} view={{ draft: { ...draft, document: { ...draft.document, components: [second] } }, version: { ...s.version, revision: 2 } }} />)
   expect(screen.getByText('0 / 1')).toBeTruthy()
   click('Search')
   expect(screen.getByText('1 / 1')).toBeTruthy()
   restored.unmount()
-  localStorage.removeItem('example-reading-1')
+  // A fresh application may reuse the numeric session and even the same
+  // manifest ID, but a different successful open owns a different key.
+  const otherId = 'another-reading'
+  localStorage.removeItem('example-reading-session-' + otherId)
+  const other = render(<Viewer readingId={otherId} view={view} />)
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('')
+  other.unmount()
+  localStorage.removeItem('example-reading-session-' + otherId)
+  localStorage.removeItem('example-reading-session-test-reading')
 })
 test('allowed pasted CSS becomes typed rich text, while unrelated styles cannot enter the editor', () => {
   const html = '<p style="text-align:right"><span style="color:rgb(17,51,68);font-size:12pt;background-color:#ffff00;font-weight:bold;font-style:italic;text-decoration:underline line-through;vertical-align:super;background-image:url(https://invalid.test/a.png)">繁體中文</span></p>'
@@ -746,6 +755,15 @@ test('component shortcuts respect Resources and Copy restores canvas focus after
   expect(document.activeElement).toBe(wrapper)
   fireEvent.paste(wrapper, { clipboardData: { files: [], types: [], getData: () => '' } })
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  keyboard('y')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2)
+  keyboard('z')
+  keyboard('y')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2)
   copyReply = new Promise((resolve) => { resolveCopy = resolve })
   act(() => wrapper.focus())
   fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true })
@@ -764,7 +782,7 @@ test('component shortcuts respect Resources and Copy restores canvas focus after
 })
 
 test('chapter buttons and contents preserve explicit selection when scrolling cannot move further', () => {
-  localStorage.removeItem('example-reading-1')
+  localStorage.removeItem('example-reading-session-test-reading')
   const s = snapshot(), draft = unpack(s.draft!)
   draft.document.components = ['One', 'Two', 'Three'].map((text) => {
     const heading = make('heading')
@@ -772,7 +790,7 @@ test('chapter buttons and contents preserve explicit selection when scrolling ca
     return heading
   })
   const view = { draft, version: s.version }
-  const mounted = render(<Viewer view={view} />)
+  const mounted = render(<Viewer readingId={s.reading_id} view={view} />)
   const toc = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
   const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
   // jsdom has no layout. Model a viewport whose scroll position is clamped.
@@ -789,14 +807,14 @@ test('chapter buttons and contents preserve explicit selection when scrolling ca
   click('Previous chapter')
   expect(toc('Two').getAttribute('aria-current')).toBe('true')
   mounted.unmount()
-  const restored = render(<Viewer view={view} />)
+  const restored = render(<Viewer readingId={s.reading_id} view={view} />)
   expect(toc('Two').getAttribute('aria-current')).toBe('true')
   const scroll = restored.container.querySelector<HTMLElement>('.ex-document')!
   scroll.scrollTop += 100
   fireEvent.scroll(scroll)
   expect(toc('Three').getAttribute('aria-current')).toBe('true')
   restored.unmount()
-  localStorage.removeItem('example-reading-1')
+  localStorage.removeItem('example-reading-session-test-reading')
 })
 
 test('image preview requests the renamed key even when the immutable token is unchanged', () => {
@@ -970,9 +988,17 @@ test.each(['event', 'native'] as const)('image paste through %s data uses the or
   const imports = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_import')
   expect(imports).toHaveLength(1)
   expect(imports[0][1]).toEqual(bytes)
-  click('Undo')
+  // Do not direct the event to a hand-picked image wrapper. The completed
+  // import must leave actual focus in the editor, even after unlocking.
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  keyboard('d')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(2)
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(1)
+  keyboard('z')
   expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
-  click('Redo')
+  keyboard('y')
   expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy()
   click('Apply')
   await waitFor(() => expect(submitted).not.toBeNull())
@@ -1095,12 +1121,74 @@ test('component copy replaces an old OS image and external copies invalidate it'
     files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? 'external text' : '',
   } })
   expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  expect(screen.getByRole('alert').textContent).toContain('Copy it again')
+  act(() => wrapper.focus())
+  await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'c', ctrlKey: true }) })
+  expect(screen.queryByRole('alert')).toBeNull()
   click('Redo')
   click('Apply')
   await waitFor(() => expect(submitted).not.toBeNull())
   const result = unpack(submitted!)
   expect(result.document.components.map((b) => b.content.type)).toEqual(['heading', 'image'])
   expect(Object.values(result.files)).toEqual([{ token: 1, size: png.length, binding: null }])
+})
+
+
+test('independent layout fields undo separately while one continuous field edit stays grouped', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const row = make('row')
+  Object.assign(row.content.props, { widths: [1, 1], children: [make('spacer'), make('spacer')] })
+  row.common = { margin: { top: 0, right: 0, bottom: 0, left: 0 }, padding: { top: 0, right: 0, bottom: 0, left: 0 },
+    border: { width: 0, radius: 0, color: '#94a3b8' } }
+  draft.document.components = [row]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  act(() => container.querySelector<HTMLElement>('#edit-' + row.id)!.focus())
+  const field = (label: string, root: HTMLElement = container) => within(root).getByLabelText<HTMLInputElement>(label, { exact: true })
+  const change = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } })
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  const check = (first: HTMLInputElement, second: HTMLInputElement, a: string, b: string) => {
+    const originalA = first.value, originalB = second.value
+    act(() => first.focus())
+    change(first, a)
+    act(() => second.focus())
+    change(second, b)
+    keyboard('z')
+    expect(first.value).toBe(a)
+    expect(second.value).toBe(originalB)
+    keyboard('z')
+    expect(first.value).toBe(originalA)
+    keyboard('y')
+    keyboard('y')
+    expect(first.value).toBe(a)
+    expect(second.value).toBe(b)
+  }
+  const first = field('Width ratio 1'), second = field('Width ratio 2')
+  check(first, second, '2', '3')
+  for (const name of ['Margin', 'Padding', 'Border']) {
+    const detail = Array.from(container.querySelectorAll('details')).find(el => el.querySelector('summary')?.textContent === name)!
+    act(() => { detail.open = true })
+    check(field(name === 'Border' ? 'Width' : 'Top', detail), field(name === 'Border' ? 'Radius' : 'Right', detail), '4', '5')
+  }
+  act(() => first.focus())
+  change(first, '6')
+  change(first, '67')
+  keyboard('z')
+  expect(first.value).toBe('2')
+  keyboard('y')
+  expect(first.value).toBe('67')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!).document.components[0]
+  expect(result.content.props).toMatchObject({ widths: [67, 3] })
+  expect(result.common).toMatchObject({ margin: { top: 4, right: 5 }, padding: { top: 4, right: 5 }, border: { width: 4, radius: 5 } })
 })
 
 test('editing adjacent text preserves a fractional font size', () => {
@@ -1166,7 +1254,7 @@ test('mixed pasted lists preserve order and kind in the editor and preview witho
 })
 
 test('detached reader recovers snapshots and Dock errors without losing the active reading state', async () => {
-  localStorage.removeItem('example-reading-1')
+  localStorage.removeItem('example-reading-session-test-reading')
   localStorage.setItem('orchestrator-tool.locale', 'en')
   localStorage.setItem('orchestrator-tool.theme', 'light')
   let mediaChanged: (() => void) | undefined
@@ -1240,7 +1328,7 @@ test('detached reader recovers snapshots and Dock errors without losing the acti
     expect(search.value).toBe('match')
   } finally {
     mounted.unmount()
-    localStorage.removeItem('example-reading-1')
+    localStorage.removeItem('example-reading-session-test-reading')
     localStorage.removeItem('orchestrator-tool.locale')
     localStorage.removeItem('orchestrator-tool.theme')
   }
@@ -1412,13 +1500,54 @@ test('superscript and subscript replace each other in the actual rich text schem
   }
 })
 
+
+test('image placeholders and errors do not change searchable document content', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), captioned = make('image')
+  Object.assign(image.content.props, { asset: 'assets/needle.png' })
+  Object.assign(captioned.content.props, { asset: 'assets/caption.png', caption: 'Teaching caption' })
+  draft.document.components = [image, captioned]
+  draft.files['assets/needle.png'] = { token: 1, size: 3, binding: null }
+  draft.files['assets/caption.png'] = { token: 2, size: 3, binding: null }
+  let resolveImage!: (value: ArrayBuffer) => void
+  const reply = new Promise<ArrayBuffer>(resolve => { resolveImage = resolve })
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_image') {
+      if ((args as { token: number }).token === 1) return reply
+      throw Error('temporary decode error')
+    }
+  })
+  render(<Viewer preview view={{ draft, version: s.version }} />)
+  const search = (query: string, result: string) => {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText(result, { exact: true })).toBeTruthy()
+  }
+  search('needle', '0')
+  search('Teaching caption', '1 / 1')
+  await screen.findByRole('alert')
+  search('temporary decode error', '0')
+  await act(async () => resolveImage(new ArrayBuffer(4)))
+  fireEvent.load(await screen.findByRole('img', { name: 'assets/needle.png' }))
+  search('needle', '0')
+  search('Teaching caption', '1 / 1')
+})
+
 test('a stored image anchor waits for the picture and never overrides subsequent navigation', async () => {
   const s = snapshot(), draft = unpack(s.draft!)
   const image = make('image')
   Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
   draft.document.components = [image]
   draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
-  const key = 'example-reading-1'
+  const key = 'example-reading-session-test-reading'
   localStorage.setItem(key, JSON.stringify({
     query: '', anchor: image.id, offset: 700, imageFraction: 0.5,
     collapsed: [], numbered: false, toc: true,
@@ -1430,7 +1559,7 @@ test('a stored image anchor waits for the picture and never overrides subsequent
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'example_image') return new ArrayBuffer(4)
   })
-  const mounted = render(<Viewer view={{ draft, version: s.version }} />)
+  const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} />)
   try {
     const img = await screen.findByRole('img', { name: 'Tall image' })
     expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/a.png' })
@@ -1445,7 +1574,7 @@ test('a stored image anchor waits for the picture and never overrides subsequent
     expect(viewport.scrollTop).toBeCloseTo(600)
     expect(JSON.parse(localStorage.getItem(key)!).imageFraction).toBeCloseTo(0.5)
 
-    mounted.rerender(<Viewer view={{ draft, version: { ...s.version, revision: 2 } }} />)
+    mounted.rerender(<Viewer readingId={s.reading_id} view={{ draft, version: { ...s.version, revision: 2 } }} />)
     const reloaded = await screen.findByRole('img', { name: 'Tall image' })
     fireEvent.wheel(viewport)
     viewport.scrollTop = 10
@@ -1465,7 +1594,7 @@ test.each(['above', 'both-sides', 'page-start', 'preview-start'] as const)('deco
   Object.assign(heading.content.props, { text: 'Destination' })
   draft.document.components = scenario === 'both-sides' ? [beforeImage, image, heading] : [image, heading]
   draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
-  const key = 'example-reading-1'
+  const key = 'example-reading-session-test-reading'
   localStorage.removeItem(key)
   vi.stubGlobal('IntersectionObserver', class {
     constructor(private callback: IntersectionObserverCallback) {}
@@ -1478,7 +1607,7 @@ test.each(['above', 'both-sides', 'page-start', 'preview-start'] as const)('deco
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'example_image') return new ArrayBuffer(4)
   })
-  const mounted = render(<Viewer view={{ draft, version: s.version }} preview={scenario === 'preview-start'} />)
+  const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} preview={scenario === 'preview-start'} />)
   try {
     const img = await screen.findByRole('img', { name: 'Tall image' })
     const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!

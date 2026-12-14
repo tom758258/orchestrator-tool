@@ -92,7 +92,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const [ready, setReady] = useState(false)
   const [attempt, retry] = useState(0)
   const pendingSubmit = useRef<{ request: string; version: Version } | null>(null)
-  const returnFocus = useRef<{ element: HTMLElement; version: Version } | null>(null)
+  const returnFocus = useRef<{
+    version: Version; origin: Element | null; element?: HTMLElement; id?: string; onlyIfLost?: boolean; inResources?: boolean
+  } | null>(null)
+  const [focusReceipt, requestFocus] = useState(0)
+  const canvas = useRef<HTMLDivElement>(null)
+  const editorRoot = useRef<HTMLElement>(null)
   function working(value: boolean, restoreFocus = false) {
     if (value && !restoreFocus) returnFocus.current = null
     busyRef.current = value
@@ -114,7 +119,15 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const view = { version, draft }
   const applied = useMemo(() => JSON.stringify(unpack(snapshot.draft!)), [snapshot])
   const dirty = JSON.stringify(draft) !== applied
-  const fail = (e: unknown) => setError(String(e))
+  const clipboardFailure = useRef<string | null>(null)
+  const fail = (e: unknown) => {
+    clipboardFailure.current = null
+    setError(String(e))
+  }
+  const failClipboard = (e: unknown) => {
+    clipboardFailure.current = String(e)
+    setError(String(e))
+  }
   // Native events and delayed asset replies can precede the next render.
   // Publish the applied revision before unlocking the editor.
   const current = useRef(initial)
@@ -123,23 +136,37 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const active = document.activeElement
     const element = active instanceof HTMLElement && active.closest('[role="menu"]')
       ? document.getElementById('edit-' + selected) : active
-    returnFocus.current = element instanceof HTMLElement && componentTarget(element)
-      ? { element, version } : null
+    returnFocus.current = {
+      element: element instanceof HTMLElement && active?.closest('.ex-editor') ? element : undefined,
+      origin: active,
+      version,
+    }
   }
-  // inert can move focus to BODY. Restore only after React has unlocked
-  // the same editor, and only if the user has not chosen another control.
+  // Resolve focus against the committed, unlocked DOM. An async import
+  // cannot focus an inert canvas, and a removed component cannot receive
+  // the next shortcut. Do not steal focus from a newly chosen control.
   useLayoutEffect(() => {
     const saved = returnFocus.current
     if (!saved) return
-    if (resources || preview || !same(version, saved.version)) {
+    if (resources !== !!saved.inResources || preview || !same(version, saved.version)) {
       returnFocus.current = null
       return
     }
     if (busy) return
     returnFocus.current = null
-    if (saved.element.isConnected && document.activeElement === document.body)
-      saved.element.focus({ preventScroll: true })
-  }, [busy, resources, preview, version])
+    const active = document.activeElement
+    const lost = active === document.body || !active?.isConnected ||
+      (active === saved.origin && active.matches(':disabled'))
+    if (saved.id === undefined) {
+      if (saved.element?.isConnected && lost)
+        saved.element.focus({ preventScroll: true })
+      return
+    }
+    if (!lost && (saved.onlyIfLost || active !== saved.origin)) return
+    const node = (saved.id ? document.getElementById('edit-' + saved.id) : null) ?? canvas.current ?? editorRoot.current
+    node?.focus({ preventScroll: true })
+    if (saved.id && !saved.onlyIfLost) node?.scrollIntoView?.({ block: 'nearest' })
+  }, [busy, resources, preview, version, focusReceipt])
   useEffect(() => cancelFilePicker(), [version.session, version.revision, resources, preview, cancelFilePicker])
 
   const observed = useRef({ session: version.session, through: 0 })
@@ -393,13 +420,25 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       return false
     }
   }
-  function focus(id: string) {
-    select(id)
-    requestAnimationFrame(() => {
-      const node = document.getElementById('edit-' + id)
-      node?.focus({ preventScroll: true })
-      node?.scrollIntoView({ block: 'nearest' })
-    })
+  function focus(id: string, onlyIfLost = false) {
+    if (!onlyIfLost) select(id)
+    returnFocus.current = {
+      id, version, origin: returnFocus.current ? returnFocus.current.origin : document.activeElement,
+      onlyIfLost, inResources: onlyIfLost && resources,
+    }
+    requestFocus(n => n + 1)
+  }
+  function stepHistory(redo: boolean) {
+    if (busyRef.current || preview || composing.current) return
+    const next = travel(historyRef.current, redo)
+    if (next === historyRef.current) return
+    const remaining = flatten(next.current.document.components)
+    const removed = !!selected && !remaining.some(({ block }) => block.id === selected)
+    const active = document.activeElement
+    if (removed) select('')
+    if (active === document.body || active?.closest('.ex-editor'))
+      focus(resources || removed ? '' : selected, true)
+    update(next)
   }
   function insertion(): Position {
     const kids = block && children(block)
@@ -424,18 +463,16 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }
   async function importFile(file: File, image: boolean, target?: Position, name = file.name, fromPaste = false) {
     if (busyRef.current) return
-    if (fromPaste) {
-      target ??= insertion()
-      preserveFocus()
-    }
-    working(true, fromPaste)
+    if (fromPaste) target ??= insertion()
+    preserveFocus()
+    working(true, true)
     try {
       const key = fileKey(name, draft)
       const asset = await upload(file, key, image, version)
       // Observe even if placement is rejected and no history entry is made.
       observeTokens(asset.token)
       if (fromPaste && !pasteContextCurrent()) return
-      if (insertFile(key, image, asset, target) && fromPaste) returnFocus.current = null
+      insertFile(key, image, asset, target)
     } catch (e) {
       fail(e)
     } finally {
@@ -468,7 +505,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         const asset = await upload(new Uint8Array(bytes), key, true, version)
         observeTokens(asset.token)
         if (!pasteContextCurrent()) return
-        if (insertFile(key, true, asset, target)) returnFocus.current = null
+        insertFile(key, true, asset, target)
       }
     } catch (e) {
       fail(e)
@@ -536,8 +573,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         throw Error(t('copyAgain'))
       if (!pasteContextCurrent()) return
       copied = { block: b, session: version.session, request, files }
+      const previous = clipboardFailure.current
+      clipboardFailure.current = null
+      setError(value => value === previous ? '' : value)
     } catch (e) {
-      fail(e)
+      failClipboard(e)
     } finally {
       working(false)
     }
@@ -550,12 +590,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     working(true, true)
     try {
       if (!await clipboardMatches(source.request)) {
-        if (pasteContextCurrent()) fail(t('copyAgain'))
+        if (pasteContextCurrent()) failClipboard(t('copyAgain'))
         return
       }
       await pasteCopied(source, target)
     } catch (e) {
-      fail(e)
+      failClipboard(e)
     } finally {
       working(false)
     }
@@ -603,10 +643,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       }
       place(d, b, target)
     })
-    if (inserted) {
-      returnFocus.current = null
-      focus(b.id)
-    }
+    if (inserted) focus(b.id)
   }
   function command(name: string) {
     setMenu(undefined)
@@ -720,6 +757,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   return (
     <main
       className={'ex-editor' + (dragging ? ' dragging' : '')}
+      ref={editorRoot}
+      tabIndex={-1}
       onClick={() => setMenu(undefined)}
       onCompositionStart={() => {
         if (!composing.current) setHistoryNow((h) => ({ ...h, group: undefined, time: undefined }))
@@ -727,6 +766,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       }}
       onCompositionEnd={() => {
         composing.current = false
+      }}
+      onBlurCapture={(e) => {
+        if (composing.current || !(e.target instanceof Element)) return
+        const field = e.target.closest('[data-example-history],[contenteditable=true]')
+        if (!field || (e.relatedTarget instanceof Node && field.contains(e.relatedTarget))) return
+        const h = historyRef.current
+        if (h.group !== undefined) setHistoryNow({ ...h, group: undefined, time: undefined })
       }}
       onKeyDown={(e) => {
         if (busyRef.current || preview || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return
@@ -736,7 +782,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         if (mod && (key === 'z' || key === 'y')) {
           if (typing && !(e.target as Element).closest('[contenteditable=true],[data-example-history]')) return
           e.preventDefault()
-          update(travel(historyRef.current, e.shiftKey || key === 'y'))
+          stepHistory(e.shiftKey || key === 'y')
           return
         }
         if (typing || resources || !componentTarget(e.target)) return
@@ -780,7 +826,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         e.stopPropagation()
         if (intent === 'component') {
           if (copied && plain === clipboardMarker(copied.request)) void paste()
-          else fail(t('copyAgain'))
+          else failClipboard(t('copyAgain'))
         } else if (intent === 'image' && file) {
           const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
           void importFile(file, true, undefined, name, true)
@@ -799,10 +845,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         <strong>
           {draft.manifest.title} {dirty ? '*' : ''}
         </strong>
-        <button disabled={busy || !history.past.length || preview} onClick={() => update(travel(historyRef.current, false))}>
+        <button disabled={busy || !history.past.length || preview} onClick={() => stepHistory(false)}>
           {t('undo')}
         </button>
-        <button disabled={busy || !history.future.length || preview} onClick={() => update(travel(historyRef.current, true))}>
+        <button disabled={busy || !history.future.length || preview} onClick={() => stepHistory(true)}>
           {t('redo')}
         </button>
         <button
@@ -878,7 +924,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                   </div>
                 ))}
               </aside>
-              <div className="ex-center">
+              <div className="ex-center" ref={canvas} tabIndex={-1}>
                 {controls}
                 <div className="ex-document" onClick={() => select('')}>
                   <article>

@@ -124,6 +124,7 @@ export default function Child({ editor }: { editor: boolean }) {
       ) : (
         <Viewer
           key={state.version.session}
+          readingId={state.reading_id}
           tools={<button onClick={() => void dock()}>{t('dock')}</button>}
           view={{ draft: unpack(state.draft), version: state.version }}
         />
