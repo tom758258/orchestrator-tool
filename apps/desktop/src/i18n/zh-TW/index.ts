@@ -11,6 +11,7 @@ import chartValidation from './chartValidation.ts'
 import collapsible from './collapsible.ts'
 import electronicload from './electronicload.ts'
 import executionMode from './executionMode.ts'
+import example from './example.ts'
 import failureDetails from './failureDetails.ts'
 import failurePresentation from './failurePresentation.ts'
 import inputOperator from './inputOperator.ts'
@@ -51,6 +52,7 @@ export default {
   ...collapsible,
   ...executionMode,
   ...electronicload,
+  ...example,
   ...failureDetails,
   ...failurePresentation,
   ...inputOperator,

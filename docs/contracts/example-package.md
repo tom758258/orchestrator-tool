@@ -2,9 +2,9 @@
 
 An Example combines a Template, teaching document, original teaching assets,
 and explicit Workflow execution dependencies. It is not a new execution engine,
-Run history, or record of actual instrument measurements. This initial wire
-version is for the Core/CLI implementation; Desktop Example editing, viewing,
-Library and HTML export are not exposed by these commands.
+Run history, or record of actual instrument measurements. Core, CLI and the
+[Desktop editor and reader](../desktop/guide/templates-and-settings.md) share
+this wire version.
 
 ## Namespace and contents
 

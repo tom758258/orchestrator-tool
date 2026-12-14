@@ -1,5 +1,6 @@
 //! Example packages, validation and owned resource snapshots.
 
+pub mod editing;
 mod package;
 mod resources;
 mod safe_io;
@@ -87,6 +88,8 @@ pub type Result<T> = std::result::Result<T, Diagnostic>;
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Report {
     pub diagnostics: Vec<Diagnostic>,
+    #[serde(skip)]
+    images: std::collections::BTreeSet<String>,
 }
 
 impl Report {
@@ -100,6 +103,7 @@ impl Report {
     pub fn from_error(error: Diagnostic) -> Self {
         Self {
             diagnostics: vec![error],
+            ..Self::default()
         }
     }
 }
@@ -284,6 +288,10 @@ impl Example {
     pub fn open(source: &Path, mode: Mode) -> Result<Self> {
         let workspace = Workspace::new()?;
         package::snapshot(source, &workspace.path())?;
+        Self::from_workspace(workspace, mode)
+    }
+
+    fn from_workspace(workspace: Workspace, mode: Mode) -> Result<Self> {
         let (manifest, document, template, report) = validate::validate(&workspace.path(), mode)?;
         Ok(Self {
             workspace,
@@ -353,6 +361,31 @@ pub fn init_from_template(
     source: Option<&Path>,
     import_resources: bool,
 ) -> Result<()> {
+    let mut bytes = Vec::new();
+    let text = if let Some(source) = source {
+        package::copy_bounded(
+            safe_io::open_regular(source)?,
+            &mut bytes,
+            MAX_JSON,
+            "template.json",
+        )?;
+        Some(
+            std::str::from_utf8(&bytes)
+                .map_err(|error| Diagnostic::error("json", "template.json", error))?,
+        )
+    } else {
+        None
+    };
+    let workspace = initialize(id, title, text, import_resources)?;
+    package::publish_directory(&workspace.path(), destination)
+}
+
+fn initialize(
+    id: &str,
+    title: &str,
+    source: Option<&str>,
+    import_resources: bool,
+) -> Result<Workspace> {
     let workspace = Workspace::new()?;
     let root = workspace.path();
     let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).to_rfc3339();
@@ -388,16 +421,7 @@ pub fn init_from_template(
             "steps": []
         }
     });
-    if let Some(source) = source {
-        let mut bytes = Vec::new();
-        package::copy_bounded(
-            safe_io::open_regular(source)?,
-            &mut bytes,
-            MAX_JSON,
-            "template.json",
-        )?;
-        let text = std::str::from_utf8(&bytes)
-            .map_err(|error| Diagnostic::error("json", "template.json", error))?;
+    if let Some(text) = source {
         let sources = template_resource_sources(text)?;
         if !sources.is_empty() && !import_resources {
             return Err(Diagnostic::error(
@@ -444,7 +468,7 @@ pub fn init_from_template(
     {
         return Err(error);
     }
-    package::publish_directory(&root, destination)
+    Ok(workspace)
 }
 
 #[cfg(test)]

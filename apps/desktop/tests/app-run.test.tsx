@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
+import { emitTo } from '@tauri-apps/api/event'
 import type { ComponentProps } from 'react'
+import type { Snapshot, Version } from '../src/example/model'
 import App from '../src/App'
 import { I18nProvider } from '../src/i18n/I18nProvider'
 import type ResultChart from '../src/ResultChart'
@@ -16,9 +18,21 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
   Channel: class { constructor(public onmessage: (event: unknown) => void) {} },
 }))
+const rejectListener = vi.hoisted(() => new Set<string>())
+const exampleEvents = vi.hoisted(() => new Map<string, (event: { payload: unknown }) => void>())
+vi.mock('@tauri-apps/api/event', () => ({
+  emitTo: vi.fn(async () => {}),
+  listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
+    if (rejectListener.delete(name)) throw Error('Registration failed')
+    exampleEvents.set(name, handler)
+    return () => { if (exampleEvents.get(name) === handler) exampleEvents.delete(name) }
+  },
+}))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.1.0' }))
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: async () => {} }) }))
-vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), open: vi.fn(), save: vi.fn() }))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ setTheme: async () => {}, onCloseRequested: async () => () => {} }),
+}))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn(), message: vi.fn(), open: vi.fn(), save: vi.fn() }))
 vi.mock('../src/chartPng', () => ({ chartPng: async () => new Uint8Array([137, 80, 78, 71]) }))
 vi.mock('echarts/core', () => ({ use: vi.fn(), init: () => ({ setOption: vi.fn(), resize: vi.fn(), dispose: vi.fn() }) }))
 // Chart rendering has its own tests; observe the run snapshot passed across this boundary.
@@ -1151,4 +1165,571 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
   })
   fireEvent.change(foreground.getByRole('combobox', { name: 'Export format' }), { target: { value: 'csv' } })
   expect(foreground.getByText('Export all Output Pages as separate CSV files. Choose a destination folder.')).toBeTruthy()
+})
+
+test('Example creation requires approval and a failed replacement leaves the current package available for retry', async () => {
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  const changes: string[] = []
+  let committed: unknown
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot' && committed) return committed
+    if (command === 'example_dependencies') return ['source.bin']
+    if (command === 'example_window') return false
+    if (command !== 'example_change') return existing(command, args)
+    const { change } = args as { change: { action: string; template: string; approved: string[] } }
+    changes.push(change.action)
+    if (change.action === 'open') throw new Error('Invalid Example')
+    if (change.action === 'create') {
+      expect(change.approved).toEqual(['source.bin'])
+      expect(JSON.parse(change.template).workflow).toEqual(state.currentDraft.workflow)
+    }
+    committed = {
+      version: { session: 1, revision: changes.length },
+      draft: {
+        manifest: { title: 'Training', id: 'training' },
+        document: JSON.stringify({ version: 1, components: [], identities: [] }), files: {},
+      },
+      saved: change.action === 'save', warnings: [], template: change.template,
+    }
+    return committed
+  })
+  await mount()
+  const action = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  await action('Create Example')
+  expect(changes).toEqual([])
+  await action('Create Example')
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  vi.mocked(open).mockResolvedValue('invalid.example')
+  await action('Load Example')
+  expect(screen.getByText(/Invalid Example/)).toBeTruthy()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  await action('Save Example')
+  expect(changes).toEqual(['create', 'open', 'save'])
+  expect(screen.queryByText(/Training \*/)).toBeNull()
+  expect(runCalls()).toHaveLength(0)
+})
+
+async function mountSerialExample() {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  localStorage.removeItem('orchestrator-tool.theme')
+  state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
+  state.currentDraft.workflow.steps = [
+    { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'source.bin' } },
+  ]
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const file = { token: 1, size: 3, binding: 1 }
+  const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
+    document: JSON.stringify({ version: 1, identities: [], components: [] }) }
+  let current = {
+    version: { session: 1, revision: 1 }, draft: wire, reading_id: crypto.randomUUID(),
+    template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
+  }
+  let created = false
+  let editorExists = false
+  let viewerEpoch: number | false = false
+  let pendingDraft: typeof wire | null = null
+  vi.mocked(emitTo).mockImplementation(async (_target, event, request) => {
+    if (event === 'example-flush')
+      exampleEvents.get('example-submit')!({
+        payload: { version: current.version, action: 'flush', request, draft: pendingDraft },
+      })
+  })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return created ? current : { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+    if (command === 'example_references') return undefined
+    if (command === 'example_dependencies') return []
+    if (command === 'example_window') {
+      const { label, action, epoch } = args as { label: string; action: string; epoch?: number }
+      if (label === 'example-viewer') {
+        if (action === 'open') {
+          if (viewerEpoch === false) viewerEpoch = epoch!
+          return viewerEpoch
+        }
+        if (action === 'close') {
+          viewerEpoch = false
+          return true
+        }
+        if (action === 'exists') return viewerEpoch
+      }
+      return label === 'example-editor' && action === 'exists' && editorExists
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
+    if (change.action === 'extract') return current
+    if (change.action === 'create' || change.action === 'apply') {
+      created = true
+      const value = JSON.parse(change.template!)
+      value.workflow.steps[0].arguments.path = '/workspace/' + current.version.revision + '/send.bin'
+      current = { ...current, template: JSON.stringify(value), draft: change.draft ?? wire,
+        saved: false, version: { session: 1, revision: current.version.revision + 1 } }
+    } else if (change.action === 'save') {
+      current = { ...current, saved: true, version: { session: 1, revision: current.version.revision + 1 } }
+    }
+    return current
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  const clickAction = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  async function apply(next: typeof wire, request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: current.version, action: 'apply', request, draft: next },
+    }))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
+  }
+  return {
+    clickAction, apply, file, wire,
+    get current() { return current },
+    pending(draft: typeof wire | null) {
+      editorExists = !!draft
+      pendingDraft = draft
+    },
+  }
+}
+
+test('Example main retries a failed listener before opening windows and updates both native titles', async () => {
+  rejectListener.add('example-submit')
+  const app = await mountSerialExample()
+  await screen.findByText(/Registration failed/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(true)
+  await app.clickAction('Retry')
+  await app.clickAction('Create Example')
+  await app.apply(app.wire, 'after-retry')
+  expect(app.current.version.revision).toBe(3)
+  await app.clickAction('Show Example')
+  await app.clickAction('Undock')
+  for (const [button, editor, viewer] of [
+    ['Switch language to 繁體中文', '範例編輯器', '範例閱讀器'],
+    ['切換語言為 English', 'Example editor', 'Example viewer'],
+  ]) {
+    vi.mocked(invoke).mockClear()
+    await app.clickAction(button)
+    for (const [label, title] of [['example-editor', editor], ['example-viewer', viewer]]) {
+      expect(invoke).toHaveBeenCalledWith('example_window', expect.objectContaining({ label, title, action: 'title' }))
+    }
+  }
+})
+
+test('reader reconciles lost native open and close replies without adopting a nonexistent epoch', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Show Example')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let loseOpen = true
+  let loseRead = false
+  let loseClose = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== 'example_window') return original(command, args)
+    const { label, action } = args as { label: string; action: string }
+    if (label !== 'example-viewer') return original(command, args)
+    if (action === 'exists' && loseRead) {
+      loseRead = false
+      throw Error('Window status unavailable')
+    }
+    const result = await original(command, args)
+    if (action === 'open' && loseOpen) {
+      loseOpen = false
+      loseRead = true
+      throw Error('Open reply lost')
+    }
+    if (action === 'close' && loseClose) {
+      loseClose = false
+      throw Error('Close reply lost')
+    }
+    return result
+  })
+  await app.clickAction('Undock')
+  await screen.findByText(/Window status unavailable/)
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  const opens = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_window' &&
+    (args as { label: string; action: string }).label === 'example-viewer' &&
+    (args as { action: string }).action === 'open',
+  )
+  expect(opens()).toHaveLength(1)
+  loseClose = true
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
+})
+
+test('Example file selection excludes concurrent Apply and exports the confirmed Send File revision', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Save Example')
+  const saved = app.current
+  const next = { ...app.wire, files: { 'resources/send.bin': { ...app.file, token: 2 } } }
+  app.pending(next)
+  async function whileChoosing(request: string) {
+    await act(async () => exampleEvents.get('example-submit')!({
+      payload: { version: saved.version, action: 'apply', request, draft: next },
+    }))
+    expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+      expect.objectContaining({ request, completed: false }))
+    expect(app.current).toBe(saved)
+  }
+  const load = deferred<string | null>()
+  vi.mocked(open).mockReturnValueOnce(load.promise)
+  await app.clickAction('Load Example')
+  await whileChoosing('during-load')
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await act(async () => load.resolve('other.example'))
+  expect(app.current).toBe(saved)
+  expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
+    change: expect.objectContaining({ action: 'open' }),
+  }))
+  const path = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(path.promise)
+  await app.clickAction('Save Template')
+  await whileChoosing('during-export')
+  vi.mocked(message).mockResolvedValueOnce('Apply')
+  await act(async () => path.resolve('new.json'))
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(2)
+  expect(app.current.saved).toBe(false)
+  expect(invoke).toHaveBeenCalledWith('example_change', {
+    version: app.current.version,
+    change: { action: 'extract', path: 'new.json', template: app.current.template, approved: [] },
+    request: expect.any(String),
+  })
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+})
+
+test('failed Template preparation or replacement preserves the active Example until a successful retry', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Save Example')
+  const before = app.current
+  const replacement = { ...structuredClone(state.currentDraft), name: 'Replacement' }
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let rejectCheck = true
+  let rejectReplacement = true
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'load_workflow_template') return JSON.stringify(replacement)
+    if (command === 'check_serial_send_files') {
+      if (rejectCheck) throw Error('Serial file check failed')
+      return ['missing replacement.bin']
+    }
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template') {
+      if (rejectReplacement) throw Error('Example replacement rejected')
+      return { version: { session: 2, revision: before.version.revision + 1 }, draft: null, template: null, saved: true, warnings: [] }
+    }
+    return original(command, args)
+  })
+  vi.mocked(open).mockResolvedValue('replacement.json')
+  await app.clickAction('Open Template')
+  expect(screen.getByText(/Serial file check failed/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+  expect(app.current).toBe(before)
+  expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
+    change: expect.objectContaining({ action: 'replace-template' }),
+  }))
+  // Exporting the still-active Example must use the original Template, not the failed replacement.
+  await app.clickAction('Save Template')
+  const extract = vi.mocked(invoke).mock.calls.find(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract')
+  expect(extract).toBeTruthy()
+  expect(JSON.parse((extract![1] as { change: { template: string } }).change.template)).toMatchObject({
+    name: JSON.parse(before.template).name,
+    workflow: { steps: JSON.parse(before.template).workflow.steps },
+  })
+  rejectCheck = false
+  for (const action of ['New Template', 'Open Template']) {
+    await app.clickAction(action)
+    expect(screen.getByText(/Example replacement rejected/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+    expect(app.current).toBe(before)
+    // The active Template is still the original one, including its Send File.
+    await app.clickAction('Save Template')
+    const extracts = vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+      command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract')
+    expect(JSON.parse((extracts.at(-1)![1] as { change: { template: string } }).change.template)).toMatchObject({
+      name: JSON.parse(before.template).name,
+      workflow: { steps: JSON.parse(before.template).workflow.steps },
+    })
+  }
+  rejectReplacement = false
+  await app.clickAction('Open Template')
+  expect(screen.getByText(/missing replacement\.bin/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  expect(invoke).toHaveBeenCalledWith('example_change', expect.objectContaining({
+    version: before.version, change: { action: 'replace-template', run_id: null },
+  }))
+  expect((await savedDraft()).name).toBe('Replacement')
+})
+
+test('a lost Template replacement response recovers the committed empty Example session', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  const before = app.current
+  const replacement = { ...structuredClone(state.currentDraft), name: 'Recovered replacement' }
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let committed = false
+  const cleared: Snapshot = { version: { session: before.version.session + 1, revision: before.version.revision + 1 },
+    draft: null, template: null, saved: true, warnings: [] }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'load_workflow_template') return JSON.stringify(replacement)
+    if (command === 'check_serial_send_files') return []
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template') {
+      committed = true
+      cleared.last_change = { request: (args as { request: string }).request, action: 'replace-template',
+        before: before.version, after: cleared.version }
+      throw Error('Replacement response lost')
+    }
+    if (command === 'example_snapshot' && committed) return cleared
+    return original(command, args)
+  })
+  vi.mocked(open).mockResolvedValue('replacement.json')
+  await app.clickAction('Open Template')
+  expect(committed).toBe(true)
+  expect(screen.queryByText(/Replacement response lost/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  expect((await savedDraft()).name).toBe('Recovered replacement')
+})
+
+test('committed Example replies recover without replaying writes, including a temporarily unavailable snapshot', async () => {
+  const app = await mountSerialExample()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let lost = 'create'
+  let rejected = ''
+  let snapshotUnavailable = false
+  let recovered: Snapshot | undefined
+  const writes: { action: string; request: string }[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot' && recovered) {
+      if (snapshotUnavailable) throw Error('Snapshot temporarily unavailable')
+      return recovered
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change, version, request } = args as { change: { action: string }; version: Version; request: string }
+    writes.push({ action: change.action, request })
+    if (change.action === rejected) throw Error('Write rejected')
+    let next = await original(command, args) as Snapshot
+    if (change.action === 'open') next = { ...next,
+      version: { session: version.session + 1, revision: version.revision + 1 },
+      draft: { ...next.draft!, manifest: { ...next.draft!.manifest, title: 'Recovered Example' } }, saved: true }
+    recovered = { ...next, last_change: { request, action: change.action, before: version, after: next.version } }
+    if (change.action === lost) throw Error('Committed reply lost')
+    return recovered
+  })
+  await app.clickAction('Create Example')
+  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  lost = 'apply'
+  const changed = { ...app.wire, manifest: { ...app.wire.manifest, title: 'Applied Example' } }
+  await app.apply(changed, 'lost-apply')
+  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+    expect.objectContaining({ request: 'lost-apply', completed: true, version: app.current.version }))
+  lost = 'save'
+  rejected = 'save'
+  await app.clickAction('Save Example')
+  expect(screen.getByText(/Write rejected/)).toBeTruthy()
+  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
+  rejected = ''
+  snapshotUnavailable = true
+  await app.clickAction('Save Example')
+  await screen.findByText(/Snapshot temporarily unavailable/)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+  snapshotUnavailable = false
+  await app.clickAction('Retry')
+  expect(screen.queryByText(/Applied Example \*/)).toBeNull()
+  lost = 'extract'
+  await app.clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  lost = 'open'
+  vi.mocked(open).mockResolvedValue('other.example')
+  await app.clickAction('Load Example')
+  expect(screen.getByText('Example Recovered Example')).toBeTruthy()
+  expect(screen.queryByText(/Committed reply lost/)).toBeNull()
+  expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'save', 'extract', 'open'])
+  expect(new Set(writes.map(w => w.request)).size).toBe(writes.length)
+  expect(runCalls()).toHaveLength(0)
+})
+
+test('Example save can retry as soon as the failure reaches the editor', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  vi.mocked(save).mockRejectedValueOnce(Error('Write failed'))
+  const submit = (request: string) => exampleEvents.get('example-submit')!({
+    payload: { version: app.current.version, action: 'save', request, draft: null },
+  })
+  vi.mocked(emitTo).mockImplementation(async (_, event, data) => {
+    if (event === 'example-finish' && (data as { request: string }).request === 'first') submit('retry')
+  })
+  await act(async () => submit('first'))
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(app.current.saved).toBe(true)
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
+    expect.objectContaining({ request: 'retry', completed: true }))
+})
+
+test('Example applies do not mark changed execution resources as a saved standalone Template', async () => {
+  const app = await mountSerialExample()
+  const { clickAction, apply, wire, file, pending } = app
+  await clickAction('Create Example')
+  await clickAction('Switch theme to Light')
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-theme', 'light')
+  expect(emitTo).toHaveBeenCalledWith('example-viewer', 'example-theme', 'light')
+  await clickAction('Switch theme to Dark')
+  await clickAction('Switch theme to System')
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  const submittedVersion = app.current.version
+  await apply({ ...wire, manifest: { ...wire.manifest, title: 'Teaching only' } }, 'teaching')
+  const receipt = vi.mocked(emitTo).mock.calls.find(([, event, data]) =>
+    event === 'example-finish' && (data as { request: string }).request === 'teaching')
+  expect(receipt?.[2]).toMatchObject({ version: app.current.version, completed: true })
+  vi.mocked(emitTo).mockClear()
+  await act(async () => exampleEvents.get('example-submit')!({
+    payload: { version: submittedVersion, action: 'status', request: 'teaching', draft: null },
+  }))
+  expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish', receipt![2])
+  expect(screen.queryByText('Template *')).toBeNull()
+  const changed = { ...app.current.draft, files: { 'resources/send.bin': { ...file, token: 2 } } }
+  await apply(changed, 'resource')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Example')
+  expect(screen.getByText('Template *')).toBeTruthy()
+  await clickAction('Save Template')
+  expect(screen.queryByText('Template *')).toBeNull()
+  // A main-window standalone save must not silently bypass the Editor's
+  // pending resource replacement or report success after cancellation.
+  pending({ ...app.current.draft, files: { 'resources/send.bin': { ...file, token: 3 } } })
+  const extracts = () => vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract',
+  )
+  const before = extracts().length
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before)
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(2)
+  vi.mocked(message).mockResolvedValueOnce('Apply')
+  await clickAction('Save Template')
+  expect(extracts()).toHaveLength(before + 1)
+  expect(app.current.draft.files['resources/send.bin'].token).toBe(3)
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.getByText(/Teaching only \*/)).toBeTruthy()
+  pending(null)
+  vi.mocked(emitTo).mockImplementation(async () => {})
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('false'))
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await clickAction('Show Example')
+  await clickAction('Undock')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(runCalls()).toHaveLength(0)
+})
+
+test('loading an Example defers tool queries until Setup and protects a removed chart before publishing', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = backgroundDraft(1)
+  loaded.tool_instances = [{ id: 'scopes-1', tool: 'scopes', setup: {} }, ...backgroundDraft(1).tool_instances]
+  const chart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
+  loaded.output_views = { charts: [{ ...chart, id: 'chart-1' }] }
+  const document = JSON.stringify({ version: 1, identities: [], components: [
+    { id: 'ref', content: { type: 'chart-reference', props: { chart_id: 'chart-1' } } },
+  ] })
+  const changes: string[] = []
+  let template = JSON.stringify(loaded)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_window') return false
+    if (command === 'example_dependencies') return []
+    if (command === 'get_scopes_capabilities') return { analog_channels: 4, check_error_supported: true }
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string } }
+    changes.push(change.action)
+    template = change.template ?? template
+    return {
+      version: { session: 1, revision: changes.length }, template, saved: true, warnings: [],
+      draft: { manifest: { id: 'demo', title: 'Demo' }, files: {}, document },
+    }
+  })
+  await mount()
+  await selectLive()
+  tab('Setup')
+  vi.mocked(invoke).mockClear()
+  vi.mocked(open).mockResolvedValue('demo.example')
+  const click = async (name: string) => {
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  await click('Load Example')
+  await screen.findByRole('button', { name: 'Edit Example' })
+  await click('Edit Example')
+  const queries = () => vi.mocked(invoke).mock.calls.map(([name]) => name)
+    .filter(name => /capabilities|error_queue|preflight|run_workflow|list_resources|get_tool_status/.test(name))
+  expect(queries()).toEqual([])
+  tab('Setup')
+  await waitFor(() => expect(queries()).toContain('get_scopes_capabilities'))
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await finish(85)
+  tab('Output')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' }).checked).toBe(true)
+  const saveCharts = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' })
+  const addChart = () => screen.getByRole<HTMLButtonElement>('button', { name: '+ Add Chart' })
+  const removeChart = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Remove Chart 1' })
+  // Save Template owns the same transaction while its destination picker is pending.
+  const destination = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(destination.promise)
+  await click('Save Template')
+  expect(saveCharts().matches(':disabled')).toBe(true)
+  expect(addChart().matches(':disabled')).toBe(true)
+  expect(removeChart().matches(':disabled')).toBe(true)
+  await act(async () => destination.resolve(null))
+  expect(saveCharts().matches(':disabled')).toBe(false)
+  expect(addChart().matches(':disabled')).toBe(false)
+  expect(removeChart().matches(':disabled')).toBe(false)
+  expect(changes).toEqual(['open'])
+
+  // Keep the Chart warning pending during Save Example. Neither the persisted
+  // checkbox nor the chart list may be changed by another main-window action.
+  const warning = deferred<boolean>()
+  vi.mocked(confirm).mockClear().mockReturnValueOnce(warning.promise)
+  fireEvent.click(saveCharts())
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(saveCharts().matches(':disabled')).toBe(true)
+  expect(addChart().matches(':disabled')).toBe(true)
+  expect(removeChart().matches(':disabled')).toBe(true)
+  fireEvent.click(saveCharts())
+  fireEvent.click(removeChart())
+  await act(async () => warning.resolve(false))
+  expect(saveCharts().checked).toBe(false)
+  expect(saveCharts().matches(':disabled')).toBe(false)
+  expect(removeChart().matches(':disabled')).toBe(false)
+  expect(changes).toEqual(['open'])
+  fireEvent.click(screen.getByLabelText('Save charts with template'))
+  await click('Remove Chart 1')
+  vi.mocked(confirm).mockClear().mockResolvedValueOnce(false)
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(changes).toEqual(['open'])
+  expect(JSON.parse(template).output_views.charts[0].id).toBe('chart-1')
+  await click('Save Example')
+  expect(changes).toEqual(['open', 'apply', 'save'])
+  expect(JSON.parse(template).output_views.charts).toEqual([])
+  await click('Save Example')
+  expect(confirm).toHaveBeenCalledTimes(2)
 })

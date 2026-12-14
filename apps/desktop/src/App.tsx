@@ -1,3 +1,4 @@
+import { useExamples } from './example/useExamples'
 import { uiMessage, useMessage } from './i18n/useMessage'
 import { useI18n } from './i18n/I18nProvider'
 import type { Translate } from './i18n/index.ts'
@@ -8,6 +9,7 @@ import { tcpEndpointParts, formatTcpEndpoint, formatLiveResourceConfirmation, ty
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { Channel, invoke } from '@tauri-apps/api/core'
+import { emitTo } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { effectiveTheme, nextThemePreference, readThemePreference, writeThemePreference } from './theme'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
@@ -233,6 +235,11 @@ function App() {
 
   useEffect(() => {
     writeThemePreference(themePreference)
+    if ('__TAURI_INTERNALS__' in window) {
+      for (const label of ['example-editor', 'example-viewer']) {
+        void emitTo(label, 'example-theme', themePreference).catch((error) => console.warn('Could not sync Example appearance:', error))
+      }
+    }
     let media: MediaQueryList | undefined
     if (themePreference === 'system') {
       try {
@@ -300,6 +307,9 @@ function App() {
   const [messagesExpanded, setMessagesExpanded] = useState(true)
   const [messageTarget, setMessageTarget] = useState<MessageTargetWire>('message-1')
   const [activeTab, setActiveTab] = useState<ActiveTab>('tools')
+  // Loading an Example must not mount capability probes, even if Setup
+  // was open for the previous Template. Keep Setup mounted after first use.
+  const [deferSetup, setDeferSetup] = useState(false)
   const [executionMode, setExecutionMode] = useState<ExecutionMode>(DEFAULT_EXECUTION_MODE)
   const [lastRunExecutionMode, setLastRunExecutionMode] = useState<ExecutionMode | null>(null)
   const [tools, setTools] = useState<ToolStatus[]>([])
@@ -566,7 +576,11 @@ function App() {
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportMessage, setExportMessage] = useMessage()
+  const selectedForInsertion = allWorkflowSteps(workflowDraft?.workflow.steps ?? []).find(step => step.id === selectedStepId)
+  const deferPowers = deferSetup && !(selectedForInsertion?.type === 'tool-action' &&
+    workflowDraft?.tool_instances.some(instance => instance.id === selectedForInsertion.target && instance.tool === 'powers'))
   useEffect(() => {
+    if (deferPowers) return
     let cancelled = false
     void Promise.all(powersModels.map(async modelId => {
       const result = await invoke<{ channels: number[] }>('get_powers_capabilities', { modelId, executionMode })
@@ -577,7 +591,7 @@ function App() {
       if (!cancelled) setPowersCapabilityChannels({ key: powersCapabilityKey, models: Object.fromEntries(models) })
     })
     return () => { cancelled = true }
-  }, [executionMode, powersCapabilityKey])
+  }, [executionMode, powersCapabilityKey, deferPowers])
   const outputSteps = outputDefinitions(workflowDraft?.workflow.steps ?? [])
   const pages = outputPages(workflowDraft?.workflow.steps ?? [])
   const streamingPage = pages.some(page => page.name === streamPage) ? streamPage : pages[0]?.name ?? 'Results'
@@ -726,18 +740,66 @@ function App() {
     }
   }, [])
 
-  const createDraft = useCallback(async () => {
+  const installTemplate = useCallback((loadedDraft: WorkflowDraft, example = false) => {
+    setDeferSetup(example)
+    if (example) setActiveTab(tab => tab === 'setup' ? 'workflow' : tab)
+    runGenerationRef.current += 1
+    runIdRef.current = null
+    setWorkflowDraft(workflowOnlyDraft(loadedDraft))
+    setInteractionCommandDrafts({})
+    setTemplateUiGeneration(current => current + 1)
+    setUnavailableCategoriesExpanded(false)
+    setExpandedToolIds([])
+    setCollapsedStepIds(new Set())
+    setCollapsedBranches(new Set())
+    setSaveChartsWithTemplate(loadedDraft.output_views !== undefined)
+    setExecutionMode(DEFAULT_EXECUTION_MODE)
+    setPowersStatuses({})
+    setSelectedStepId(null)
+    setSelectedPaletteStep(null)
+    clearValidation()
+    setValidationStatus('valid')
+    setRunMetadata(null)
+    setLastRunExecutionMode(null)
+    setExecutionPage(null)
+    setMessagePage(null)
+    setRunWorkflowSnapshot(null)
+    setChartPanels(loadedDraft.output_views ? savedChartsToPanels(loadedDraft.output_views.charts) : [])
+    setExecutionOffset(0)
+    setWorkflowChangedSinceRun(false)
+    setCsvStreamStatus(null)
+    clearRunFeedback()
+  }, [clearValidation, clearRunFeedback])
+
+  const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
+    () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null,
+    (draft, replace) => {
+      if (replace) {
+        installTemplate(draft, true)
+        return
+      }
+      setWorkflowDraft(workflowOnlyDraft(draft))
+      clearValidation()
+    })
+
+  const createDraft = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
     setDraftLoading(true)
     try {
-      const draft = await prepareLastRunReplacement(
-        async () => JSON.parse(await invoke<string>('create_workflow_draft')) as WorkflowDraft,
+      const { draft, savedSignature } = await prepareLastRunReplacement(
+        async () => {
+          const draft = JSON.parse(await invoke<string>('create_workflow_draft')) as WorkflowDraft
+          return { draft, savedSignature: templateDraftJson(draft, [], false) }
+        },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
+        commitReplacement,
       )
       runGenerationRef.current += 1
       runIdRef.current = null
       setWorkflowDraft(workflowOnlyDraft(draft))
+      setDeferSetup(false)
+      examples.markTemplate(savedSignature)
       setInteractionCommandDrafts({})
       setTemplateUiGeneration(current => current + 1)
       setUnavailableCategoriesExpanded(false)
@@ -762,10 +824,12 @@ function App() {
       clearRunFeedback()
     } catch (message) {
       setDraftCreationError(String(message))
+      return false
     } finally {
       setDraftLoading(false)
     }
-  }, [clearRunFeedback])
+    return true
+  }, [clearRunFeedback, examples.markTemplate])
 
   useEffect(() => {
     let secondFrame: number | null = null
@@ -1110,9 +1174,10 @@ function App() {
     }
   }, [workflowDraft, chartPanels, saveChartsWithTemplate, validateTemplate, clearValidation, clearRunFeedback])
 
-  const handleLoadTemplate = useCallback(async () => {
+  const handleLoadTemplate = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
     setTemplateIoStatus('loading')
+    setDraftCreationError(null)
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
@@ -1123,45 +1188,28 @@ function App() {
       })
       if (!path || Array.isArray(path)) {
         setTemplateIoStatus('idle')
-        return
+        return false
       }
-      const loadedDraft = await prepareLastRunReplacement(
-        async () => JSON.parse(await invoke<string>('load_workflow_template', { path })) as WorkflowDraft,
+      // Finish fallible checks before replacing the Workflow or clearing its Run.
+      // A missing-file list is still a successful load with a warning.
+      const { loadedDraft, fileErrors, savedSignature } = await prepareLastRunReplacement(
+        async () => {
+          const loadedDraft = JSON.parse(await invoke<string>('load_workflow_template', { path })) as WorkflowDraft
+          const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
+            (step.type === 'tool-action' && step.action === 'send-file' &&
+              loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
+            (step.type === 'bg-interaction' && step.operation.kind === 'command' && step.operation.command === 'serial-send-file'))
+            ? await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(loadedDraft) }) ?? []
+            : []
+          const savedSignature = templateDraftJson(workflowOnlyDraft(loadedDraft), savedChartsToPanels(loadedDraft.output_views?.charts ?? []), !!loadedDraft.output_views)
+          return { loadedDraft, fileErrors, savedSignature }
+        },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
+        commitReplacement,
       )
-      runGenerationRef.current += 1
-      runIdRef.current = null
-      setWorkflowDraft(workflowOnlyDraft(loadedDraft))
-      setInteractionCommandDrafts({})
-      setTemplateUiGeneration(current => current + 1)
-      setUnavailableCategoriesExpanded(false)
-      setExpandedToolIds([])
-      setCollapsedStepIds(new Set())
-      setCollapsedBranches(new Set())
-      setSaveChartsWithTemplate(loadedDraft.output_views !== undefined)
-      setExecutionMode(DEFAULT_EXECUTION_MODE)
-      setPowersStatuses({})
-      setSelectedStepId(null)
-      setSelectedPaletteStep(null)
-      clearValidation()
-      setValidationStatus('valid')
-      setRunMetadata(null)
-      setLastRunExecutionMode(null)
-      setExecutionPage(null)
-      setMessagePage(null)
-      setRunWorkflowSnapshot(null)
-      setChartPanels(loadedDraft.output_views ? savedChartsToPanels(loadedDraft.output_views.charts) : [])
-      setExecutionOffset(0)
-      setWorkflowChangedSinceRun(false)
-      setCsvStreamStatus(null)
-      clearRunFeedback()
-      const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
-        (step.type === 'tool-action' && step.action === 'send-file' &&
-          loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
-        (step.type === 'bg-interaction' && step.operation.kind === 'command' && step.operation.command === 'serial-send-file'))
-        ? await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(loadedDraft) }) ?? []
-        : []
+      installTemplate(loadedDraft)
+      examples.markTemplate(savedSignature)
       setTemplateIoMessage(fileErrors.length > 0
         ? uiMessage("app.templateFileWarning", { value1: fileErrors.join('\n') })
         : uiMessage("app.templateLoaded"))
@@ -1169,21 +1217,31 @@ function App() {
     } catch (message) {
       setTemplateIoError(String(message))
       setTemplateIoStatus('idle')
+      return false
     }
-  }, [clearValidation, clearRunFeedback, t])
+    return true
+  }, [installTemplate, examples.markTemplate, t])
 
   const handleSaveTemplate = useCallback(async () => {
     if (!workflowDraft) {
       return
     }
 
-    setTemplateIoStatus('saving')
+    // An active Example owns its own flush/commit lock. Do not mark
+    // this window busy before asking that transaction to start.
+    if (!examples.active) setTemplateIoStatus('saving')
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
-      const path = await save({
+      const choose = () => save({
         filters: [{ name: t('app.jsonTemplate'), extensions: ['json'] }],
       })
+      if (examples.active) {
+        // The Example transaction installs any applied resource changes.
+        if (await examples.exportTemplate(choose)) setTemplateIoMessage(uiMessage("app.templateSaved"))
+        return
+      }
+      const path = await choose()
       if (!path) {
         setTemplateIoStatus('idle')
         return
@@ -1192,18 +1250,23 @@ function App() {
         path,
         templateJson: templateDraftJson(workflowDraft, chartPanels, saveChartsWithTemplate),
       })
+      if (canonicalJson == null) {
+        setTemplateIoStatus('idle')
+        return
+      }
       const canonicalDraft = workflowOnlyDraft(JSON.parse(canonicalJson) as WorkflowDraft)
       setWorkflowDraft(canonicalDraft)
       setStepSelection(current => reconcileSelection(canonicalDraft.workflow.steps, current))
       clearValidation()
       setValidationStatus('valid')
+      examples.markTemplate(templateDraftJson(canonicalDraft, chartPanels, saveChartsWithTemplate))
       setTemplateIoMessage(uiMessage("app.templateSaved"))
       setTemplateIoStatus('idle')
     } catch (message) {
       setTemplateIoError(String(message))
       setTemplateIoStatus('idle')
     }
-  }, [workflowDraft, chartPanels, saveChartsWithTemplate, clearValidation, t])
+  }, [workflowDraft, chartPanels, saveChartsWithTemplate, clearValidation, examples, t])
 
   const handleBrowseToolExecutable = useCallback(
     async (toolId: string) => {
@@ -1812,7 +1875,7 @@ function App() {
   const chartThresholdInvalid = chartSamplingOptions.enabled &&
     Number.isNaN(parseChartThresholdPercent(chartSamplingOptions.threshold))
 
-  const workflowBusy =
+  const workflowBusy = examples.busy ||
     simulationSamples.pending || choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
   stepEditingBusyRef.current = workflowBusy
 
@@ -1916,7 +1979,6 @@ function App() {
     }
   }, [runMetadata, hasRunOutputs, runExportable, hasExportableOutputRows, workflowBusy, exportAllPages, exportFormat, runPage?.name, partialRun, t])
 
-  const selectedForInsertion = allWorkflowSteps(workflowDraft?.workflow.steps ?? []).find(step => step.id === selectedStepId)
   const insertionContainer = selectedForInsertion?.type === 'if'
     ? { parentId: selectedForInsertion.id,
         branch: preferredIfBranch.id === selectedForInsertion.id ? preferredIfBranch.branch : 'then' as StepBranch }
@@ -2039,7 +2101,8 @@ function App() {
   }
 
   return (
-    <main className="app">
+    <main className="app" style={examples.style}>
+      {examples.dock}
       <header className="app-header">
         <div className="app-brand">
           <h1>{t("app.orchestratorTool")}</h1>
@@ -2078,19 +2141,19 @@ function App() {
 
       <div className="template-toolbar" role="group" aria-label={t("app.applicationActions")}>
         <div className="template-actions" role="group" aria-label={t("app.templateActions")}>
-          <span className="toolbar-group-label">{t("app.templateActions")}</span>
+          <span className="toolbar-group-label">{t("app.templateActions")}{examples.templateDirty ? ' *' : ''}</span>
           <div className="template-action-buttons">
             <button
               className="action-button"
               type="button"
-              onClick={() => void createDraft()}
+              onClick={() => void examples.replaceTemplate(createDraft)}
               disabled={workflowBusy}
             >
               {t("app.newTemplate")}</button>
             <button
               className="action-button"
               type="button"
-              onClick={() => void handleLoadTemplate()}
+              onClick={() => void examples.replaceTemplate(handleLoadTemplate)}
               disabled={workflowBusy}
             >
               {t("app.openTemplate")}</button>
@@ -2103,6 +2166,7 @@ function App() {
               {t("app.saveTemplate")}</button>
           </div>
         </div>
+        {examples.buttons(workflowBusy || draftLoading)}
         <div className="execution-mode-control" aria-label={t("app.desktopExecutionMode")}>
           <span>{t("app.executionMode")}</span>
           <div className="execution-mode-options" role="group" aria-label={t("app.executionMode")}>
@@ -2135,6 +2199,7 @@ function App() {
       {templateIoStatus === 'saving' && <p role="status">{t("app.saving")}</p>}
       {templateIoStatus === 'loading' && <p role="status">{t("app.loading")}</p>}
 
+      {examples.status}
       {templateIoMessage && templateIoStatus === 'idle' && (
         <p className="validation-success" role="status">
           {templateIoMessage}
@@ -2175,7 +2240,7 @@ function App() {
           aria-selected={activeTab === 'setup'}
           aria-controls="setup-panel"
           disabled={chartSaving}
-          onClick={() => setActiveTab('setup')}
+          onClick={() => { setDeferSetup(false); setActiveTab('setup') }}
         >
           {t("app.setup")}</button>
         <button
@@ -2334,7 +2399,7 @@ function App() {
             <h2>{t("app.setup")}</h2>
           </div>
           {error && <p className="error" role="alert">{t("app.failedToLoadToolConfiguration")}{error}</p>}
-          {workflowDraft && (
+          {workflowDraft && !deferSetup && (
             <>
               {toolConfigError && <p className="error" role="alert">{t("app.failedToUpdateToolConfiguration2")}{toolConfigError}</p>}
               <ToolSetupEditor
@@ -2871,7 +2936,7 @@ function App() {
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}
                 saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
-                selections={backgroundChartSelections} />}
+                selections={backgroundChartSelections} isEditingLocked={examples.isBusy} />}
               {runWorkflowSnapshot && <LiveMonitors key={`monitors-${displayedRun?.run_id ?? 'starting'}`}
                 runId={displayedRun?.run_id ?? null} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}

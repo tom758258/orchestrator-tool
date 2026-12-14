@@ -5,8 +5,10 @@ assets/ or resources/. Images must be PNG, JPEG, BMP, GIF or WebP with matching
 extension and recognized dimensions. The Core probes image headers (including
 top-down/Core Header BMP and JPEG marker fill bytes), limits referenced image
 files to 20 MiB and width × height to 16,000,000 pixels, and never decodes
-pixels or starts a renderer. Actual bounded decode/animation memory validation
-is required when image rendering/import is integrated. The bytes of images,
+pixels during CLI validation. Desktop editing additionally decodes referenced
+images on open, import and apply. The decoder has a 128 MiB allocation budget
+and limits animations to 512 frames and 128 MiB cumulative frame data.
+Preview uses the first frame, reduced to at most 2048 pixels per side. The bytes of images,
 attachments and execution resources remain unchanged. Unused files are retained
 with warnings.
 
@@ -82,9 +84,14 @@ or guarantee permanent paths after a user moves or modifies exported files.
 Each loaded snapshot has its own process-managed temporary workspace.
 An Example owns a lease; a cloned Workspace lease keeps the entire snapshot
 alive until the last holder releases it. Consumers must not mutate the
-snapshot in place. Future current/draft/history/export/run ownership will use
-the same lease; Stop ACK is not terminal Worker completion. The implementation
-does not connect Run/Stop to this lease or change any Worker cleanup contract.
+snapshot in place. Desktop current and editing assets use these leases.
+Apply keeps stable file tokens and rebinds unchanged bytes to the newly
+validated snapshot. History-only files retain their own immutable bytes,
+without pinning an otherwise obsolete package. Clipboard and other actual
+lease holders still keep their source alive until released. A main-window
+Apply without an editor drops unneeded editing history. Future Run ownership
+will use the same lease; Stop ACK is not terminal Worker completion. This
+does not connect Run/Stop to the lease or change Worker cleanup contracts.
 On Linux the private workspace root is scoped to the effective UID within
 the selected temporary directory, and must be owned by that UID with no group
 or other permission bits. Before creation or cleanup, the selected temporary

@@ -1,0 +1,617 @@
+import { allWorkflowSteps } from '../workflow'
+import { useEffect, useRef, useState, useMemo } from 'react'
+import { flushSync } from 'react-dom'
+import { invoke } from '@tauri-apps/api/core'
+import { emitTo, listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
+import { savedChartsToPanels, type ChartPanel } from '../chartPanels'
+import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
+import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
+import { executionFingerprint, flatten, readingKey, unpack, type Snapshot, type Wire } from './model'
+import { Viewer } from './Viewer'
+import './example.css'
+
+const editor = 'example-editor',
+  viewer = 'example-viewer'
+const filter = { filters: [{ name: 'Example', extensions: ['example'] }] }
+const empty: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+const cancelled = Symbol('cancelled')
+const canonical = (draft: WorkflowDraft) =>
+  templateDraftJson(
+    workflowOnlyDraft(draft),
+    savedChartsToPanels(draft.output_views?.charts ?? []),
+    !!draft.output_views,
+  )
+
+export function useExamples(
+  workflow: WorkflowDraft | null,
+  charts: ChartPanel[],
+  includeCharts: boolean,
+  running: boolean,
+  blocked: () => boolean,
+  install: (draft: WorkflowDraft, replace: boolean) => void,
+) {
+  const t = useText()
+  const [state, set] = useState(empty)
+  const [ready, setReady] = useState(!('__TAURI_INTERNALS__' in window))
+  const [attempt, retry] = useState(0)
+  const [connectionError, setConnectionError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, show] = useState('')
+  const [recoveryError, setRecoveryError] = useState('')
+  const recovery = useRef<(() => void) | null>(null)
+  type ViewerMode = 'dock' | 'float' | 'hidden'
+  const [mode, setMode] = useState<ViewerMode>('hidden')
+  const modeRef = useRef<ViewerMode>('hidden')
+  const viewerEpoch = useRef(0)
+  const viewerQueue = useRef(Promise.resolve())
+  const referenceSequence = useRef(0)
+  const [width, resize] = useState(440)
+  const [savedTemplate, markTemplate] = useState('')
+  const [baseline, markExample] = useState('')
+  const lock = useRef(false)
+  const activeRequest = useRef<string | null>(null)
+  // Keep only recent outcomes, never drafts. An editor can miss an event
+  // while suspended, including a cancellation that did not change revision.
+  const outcomes = useRef<Finish[]>([])
+  function finish(result: Finish) {
+    outcomes.current = [result, ...outcomes.current].slice(0, 8)
+    return emitTo(editor, 'example-finish', result).catch(fail)
+  }
+  const submissions = useRef({ revision: -1, ids: new Set<string>() })
+  function claim(s: Submission) {
+    if (!same(s.version, snapshot.current.version)) return true // transaction reports stale versions
+    if (submissions.current.revision !== s.version.revision)
+      submissions.current = { revision: s.version.revision, ids: new Set() }
+    if (submissions.current.ids.has(s.request)) return false
+    submissions.current.ids.add(s.request)
+    return true
+  }
+  const waiting = useRef<{ id: string; resolve: (s: Submission) => void } | null>(null)
+  const snapshot = useRef(empty)
+  const pending = useRef(false)
+  const current = () => {
+    if (!workflow) throw Error(t('noTemplate'))
+    return templateDraftJson(workflow, charts, includeCharts)
+  }
+  const signature = useMemo(() => {
+    if (!workflow) return ''
+    try {
+      return templateDraftJson(workflow, charts, includeCharts)
+    } catch {
+      return 'invalid'
+    }
+  }, [workflow, charts, includeCharts])
+  const applied = useMemo(() => (state.draft ? unpack(state.draft) : null), [state.draft])
+  const retired = useRef(new Set<string>())
+  const [removed, setRemoved] = useState(false)
+  useEffect(() => {
+    if (!applied || !workflow) return
+    const step = new Set(allWorkflowSteps(workflow.workflow.steps).map((s) => s.id))
+    const tool = new Set(workflow.tool_instances.map((s) => s.id))
+    for (const i of applied.document.identities) {
+      if (i.target && !(i.kind === 'step' ? step : tool).has(i.target)) retired.current.add(i.id)
+    }
+    setRemoved(retired.current.size > 0)
+  }, [applied, workflow])
+  useEffect(() => {
+    if (state.draft && '__TAURI_INTERNALS__' in window) void emitTo(editor, 'example-running', running).catch(fail)
+  }, [running, state.version.session])
+  const dirty = !!state.draft && (!state.saved || signature !== baseline || removed)
+  const templateDirty = !!savedTemplate && signature !== savedTemplate
+  function fail(e: unknown) {
+    if (e !== cancelled) show(String(e))
+  }
+  const child = (label: string, action: string, epoch?: number) =>
+    invoke<boolean | number>('example_window', { label, action, title: t(label), epoch })
+  const editorTitle = t(editor), viewerTitle = t(viewer)
+  useEffect(() => {
+    if (!state.draft || !('__TAURI_INTERNALS__' in window)) return
+    void child(editor, 'title').catch(fail)
+    void child(viewer, 'title').catch(fail)
+  }, [editorTitle, viewerTitle, !!state.draft])
+  function display(next: ViewerMode) {
+    modeRef.current = next
+    setMode(next)
+  }
+  // Serialize window operations. Native existence and the actual epoch,
+  // not the last acknowledged UI mode, determine which reader is alive.
+  // This also reconciles a previous open/close whose reply was lost.
+  function transitionViewer(next: ViewerMode, epoch?: number) {
+    const task = viewerQueue.current.then(async () => {
+      const native = await child(viewer, 'exists')
+      if (epoch !== undefined && native !== epoch) return
+      if (typeof native === 'number') {
+        viewerEpoch.current = Math.max(viewerEpoch.current, native)
+        if (next !== 'float') {
+          try {
+            await child(viewer, 'close')
+          } catch (e) {
+            // A destroy may have completed despite the rejected reply.
+            if (await child(viewer, 'exists') !== false) throw e
+          }
+        }
+      } else if (next === 'float') {
+        let actual: boolean | number
+        try {
+          actual = await child(viewer, 'open', ++viewerEpoch.current)
+        } catch (e) {
+          actual = await child(viewer, 'exists')
+          if (typeof actual !== 'number') throw e
+        }
+        if (typeof actual !== 'number') throw Error(t('stale'))
+        viewerEpoch.current = Math.max(viewerEpoch.current, actual)
+      }
+      display(next)
+    })
+    viewerQueue.current = task.catch(fail)
+    return task
+  }
+  useEffect(() => {
+    if (!state.draft || !('__TAURI_INTERNALS__' in window)) return
+    const version = state.version
+    const sequence = ++referenceSequence.current
+    let cancelled = false
+    const timer = setTimeout(() => {
+      void invoke('example_references', { version, sequence, template: signature }).catch((e) => {
+        if (!cancelled && same(version, snapshot.current.version)) fail(e)
+      })
+    }, 150)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [state.version.session, state.version.revision, signature, !!state.draft])
+  async function approved(template: string) {
+    const paths = await invoke<string[]>('example_dependencies', { version: snapshot.current.version, template })
+    if (paths.length && !(await confirm(t('import') + '\n\n' + paths.join('\n')))) throw cancelled
+    return paths
+  }
+  async function recoverChange(request: string, action: string, previous: Snapshot, failure: unknown) {
+    // A rejected reply may have followed a successful disk write or revision
+    // change. Keep the transaction locked until the authoritative receipt
+    // is known; retry only the read, never the original command.
+    for (;;) {
+      let recovered: Snapshot | undefined
+      let problem = t('stale')
+      try {
+        recovered = await getSnapshot()
+      } catch (e) {
+        problem = String(e)
+      }
+      if (recovered) {
+        const receipt = recovered.last_change
+        if (receipt?.request === request && receipt.action === action &&
+            same(receipt.before, previous.version) && same(receipt.after, recovered.version)) return recovered
+        if (same(recovered.version, previous.version)) throw failure
+      }
+      await new Promise<void>((resolve) => {
+        recovery.current = resolve
+        setRecoveryError(problem)
+      })
+    }
+  }
+  async function change(action: string, fields: object = {}) {
+    const previous = snapshot.current
+    const request = crypto.randomUUID()
+    let next: Snapshot
+    try {
+      next = await invoke<Snapshot>('example_change', {
+        version: previous.version,
+        change: { action, ...fields },
+        request,
+      })
+    } catch (e) {
+      next = await recoverChange(request, action, previous, e)
+    }
+    if (action === 'extract') return
+    retired.current.clear()
+    setRemoved(false)
+    snapshot.current = next
+    set(next)
+    if (next.template && action !== 'save') {
+      const value = JSON.parse(next.template) as WorkflowDraft
+      install(value, action === 'open')
+      const updated = canonical(value)
+      markExample(updated)
+      const executionChanged =
+        action === 'apply' &&
+        previous.draft &&
+        next.draft &&
+        executionFingerprint(previous.draft) !== executionFingerprint(next.draft)
+      // Rebase a clean Template only for internal workspace path changes.
+      // Applying new execution bytes/keys is not a standalone Template save.
+      if (action === 'open' || (!templateDirty && !executionChanged)) markTemplate(updated)
+    }
+    if (action === 'open') await transitionViewer('dock').catch(fail)
+    if (action === 'clear' || action === 'replace-template') await transitionViewer('hidden').catch(fail)
+  }
+  async function flush(id: string) {
+    if (!snapshot.current.draft || !(await child(editor, 'exists'))) return null
+    return new Promise<Submission>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (waiting.current?.id === id) waiting.current = null
+        reject(Error(t('editorBusy')))
+      }, 5000)
+      waiting.current = {
+        id,
+        resolve(s) {
+          clearTimeout(timer)
+          waiting.current = null
+          resolve(s)
+        },
+      }
+      emitTo(editor, 'example-flush', id).catch((e) => {
+        clearTimeout(timer)
+        if (waiting.current?.id === id) waiting.current = null
+        reject(e)
+      })
+    })
+  }
+  // Freeze the editor for main-window replacements and saves. A failed
+  // replacement releases the editor with its exact pending draft intact.
+  async function transaction(
+    task: (draft: Wire | null, path: string) => Promise<void>,
+    { submission, choose }: { submission?: Submission; choose?: () => Promise<string | null> } = {},
+  ) {
+    const request = submission?.request ?? crypto.randomUUID()
+    if (activeRequest.current === request) return
+    if (submission && !claim(submission)) return
+    if (!ready || lock.current || blocked()) {
+      show(t('busy'))
+      if (submission)
+        await finish({ request, version: snapshot.current.version, message: t('busy'), completed: false, reset: false })
+      return
+    }
+    lock.current = true
+    activeRequest.current = request
+    setBusy(true)
+    show('')
+    let reason = '',
+      reset = false,
+      completed = false
+    const before = snapshot.current.version
+    const previousReadingKey = readingKey(snapshot.current.reading_id)
+    try {
+      // Own the session while the dialog is open. Cancel before asking
+      // the editor to apply or discard any pending work.
+      const path = choose ? await choose() : ''
+      if (path === null) throw cancelled
+      const s = submission ?? (await flush(request))
+      if (s && !same(s.version, snapshot.current.version)) throw Error(t('stale'))
+      let draft = s?.draft ?? null
+      if (!submission && draft) {
+        const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
+        const result = await message(t('pending'), { buttons })
+        if (result === buttons.no || result === 'No') {
+          draft = null
+          reset = true
+        } else if (result !== buttons.yes && result !== 'Yes') throw cancelled
+      }
+      await task(draft, path)
+      completed = true
+    } catch (e) {
+      reset = false
+      if (e !== cancelled) {
+        reason = String(e)
+        show(reason)
+      }
+    } finally {
+      const after = snapshot.current.version
+      if (after.session !== before.session) {
+        try {
+          if (previousReadingKey) localStorage.removeItem(previousReadingKey)
+        } catch {
+          /* Storage may be disabled. */
+        }
+        if (!snapshot.current.draft) await child(editor, 'close').catch(fail)
+      }
+      // A completion enables immediate retry. Publish the new render
+      // (including App's workflow busy flag) before notifying the editor.
+      activeRequest.current = null
+      lock.current = false
+      flushSync(() => setBusy(false))
+      if (after.revision !== before.revision) void emitTo(viewer, 'example-update', after).catch(fail)
+      if (before.session || submission)
+        await finish({ request, version: after, message: reason, reset, completed })
+    }
+  }
+  async function commit(draft: Wire | null, write: boolean) {
+    const template = current()
+    const data = draft ?? snapshot.current.draft
+    if (!data) throw Error(t('noTemplate'))
+    // Compare persisted IDs, not the chart checkbox or transient panel numbers.
+    const previous = snapshot.current.template ? JSON.parse(snapshot.current.template) as WorkflowDraft : null
+    const removed = new Set(previous?.output_views?.charts.map(c => c.id))
+    if (includeCharts) for (const chart of charts) removed.delete(chart.persistentId)
+    if (removed.size && flatten(unpack(data).document.components).some(({ block: { content } }) =>
+      content.type === 'chart-reference' && content.props.chart_id && removed.has(content.props.chart_id),
+    ) && !(await confirm(t('chartWarning')))) throw cancelled
+    if (
+      draft &&
+      Object.entries(draft.files).some(
+        ([key, f]) => f.binding != null && snapshot.current.draft?.files[key]?.token !== f.token,
+      ) &&
+      !(await confirm(t('executionChange')))
+    )
+      throw cancelled
+    if (retired.current.size && !(await confirm(t('identityWarning')))) throw cancelled
+    if (draft || signature !== baseline || retired.current.size)
+      await change('apply', {
+        template,
+        draft: data,
+        retired: [...retired.current],
+        approved: await approved(template),
+      })
+    if (write) {
+      const path = await save({ ...filter, defaultPath: snapshot.current.draft!.manifest.id + '.example' })
+      if (!path) throw cancelled
+      try {
+        await change('save', { path, overwrite: false })
+      } catch (e) {
+        if (String(e) !== 'destination-exists' || !(await confirm(t('overwrite') + '\n' + path))) throw e
+        await change('save', { path, overwrite: true })
+      }
+    }
+  }
+  async function discard(draft: Wire | null) {
+    if (draft) await commit(draft, false)
+    if ((dirty || draft || templateDirty) && !(await confirm(t('discardAll')))) throw cancelled
+  }
+  async function replaceTemplate(replace: (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>) {
+    if (!state.draft) {
+      await replace()
+      return
+    }
+    await transaction(async (draft) => {
+      await discard(draft)
+      if (!(await replace((runId) => change('replace-template', { run_id: runId })))) throw cancelled
+    })
+  }
+  async function exportTemplate(choose: () => Promise<string | null>) {
+    let exported = false
+    await transaction(async (draft, path) => {
+      // Honor the pending-draft decision before exporting execution files.
+      // A standalone save alone does not publish teaching content.
+      if (draft) await commit(draft, false)
+      const template = draft ? snapshot.current.template! : current()
+      await change('extract', { path, template, approved: await approved(template) })
+      markTemplate(draft ? canonical(JSON.parse(template)) : template)
+      exported = true
+    }, { choose })
+    return exported
+  }
+  async function create() {
+    if (state.draft) {
+      await child(editor, 'open')
+      return
+    }
+    await transaction(async () => {
+      const template = current()
+      await change('create', {
+        template,
+        approved: await approved(template),
+        id: 'example-' + crypto.randomUUID(),
+        title: workflow?.name || 'Example',
+      })
+      await child(editor, 'open')
+    })
+  }
+  async function load() {
+    await transaction(async (draft, path) => {
+      await discard(draft)
+      await change('open', { path })
+    }, { choose: () => open({ ...filter, multiple: false }) })
+  }
+  async function toggle() {
+    await transitionViewer(modeRef.current === 'hidden' ? 'dock' : 'hidden')
+  }
+  const events = useRef({
+    submit: (s: Submission) => {},
+    viewer: (action: { action: string; epoch: number }) => {},
+    close: async () => false,
+  })
+  events.current = {
+    submit(s) {
+      if (s.action === 'status') {
+        if (activeRequest.current === s.request) return
+        const result = outcomes.current.find(item => item.request === s.request)
+        if (result && same(result.version, snapshot.current.version)) {
+          void emitTo(editor, 'example-finish', result).catch(fail)
+        } else {
+          // The submission itself may have been dropped. Reject any late
+          // delivery at this revision before inviting the editor to retry.
+          claim(s)
+          void finish({ request: s.request, version: snapshot.current.version,
+            message: t('stale'), completed: false, reset: false })
+        }
+        return
+      }
+      if (s.action === 'flush') {
+        if (s.request === waiting.current?.id) waiting.current?.resolve(s)
+        else if (s.request !== activeRequest.current)
+          void emitTo(editor, 'example-finish', {
+            request: s.request, version: snapshot.current.version,
+            message: t('stale'), completed: false, reset: false,
+          }).catch(fail)
+        return
+      }
+      void transaction((draft) => commit(draft, s.action === 'save'), { submission: s })
+    },
+    viewer({ action, epoch }) {
+      if (action === 'dock' || action === 'hide')
+        void transitionViewer(action === 'dock' ? 'dock' : 'hidden', epoch).catch(fail)
+    },
+    async close() {
+      if (lock.current) return false
+      if (!state.draft) return true
+      let ok = false
+      await transaction(async (draft) => {
+        await discard(draft)
+        await change('clear')
+        ok = true
+      })
+      return ok
+    },
+  }
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return
+    let done = false
+    setConnectionError('')
+    const regs = [
+      listen<Submission>(
+        'example-submit',
+        (e) => {
+          if (!done) events.current.submit(e.payload)
+        },
+        { target: 'main' },
+      ),
+      listen<{ action: string; epoch: number }>(
+        'example-viewer-action',
+        (e) => {
+          if (!done) events.current.viewer(e.payload)
+        },
+        { target: 'main' },
+      ),
+      getCurrentWindow().onCloseRequested(async (e) => {
+        if (done || pending.current) {
+          e.preventDefault()
+          return
+        }
+        pending.current = true
+        try {
+          if (!(await events.current.close())) e.preventDefault()
+        } finally {
+          pending.current = false
+        }
+      }),
+    ]
+    void Promise.all(regs)
+      .then(getSnapshot)
+      .then((s) => {
+        if (!done && s.version.revision > snapshot.current.version.revision) {
+          snapshot.current = s
+          set(s)
+          if (s.template) {
+            const value = JSON.parse(s.template)
+            install(value, true)
+            markExample(canonical(value))
+            markTemplate(canonical(value))
+            display('dock')
+          }
+        }
+        if (!done) setReady(true)
+      })
+      .catch((e) => { if (!done) setConnectionError(String(e)) })
+    return () => {
+      done = true
+      regs.forEach((p) => void p.then((off) => off()).catch(() => {}))
+    }
+  }, [attempt])
+  const active = !!state.draft
+  const dock =
+    mode === 'dock' && applied ? (
+      <aside className="ex-dock" style={{ width }}>
+        <Viewer
+          key={state.version.session}
+          readingId={state.reading_id}
+          view={{ draft: applied, version: state.version }}
+          tools={
+            <>
+              <button
+                onClick={() =>
+                  transitionViewer('float').catch(fail)
+                }
+              >
+                {t('undock')}
+              </button>
+              <button onClick={() => transitionViewer('hidden').catch(fail)}>{t('collapse')}</button>
+              <input
+                type="range"
+                min={300}
+                max={900}
+                aria-label={t('width')}
+                value={width}
+                onChange={(e) => resize(+e.target.value)}
+              />
+            </>
+          }
+        />
+      </aside>
+    ) : null
+  function buttons(disabled: boolean) {
+    return (
+      <div className="template-actions" role="group" aria-label={t('example')}>
+        <span className="toolbar-group-label">
+          {t('example')} {state.draft?.manifest.title} {dirty ? '*' : ''}
+        </span>
+        <div className="template-action-buttons">
+          <button
+            className="action-button"
+            disabled={!ready || busy || !workflow || (!active && disabled)}
+            onClick={() => create().catch(fail)}
+          >
+            {t(active ? 'edit' : 'create')}
+          </button>
+          <button className="action-button" disabled={!ready || busy || disabled || !workflow} onClick={() => load().catch(fail)}>
+            {t('load')}
+          </button>
+          <button
+            className="action-button"
+            disabled={!ready || busy || disabled || !active}
+            onClick={() => transaction((d) => commit(d, true))}
+          >
+            {t('save')}
+          </button>
+          <button
+            className="action-button"
+            disabled={!active}
+            aria-pressed={mode !== 'hidden'}
+            onClick={() => toggle().catch(fail)}
+          >
+            {t('show')}
+          </button>
+        </div>
+      </div>
+    )
+  }
+  return {
+    buttons,
+    dock,
+    busy,
+    isBusy: () => lock.current,
+    active,
+    exportTemplate,
+    replaceTemplate,
+    markTemplate,
+    templateDirty,
+    status: (
+      <>
+        {connectionError && <p role="alert">
+          {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+        </p>}
+        {recoveryError && <p role="alert">
+          {recoveryError} <button onClick={() => {
+            const resume = recovery.current
+            recovery.current = null
+            setRecoveryError('')
+            resume?.()
+          }}>{t('retry')}</button>
+        </p>}
+        {error && <p role="alert">{error}</p>}
+        {!!state.warnings.length && (
+          <details>
+            <summary>
+              {t('warnings')} ({state.warnings.length})
+            </summary>
+            {state.warnings.map((w, i) => (
+              <p key={i}>{w}</p>
+            ))}
+          </details>
+        )}
+      </>
+    ),
+    style: dock ? { width: 'calc(100% - min(' + width + 'px, max(320px, 60vw)) - 40px)', marginLeft: 16 } : undefined,
+  }
+}

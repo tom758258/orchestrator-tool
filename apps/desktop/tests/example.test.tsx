@@ -1,0 +1,1702 @@
+import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
+import { test, vi, expect } from 'vitest'
+import { invoke } from '@tauri-apps/api/core'
+import Editor from '../src/example/Editor'
+import Child from '../src/example/Child'
+import { I18nProvider, useI18n } from '../src/i18n/I18nProvider'
+import { emitTo } from '@tauri-apps/api/event'
+import { confirm, message } from '@tauri-apps/plugin-dialog'
+import { Viewer } from '../src/example/Viewer'
+import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
+import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
+import { Editor as TiptapEditor } from '@tiptap/core'
+import { clipboardMarker } from '../src/example/clipboard'
+
+const rejectOnce = vi.hoisted(() => new Set<string>())
+const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
+const closeRequest = vi.hoisted(() => ({ current: undefined as undefined | ((e: { preventDefault: () => void }) => Promise<void>) }))
+vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('@tauri-apps/api/event', () => ({
+  emitTo: vi.fn(async () => {}),
+  listen: async (name: string, fn: () => Promise<void>) => {
+    if (rejectOnce.delete(name)) throw Error('Registration failed')
+    handlers.set(name, fn)
+    return () => { if (handlers.get(name) === fn) handlers.delete(name) }
+  },
+}))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    onCloseRequested: async (handler: NonNullable<typeof closeRequest.current>) => {
+      if (rejectOnce.delete('close')) throw Error('Registration failed')
+      closeRequest.current = handler
+      return () => { if (closeRequest.current === handler) closeRequest.current = undefined }
+    },
+  }),
+}))
+vi.mock('@tauri-apps/plugin-dialog', () => ({ message: vi.fn(), confirm: vi.fn() }))
+const snapshot = (): Snapshot => ({
+  version: { session: 1, revision: 1 },
+  reading_id: 'test-reading',
+  saved: true,
+  template: null,
+  warnings: [],
+  draft: {
+    manifest: {
+      id: 'demo',
+      title: 'Demo',
+      category: '',
+      description: '',
+      difficulty: 'beginner',
+      tags: [],
+      language: 'en',
+    },
+    files: {},
+    document:
+      '{"version":1,"identities":[],"components":[{"id":"gap","content":{"type":"spacer","props":{"size":12.0}}}]}',
+  },
+})
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+test('editor previews and applies a teaching draft, keeps history after apply and cancels back to the applied content', async () => {
+  const initial = snapshot()
+  const applied = snapshot()
+  let request = ''
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return applied
+    if (command === 'example_submit') {
+      const submission = args as { draft: Snapshot['draft']; request: string }
+      request = submission.request
+      applied.draft = submission.draft
+      applied.version.revision++
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true)
+  click('＋ Heading')
+  const heading = screen.getByLabelText<HTMLTextAreaElement>('Heading')
+  fireEvent.change(heading, { target: { value: '開始操作' } })
+  fireEvent.keyDown(heading, { key: 'z', ctrlKey: true })
+  expect(heading.value).toBe('Heading')
+  fireEvent.keyDown(heading, { key: 'y', ctrlKey: true })
+  expect(heading.value).toBe('開始操作')
+  fireEvent.compositionStart(heading)
+  fireEvent.keyDown(heading, { key: 'z', ctrlKey: true, isComposing: true })
+  expect(heading.value).toBe('開始操作')
+  fireEvent.compositionEnd(heading)
+  // Candidate updates within one composition share a transaction; a new
+  // composition starts another, even within the ordinary grouping window.
+  fireEvent.compositionStart(heading)
+  fireEvent.change(heading, { target: { value: 't' } })
+  fireEvent.change(heading, { target: { value: '台' } })
+  fireEvent.compositionEnd(heading)
+  fireEvent.compositionStart(heading)
+  fireEvent.change(heading, { target: { value: '台灣' } })
+  fireEvent.compositionEnd(heading)
+  click('Undo')
+  expect(heading.value).toBe('台')
+  click('Redo')
+  expect(heading.value).toBe('台灣')
+  click('Undo')
+  click('Undo')
+  expect(heading.value).toBe('開始操作')
+  click('Preview')
+  expect(screen.getByRole('heading', { name: '開始操作' })).toBeTruthy()
+  expect(unpack(initial.draft!).document.components).toHaveLength(1)
+  click('Edit Example')
+  click('Apply')
+  await waitFor(() => expect(applied.version.revision).toBe(2))
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'unrelated', version: applied.version, completed: true, reset: false },
+  }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true)
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request, version: applied.version, completed: true, reset: false },
+  }))
+  expect(unpack(applied.draft!).document.components).toHaveLength(2)
+  click('Undo')
+  expect((screen.getByLabelText('Heading') as HTMLTextAreaElement).value).toBe('Heading')
+  click('Cancel')
+  expect(screen.getByRole('heading', { name: '開始操作' })).toBeTruthy()
+})
+test.each(['example-finish', 'close'])('editor waits for %s registration and retry restores draft protection', async (event) => {
+  const initial = snapshot()
+  rejectOnce.add(event)
+  const writes: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') {
+      const { action, request } = args as { action: string; request: string }
+      writes.push(action)
+      await handlers.get('example-finish')!({
+        payload: { request, version: initial.version, completed: false, reset: false },
+      })
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('alert')
+  expect(screen.queryByRole('button', { name: '＋ Heading' })).toBeNull()
+  click('Retry')
+  await screen.findByRole('button', { name: 'Apply' })
+  click('＋ Heading')
+  await act(async () => { click('Apply') })
+  await act(async () => handlers.get('example-flush')!({ payload: 'flush' }))
+  expect(writes).toEqual(['apply', 'flush'])
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  const preventDefault = vi.fn()
+  await act(async () => closeRequest.current!({ preventDefault }))
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(screen.getByLabelText('Heading')).toBeTruthy()
+  click('Undo')
+  expect(screen.queryByLabelText('Heading')).toBeNull()
+})
+
+test('late run reads and duplicate events preserve editing history, focus recovers a missed stop', async () => {
+  const initial = snapshot()
+  let resolve!: (active: boolean) => void
+  const delayed = new Promise<boolean>((done) => { resolve = done })
+  let first = true
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_running') {
+      if (first) { first = false; return delayed }
+      return false
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await waitFor(() => expect(first).toBe(false))
+  const running = () => act(async () => handlers.get('example-running')!({ payload: true }))
+  await running()
+  await act(async () => resolve(false))
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  expect(disabled('Apply')).toBe(true)
+  click('＋ Heading')
+  await running()
+  expect(disabled('Undo')).toBe(false)
+  await act(async () => { fireEvent.focus(window) })
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Undo')).toBe(true)
+  expect(screen.getByLabelText('Heading')).toBeTruthy()
+  click('＋ Spacer')
+  await act(async () => handlers.get('example-references')!({ payload: initial.version }))
+  expect(disabled('Undo')).toBe(false)
+})
+
+test.each([false, true])('a lost completion can be recovered without reapplying or losing a rejected draft (submit reply lost: %s)', async (loseReply) => {
+  const initial = snapshot()
+  let current = initial
+  const writes: string[] = []
+  let request = ''
+  let finished = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command !== 'example_submit') return
+    const s = args as { action: string; request: string; draft: Snapshot['draft'] }
+    if (s.action === 'status') {
+      if (finished && s.request === request) await handlers.get('example-finish')!({
+        payload: { request, version: current.version, completed: current !== initial, reset: false },
+      })
+      return
+    }
+    request = s.request
+    writes.push(s.action)
+    if (writes.length === 2) current = { ...initial, version: { session: 1, revision: 2 }, draft: s.draft }
+    if (loseReply) throw Error('Submit reply unavailable')
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  const refocus = () => act(async () => { fireEvent.focus(window) })
+  click('＋ Heading')
+  click('Apply')
+  await refocus()
+  expect(disabled('Apply')).toBe(true)
+  finished = true
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(false)
+  click('Apply')
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(true)
+  expect(unpack(current.draft!).document.components).toHaveLength(2)
+  expect(writes).toEqual(['apply', 'apply'])
+  finished = false
+  await act(async () => handlers.get('example-flush')!({ payload: 'next' }))
+  expect(writes.at(-1)).toBe('flush')
+  expect(disabled('Apply')).toBe(true)
+  await refocus()
+  expect(disabled('Apply')).toBe(true)
+  finished = true
+  await refocus()
+  expect(disabled('Apply')).toBe(false)
+  expect(writes).toEqual(['apply', 'apply', 'flush'])
+})
+
+test('reader filters hidden content, numbers headings and searches visible text without showing editing controls', () => {
+  const s = snapshot(),
+    draft = unpack(s.draft!)
+  const title = make('heading'),
+    secret = make('heading')
+  Object.assign(title.content.props, { text: 'Introduction' })
+  Object.assign(secret.content.props, { text: 'Hidden' })
+  secret.common = { visible: false }
+  const code = make('code-block'), attachment = make('file-attachment'), rich = make('rich-text')
+  Object.assign(code.content.props, { language: 'SCPI', text: '*IDN?' })
+  Object.assign(attachment.content.props, { file: 'assets/manual.bin', label: 'Manual' })
+  draft.files['assets/manual.bin'] = { token: 1, size: 3, binding: null }
+  Object.assign(rich.content.props, { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: 'Reference link', style: { link: 'https://example.org/' } }],
+  } }] })
+  const table = make('table')
+  Object.assign(table.content.props, { headers: ['A', 'B'], rows: [['1', '2'], ['3', '4']] })
+  const note = make('callout')
+  Object.assign(note.content.props, { text: { blocks: [
+    { type: 'paragraph', props: { spans: [{ text: 'Serial' }] } },
+    { type: 'paragraph', props: { spans: [{ text: 'Port' }, { text: 'Name', style: { bold: true } }] } },
+    { type: 'bullet-list', props: { items: [{ spans: [{ text: 'one' }] }, { spans: [{ text: 'two' }] }] } },
+  ] } })
+  draft.document.components = [title, secret, code, attachment, rich, table, note]
+  render(<Viewer preview view={{ draft, version: s.version }} />)
+  fireEvent.click(screen.getByLabelText('Number headings'))
+  expect(within(screen.getByRole('navigation')).getByRole('button', { name: '1 Introduction' })).toBeTruthy()
+  expect(screen.queryByText(/Hidden/)).toBeNull()
+  for (const query of ['Intro', '*IDN?', 'SCPI', 'manual.bin', 'Reference link', 'PortName', 'two']) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText('1 / 1')).toBeTruthy()
+  }
+  for (const query of ['Copy', 'Save As', 'Hidden', 'SerialPort', 'onetwo', 'B1', '12', '23', 'SCPI*IDN?']) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText('0', { exact: true })).toBeTruthy()
+  }
+  expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
+})
+test('rich text conversion retains allowed styles and pasted markup cannot embed remote content', () => {
+  const style = {
+    bold: true,
+    italic: true,
+    underline: true,
+    strike: true,
+    script: 'superscript',
+    color: '#113344',
+    highlight: '#ffff00',
+    font_size: 18,
+    link: 'https://example.org/',
+  }
+  const paragraph = { spans: [{ text: '繁體中文', style }], alignment: 'right' }
+  const rich: Rich = {
+    blocks: [
+      { type: 'paragraph', props: paragraph },
+      { type: 'ordered-list', props: { items: [paragraph] } },
+    ],
+  }
+  expect(fromTip(toTip(rich))).toEqual(rich)
+  const clean = sanitize(
+    '<p onclick="go()"><img src="https://invalid.test"><script>x()</script><b>Keep</b><a href="javascript:go()">text</a><a href="https://example.org/">Link</a></p>',
+  )
+  expect(clean).toContain('<b>Keep</b>')
+  expect(clean).toContain('href="https://example.org/"')
+  expect(clean).not.toMatch(/script|onclick|invalid.test|img/)
+})
+
+
+test('a timed-out flush cannot release an outstanding resource upload', async () => {
+  const initial = snapshot()
+  let resolveUpload!: (value: unknown) => void
+  const upload = new Promise((resolve) => { resolveUpload = resolve })
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return upload
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const file = new File(['abc'], 'data.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
+  fireEvent.drop(container.querySelector('main')!, { dataTransfer: { files: [file] } })
+  await waitFor(() => expect(vi.mocked(invoke).mock.calls.some(([c]) => c === 'example_import')).toBe(true))
+  await act(async () => handlers.get('example-flush')!({ payload: 'timed-out' }))
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'timed-out', version: initial.version, completed: false, reset: false },
+  }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true)
+  await act(async () => resolveUpload({ token: 2, size: 3, binding: null }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false)
+  click('Apply')
+  await waitFor(() => expect(submitted?.files['assets/1-data.bin']?.token).toBe(2))
+  expect(unpack(submitted!).document.components.some((b) =>
+    b.content.type === 'file-attachment' && b.content.props.file === 'assets/1-data.bin',
+  )).toBe(true)
+})
+test('pending resource cleanup blocks a session switch, releases on cancel or error and preserves other files', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const unusedKey = 'assets/unused.bin'
+  const keptKey = 'assets/keep.bin'
+  const executionKey = 'resources/send.bin'
+  draft.files = {
+    [unusedKey]: { token: 1, size: 3, binding: null },
+    [keptKey]: { token: 2, size: 3, binding: null },
+    [executionKey]: { token: 3, size: 3, binding: 3 },
+  }
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: keptKey })
+  draft.document.components.push(attachment)
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let current = initial
+  const submissions: { request: string; draft: Snapshot['draft'] }[] = []
+  let closed = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') submissions.push(args as (typeof submissions)[number])
+    if (command === 'example_close') closed = true
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('＋ Heading')
+  click('Resources')
+  const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled
+  const clean = () => click('Remove unused (1)')
+
+  // A main-window Load/New/Save uses this same flush handshake.
+  let answer!: (value: boolean) => void
+  vi.mocked(confirm).mockReturnValueOnce(new Promise<boolean>((resolve) => { answer = resolve }))
+  clean()
+  for (const name of ['Apply', 'Save Example', 'Cancel', 'Undo']) expect(disabled(name)).toBe(true)
+  await act(async () => handlers.get('example-flush')!({ payload: 'switch-during-clean' }))
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'switch-during-clean', version: initial.version, completed: false, reset: false },
+  }))
+  const preventDefault = vi.fn()
+  await act(async () => closeRequest.current!({ preventDefault }))
+  expect(preventDefault).toHaveBeenCalledOnce()
+  expect(closed).toBe(false)
+  expect(submissions).toHaveLength(0)
+  // Run notifications must not unlock a pending resource confirmation.
+  await act(async () => handlers.get('example-running')!({ payload: true }))
+  await act(async () => handlers.get('example-running')!({ payload: false }))
+  expect(disabled('Apply')).toBe(true)
+  await act(async () => answer(false))
+  expect(disabled('Apply')).toBe(false)
+  expect(disabled('Cancel')).toBe(false)
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+
+  vi.mocked(confirm).mockRejectedValueOnce(Error('Confirmation failed'))
+  clean()
+  expect((await screen.findByRole('alert')).textContent).toContain('Confirmation failed')
+  expect(disabled('Apply')).toBe(false)
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+
+  vi.mocked(confirm).mockResolvedValueOnce(true)
+  clean()
+  await waitFor(() => expect(screen.queryByDisplayValue(unusedKey)).toBeNull())
+  expect(screen.getByDisplayValue(keptKey)).toBeTruthy()
+  expect(screen.getByDisplayValue(executionKey)).toBeTruthy()
+  click('Undo')
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+  click('Redo')
+  expect(screen.queryByDisplayValue(unusedKey)).toBeNull()
+
+  // The next flush succeeds and a different Example can reuse the same key.
+  await act(async () => handlers.get('example-flush')!({ payload: 'switch-after-clean' }))
+  expect(submissions).toHaveLength(1)
+  expect(submissions[0].request).toBe('switch-after-clean')
+  expect(submissions[0].draft!.files).toEqual({
+    [keptKey]: draft.files[keptKey],
+    [executionKey]: draft.files[executionKey],
+  })
+  current = snapshot()
+  current.version = { session: initial.version.session + 1, revision: initial.version.revision + 1 }
+  current.draft!.files[unusedKey] = { token: 9, size: 4, binding: null }
+  await act(async () => handlers.get('example-finish')!({
+    payload: { request: 'switch-after-clean', version: current.version, completed: true, reset: true },
+  }))
+  click('Resources')
+  expect(screen.getByDisplayValue(unusedKey)).toBeTruthy()
+  expect(disabled('Cancel')).toBe(true)
+  await act(async () => handlers.get('example-flush')!({ payload: 'verify-new-example' }))
+  expect(submissions[1]).toMatchObject({ request: 'verify-new-example', draft: null })
+})
+
+test('failed native close preserves redo and copied attachment for the next apply', async () => {
+  const initial = snapshot()
+  let submitted: Snapshot['draft'] = null
+  let released = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: 4, size: 1, binding: null }
+    if (command === 'example_close') throw Error('Cannot close')
+    if (command === 'example_retain' || command === 'example_clipboard') {
+      const { tokens, through } = args as { tokens: number[]; through?: number | null }
+      if ((through == null || through >= 4) && !tokens.includes(4)) released = true
+    }
+    if (command === 'example_submit' && !released) submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const file = new File(['a'], 'a.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97]).buffer })
+  await act(async () => { fireEvent.drop(screen.getByRole('main'), { dataTransfer: { files: [file] } }) })
+  await act(async () => { click('Copy') })
+  click('Undo')
+  await act(async () => closeRequest.current!({ preventDefault: () => {} }))
+  expect(screen.getByRole('alert').textContent).toContain('Cannot close')
+  click('Redo')
+  await act(async () => { click('Paste') })
+  click('Apply')
+  expect(submitted!.files['assets/1-a.bin'].token).toBe(4)
+  expect(unpack(submitted!).document.components.filter(b => b.content.type === 'file-attachment')).toHaveLength(2)
+})
+
+test('failed insertion releases an uploaded file without losing current or copied resources', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  initial.version = { session: 77, revision: 1 }
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: 'assets/keep.bin' })
+  draft.files['assets/keep.bin'] = { token: 1, size: 3, binding: null }
+  let parent = make('column')
+  parent.common = { name: 'Deepest container' }
+  for (let depth = 1; depth < 20; depth++) {
+    const column = make('column')
+    Object.assign(column.content.props, { children: [parent] })
+    parent = column
+  }
+  draft.document.components = [attachment, parent]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let token = 1
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: ++token, size: 3, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Deepest container')
+  const file = new File(['abc'], 'data.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
+  const drop = () => fireEvent.drop(container.querySelector('main')!, { dataTransfer: { files: [file] } })
+  drop()
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('example_retain', {
+    version: initial.version, through: 2, tokens: [1],
+  }))
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await act(async () => { click('Paste') })
+    expect(screen.getByRole('alert')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Deepest container', current: true })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  }
+  click('Attachment')
+  await act(async () => { click('Paste') })
+  expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(2)
+  click('Undo')
+  click('Attachment')
+  drop()
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(false))
+  click('Undo')
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  expect(unpack(submitted!).files).toEqual({
+    'assets/keep.bin': { token: 1, size: 3, binding: null },
+    'assets/1-data.bin': { token: 3, size: 3, binding: null },
+  })
+  expect(unpack(submitted!).document.components).toHaveLength(3)
+})
+
+test('reader restores the selected search hit when moving to another window', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const first = make('heading'), second = make('heading')
+  Object.assign(first.content.props, { text: 'match one' })
+  Object.assign(second.content.props, { text: 'match two' })
+  draft.document.components = [first, second]
+  const view = { draft, version: s.version }
+  const mounted = render(<Viewer readingId={s.reading_id} view={view} />)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'match' } })
+  click('Search')
+  click('Search')
+  expect(screen.getByText('2 / 2')).toBeTruthy()
+  mounted.unmount()
+  const restored = render(<Viewer readingId={s.reading_id} view={view} />)
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('match')
+  expect(screen.getByText('2 / 2')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'match two' }).closest('[data-component]')?.classList.contains('ex-hit')).toBe(true)
+  click('Search')
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  restored.rerender(<Viewer readingId={s.reading_id} view={{ draft: { ...draft, document: { ...draft.document, components: [second] } }, version: { ...s.version, revision: 2 } }} />)
+  expect(screen.getByText('0 / 1')).toBeTruthy()
+  click('Search')
+  expect(screen.getByText('1 / 1')).toBeTruthy()
+  restored.unmount()
+  // A fresh application may reuse the numeric session and even the same
+  // manifest ID, but a different successful open owns a different key.
+  const otherId = 'another-reading'
+  localStorage.removeItem('example-reading-session-' + otherId)
+  const other = render(<Viewer readingId={otherId} view={view} />)
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('')
+  other.unmount()
+  localStorage.removeItem('example-reading-session-' + otherId)
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+test('allowed pasted CSS becomes typed rich text, while unrelated styles cannot enter the editor', () => {
+  const html = '<p style="text-align:right"><span style="color:rgb(17,51,68);font-size:12pt;background-color:#ffff00;font-weight:bold;font-style:italic;text-decoration:underline line-through;vertical-align:super;background-image:url(https://invalid.test/a.png)">繁體中文</span></p>'
+  const clean = sanitize(html)
+  expect(clean).not.toMatch(/background-image|invalid.test|url\(/)
+  const editor = new TiptapEditor({ extensions: richExtensions(), content: clean })
+  try {
+    const rich = fromTip(editor.getJSON())
+    expect(rich.blocks[0]).toMatchObject({
+      type: 'paragraph',
+      props: { alignment: 'right', spans: [{ text: '繁體中文', style: {
+        bold: true, italic: true, underline: true, strike: true, script: 'superscript',
+        color: '#113344', highlight: '#ffff00', font_size: 16,
+      } }] },
+    })
+  } finally {
+    editor.destroy()
+  }
+})
+
+test('pasting a copied attachment after rename submits one resource and a new component ID', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const attachment = make('file-attachment')
+  Object.assign(attachment.content.props, { file: 'assets/a.bin' })
+  draft.document.components = [attachment]
+  draft.files['assets/a.bin'] = { token: 15, size: 3, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Resources')
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Undo')
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  click('Redo')
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Cancel')
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
+  click('Resources')
+  await act(async () => { click('Paste') })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Undo')
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({ 'assets/b.bin': { token: 15, size: 3, binding: null } })
+  expect(result.document.components).toHaveLength(2)
+  expect(result.document.components.map((b) => b.content.props)).toEqual([
+    { file: 'assets/b.bin', label: '' },
+    { file: 'assets/b.bin', label: '' },
+  ])
+  expect(new Set(result.document.components.map((b) => b.id)).size).toBe(2)
+})
+
+test('an uncertain copy cannot paste a previous session attachment against the replacement clipboard', async () => {
+  const makeSession = (session: number, name: string): Snapshot => {
+    const s = snapshot()
+    const d = unpack(s.draft!)
+    const attachment = make('file-attachment')
+    Object.assign(attachment.content.props, { file: 'assets/' + name + '.bin', label: name })
+    d.document.components = [attachment]
+    d.files['assets/' + name + '.bin'] = { token: 1, size: 4, binding: null }
+    return { ...s, version: { session, revision: session }, draft: { ...d, document: JSON.stringify(d.document) } }
+  }
+  const first = makeSession(1, 'first')
+  const second = makeSession(2, 'second')
+  let current = first
+  let owner = ''
+  let failCopy = false
+  let submitted: Snapshot['draft'] = null
+  const pasteRequests: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+    if (command === 'example_clipboard') {
+      const { request, tokens } = args as { request: string; tokens: number[] | null }
+      if (tokens !== null) {
+        owner = request
+        if (failCopy) throw Error('Copy reply lost')
+        return {}
+      }
+      pasteRequests.push(request)
+      if (owner !== request) throw Error('Copy the component again')
+      return { 1: { token: 2, size: 4, binding: null } }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const mounted = render(<Editor initial={first} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  const firstRequest = owner
+  // The same native editor survives a main-window package replacement.
+  // Model a new session in the frontend while preserving its copied block.
+  mounted.unmount()
+  current = second
+  render(<Editor initial={second} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Attachment')
+  failCopy = true
+  click('Copy')
+  await screen.findByText(/Copy reply lost/)
+  expect(owner).not.toBe(firstRequest)
+  await act(async () => { click('Paste') })
+  expect(pasteRequests).toEqual([])
+  expect(screen.getAllByRole('button', { name: 'Attachment' })).toHaveLength(1)
+  failCopy = false
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  await act(async () => { click('Paste') })
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(2)
+  expect(Object.keys(result.files)).toEqual(['assets/second.bin'])
+})
+
+test('component shortcuts respect Resources and Copy restores canvas focus after native work', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const heading = make('heading'), attachment = make('file-attachment')
+  Object.assign(heading.content.props, { text: 'Keep this chapter' })
+  Object.assign(attachment.content.props, { file: 'assets/a.bin' })
+  draft.document.components = [heading, attachment]
+  draft.files['assets/a.bin'] = { token: 1, size: 4, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let resolveCopy!: (value: unknown) => void
+  let copyReply = new Promise((resolve) => { resolveCopy = resolve })
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard') return copyReply
+    if (command === 'example_clipboard_image') return new ArrayBuffer(0)
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Heading')
+  click('Resources')
+  const replace = screen.getByRole('button', { name: 'Replace' })
+  act(() => replace.focus())
+  for (const key of [
+    { key: 'Delete' }, { key: 'ArrowDown', altKey: true },
+    { key: 'd', ctrlKey: true }, { key: 'c', ctrlKey: true },
+  ]) fireEvent.keyDown(replace, key)
+  fireEvent.paste(replace, { clipboardData: { files: [], types: [], getData: () => '' } })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Replace' })).toBeTruthy()
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_clipboard_image')).toHaveLength(0)
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Replace' }), { key: 'z', ctrlKey: true })
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Replace' }), { key: 'y', ctrlKey: true })
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Resources')
+
+  const wrapper = container.querySelector<HTMLElement>('#edit-' + heading.id)!
+  act(() => wrapper.focus())
+  fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true))
+  // jsdom does not move focus when inert is set; reproduce that native
+  // loss while Copy is outstanding and check the actual returned focus.
+  act(() => wrapper.blur())
+  expect(document.activeElement).toBe(document.body)
+  await act(async () => resolveCopy({}))
+  expect(document.activeElement).toBe(wrapper)
+  fireEvent.paste(wrapper, { clipboardData: { files: [], types: [], getData: () => '' } })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  keyboard('y')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2)
+  keyboard('z')
+  keyboard('y')
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2)
+  copyReply = new Promise((resolve) => { resolveCopy = resolve })
+  act(() => wrapper.focus())
+  fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true))
+  const resourcesButton = screen.getByRole('button', { name: 'Resources' })
+  act(() => resourcesButton.focus())
+  await act(async () => resolveCopy({}))
+  expect(document.activeElement).toBe(resourcesButton)
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components.map((b) => b.content.type)).toEqual(['heading', 'heading', 'file-attachment'])
+  expect(result.document.components[0].id).toBe(heading.id)
+  expect(result.document.components[1].id).not.toBe(heading.id)
+  expect(Object.keys(result.files)).toEqual(['assets/b.bin'])
+})
+
+test('chapter buttons and contents preserve explicit selection when scrolling cannot move further', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  draft.document.components = ['One', 'Two', 'Three'].map((text) => {
+    const heading = make('heading')
+    Object.assign(heading.content.props, { text })
+    return heading
+  })
+  const view = { draft, version: s.version }
+  const mounted = render(<Viewer readingId={s.reading_id} view={view} />)
+  const toc = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  // jsdom has no layout. Model a viewport whose scroll position is clamped.
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true, get: () => 0, set: () => {} })
+  fireEvent.click(toc('One'))
+  expect(toc('One').getAttribute('aria-current')).toBe('true')
+  click('Next chapter')
+  fireEvent.scroll(viewport)
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  click('Next chapter')
+  fireEvent.scroll(viewport)
+  expect(toc('Three').getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Next chapter' }).disabled).toBe(true)
+  click('Previous chapter')
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  mounted.unmount()
+  const restored = render(<Viewer readingId={s.reading_id} view={view} />)
+  expect(toc('Two').getAttribute('aria-current')).toBe('true')
+  const scroll = restored.container.querySelector<HTMLElement>('.ex-document')!
+  scroll.scrollTop += 100
+  fireEvent.scroll(scroll)
+  expect(toc('Three').getAttribute('aria-current')).toBe('true')
+  restored.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+test('image preview requests the renamed key even when the immutable token is unchanged', () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]) }
+    disconnect() {}
+  })
+  vi.mocked(invoke).mockImplementation(() => new Promise<never>(() => {}))
+  const mounted = render(<Viewer preview view={{ draft, version: s.version }} />)
+  expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/a.png' })
+  const renamed = structuredClone(draft)
+  renameAsset(renamed, 'assets/a.png', 'assets/b.png')
+  mounted.rerender(<Viewer preview view={{ draft: renamed, version: s.version }} />)
+  expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/b.png' })
+})
+
+test('pasting a copied image whose resource is now an attachment uses a fresh clipboard token', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard' && (args as { tokens: number[] | null }).tokens === null)
+      return { 15: { token: 16, size: 3, binding: null } }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Image')
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Delete')
+  click('Resources')
+  fireEvent.change(screen.getByDisplayValue('assets/a.png'), { target: { value: 'assets/a.bin' } })
+  click('Rename')
+  click('Resources')
+  await act(async () => { click('Paste') })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({
+    'assets/a.bin': { token: 15, size: 3, binding: null },
+    'assets/1-a.png': { token: 16, size: 3, binding: null },
+  })
+  expect(result.document.components).toHaveLength(1)
+  expect(result.document.components[0].id).not.toBe(image.id)
+  expect(result.document.components[0].content.props).toMatchObject({ asset: 'assets/1-a.png' })
+})
+
+
+test.each(['rich-text', 'callout'] as const)('typing a complete font size in %s preserves selected content and one Undo transaction', async (kind) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const block = make(kind)
+  const link = 'https://example.test/'
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: '繁體中文', style: { link, font_size: 16 } }],
+  } }] }
+  Object.assign(block.content.props, kind === 'callout' ? { text: rich } : rich)
+  draft.document.components = [block]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click(kind === 'callout' ? 'Callout' : 'Rich text')
+  const size = await screen.findByTitle<HTMLInputElement>('Font size')
+  // Use Tiptap's public selection command to establish the same selected
+  // text in jsdom, where native mouse selections have no geometry.
+  const content = container.querySelector<HTMLElement>('.tiptap')! as HTMLElement & { editor: TiptapEditor }
+  const editor = content.editor
+  act(() => { editor.commands.setTextSelection({ from: 1, to: 5 }) })
+  act(() => size.focus())
+  fireEvent.change(size, { target: { value: '2' } })
+  expect(document.activeElement).toBe(size)
+  fireEvent.change(size, { target: { value: '24' } })
+  expect(document.activeElement).toBe(size)
+  expect(content.textContent).toBe('繁體中文')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  if (kind === 'rich-text') fireEvent.keyDown(size, { key: 'Enter' })
+  else act(() => size.blur())
+  const spans = () => fromTip(editor.getJSON()).blocks[0].props
+  expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 24, link } }] })
+  click('Undo')
+  await waitFor(() => expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 16, link } }] }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  click('Redo')
+  await waitFor(() => expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 24, link } }] }))
+  if (kind === 'callout') {
+    act(() => { editor.commands.setTextSelection({ from: 1, to: 5 }) })
+    act(() => size.focus())
+    fireEvent.change(size, { target: { value: '32' } })
+    // A native main-window flush must include an unblurred font field.
+    await act(async () => handlers.get('example-flush')!({ payload: 'font-flush' }))
+  } else click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const props = unpack(submitted!).document.components[0].content.props
+  expect(kind === 'callout' ? (props as { text: Rich }).text : props).toMatchObject({
+    blocks: [{ props: { spans: [{ text: '繁體中文', style: { font_size: kind === 'callout' ? 32 : 24, link } }] } }],
+  })
+})
+
+test.each(['event', 'native'] as const)('image paste through %s data uses the ordinary asset transaction', async (source) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const text = make('rich-text')
+  Object.assign(text.content.props, { blocks: [{ type: 'paragraph', props: { alignment: 'left', spans: [{ text: 'Teaching' }] } }] })
+  draft.document.components = [text]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  const bytes = new Uint8Array([137, 80, 78, 71])
+  let clipboard = new ArrayBuffer(0)
+  let clipboardRejected = false
+  let submitted: Snapshot['draft'] = null
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard_image') {
+      if (clipboardRejected) throw Error('File size limit')
+      return clipboard
+    }
+    if (command === 'example_import') return { token: 1, size: bytes.length, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Rich text')
+  await screen.findByTitle('Font size')
+  const target = container.querySelector<HTMLElement>('.tiptap')!
+  act(() => target.focus())
+  const paste = (files: File[]) => fireEvent.paste(target, { clipboardData: { files, types: [], getData: () => '' } })
+  // A native empty clipboard in a rich-text body cannot paste an old
+  // internal component or create a phantom resource.
+  paste([])
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_import')).toHaveLength(0)
+  if (source === 'native') {
+    clipboardRejected = true
+    paste([])
+    await screen.findByText(/File size limit/)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+    clipboardRejected = false
+    clipboard = bytes.buffer
+    paste([])
+  } else {
+    const file = new File([bytes], 'pasted', { type: 'image/png' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
+    paste([file])
+  }
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy())
+  const imports = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_import')
+  expect(imports).toHaveLength(1)
+  expect(imports[0][1]).toEqual(bytes)
+  // Do not direct the event to a hand-picked image wrapper. The completed
+  // import must leave actual focus in the editor, even after unlocking.
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  keyboard('d')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(2)
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(1)
+  keyboard('z')
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  keyboard('y')
+  expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy()
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(2)
+  expect(result.document.components[0].content.props).toMatchObject({ blocks: [{ props: { spans: [{ text: 'Teaching' }] } }] })
+  const key = Object.keys(result.files)[0]
+  expect(key).toMatch(/\.png$/)
+  expect(result.document.components[1].content.props).toMatchObject({ asset: key })
+  expect(result.files[key]).toEqual({ token: 1, size: 4, binding: null })
+})
+
+test.each(['rich-text', 'callout'] as const)('mixed image MIME preserves valid text in %s', async (kind) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const block = make(kind)
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: 'Teaching' }],
+  } }] }
+  Object.assign(block.content.props, kind === 'callout' ? { text: rich } : rich)
+  draft.document.components = [block]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard_image') return new ArrayBuffer(0)
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click(kind === 'callout' ? 'Callout' : 'Rich text')
+  await screen.findByTitle('Font size')
+  const target = container.querySelector<HTMLElement>('.tiptap')! as HTMLElement & { editor: TiptapEditor }
+  const selectAll = () => act(() => { target.editor.commands.setTextSelection({ from: 1, to: 9 }) })
+  const paste = (files: File[], html: string) => fireEvent.paste(target, { clipboardData: {
+    files, types: ['text/plain', 'text/html', 'image/png'],
+    getData: (type: string) => type === 'text/html' ? html : type === 'text/plain' ? '繁體中文' : '',
+  } })
+  selectAll()
+  paste([], '<p><strong>繁體中文</strong></p>')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  expect(target.querySelector('strong')?.textContent).toBe('繁體中文')
+  click('Undo')
+  await waitFor(() => expect(target.textContent).toBe('Teaching'))
+  selectAll()
+  paste([], '<img src="https://example.test/image.png">')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  click('Undo')
+  await waitFor(() => expect(target.textContent).toBe('Teaching'))
+  selectAll()
+  paste([new File(['image'], 'pasted.png', { type: 'image/png' })], '<p><strong>繁體中文</strong></p>')
+  await waitFor(() => expect(target.textContent).toBe('繁體中文'))
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'example_clipboard_image' || cmd === 'example_import')).toHaveLength(0)
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(1)
+  expect(result.files).toEqual({})
+  const props = result.document.components[0].content.props
+  expect(kind === 'callout' ? (props as { text: Rich }).text : props).toMatchObject({
+    blocks: [{ props: { spans: [{ text: '繁體中文', style: { bold: true } }] } }],
+  })
+})
+
+test('component copy replaces an old OS image and external copies invalidate it', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Original heading' })
+  draft.document.components = [heading]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  const png = new Uint8Array([137, 80, 78, 71])
+  let osMarker = ''
+  let osImage = png.buffer
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard') return {}
+    if (command === 'example_clipboard_marker') {
+      const { request, write } = args as { request: string; write: boolean }
+      if (write) {
+        osMarker = request
+        osImage = new ArrayBuffer(0)
+      }
+      return osMarker === request
+    }
+    if (command === 'example_clipboard_image') return osImage
+    if (command === 'example_import') return { token: 1, size: png.length, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Heading')
+  const wrapper = container.querySelector<HTMLElement>('#edit-' + heading.id)!
+  const emptyPaste = () => fireEvent.paste(wrapper, { clipboardData: { files: [], types: [], getData: () => '' } })
+  await act(async () => { fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true }) })
+  expect(osMarker).not.toBe('')
+  fireEvent.paste(wrapper, { clipboardData: {
+    files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? clipboardMarker(osMarker) : '',
+  } })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  click('Undo')
+  emptyPaste()
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  click('Undo')
+  osMarker = ''
+  osImage = png.buffer
+  emptyPaste()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy())
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  click('Undo')
+  await act(async () => { click('Paste') })
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  fireEvent.paste(wrapper, { clipboardData: {
+    files: [], types: ['text/plain'], getData: (type: string) => type === 'text/plain' ? 'external text' : '',
+  } })
+  expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(1)
+  expect(screen.getByRole('alert').textContent).toContain('Copy it again')
+  act(() => wrapper.focus())
+  await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'c', ctrlKey: true }) })
+  expect(screen.queryByRole('alert')).toBeNull()
+  click('Redo')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components.map((b) => b.content.type)).toEqual(['heading', 'image'])
+  expect(Object.values(result.files)).toEqual([{ token: 1, size: png.length, binding: null }])
+})
+
+
+test('independent layout fields undo separately while one continuous field edit stays grouped', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const row = make('row')
+  Object.assign(row.content.props, { widths: [1, 1], children: [make('spacer'), make('spacer')] })
+  row.common = { margin: { top: 0, right: 0, bottom: 0, left: 0 }, padding: { top: 0, right: 0, bottom: 0, left: 0 },
+    border: { width: 0, radius: 0, color: '#94a3b8' } }
+  draft.document.components = [row]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  act(() => container.querySelector<HTMLElement>('#edit-' + row.id)!.focus())
+  const field = (label: string, root: HTMLElement = container) => within(root).getByLabelText<HTMLInputElement>(label, { exact: true })
+  const change = (input: HTMLInputElement, value: string) => fireEvent.change(input, { target: { value } })
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  const check = (first: HTMLInputElement, second: HTMLInputElement, a: string, b: string) => {
+    const originalA = first.value, originalB = second.value
+    act(() => first.focus())
+    change(first, a)
+    act(() => second.focus())
+    change(second, b)
+    keyboard('z')
+    expect(first.value).toBe(a)
+    expect(second.value).toBe(originalB)
+    keyboard('z')
+    expect(first.value).toBe(originalA)
+    keyboard('y')
+    keyboard('y')
+    expect(first.value).toBe(a)
+    expect(second.value).toBe(b)
+  }
+  const first = field('Width ratio 1'), second = field('Width ratio 2')
+  check(first, second, '2', '3')
+  for (const name of ['Margin', 'Padding', 'Border']) {
+    const detail = Array.from(container.querySelectorAll('details')).find(el => el.querySelector('summary')?.textContent === name)!
+    act(() => { detail.open = true })
+    check(field(name === 'Border' ? 'Width' : 'Top', detail), field(name === 'Border' ? 'Radius' : 'Right', detail), '4', '5')
+  }
+  act(() => first.focus())
+  change(first, '6')
+  change(first, '67')
+  keyboard('z')
+  expect(first.value).toBe('2')
+  keyboard('y')
+  expect(first.value).toBe('67')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!).document.components[0]
+  expect(result.content.props).toMatchObject({ widths: [67, 3] })
+  expect(result.common).toMatchObject({ margin: { top: 4, right: 5 }, padding: { top: 4, right: 5 }, border: { width: 4, radius: 5 } })
+})
+
+test('editing adjacent text preserves a fractional font size', () => {
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: { alignment: 'left', spans: [
+    { text: 'Keep', style: { font_size: 16.875 } }, { text: 'next', style: {} },
+  ] } }] }
+  const editor = new TiptapEditor({ extensions: richExtensions(), content: toTip(rich) })
+  try {
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1)
+    editor.commands.insertContent('!')
+    expect(fromTip(editor.getJSON()).blocks[0].props).toMatchObject({
+      spans: [{ text: 'Keep', style: { font_size: 16.875 } }, { text: 'next!' }],
+    })
+  } finally {
+    editor.destroy()
+  }
+})
+
+test('mixed pasted lists preserve order and kind in the editor and preview without permitting nested items', () => {
+  const html = '<ul><li><b>Parent</b><ol><li style="text-align:right">First</li><li><p style="text-align:right">Second</p></li></ol></li><li>Tail</li></ul>'
+  const editor = new TiptapEditor({
+    extensions: richExtensions(),
+    content: '<p></p>',
+    editorProps: { transformPastedHTML: sanitize, handleScrollToSelection: () => true },
+  })
+  let rich: Rich
+  try {
+    editor.view.pasteHTML(html, new Event('paste') as ClipboardEvent)
+    rich = fromTip(editor.getJSON())
+    const lists = rich.blocks.flatMap((block) => block.type === 'paragraph' ? [] : [{
+      type: block.type, items: block.props.items.map((p) => p.spans.map((span) => span.text).join('')),
+    }])
+    expect(lists).toEqual([
+      { type: 'bullet-list', items: ['Parent'] },
+      { type: 'ordered-list', items: ['First', 'Second'] },
+      { type: 'bullet-list', items: ['Tail'] },
+    ])
+    expect(rich.blocks.find((block) => block.type === 'bullet-list')).toMatchObject({
+      type: 'bullet-list', props: { items: [{ spans: [{ text: 'Parent', style: { bold: true } }] }] },
+    })
+    expect(rich.blocks.find((block) => block.type === 'ordered-list')).toMatchObject({
+      props: { items: [{ alignment: 'right' }, { alignment: 'right' }] },
+    })
+    expect(editor.view.dom.querySelector('li ul,li ol')).toBeNull()
+    expect(fromTip(toTip(rich))).toEqual(rich)
+    let second = 0
+    editor.state.doc.descendants((node, pos) => { if (node.isText && node.text === 'Second') second = pos + 1 })
+    expect(second).toBeGreaterThan(0)
+    editor.commands.setTextSelection(second)
+    editor.commands.keyboardShortcut('Tab')
+    expect(fromTip(editor.getJSON())).toEqual(rich)
+  } finally {
+    editor.destroy()
+  }
+  const s = snapshot(), draft = unpack(s.draft!)
+  const block = make('callout')
+  Object.assign(block.content.props, { text: rich! })
+  draft.document.components = [block]
+  render(<Viewer preview view={{ draft, version: s.version }} />)
+  expect(screen.getAllByRole('list').map((list) => [list.tagName, list.textContent])).toEqual([
+    ['UL', 'Parent'], ['OL', 'FirstSecond'], ['UL', 'Tail'],
+  ])
+})
+
+test('detached reader recovers snapshots and Dock errors without losing the active reading state', async () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  localStorage.setItem('orchestrator-tool.locale', 'en')
+  localStorage.setItem('orchestrator-tool.theme', 'light')
+  let mediaChanged: (() => void) | undefined
+  const media = {
+    matches: false,
+    addEventListener: (_type: string, listener: () => void) => { mediaChanged = listener },
+    removeEventListener: () => {},
+  }
+  vi.stubGlobal('matchMedia', () => media)
+  const old = snapshot(), draft = unpack(old.draft!)
+  const first = make('heading'), second = make('heading')
+  Object.assign(first.content.props, { text: 'match one' })
+  Object.assign(second.content.props, { text: 'match two' })
+  draft.document.components = [first, second]
+  old.draft!.document = JSON.stringify(draft.document)
+  let current = old, snapshotFails = true, dockFails = true
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_snapshot') {
+      if (snapshotFails) throw Error('snapshot temporarily unavailable')
+      return current
+    }
+    if (command === 'example_close' && dockFails) throw Error('dock temporarily unavailable')
+  })
+  const mounted = render(<I18nProvider windowLabel="example-viewer"><Child editor={false} /></I18nProvider>)
+  try {
+    expect((await screen.findByRole('alert')).textContent).toContain('snapshot temporarily unavailable')
+    snapshotFails = false
+    click('Retry')
+    const search = await screen.findByRole<HTMLInputElement>('searchbox')
+    fireEvent.change(search, { target: { value: 'match' } })
+    click('Search')
+    click('Search')
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    snapshotFails = true
+    await act(async () => handlers.get('example-update')!({ payload: current.version }))
+    expect((await screen.findByRole('alert')).textContent).toContain('snapshot temporarily unavailable')
+    expect(screen.getByRole('searchbox')).toBe(search)
+    expect(search.value).toBe('match')
+    snapshotFails = false
+    Object.assign(second.content.props, { text: 'match revised' })
+    current = { ...old, version: { session: 1, revision: 2 },
+      draft: { ...old.draft!, document: JSON.stringify(draft.document) } }
+    await act(async () => { fireEvent.focus(window) })
+    expect(await screen.findByRole('heading', { name: 'match revised' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+
+    current = old
+    await act(async () => handlers.get('example-update')!({ payload: old.version }))
+    expect(screen.getByRole('heading', { name: 'match revised' })).toBeTruthy()
+    await act(async () => handlers.get('example-locale')!({ payload: 'zh-TW' }))
+    expect(screen.getByRole('button', { name: '停駐' })).toBeTruthy()
+    expect(screen.getByRole('searchbox')).toBe(search)
+    expect(screen.getByText('2 / 2')).toBeTruthy()
+    await act(async () => handlers.get('example-theme')!({ payload: 'dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    await act(async () => handlers.get('example-theme')!({ payload: 'system' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    media.matches = true
+    act(() => mediaChanged?.())
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    click('停駐')
+    expect((await screen.findByRole('alert')).textContent).toContain('dock temporarily unavailable')
+    expect(screen.getByRole('searchbox')).toBe(search)
+    dockFails = false
+    click('停駐')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    await act(async () => handlers.get('example-locale')!({ payload: 'en' }))
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeTruthy()
+    expect(search.value).toBe('match')
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem('example-reading-session-test-reading')
+    localStorage.removeItem('orchestrator-tool.locale')
+    localStorage.removeItem('orchestrator-tool.theme')
+  }
+})
+
+test('editor survives a snapshot error and follows the main language without discarding drafts or history', async () => {
+  localStorage.setItem('orchestrator-tool.locale', 'en')
+  const initial = snapshot()
+  let snapshotFails = false
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') {
+      if (snapshotFails) throw Error('editor snapshot unavailable')
+      return initial
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockClear()
+  vi.mocked(emitTo).mockImplementation(async (target, event, payload) => {
+    if (target === 'example-editor') await handlers.get(event)?.({ payload })
+  })
+  function MainLanguage() {
+    const { locale, setLocale } = useI18n()
+    return <button onClick={() => setLocale(locale === 'en' ? 'zh-TW' : 'en')}>Switch language</button>
+  }
+  const mounted = render(<>
+    <I18nProvider initialLanguage="en" windowLabel="main"><MainLanguage /></I18nProvider>
+    <I18nProvider windowLabel="example-editor"><Child editor /></I18nProvider>
+  </>)
+  try {
+    await screen.findByRole('button', { name: '＋ Heading' })
+    await act(async () => {})
+    click('＋ Heading')
+    const input = screen.getByLabelText<HTMLTextAreaElement>('Heading')
+    fireEvent.change(input, { target: { value: '未套用教學' } })
+    snapshotFails = true
+    await act(async () => handlers.get('example-update')!({ payload: initial.version }))
+    expect((await screen.findByRole('alert')).textContent).toContain('editor snapshot unavailable')
+    expect(screen.getByLabelText('Heading')).toBe(input)
+    snapshotFails = false
+    click('Retry')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    click('Switch language')
+    expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-locale', 'zh-TW')
+    expect(emitTo).toHaveBeenCalledWith('example-viewer', 'example-locale', 'zh-TW')
+    expect(await screen.findByRole('button', { name: '套用' })).toBeTruthy()
+    expect(screen.getByLabelText('標題')).toBe(input)
+    expect(input.value).toBe('未套用教學')
+    click('復原')
+    expect(input.value).toBe('Heading')
+    click('重做')
+    expect(input.value).toBe('未套用教學')
+    vi.mocked(message).mockResolvedValueOnce('Cancel')
+    await act(async () => closeRequest.current!({ preventDefault: () => {} }))
+    expect(message).toHaveBeenCalledWith(expect.any(String), {
+      buttons: { yes: '套用', no: '捨棄', cancel: '取消' },
+    })
+    expect(input.value).toBe('未套用教學')
+    click('Switch language')
+    expect(await screen.findByRole('button', { name: 'Apply' })).toBeTruthy()
+    expect(screen.getByLabelText('Heading')).toBe(input)
+    expect(input.value).toBe('未套用教學')
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
+})
+
+test('the native picture picker returns keyboard focus to the imported component', async () => {
+  const initial = snapshot()
+  let webviewFocused = true
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => webviewFocused)
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => { webviewFocused = false })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: 1, size: 4, binding: null }
+    if (command === 'example_picker_focus') webviewFocused = true
+  })
+
+  render(<Editor initial={initial} />)
+  const add = await screen.findByRole('button', { name: '＋ Image' })
+  act(() => add.focus())
+  fireEvent.click(add)
+  expect(document.hasFocus()).toBe(false)
+  const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File(['png'], 'sample.png', { type: 'image/png' })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([137, 80, 78, 71]).buffer })
+  fireEvent.change(picker, { target: { files: [file] } })
+
+  await screen.findByRole('button', { name: 'Image' })
+  expect(document.hasFocus()).toBe(true)
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  keyboard('d')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(2)
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(1)
+  keyboard('z')
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+})
+
+// Control only the native picker response; the rendered Editor, version
+// handshake, resource manager and draft submission use product code.
+test('file picker results belong to the initiating document and selection', async () => {
+  const initial = snapshot()
+  let current = initial
+  const uploads: unknown[] = []
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_import') {
+      uploads.push(args)
+      return { token: 99, size: 3, binding: null }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {})
+  const { unmount } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const picker = () => document.body.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File(['abc'], 'old.bin')
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([97, 98, 99]).buffer })
+  const deliver = (input: HTMLInputElement) => act(async () => {
+    fireEvent.change(input, { target: { files: [file] } })
+  })
+  async function switchTo(session: number) {
+    const request = 'switch-' + session
+    await act(async () => handlers.get('example-flush')!({ payload: request }))
+    current = { ...snapshot(), version: { session, revision: session } }
+    current.draft!.files['assets/keep.bin'] = { token: session, size: 3, binding: null }
+    await act(async () => handlers.get('example-finish')!({
+      payload: { request, version: current.version, completed: true, reset: true },
+    }))
+  }
+  click('＋ Attachment')
+  const old = picker()
+  await switchTo(2)
+  await deliver(old)
+  expect(uploads).toHaveLength(0)
+
+  click('Resources')
+  click('Add file')
+  const oldResource = picker()
+  await switchTo(3)
+  await deliver(oldResource)
+  expect(uploads).toHaveLength(0)
+
+  click('Resources')
+  click('Replace')
+  const oldReplace = picker()
+  fireEvent.change(screen.getByDisplayValue('assets/keep.bin'), { target: { value: 'assets/renamed.bin' } })
+  click('Rename')
+  await deliver(oldReplace)
+  expect(uploads).toHaveLength(0)
+  expect(screen.getByDisplayValue('assets/renamed.bin')).toBeTruthy()
+  click('Resources')
+
+  click('＋ Attachment')
+  const cancelled = picker()
+  fireEvent(cancelled, new Event('cancel'))
+  click('＋ Attachment')
+  const fresh = picker()
+  expect(fresh).not.toBe(cancelled)
+  await deliver(cancelled)
+  expect(uploads).toHaveLength(0)
+  await deliver(fresh)
+  await waitFor(() => expect(uploads).toHaveLength(1))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.files).toEqual({
+    'assets/renamed.bin': { token: 3, size: 3, binding: null },
+    'assets/1-old.bin': { token: 99, size: 3, binding: null },
+  })
+  expect(result.document.components.filter((b) => b.content.type === 'file-attachment')).toHaveLength(1)
+  unmount()
+})
+
+test('superscript and subscript replace each other in the actual rich text schema', () => {
+  const editor = new TiptapEditor({ extensions: richExtensions(), content: '<p>Demo文字</p>' })
+  try {
+    editor.commands.selectAll()
+    editor.commands.toggleMark('superscript')
+    editor.commands.toggleMark('subscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: { script: 'subscript' } }] },
+    })
+    editor.commands.toggleMark('superscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: { script: 'superscript' } }] },
+    })
+    editor.commands.toggleMark('superscript')
+    expect(fromTip(editor.getJSON()).blocks[0]).toMatchObject({
+      props: { spans: [{ text: 'Demo文字', style: {} }] },
+    })
+  } finally {
+    editor.destroy()
+  }
+})
+
+
+test('image placeholders and errors do not change searchable document content', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), captioned = make('image')
+  Object.assign(image.content.props, { asset: 'assets/needle.png' })
+  Object.assign(captioned.content.props, { asset: 'assets/caption.png', caption: 'Teaching caption' })
+  draft.document.components = [image, captioned]
+  draft.files['assets/needle.png'] = { token: 1, size: 3, binding: null }
+  draft.files['assets/caption.png'] = { token: 2, size: 3, binding: null }
+  let resolveImage!: (value: ArrayBuffer) => void
+  const reply = new Promise<ArrayBuffer>(resolve => { resolveImage = resolve })
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_image') {
+      if ((args as { token: number }).token === 1) return reply
+      throw Error('temporary decode error')
+    }
+  })
+  render(<Viewer preview view={{ draft, version: s.version }} />)
+  const search = (query: string, result: string) => {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
+    click('Search')
+    expect(screen.getByText(result, { exact: true })).toBeTruthy()
+  }
+  search('needle', '0')
+  search('Teaching caption', '1 / 1')
+  await screen.findByRole('alert')
+  search('temporary decode error', '0')
+  await act(async () => resolveImage(new ArrayBuffer(4)))
+  fireEvent.load(await screen.findByRole('img', { name: 'assets/needle.png' }))
+  search('needle', '0')
+  search('Teaching caption', '1 / 1')
+})
+
+test('a stored image anchor waits for the picture and never overrides subsequent navigation', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  draft.document.components = [image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.setItem(key, JSON.stringify({
+    query: '', anchor: image.id, offset: 700, imageFraction: 0.5,
+    collapsed: [], numbered: false, toc: true,
+  }))
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_image') return new ArrayBuffer(4)
+  })
+  const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} />)
+  try {
+    const img = await screen.findByRole('img', { name: 'Tall image' })
+    expect(invoke).toHaveBeenCalledWith('example_image', { token: 15, version: s.version, key: 'assets/a.png' })
+    expect(JSON.parse(localStorage.getItem(key)!).imageFraction).toBe(0.5)
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const block = img.closest<HTMLElement>('[data-component]')!
+    // jsdom has no layout. Model the loaded image at its new rendered size.
+    const rect = () => new DOMRect(0, 100 - viewport.scrollTop, 320, 1000)
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(rect)
+    vi.spyOn(block, 'getBoundingClientRect').mockImplementation(rect)
+    fireEvent.load(img)
+    expect(viewport.scrollTop).toBeCloseTo(600)
+    expect(JSON.parse(localStorage.getItem(key)!).imageFraction).toBeCloseTo(0.5)
+
+    mounted.rerender(<Viewer readingId={s.reading_id} view={{ draft, version: { ...s.version, revision: 2 } }} />)
+    const reloaded = await screen.findByRole('img', { name: 'Tall image' })
+    fireEvent.wheel(viewport)
+    viewport.scrollTop = 10
+    fireEvent.scroll(viewport)
+    fireEvent.load(reloaded)
+    expect(viewport.scrollTop).toBe(10)
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
+})
+
+test.each(['above', 'both-sides', 'page-start', 'preview-start'] as const)('decoded image layout preserves reading position: %s', async (scenario) => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), heading = make('heading'), beforeImage = make('rich-text')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  Object.assign(heading.content.props, { text: 'Destination' })
+  draft.document.components = scenario === 'both-sides' ? [beforeImage, image, heading] : [image, heading]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.removeItem(key)
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_image') return new ArrayBuffer(4)
+  })
+  const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} preview={scenario === 'preview-start'} />)
+  try {
+    const img = await screen.findByRole('img', { name: 'Tall image' })
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const target = screen.getByRole('heading', { name: 'Destination' }).closest<HTMLElement>('[data-component]')!
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 320, 854))
+    // Model browser geometry while the image is out of flow and after it expands.
+    vi.spyOn(target, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, (img.style.position === 'absolute' ? 100 : 1460) - viewport.scrollTop, 320, 36))
+    if (scenario === 'both-sides') {
+      const preceding = mounted.container.querySelector<HTMLElement>('[data-component="' + beforeImage.id + '"]')!
+      vi.spyOn(preceding, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, -100, 320, 130))
+    }
+    const atStart = scenario === 'page-start' || scenario === 'preview-start'
+    viewport.scrollTop = atStart ? 0 : 20
+    fireEvent.scroll(viewport)
+    const before = target.getBoundingClientRect().top
+    fireEvent.load(img)
+    if (atStart) expect(viewport.scrollTop).toBe(0)
+    else {
+      expect(target.getBoundingClientRect().top).toBeCloseTo(before)
+      expect(viewport.scrollTop).toBeCloseTo(1380)
+    }
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
+})
+
+test.each(['paragraph', 'ordered-list'] as const)('rich text alignment in %s follows edits and external history restoration', async (kind) => {
+  const paragraph = { alignment: 'right', spans: [{ text: 'Right' }] }
+  const right: Rich = { blocks: [kind === 'paragraph'
+    ? { type: 'paragraph', props: paragraph }
+    : { type: 'ordered-list', props: { items: [paragraph] } }] }
+  const alignment = (rich: Rich) => {
+    const block = rich.blocks[0]
+    return block.type === 'paragraph' ? block.props.alignment : block.props.items[0].alignment
+  }
+  const changed = vi.fn<(value: Rich) => void>()
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const mounted = render(<RichEditor value={right} onChange={changed} />)
+  const select = await screen.findByLabelText<HTMLSelectElement>('Alignment')
+  expect(select.value).toBe('right')
+  fireEvent.change(select, { target: { value: 'center' } })
+  expect(select.value).toBe('center')
+  expect(alignment(changed.mock.calls.at(-1)![0])).toBe('center')
+  const centered = changed.mock.calls.at(-1)![0]
+  mounted.rerender(<RichEditor value={centered} onChange={changed} />)
+  mounted.rerender(<RichEditor value={right} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('right'))
+  mounted.rerender(<RichEditor value={centered} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('center'))
+  mounted.rerender(<RichEditor value={right} onChange={changed} />)
+  await waitFor(() => expect(select.value).toBe('right'))
+  changed.mockClear()
+  fireEvent.change(select, { target: { value: 'center' } })
+  expect(alignment(changed.mock.calls.at(-1)![0])).toBe('center')
+})
