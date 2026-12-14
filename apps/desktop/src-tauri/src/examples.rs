@@ -26,7 +26,7 @@ type ExecutionReferences = BTreeMap<u64, Vec<String>>;
 
 pub(super) fn allowed(label: &str, command: &str) -> bool {
     match label {
-        "main" => command != "example_clipboard_marker",
+        "main" => !matches!(command, "example_clipboard_marker" | "example_picker_focus"),
         EDITOR | VIEWER => {
             matches!(
                 command,
@@ -38,6 +38,7 @@ pub(super) fn allowed(label: &str, command: &str) -> bool {
                         | "example_clipboard"
                         | "example_clipboard_image"
                         | "example_clipboard_marker"
+                        | "example_picker_focus"
                         | "example_import"
                         | "example_retain"
                         | "example_submit"
@@ -481,6 +482,23 @@ pub(super) async fn example_attachment(
 #[tauri::command]
 pub(super) fn example_running(run: State<'_, ActiveRun>) -> Result<bool, String> {
     Ok(run.0.lock().map_err(err)?.is_some())
+}
+#[tauri::command]
+pub(super) fn example_picker_focus(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != EDITOR {
+        return Err("Not the Example editor".into());
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+        // SAFETY: GetForegroundWindow has no arguments and returns a borrowed handle.
+        let foreground = unsafe { GetForegroundWindow() };
+        if window.hwnd().map_err(err)?.0 == foreground {
+            window.as_ref().set_focus().map_err(err)?;
+        }
+    }
+    Ok(())
 }
 #[tauri::command]
 pub(super) async fn example_close(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
@@ -944,6 +962,9 @@ mod tests {
         assert!(!allowed(VIEWER, "example_clipboard_image"));
         assert!(!allowed(VIEWER, "example_clipboard_marker"));
         assert!(!allowed("main", "example_clipboard_marker"));
+        assert!(!allowed(VIEWER, "example_picker_focus"));
+        assert!(!allowed("main", "example_picker_focus"));
+        assert!(allowed(EDITOR, "example_picker_focus"));
         assert!(allowed(EDITOR, "example_clipboard_marker"));
         assert!(allowed(EDITOR, "example_submit"));
         assert!(allowed(EDITOR, "example_clipboard_image"));

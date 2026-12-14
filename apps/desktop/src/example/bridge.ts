@@ -46,6 +46,10 @@ export function useFilePicker() {
     const finish = (file?: File) => {
       if (pending.current !== input) return
       cancelFilePicker()
+      // WebView2 can return control to the editor window without keyboard focus.
+      if (!document.hasFocus()) {
+        void invoke('example_picker_focus').catch((error) => console.warn('Could not restore picker focus', error))
+      }
       if (file) onFile(file)
     }
     input.addEventListener('change', () => finish(input.files?.[0]), { once: true })
@@ -54,7 +58,7 @@ export function useFilePicker() {
     try {
       input.click()
     } catch (e) {
-      finish()
+      cancelFilePicker()
       throw e
     }
   }

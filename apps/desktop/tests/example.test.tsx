@@ -1398,6 +1398,41 @@ test('editor survives a snapshot error and follows the main language without dis
   }
 })
 
+test('the native picture picker returns keyboard focus to the imported component', async () => {
+  const initial = snapshot()
+  let webviewFocused = true
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => webviewFocused)
+  vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => { webviewFocused = false })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_import') return { token: 1, size: 4, binding: null }
+    if (command === 'example_picker_focus') webviewFocused = true
+  })
+
+  render(<Editor initial={initial} />)
+  const add = await screen.findByRole('button', { name: '＋ Image' })
+  act(() => add.focus())
+  fireEvent.click(add)
+  expect(document.hasFocus()).toBe(false)
+  const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!
+  const file = new File(['png'], 'sample.png', { type: 'image/png' })
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new Uint8Array([137, 80, 78, 71]).buffer })
+  fireEvent.change(picker, { target: { files: [file] } })
+
+  await screen.findByRole('button', { name: 'Image' })
+  expect(document.hasFocus()).toBe(true)
+  expect(document.activeElement?.closest('.ex-editable')).toBeTruthy()
+  const keyboard = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })
+  keyboard('d')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(2)
+  keyboard('z')
+  expect(screen.getAllByRole('button', { name: 'Image' })).toHaveLength(1)
+  keyboard('z')
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+})
+
 // Control only the native picker response; the rendered Editor, version
 // handshake, resource manager and draft submission use product code.
 test('file picker results belong to the initiating document and selection', async () => {
