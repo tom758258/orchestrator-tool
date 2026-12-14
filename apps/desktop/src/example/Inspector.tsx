@@ -127,7 +127,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
       return (
         <RichEditor
           value={c.type === 'callout' ? c.props.text : c.props}
-          onChange={(r: Rich) => patch(c.type === 'callout' ? { text: r } : r, 'rich')}
+          onChange={(r: Rich, separate) => patch(c.type === 'callout' ? { text: r } : r, separate ? undefined : 'rich')}
         />
       )
   }

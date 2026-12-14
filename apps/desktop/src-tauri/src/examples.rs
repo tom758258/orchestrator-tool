@@ -36,6 +36,7 @@ pub(super) fn allowed(label: &str, command: &str) -> bool {
                     command,
                     "example_running"
                         | "example_clipboard"
+                        | "example_clipboard_image"
                         | "example_import"
                         | "example_retain"
                         | "example_submit"
@@ -510,6 +511,53 @@ pub(super) async fn example_clipboard(
     s.clipboard_files(request, tokens)
 }
 
+// WebKitGTK can omit in-memory image bytes from a native paste event.
+// Read only the PNG clipboard target on explicit Editor paste, without
+// decoding in GTK or granting Viewer/main access to the OS clipboard.
+#[tauri::command]
+pub(super) async fn example_clipboard_image(
+    window: WebviewWindow,
+    state: State<'_, Sessions>,
+    version: Version,
+) -> Result<tauri::ipc::Response, String> {
+    if window.label() != EDITOR {
+        return Err("Clipboard image unavailable in this window".into());
+    }
+    state.0.lock().map_err(err)?.check(version)?;
+    #[cfg(target_os = "linux")]
+    {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        window
+            .app_handle()
+            .run_on_main_thread(move || {
+                let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+                let target = gtk::gdk::Atom::intern("image/png");
+                clipboard.request_contents(&target, move |_, data| {
+                    let result: Result<Vec<u8>, String> = match data.length() {
+                        n if n <= 0 => Ok(Vec::new()),
+                        n if n > 20 * 1024 * 1024 => Err("File size limit".into()),
+                        _ => Ok(data.data()),
+                    };
+                    let _ = send.send(result);
+                });
+            })
+            .map_err(err)?;
+        let bytes = tauri::async_runtime::spawn_blocking(move || {
+            receive
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .map_err(err)?
+        })
+        .await
+        .map_err(err)??;
+        state.0.lock().map_err(err)?.check(version)?;
+        Ok(tauri::ipc::Response::new(bytes))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(tauri::ipc::Response::new(Vec::<u8>::new()))
+    }
+}
+
 #[tauri::command]
 pub(super) async fn example_import(
     run: State<'_, ActiveRun>,
@@ -709,7 +757,9 @@ mod tests {
             }
         }
         assert!(!allowed(VIEWER, "example_submit"));
+        assert!(!allowed(VIEWER, "example_clipboard_image"));
         assert!(allowed(EDITOR, "example_submit"));
+        assert!(allowed(EDITOR, "example_clipboard_image"));
     }
     #[test]
     fn viewer_can_read_only_applied_asset_key_and_token_pairs() {

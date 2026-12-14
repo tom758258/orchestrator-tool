@@ -17,9 +17,11 @@ export const getSnapshot = () => invoke<Snapshot>('example_snapshot')
 export const same = (a: Version, b: Version) => a.session === b.session && a.revision === b.revision
 export const attachment = (version: Version, token: number) => invoke('example_attachment', { version, token })
 export const isImage = (name: string) => /\.(png|bmp|jpe?g|gif|webp)$/i.test(name)
-export async function upload(file: File, key: string, image: boolean, version: Version) {
-  if (file.size > (image ? 20 : 100) * 1024 * 1024) throw Error('File size limit')
-  return invoke<Asset>('example_import', new Uint8Array(await file.arrayBuffer()), {
+export async function upload(file: File | Uint8Array, key: string, image: boolean, version: Version) {
+  const size = file instanceof Uint8Array ? file.byteLength : file.size
+  if (size > (image ? 20 : 100) * 1024 * 1024) throw Error('File size limit')
+  const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer())
+  return invoke<Asset>('example_import', bytes, {
     headers: { version: JSON.stringify(version), key, image: String(image) },
   })
 }

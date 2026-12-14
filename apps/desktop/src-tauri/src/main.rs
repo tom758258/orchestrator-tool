@@ -1004,6 +1004,7 @@ fn main() {
         examples::example_attachment,
         examples::example_import,
         examples::example_clipboard,
+        examples::example_clipboard_image,
         examples::example_close,
         examples::example_running,
         examples::example_retain,

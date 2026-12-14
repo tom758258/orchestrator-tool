@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   DndContext,
   PointerSensor,
@@ -68,6 +68,8 @@ function Slot({ parent, index }: { parent: string; index: number }) {
 let copied: { block: Block; session: number; request: string; files: Record<string, Asset> } | undefined
 const inputTarget = (target: EventTarget | null) =>
   target instanceof Element && target.closest('input,textarea,select,[contenteditable=true]')
+const componentTarget = (target: EventTarget | null) =>
+  target instanceof Element && target.closest('.ex-center,.ex-tree,[role="menu"]')
 export default function Editor({ initial }: { initial: Snapshot }) {
   const t = useText()
   const [snapshot, setSnapshot] = useState(initial)
@@ -88,7 +90,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const [ready, setReady] = useState(false)
   const [attempt, retry] = useState(0)
   const pendingSubmit = useRef<{ request: string; version: Version } | null>(null)
-  function working(value: boolean) {
+  const returnFocus = useRef<{ element: HTMLElement; version: Version } | null>(null)
+  function working(value: boolean, restoreFocus = false) {
+    if (value && !restoreFocus) returnFocus.current = null
     busyRef.current = value
     setBusy(value)
   }
@@ -97,6 +101,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const closeAfterApply = useRef(false)
   const [preview, setPreview] = useState(false)
   const [resources, setResources] = useState(false)
+  const authoring = useRef(true)
+  authoring.current = !resources && !preview
   const [menu, setMenu] = useState<{ x: number; y: number }>()
   const [dragging, drag] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -111,6 +117,27 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   // Publish the applied revision before unlocking the editor.
   const current = useRef(initial)
   const { chooseFile, cancelFilePicker } = useFilePicker()
+  function preserveFocus() {
+    const active = document.activeElement
+    const element = active instanceof HTMLElement && active.closest('[role="menu"]')
+      ? document.getElementById('edit-' + selected) : active
+    returnFocus.current = element instanceof HTMLElement && componentTarget(element)
+      ? { element, version } : null
+  }
+  // inert can move focus to BODY. Restore only after React has unlocked
+  // the same editor, and only if the user has not chosen another control.
+  useLayoutEffect(() => {
+    const saved = returnFocus.current
+    if (!saved) return
+    if (resources || preview || !same(version, saved.version)) {
+      returnFocus.current = null
+      return
+    }
+    if (busy) return
+    returnFocus.current = null
+    if (saved.element.isConnected && document.activeElement === document.body)
+      saved.element.focus({ preventScroll: true })
+  }, [busy, resources, preview, version])
   useEffect(() => cancelFilePicker(), [version.session, version.revision, resources, preview, cancelFilePicker])
 
   const observed = useRef({ session: version.session, through: 0 })
@@ -142,9 +169,17 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     return () => clearTimeout(id)
   }, [history, version, busy, assetReceipt])
 
+  function commitPendingField() {
+    // A main-window flush or native close need not click a control in
+    // this window. Finish a pending number edit before reading the draft.
+    const field = document.activeElement
+    if (field instanceof HTMLInputElement && field.hasAttribute('data-example-commit-on-blur'))
+      field.blur()
+  }
   async function submit(action: string, request: string = crypto.randomUUID(), close = false) {
     const state = current.current
     if (busyRef.current || composing.current) return
+    commitPendingField()
     const draft = historyRef.current.current
     const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.draft!))
     pendingSubmit.current = { request, version: state.version }
@@ -292,6 +327,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         if (closed) return
         if (failed) return closeEditor()
         if (busyRef.current || composing.current) return
+        commitPendingField()
         working(true)
         try {
           if (JSON.stringify(historyRef.current.current) !== JSON.stringify(unpack(current.current.draft!))) {
@@ -377,21 +413,51 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       focus(b.id)
       setResources(false)
     }
+    return inserted
   }
   function insertFile(key: string, image: boolean, asset?: Asset, target?: Position) {
     const b = make(image ? 'image' : 'file-attachment')
     Object.assign(b.content.props, image ? { asset: key } : { file: key })
-    insert(b, target, asset ? [key, asset] : undefined)
+    return insert(b, target, asset ? [key, asset] : undefined)
   }
-  async function importFile(file: File, image: boolean, target?: Position) {
+  async function importFile(file: File, image: boolean, target?: Position, name = file.name) {
     if (busyRef.current) return
     working(true)
     try {
-      const key = fileKey(file.name, draft)
+      const key = fileKey(name, draft)
       const asset = await upload(file, key, image, version)
       // Observe even if placement is rejected and no history entry is made.
       observeTokens(asset.token)
       insertFile(key, image, asset, target)
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  async function pasteMissingImage(allowComponent: boolean) {
+    if (busyRef.current) return
+    const target = insertion()
+    preserveFocus()
+    working(true, true)
+    try {
+      // Some native WebViews omit in-memory image data from paste events.
+      // The native fallback is read-only, then uses the normal asset import.
+      const bytes = await invoke<ArrayBuffer>('example_clipboard_image', { version })
+      if (!authoring.current || !same(version, current.current.version) || draft !== historyRef.current.current) return
+      if (bytes?.byteLength) {
+        const key = fileKey('clipboard.png', draft)
+        const asset = await upload(new Uint8Array(bytes), key, true, version)
+        observeTokens(asset.token)
+        if (!authoring.current || !same(version, current.current.version) || draft !== historyRef.current.current) return
+        if (insertFile(key, true, asset, target)) returnFocus.current = null
+      } else if (allowComponent && copied) {
+        // This was a component paste, not an OS image. Keep its existing
+        // request identity and normal clipboard/history validation.
+        returnFocus.current = null
+        working(false)
+        await paste()
+      }
     } catch (e) {
       fail(e)
     } finally {
@@ -449,7 +515,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     // An uncertain copy must not leave the old frontend block paired with
     // a potentially replaced native clipboard.
     copied = undefined
-    working(true)
+    preserveFocus()
+    working(true, true)
     try {
       await invoke('example_clipboard', { version, request, tokens: Object.values(files).map((f) => f.token) })
       copied = { block: b, session: version.session, request, files }
@@ -582,6 +649,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                 tabIndex={0}
                 id={'edit-' + b.id}
                 className={'ex-editable' + (active ? ' active' : '')}
+                onFocus={(e) => {
+                  if ((e.target as Element).closest('.ex-editable') === e.currentTarget) select(b.id)
+                }}
                 onClick={(e) => {
                   e.stopPropagation()
                   select(b.id)
@@ -629,7 +699,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         composing.current = false
       }}
       onKeyDown={(e) => {
-        if (busy || preview || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (busyRef.current || preview || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return
         const mod = e.ctrlKey || e.metaKey,
           key = e.key.toLowerCase()
         const typing = inputTarget(e.target)
@@ -639,7 +709,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           update(travel(historyRef.current, e.shiftKey || key === 'y'))
           return
         }
-        if (typing) return
+        if (typing || resources || !componentTarget(e.target)) return
         if (e.altKey && ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(e.key)) {
           e.preventDefault()
           command(
@@ -657,13 +727,29 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           command(cmd)
         }
       }}
-      onPaste={(e) => {
-        const f = e.clipboardData.files[0]
-        if (!busy && !preview && f && isImage(f.name)) {
+      onPasteCapture={(e) => {
+        if (busyRef.current || preview || resources || composing.current || !componentTarget(e.target)) return
+        const typing = inputTarget(e.target)
+        // Native text and number fields keep their own clipboard behavior.
+        if (typing && !(e.target as Element).closest('[contenteditable=true]')) return
+        const data = e.clipboardData
+        const extensions: Record<string, string> = {
+          'image/png': 'png', 'image/jpeg': 'jpg', 'image/bmp': 'bmp',
+          'image/gif': 'gif', 'image/webp': 'webp',
+        }
+        const file = Array.from(data.files).find((f) => isImage(f.name) || extensions[f.type])
+        if (file) {
           e.preventDefault()
-          void importFile(f, true)
-        } else if (!busy && !preview && copied && !inputTarget(e.target)) {
+          e.stopPropagation()
+          const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
+          void importFile(file, true, undefined, name)
+        } else if (!data.files.length && (!data.types.length || Array.from(data.types).some((type) => type.startsWith('image/')))) {
           e.preventDefault()
+          e.stopPropagation()
+          void pasteMissingImage(!typing && !data.types.length)
+        } else if (!data.files.length && copied && !typing) {
+          e.preventDefault()
+          e.stopPropagation()
           command('paste')
         }
       }}
@@ -773,12 +859,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                 </section>
                 <section className="ex-tree">
                   <h3>{t('tree')}</h3>
-                  <button onClick={() => select('')}>{t('document')}</button>
+                  <button onFocus={() => select('')} onClick={() => select('')}>{t('document')}</button>
                   {rows.map(({ block: b, depth }) => (
                     <button
                       key={b.id}
                       aria-current={b.id === selected}
                       style={{ paddingLeft: depth * 12 }}
+                      onFocus={() => select(b.id)}
                       onClick={() => focus(b.id)}
                     >
                       {b.common?.name || t(b.content.type)}

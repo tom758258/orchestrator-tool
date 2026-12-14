@@ -366,6 +366,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
   const [active, setActive] = useState(reading.chapter ?? '')
   const chapter = useRef(reading.chapter ?? '')
   const navigationTop = useRef<number | null>(null)
+  const navigationTarget = useRef('')
   const blocks = view.draft.document.components
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
@@ -381,12 +382,28 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     if (layoutAnchor.current || pendingImage.current?.anchor === id) return
     const viewport = doc.current!
     const bounds = viewport.getBoundingClientRect()
+    const explicit = navigationTop.current !== null &&
+      Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
     const visible = nodes().filter((n) => {
       if (n.dataset.component === id || n.querySelector('[data-component]')) return false
       const rect = n.getBoundingClientRect()
       return rect.bottom > bounds.top && rect.top < bounds.bottom
     })
-    const target = visible.find((n) => !n.querySelector('[data-example-picture]')) ?? visible[0]
+    const requested = explicit && visible.find((n) => n.dataset.component === navigationTarget.current)
+    // An untouched page starts at the top, even when its first image
+    // initially occupies only a short placeholder.
+    if (viewport.scrollTop <= 0.5 && !requested) return
+    const inPicture = position.current.imageFraction !== undefined &&
+      visible.find((n) => n.dataset.component === position.current.anchor)
+    // When a short placeholder exposes both sides of the image, prefer
+    // the start of content near the reading edge over a clipped tail
+    // from above it. Otherwise preserve content crossing that edge.
+    const nearStart = visible.find((n) => {
+      const top = n.getBoundingClientRect().top
+      return top >= bounds.top && top <= bounds.top + bounds.height / 4
+    })
+    const crossing = visible.find((n) => n.getBoundingClientRect().top < bounds.top)
+    const target = requested || inPicture || nearStart || crossing || visible[0]
     if (target) layoutAnchor.current = {
       target,
       contentTop: target.getBoundingClientRect().top - bounds.top + viewport.scrollTop,
@@ -432,6 +449,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
       else scrollTo(target)
     }
     navigationTop.current = doc.current!.scrollTop
+    navigationTarget.current = saved.anchor
     remember()
   }
   function selectChapter(id: string) {
@@ -455,6 +473,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     // Scroll may be clamped, or may not generate an event at all.
     // Ignore the resulting scroll event until the viewport actually moves again.
     navigationTop.current = doc.current!.scrollTop
+    navigationTarget.current = id
     remember()
   }
   function persist() {
@@ -487,6 +506,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
       !titles.some((h) => h.id === chapter.current)
     ) {
       navigationTop.current = null
+      navigationTarget.current = ''
       selectChapter(
         above.reverse().find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
           titles[0]?.id ??
@@ -499,6 +519,7 @@ export function Viewer({ view, preview = false, tools }: { view: View; preview?:
     cancelImageRestore()
     layoutAnchor.current = null
     const saved = position.current
+    navigationTarget.current = saved.anchor
     const target = nodes().find((n) => n.dataset.component === saved.anchor)
     if (target) {
       const picture = target.querySelector(':scope > figure [data-example-picture]')

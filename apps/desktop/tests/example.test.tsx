@@ -686,6 +686,77 @@ test('an uncertain copy cannot paste a previous session attachment against the r
   expect(Object.keys(result.files)).toEqual(['assets/second.bin'])
 })
 
+test('component shortcuts respect Resources and Copy restores canvas focus after native work', async () => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const heading = make('heading'), attachment = make('file-attachment')
+  Object.assign(heading.content.props, { text: 'Keep this chapter' })
+  Object.assign(attachment.content.props, { file: 'assets/a.bin' })
+  draft.document.components = [heading, attachment]
+  draft.files['assets/a.bin'] = { token: 1, size: 4, binding: null }
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let resolveCopy!: (value: unknown) => void
+  let copyReply = new Promise((resolve) => { resolveCopy = resolve })
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard') return copyReply
+    if (command === 'example_clipboard_image') return new ArrayBuffer(0)
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Heading')
+  click('Resources')
+  const replace = screen.getByRole('button', { name: 'Replace' })
+  act(() => replace.focus())
+  for (const key of [
+    { key: 'Delete' }, { key: 'ArrowDown', altKey: true },
+    { key: 'd', ctrlKey: true }, { key: 'c', ctrlKey: true },
+  ]) fireEvent.keyDown(replace, key)
+  fireEvent.paste(replace, { clipboardData: { files: [], types: [] } })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(screen.getByRole('button', { name: 'Replace' })).toBeTruthy()
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_clipboard_image')).toHaveLength(0)
+  fireEvent.change(screen.getByDisplayValue('assets/a.bin'), { target: { value: 'assets/b.bin' } })
+  click('Rename')
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Replace' }), { key: 'z', ctrlKey: true })
+  expect(screen.getByDisplayValue('assets/a.bin')).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Replace' }), { key: 'y', ctrlKey: true })
+  expect(screen.getByDisplayValue('assets/b.bin')).toBeTruthy()
+  click('Resources')
+
+  const wrapper = container.querySelector<HTMLElement>('#edit-' + heading.id)!
+  act(() => wrapper.focus())
+  fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true))
+  // jsdom does not move focus when inert is set; reproduce that native
+  // loss while Copy is outstanding and check the actual returned focus.
+  act(() => wrapper.blur())
+  expect(document.activeElement).toBe(document.body)
+  await act(async () => resolveCopy({}))
+  expect(document.activeElement).toBe(wrapper)
+  fireEvent.paste(wrapper, { clipboardData: { files: [], types: [] } })
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Heading' })).toHaveLength(2))
+  copyReply = new Promise((resolve) => { resolveCopy = resolve })
+  act(() => wrapper.focus())
+  fireEvent.keyDown(wrapper, { key: 'c', ctrlKey: true })
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(true))
+  const resourcesButton = screen.getByRole('button', { name: 'Resources' })
+  act(() => resourcesButton.focus())
+  await act(async () => resolveCopy({}))
+  expect(document.activeElement).toBe(resourcesButton)
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components.map((b) => b.content.type)).toEqual(['heading', 'heading', 'file-attachment'])
+  expect(result.document.components[0].id).toBe(heading.id)
+  expect(result.document.components[1].id).not.toBe(heading.id)
+  expect(Object.keys(result.files)).toEqual(['assets/b.bin'])
+})
+
 test('chapter buttons and contents preserve explicit selection when scrolling cannot move further', () => {
   localStorage.removeItem('example-reading-1')
   const s = snapshot(), draft = unpack(s.draft!)
@@ -783,6 +854,129 @@ test('pasting a copied image whose resource is now an attachment uses a fresh cl
   expect(result.document.components[0].content.props).toMatchObject({ asset: 'assets/1-a.png' })
 })
 
+
+test.each(['rich-text', 'callout'] as const)('typing a complete font size in %s preserves selected content and one Undo transaction', async (kind) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const block = make(kind)
+  const link = 'https://example.test/'
+  const rich: Rich = { blocks: [{ type: 'paragraph', props: {
+    alignment: 'left', spans: [{ text: '繁體中文', style: { link, font_size: 16 } }],
+  } }] }
+  Object.assign(block.content.props, kind === 'callout' ? { text: rich } : rich)
+  draft.document.components = [block]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click(kind === 'callout' ? 'Callout' : 'Rich text')
+  const size = await screen.findByTitle<HTMLInputElement>('Font size')
+  // Use Tiptap's public selection command to establish the same selected
+  // text in jsdom, where native mouse selections have no geometry.
+  const content = container.querySelector<HTMLElement>('.tiptap')! as HTMLElement & { editor: TiptapEditor }
+  const editor = content.editor
+  act(() => { editor.commands.setTextSelection({ from: 1, to: 5 }) })
+  act(() => size.focus())
+  fireEvent.change(size, { target: { value: '2' } })
+  expect(document.activeElement).toBe(size)
+  fireEvent.change(size, { target: { value: '24' } })
+  expect(document.activeElement).toBe(size)
+  expect(content.textContent).toBe('繁體中文')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  if (kind === 'rich-text') fireEvent.keyDown(size, { key: 'Enter' })
+  else act(() => size.blur())
+  const spans = () => fromTip(editor.getJSON()).blocks[0].props
+  expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 24, link } }] })
+  click('Undo')
+  await waitFor(() => expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 16, link } }] }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  click('Redo')
+  await waitFor(() => expect(spans()).toMatchObject({ spans: [{ text: '繁體中文', style: { font_size: 24, link } }] }))
+  if (kind === 'callout') {
+    act(() => { editor.commands.setTextSelection({ from: 1, to: 5 }) })
+    act(() => size.focus())
+    fireEvent.change(size, { target: { value: '32' } })
+    // A native main-window flush must include an unblurred font field.
+    await act(async () => handlers.get('example-flush')!({ payload: 'font-flush' }))
+  } else click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const props = unpack(submitted!).document.components[0].content.props
+  expect(kind === 'callout' ? (props as { text: Rich }).text : props).toMatchObject({
+    blocks: [{ props: { spans: [{ text: '繁體中文', style: { font_size: kind === 'callout' ? 32 : 24, link } }] } }],
+  })
+})
+
+test.each(['event', 'native'] as const)('image paste through %s data uses the ordinary asset transaction', async (source) => {
+  const initial = snapshot(), draft = unpack(initial.draft!)
+  const text = make('rich-text')
+  Object.assign(text.content.props, { blocks: [{ type: 'paragraph', props: { alignment: 'left', spans: [{ text: 'Teaching' }] } }] })
+  draft.document.components = [text]
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  const bytes = new Uint8Array([137, 80, 78, 71])
+  let clipboard = new ArrayBuffer(0)
+  let clipboardRejected = false
+  let submitted: Snapshot['draft'] = null
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard_image') {
+      if (clipboardRejected) throw Error('File size limit')
+      return clipboard
+    }
+    if (command === 'example_import') return { token: 1, size: bytes.length, binding: null }
+    if (command === 'example_submit') submitted = (args as { draft: Snapshot['draft'] }).draft
+  })
+  const { container } = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Rich text')
+  await screen.findByTitle('Font size')
+  const target = container.querySelector<HTMLElement>('.tiptap')!
+  act(() => target.focus())
+  const paste = (files: File[]) => fireEvent.paste(target, { clipboardData: { files, types: [] } })
+  // A native empty clipboard in a rich-text body cannot paste an old
+  // internal component or create a phantom resource.
+  paste([])
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_import')).toHaveLength(0)
+  if (source === 'native') {
+    clipboardRejected = true
+    paste([])
+    await screen.findByText(/File size limit/)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+    clipboardRejected = false
+    clipboard = bytes.buffer
+    paste([])
+  } else {
+    const file = new File([bytes], 'pasted', { type: 'image/png' })
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer })
+    paste([file])
+  }
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy())
+  const imports = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_import')
+  expect(imports).toHaveLength(1)
+  expect(imports[0][1]).toEqual(bytes)
+  click('Undo')
+  expect(screen.queryByRole('button', { name: 'Image' })).toBeNull()
+  click('Redo')
+  expect(screen.getByRole('button', { name: 'Image' })).toBeTruthy()
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.components).toHaveLength(2)
+  expect(result.document.components[0].content.props).toMatchObject({ blocks: [{ props: { spans: [{ text: 'Teaching' }] } }] })
+  const key = Object.keys(result.files)[0]
+  expect(key).toMatch(/\.png$/)
+  expect(result.document.components[1].content.props).toMatchObject({ asset: key })
+  expect(result.files[key]).toEqual({ token: 1, size: 4, binding: null })
+})
 
 test('editing adjacent text preserves a fractional font size', () => {
   const rich: Rich = { blocks: [{ type: 'paragraph', props: { alignment: 'left', spans: [
@@ -1139,12 +1333,12 @@ test('a stored image anchor waits for the picture and never overrides subsequent
   }
 })
 
-test('a decoded image above visible text compensates only its layout displacement', async () => {
+test.each(['above', 'both-sides', 'page-start', 'preview-start'] as const)('decoded image layout preserves reading position: %s', async (scenario) => {
   const s = snapshot(), draft = unpack(s.draft!)
-  const image = make('image'), heading = make('heading')
+  const image = make('image'), heading = make('heading'), beforeImage = make('rich-text')
   Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
   Object.assign(heading.content.props, { text: 'Destination' })
-  draft.document.components = [image, heading]
+  draft.document.components = scenario === 'both-sides' ? [beforeImage, image, heading] : [image, heading]
   draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
   const key = 'example-reading-1'
   localStorage.removeItem(key)
@@ -1159,7 +1353,7 @@ test('a decoded image above visible text compensates only its layout displacemen
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'example_image') return new ArrayBuffer(4)
   })
-  const mounted = render(<Viewer view={{ draft, version: s.version }} />)
+  const mounted = render(<Viewer view={{ draft, version: s.version }} preview={scenario === 'preview-start'} />)
   try {
     const img = await screen.findByRole('img', { name: 'Tall image' })
     const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
@@ -1168,12 +1362,20 @@ test('a decoded image above visible text compensates only its layout displacemen
     // Model browser geometry while the image is out of flow and after it expands.
     vi.spyOn(target, 'getBoundingClientRect').mockImplementation(() =>
       new DOMRect(0, (img.style.position === 'absolute' ? 100 : 1460) - viewport.scrollTop, 320, 36))
-    viewport.scrollTop = 20
+    if (scenario === 'both-sides') {
+      const preceding = mounted.container.querySelector<HTMLElement>('[data-component="' + beforeImage.id + '"]')!
+      vi.spyOn(preceding, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, -100, 320, 130))
+    }
+    const atStart = scenario === 'page-start' || scenario === 'preview-start'
+    viewport.scrollTop = atStart ? 0 : 20
     fireEvent.scroll(viewport)
     const before = target.getBoundingClientRect().top
     fireEvent.load(img)
-    expect(target.getBoundingClientRect().top).toBeCloseTo(before)
-    expect(viewport.scrollTop).toBeCloseTo(1380)
+    if (atStart) expect(viewport.scrollTop).toBe(0)
+    else {
+      expect(target.getBoundingClientRect().top).toBeCloseTo(before)
+      expect(viewport.scrollTop).toBeCloseTo(1380)
+    }
   } finally {
     mounted.unmount()
     localStorage.removeItem(key)

@@ -306,10 +306,12 @@ export function richExtensions() {
       Superscript.extend({ excludes: 'superscript subscript' }),
   ]
 }
-export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich) => void }) {
+export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich, separate?: boolean) => void }) {
   const t = useText()
   const [link, setLink] = useState('')
   const last = useRef(JSON.stringify(value))
+  const fontPending = useRef(false)
+  const fontCommit = useRef(false)
   const editor = useEditor({
     extensions: richExtensions(),
     content: toTip(value),
@@ -322,7 +324,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
     onUpdate: ({ editor }) => {
       const rich = fromTip(editor.getJSON())
       last.current = JSON.stringify(rich)
-      onChange(rich)
+      onChange(rich, fontCommit.current)
     },
   })
   useEffect(() => {
@@ -337,6 +339,20 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
   })
   if (!editor) return null
   const run = () => editor.chain().focus()
+  const commitFont = (input: HTMLInputElement) => {
+    if (!fontPending.current) return
+    fontPending.current = false
+    const size = fontPixels(input.value + 'px')
+    if (size === undefined) return
+    // Keep the ProseMirror selection while the number field owns focus.
+    // One committed value is one document-history transaction.
+    fontCommit.current = true
+    try {
+      editor.chain().setFontSize(size + 'px').run()
+    } finally {
+      fontCommit.current = false
+    }
+  }
   return (
     <div className="ex-rich">
       <div
@@ -352,15 +368,28 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         ))}
         <input
           title={t('font_size')}
-          data-example-history
+          data-example-commit-on-blur
           type="number"
-          min={1}
+          min={0.01}
+          max={100000}
+          step="any"
           placeholder="px"
-          onChange={(e) => {
-            if (+e.target.value > 0)
-              run()
-                .setFontSize(e.target.value + 'px')
-                .run()
+          onFocus={(e) => {
+            fontPending.current = false
+            const size = fontPixels(editor.getAttributes('textStyle').fontSize)
+            e.currentTarget.value = size === undefined ? '' : String(size)
+          }}
+          onChange={() => { fontPending.current = true }}
+          onBlur={(e) => commitFont(e.currentTarget)}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              if (e.key === 'Enter') commitFont(e.currentTarget)
+              else fontPending.current = false
+              editor.commands.focus()
+            }
           }}
         />
         <input title={t('color')} data-example-history type="color" onChange={(e) => run().setColor(e.target.value).run()} />
