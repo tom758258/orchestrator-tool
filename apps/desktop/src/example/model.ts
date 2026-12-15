@@ -1,6 +1,13 @@
 // Only the document/manifest and the files addressed by package keys are
 // persisted. Tokens, selection and history belong to the current session.
 import type { WorkflowDraft } from '../templateDraft'
+import {
+  defaultGraphicCanvas,
+  graphicEntries,
+  reidentifyGraphics,
+  type GraphicCanvasProps,
+} from './graphic.ts'
+export type { GraphicCanvasProps, GraphicObject, GraphicShape } from './graphic.ts'
 
 export type Identity = { id: string; kind: 'step' | 'tool'; target?: string | null; deleted_target?: string | null }
 export type ReferenceView = { template: WorkflowDraft; identities: Identity[] }
@@ -73,7 +80,6 @@ export type Rich = {
   )[]
 }
 export type Table = { headers?: string[]; rows: string[][] }
-type Graphic = { shape: { type: string; props: { asset?: string; children?: Graphic[] } } }
 export const referenceFieldOrder = {
   'step-reference': ['name', 'position', 'type', 'target', 'arguments', 'bindings'],
   'tool-reference': ['name', 'tool', 'setup'],
@@ -104,14 +110,11 @@ export const registry = {
   'workflow-overview': () => ({ roots: [] as string[], note: '' }),
   'tool-reference': () => ({ identity: '', fields: [...referenceFieldOrder['tool-reference']], note: '' }),
   'chart-reference': (): { chart_id: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: [...referenceFieldOrder['chart-reference']], note: '' }),
+  'graphic-canvas': (): GraphicCanvasProps => defaultGraphicCanvas(),
 }
 export type Kind = keyof typeof registry
 type Content = { [K in Kind]: { type: K; props: ReturnType<(typeof registry)[K]> } }[Kind]
-type Reserved = {
-  type: 'graphic-canvas'
-  props: { background?: { asset: string }; objects?: Graphic[]; note?: string }
-}
-export type Block = { id: string; common?: Common; content: Content | Reserved }
+export type Block = { id: string; common?: Common; content: Content }
 export const kinds = Object.keys(registry) as Kind[]
 export const unpack = (wire: Wire): Draft => ({ ...wire, document: JSON.parse(wire.document) })
 export const pack = (draft: Draft): Wire => ({ ...draft, document: JSON.stringify(draft.document) })
@@ -139,7 +142,10 @@ export function find(d: Draft, id: string) {
 }
 export function duplicate(block: Block) {
   const copy = structuredClone(block)
-  for (const node of flatten([copy])) node.block.id = 'c-' + crypto.randomUUID()
+  for (const node of flatten([copy])) {
+    node.block.id = 'c-' + crypto.randomUUID()
+    if (node.block.content.type === 'graphic-canvas') reidentifyGraphics(node.block.content.props.objects)
+  }
   return copy
 }
 // All drop, keyboard and menu operations use the same insertion boundaries.
@@ -202,12 +208,11 @@ export function references(d: Draft, key: string, rename?: string, execution?: E
     if (c.type === 'graphic-canvas') {
       const bg = c.props.background
       if (bg) visit(id, bg.asset, (k) => (bg.asset = k))
-      const scan = (shapes: Graphic[]) =>
-        shapes.forEach(({ shape: { type, props } }) => {
-          if (type === 'image') visit(id, props.asset, (k) => (props.asset = k))
-          if (type === 'group') scan(props.children ?? [])
-        })
-      scan(c.props.objects ?? [])
+      for (const { object } of graphicEntries(c.props.objects))
+        if (object.shape.type === 'image') {
+          const shape = object.shape
+          visit(id, shape.props.asset, (k) => (shape.props.asset = k))
+        }
     }
   }
   for (const update of updates) update()

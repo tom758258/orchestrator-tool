@@ -1,9 +1,10 @@
 import { useText, isImage } from './bridge'
-import { find, kinds, make, place, referenceFieldOrder, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
+import { find, make, place, referenceFieldOrder, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
 import { configurationText, formerTarget, referenceTargets, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
+import { clampGraphicNumber, findGraphic, type GraphicCanvasProps } from './graphic'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
 
@@ -135,7 +136,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
       )
   }
 }
-export function Inspector({ draft, block, change, references }: { draft: Draft; block?: Block; change: Change; references?: ReferenceView | null }) {
+export function Inspector({ draft, block, change, references, graphicSelection = [] }: { draft: Draft; block?: Block; change: Change; references?: ReferenceView | null; graphicSelection?: string[] }) {
   const t = useText()
   const { t: translate } = useI18n()
   const input = (
@@ -207,7 +208,6 @@ export function Inspector({ draft, block, change, references }: { draft: Draft; 
   }
   const c = block.content
   const p = block.common ?? {}
-  if (!kinds.includes(c.type as (typeof kinds)[number])) return <p>{t('retained')}</p>
   const common = (field: keyof Common, v: unknown, part?: string) =>
     change(
       (d) => {
@@ -339,6 +339,136 @@ export function Inspector({ draft, block, change, references }: { draft: Draft; 
         </>
       )}
       {c.type === 'spacer' && number('size', c.props.size, (v) => prop('size', v ?? 0))}
+
+      {c.type === 'graphic-canvas' && (() => {
+        const canvas = c.props as GraphicCanvasProps
+        const patchCanvas = (fn: (props: GraphicCanvasProps) => void, part: string) =>
+          change((d) => {
+            const target = find(d, block.id)
+            if (target.content.type === 'graphic-canvas') fn(target.content.props)
+          }, block.id + '-graphic-' + part)
+        const selected = graphicSelection.length === 1 ? findGraphic(canvas, graphicSelection[0])?.object : undefined
+        const patchObject = (fn: (object: NonNullable<typeof selected>) => void, part: string) => {
+          if (!selected) return
+          patchCanvas((props) => {
+            const entry = findGraphic(props, selected.id)
+            if (entry) fn(entry.object)
+          }, 'object-' + selected.id + '-' + part)
+        }
+        const bounded = (name: string, value: number, min: number, max: number, fn: (v: number) => void) =>
+          number(name, value, (v) => fn(clampGraphicNumber(v ?? value, min, max, value)))
+        const paintColor = (name: string, value: string | undefined, fn: (v: string | undefined) => void) => (
+          <div key={name} className="ex-color">
+            {input(name, value?.slice(0, 7) ?? '#93c5fd', (v) => fn(v + (value?.length === 9 ? value.slice(7) : '')), undefined, 'color')}
+            <button onClick={() => fn(undefined)}>{t('reset')}</button>
+          </div>
+        )
+        return <>
+          {input('graphicMode', canvas.mode, (v) => patchCanvas((props) => {
+            if (v === 'diagram') { props.mode = 'diagram'; props.background = undefined }
+            else if (props.background) props.mode = 'annotation'
+          }, 'mode'), ['diagram', 'annotation'])}
+          {bounded('graphicWidth', canvas.width, 10, 100000, (v) => patchCanvas((props) => { props.width = v }, 'width'))}
+          {bounded('graphicHeight', canvas.height, 10, 100000, (v) => patchCanvas((props) => { props.height = v }, 'height'))}
+          {input('graphicBackground', canvas.background?.asset ?? '', (v) => patchCanvas((props) => {
+            if (!v) { props.background = undefined; props.mode = 'diagram' }
+            else {
+              props.background = { asset: v, fit: props.background?.fit ?? 'contain', locked: props.background?.locked ?? true }
+              props.mode = 'annotation'
+            }
+          }, 'background'), ['', ...images])}
+          {canvas.background && <>
+            <label>{t('graphicFit')}
+              <select data-example-history value={canvas.background.fit} disabled={canvas.background.locked}
+                onChange={(e) => patchCanvas((props) => {
+                  if (props.background && !props.background.locked)
+                    props.background.fit = e.target.value as typeof props.background.fit
+                }, 'fit')}>
+                <option value="contain">{t('graphicContain')}</option>
+                <option value="cover">{t('graphicCover')}</option>
+                <option value="stretch">{t('stretch')}</option>
+              </select>
+            </label>
+            <label>
+              <input data-example-history type="checkbox" checked={canvas.background.locked}
+                onChange={(e) => patchCanvas((props) => { if (props.background) props.background.locked = e.target.checked }, 'background-locked')} />
+              {t('graphicBackgroundLocked')}
+            </label>
+          </>}
+          {selected && <>
+            <h4>{t('graphicShape-' + selected.shape.type)}</h4>
+            {bounded('graphicOpacity', selected.opacity, 0, 1, (v) => patchObject((o) => { o.opacity = v }, 'opacity'))}
+            <label>
+              <input data-example-history type="checkbox" checked={selected.visible}
+                onChange={(e) => patchObject((o) => { o.visible = e.target.checked }, 'visible')} />
+              {t('visible')}
+            </label>
+            <label>
+              <input data-example-history type="checkbox" checked={selected.locked}
+                onChange={(e) => patchObject((o) => { o.locked = e.target.checked }, 'locked')} />
+              {t('graphicLock')}
+            </label>
+            {bounded('graphicX', selected.transform[4], -1000000, 1000000, (v) => patchObject((o) => { o.transform[4] = v }, 'x'))}
+            {bounded('graphicY', selected.transform[5], -1000000, 1000000, (v) => patchObject((o) => { o.transform[5] = v }, 'y'))}
+            {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse' || selected.shape.type === 'image') && <>
+              {bounded('width', selected.shape.props.width, 0.01, 100000, (v) => patchObject((o) => { if ('width' in o.shape.props) o.shape.props.width = v }, 'width'))}
+              {bounded('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => { if ('height' in o.shape.props) o.shape.props.height = v }, 'height'))}
+            </>}
+            {selected.shape.type === 'rectangle' && bounded('radius', selected.shape.props.radius, 0,
+              Math.min(selected.shape.props.width, selected.shape.props.height) / 2,
+              (v) => patchObject((o) => { if (o.shape.type === 'rectangle') o.shape.props.radius = v }, 'radius'))}
+            {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse') && <>
+              {paintColor('graphicFill', selected.shape.props.paint.fill, (v) => patchObject((o) => {
+                if (o.shape.type === 'rectangle' || o.shape.type === 'ellipse') o.shape.props.paint.fill = v
+              }, 'fill'))}
+              {paintColor('graphicStroke', selected.shape.props.paint.stroke?.color, (v) => patchObject((o) => {
+                if (o.shape.type === 'rectangle' || o.shape.type === 'ellipse')
+                  o.shape.props.paint.stroke = v ? { color: v, width: o.shape.props.paint.stroke?.width ?? 2 } : undefined
+              }, 'stroke'))}
+              {selected.shape.props.paint.stroke && bounded('thickness', selected.shape.props.paint.stroke.width, 0.01, 100000,
+                (v) => patchObject((o) => {
+                  if ((o.shape.type === 'rectangle' || o.shape.type === 'ellipse') && o.shape.props.paint.stroke)
+                    o.shape.props.paint.stroke.width = v
+                }, 'stroke-width'))}
+            </>}
+            {(selected.shape.type === 'line' || selected.shape.type === 'arrow' || selected.shape.type === 'freehand') && <>
+              {paintColor('graphicStroke', selected.shape.props.stroke.color, (v) => patchObject((o) => {
+                if (o.shape.type === 'line' || o.shape.type === 'arrow' || o.shape.type === 'freehand')
+                  o.shape.props.stroke.color = v ?? o.shape.props.stroke.color
+              }, 'stroke'))}
+              {bounded('thickness', selected.shape.props.stroke.width, 0.01, 100000, (v) => patchObject((o) => {
+                if (o.shape.type === 'line' || o.shape.type === 'arrow' || o.shape.type === 'freehand')
+                  o.shape.props.stroke.width = v
+              }, 'stroke-width'))}
+            </>}
+            {selected.shape.type === 'arrow' && bounded('graphicHeadSize', selected.shape.props.head_size, 0.01, 100000,
+              (v) => patchObject((o) => { if (o.shape.type === 'arrow') o.shape.props.head_size = v }, 'head'))}
+            {selected.shape.type === 'image' && input('asset', selected.shape.props.asset,
+              (v) => patchObject((o) => { if (o.shape.type === 'image') o.shape.props.asset = v }, 'asset'), images)}
+            {selected.shape.type === 'text' && <>
+              {bounded('width', selected.shape.props.width, 0.01, 100000,
+                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.width = v }, 'width'))}
+              {bounded('font_size', selected.shape.props.font_size, 0.01, 100000,
+                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.font_size = v }, 'font-size'))}
+              {paintColor('color', selected.shape.props.color,
+                (v) => patchObject((o) => { if (o.shape.type === 'text' && v) o.shape.props.color = v }, 'color'))}
+              {input('alignment', selected.shape.props.alignment,
+                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.alignment = v }, 'alignment'),
+                ['left', 'center', 'right', 'justify'])}
+              <label>
+                <input data-example-history type="checkbox" checked={selected.shape.props.bold}
+                  onChange={(e) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.bold = e.target.checked }, 'bold')} />
+                {t('bold')}
+              </label>
+              <label>
+                <input data-example-history type="checkbox" checked={selected.shape.props.italic}
+                  onChange={(e) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.italic = e.target.checked }, 'italic')} />
+                {t('italic')}
+              </label>
+            </>}
+          </>}
+        </>
+      })()}
       <h4>{t('layout')}</h4>
       {number('width', p.width, (v) => common('width', v))}
       {number('height', p.height, (v) => common('height', v))}

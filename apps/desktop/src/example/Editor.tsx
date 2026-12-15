@@ -47,6 +47,8 @@ import { Resources } from './Resources'
 import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from './clipboard'
 import { hasPasteText } from './RichEditor'
 import { isReference, referenceTargets } from './referenceModel'
+import { GraphicEditor } from './GraphicEditor'
+import { graphicAssets, makeGraphicObject, remapGraphicAssets, translateMatrix } from './graphic'
 
 function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
@@ -86,6 +88,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }
   const draft = history.current
   const [selected, select] = useState('')
+  const [graphicSelection, setGraphicSelection] = useState<{ blockId: string; ids: string[] }>({ blockId: '', ids: [] })
   const [error, setError] = useState('')
   const composing = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -479,6 +482,61 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       working(false)
     }
   }
+  async function importGraphicFile(file: File, blockId: string, target: 'object' | 'background') {
+    if (busyRef.current || !isImage(file.name)) return
+    preserveFocus()
+    working(true, true)
+    try {
+      let width = 320
+      let height = 240
+      try {
+        const bitmap = await createImageBitmap(file)
+        width = bitmap.width
+        height = bitmap.height
+        bitmap.close()
+      } catch { /* Core validation still decides whether the image is usable. */ }
+      const key = fileKey(file.name, draft)
+      const asset = await upload(file, key, true, version)
+      observeTokens(asset.token)
+      if (!same(version, current.current.version)) return
+      const scale = Math.min(1, 320 / width, 320 / height)
+      change((d) => {
+        d.files[key] = asset
+        const targetBlock = find(d, blockId)
+        if (targetBlock.content.type !== 'graphic-canvas') return
+        if (target === 'background') {
+          targetBlock.content.props.mode = 'annotation'
+          targetBlock.content.props.background = {
+            asset: key,
+            fit: targetBlock.content.props.background?.fit ?? 'contain',
+            locked: true,
+          }
+        } else {
+          targetBlock.content.props.objects.push(
+            makeGraphicObject(
+              { type: 'image', props: { asset: key, width: width * scale, height: height * scale } },
+              translateMatrix(24, 24),
+            ),
+          )
+        }
+      })
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  function pickGraphicFile(blockId: string, target: 'object' | 'background') {
+    if (busyRef.current || !same(version, current.current.version)) return
+    try {
+      chooseFile('.jpg,.jpeg,.png,.bmp,.gif,.webp', (file) => {
+        if (!same(version, current.current.version)) return
+        void importGraphicFile(file, blockId, target)
+      })
+    } catch (e) {
+      fail(e)
+    }
+  }
   function pasteContextCurrent() {
     return authoring.current && same(version, current.current.version) && draft === historyRef.current.current
   }
@@ -552,11 +610,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const siblings = row?.parent ? children(find(draft, row.parent))! : draft.document.components
   const prev = row ? siblings[row.index - 1] : undefined
   const parent = rows.find((r) => r.block.id === row?.parent)
-  // Only copy the selected subtree and its reachable assets. Graphics
-  // remain read-only, including inside a copied container.
-  function editable(b: Block) {
-    return flatten([b]).every((n) => kinds.includes(n.block.content.type as Kind))
-  }
+  // Only copy the selected subtree and its reachable assets.
   async function copy(b: Block) {
     if (busyRef.current) return
     const files: Record<string, Asset> = {}
@@ -565,6 +619,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     } of flatten([b])) {
       const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : c.type === 'chart-reference' ? c.props.expected_image : null
       if (key) files[key] = draft.files[key]
+      if (c.type === 'graphic-canvas')
+        for (const graphicKey of graphicAssets(c.props)) if (draft.files[graphicKey]) files[graphicKey] = draft.files[graphicKey]
     }
     const request = crypto.randomUUID()
     // An uncertain copy must not leave the old frontend block paired with
@@ -618,7 +674,15 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     // If its current extension no longer represents that image, use a new
     // token from the existing clipboard lease rather than aliasing a token.
     const imageKeys = new Set(
-      flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : content.type === 'chart-reference' && content.props.expected_image ? [content.props.expected_image] : []),
+      flatten([b]).flatMap(({ block: { content } }) =>
+        content.type === 'image'
+          ? [content.props.asset]
+          : content.type === 'chart-reference' && content.props.expected_image
+            ? [content.props.expected_image]
+            : content.type === 'graphic-canvas'
+              ? graphicAssets(content.props)
+              : [],
+      ),
     )
     const needsCopy = new Set(
       Object.entries(files).filter(([key, file]) => {
@@ -650,6 +714,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         if (c.type === 'image') c.props.asset = remap.get(c.props.asset)!
         if (c.type === 'file-attachment') c.props.file = remap.get(c.props.file)!
         if (c.type === 'chart-reference' && c.props.expected_image) c.props.expected_image = remap.get(c.props.expected_image)!
+        if (c.type === 'graphic-canvas') remapGraphicAssets(c.props, remap)
       }
       place(d, b, target)
     })
@@ -659,10 +724,6 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     setMenu(undefined)
     if (name === 'paste') {
       void paste()
-      return
-    }
-    if (block && ['copy', 'duplicate', 'delete'].includes(name) && !editable(block)) {
-      fail(t('retained'))
       return
     }
     if (!row || !block) return
@@ -699,7 +760,6 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           disabled={
             name !== 'paste' &&
             (!row ||
-              (['copy', 'duplicate', 'delete'].includes(name) && !editable(row.block)) ||
               (name === 'up' && !row.index) ||
               (name === 'down' && row.index === siblings.length - 1) ||
               (name === 'in' && (!prev || !children(prev))) ||
@@ -744,13 +804,29 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                 <Drag id={b.id}>
                   ⠿ {b.common?.name || t(b.content.type)} {b.common?.visible === false ? '◌' : ''}
                 </Drag>
-                <BlockView
-                  editing
-                  block={b}
-                  view={view}
-                  inline={inline ? <Inline block={b} change={change} /> : undefined}
-                  inside={kids ? render(kids, b.id) : undefined}
-                />
+                {active && b.content.type === 'graphic-canvas' ? (
+                  <GraphicEditor
+                    key={b.id}
+                    blockId={b.id}
+                    props={b.content.props}
+                    draft={draft}
+                    version={version}
+                    change={change}
+                    selectedIds={graphicSelection.blockId === b.id ? graphicSelection.ids : []}
+                    onSelect={(ids) => setGraphicSelection({ blockId: b.id, ids })}
+                    onPickImage={() => pickGraphicFile(b.id, 'object')}
+                    onPickBackground={() => pickGraphicFile(b.id, 'background')}
+                    onImportFile={(file) => void importGraphicFile(file, b.id, 'object')}
+                  />
+                ) : (
+                  <BlockView
+                    editing
+                    block={b}
+                    view={view}
+                    inline={inline ? <Inline block={b} change={change} /> : undefined}
+                    inside={kids ? render(kids, b.id) : undefined}
+                  />
+                )}
               </div>
             </div>
           )
@@ -830,6 +906,14 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         const file = Array.from(data.files).find((f) => isImage(f.name) || extensions[f.type])
         const empty = !data.types.length && !plain && !html
         const probe = !data.files.length && (empty || Array.from(data.types).some((type) => type.startsWith('image/')))
+        const graphicTarget = (e.target as Element).closest?.('[data-graphic-editor]')
+        if (graphicTarget && file && !marker) {
+          e.preventDefault()
+          e.stopPropagation()
+          const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
+          void importGraphicFile(new File([file], name, { type: file.type }), graphicTarget.getAttribute('data-graphic-editor')!, 'object')
+          return
+        }
         const intent = pasteIntent(scope, marker, scope === 'rich' && hasPasteText(data), !!file, probe)
         if (intent === 'native') return
         e.preventDefault()
@@ -927,7 +1011,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                 <h3>{t('toolbox')}</h3>
                 {kinds.map((k, i) => (
                   <div key={k}>
-                    {(i === 0 || i === 7 || i === 13) && <h4>{t(i === 13 ? 'workflow' : i ? 'layout' : 'display')}</h4>}
+                    {(i === 0 || i === 7 || i === 13 || k === 'graphic-canvas') && (
+                      <h4>{t(k === 'graphic-canvas' ? 'graphic' : i === 13 ? 'workflow' : i ? 'layout' : 'display')}</h4>
+                    )}
                     <Drag id={'+' + k} onClick={() => add(k)}>
                       ＋ {t(k)}
                     </Drag>
@@ -946,7 +1032,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               <aside className="ex-right">
                 <section className="ex-inspector">
                   <h3>{t('properties')}</h3>
-                  <Inspector draft={draft} block={block} change={change} references={snapshot.reference_view} />
+                  <Inspector draft={draft} block={block} change={change} references={snapshot.reference_view} graphicSelection={block && graphicSelection.blockId === block.id ? graphicSelection.ids : []} />
                 </section>
                 <section className="ex-tree">
                   <h3>{t('tree')}</h3>

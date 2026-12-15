@@ -5,6 +5,7 @@ import { attachment, useText } from './bridge'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import { configurationText, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
+import { GraphicView } from './graphicView'
 import {
   children,
   headings,
@@ -378,12 +379,8 @@ export function BlockView({
       case 'tool-reference':
       case 'chart-reference':
         return <ReferenceBody block={block} view={view} priorityImage={priorityImage} onImageSettled={onImageSettled} onBeforeImageLayout={onBeforeImageLayout} />
-      default:
-        return (
-          <aside className="ex-note">
-            {t(c.type)} · {t('retained')} {c.props.note}
-          </aside>
-        )
+      case 'graphic-canvas':
+        return <GraphicView props={c.props} draft={view.draft} version={view.version} label={t(c.type)} />
     }
   }
   function nested() {

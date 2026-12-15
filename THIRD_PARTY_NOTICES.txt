@@ -27,6 +27,8 @@ Tiptap and ProseMirror - MIT
     https://github.com/ProseMirror
 dnd kit - MIT
     https://github.com/clauderic/dnd-kit
+Fabric.js 7.4.0 - MIT
+    https://github.com/fabricjs/fabric.js
 DOMPurify - MPL-2.0 OR Apache-2.0
     https://github.com/cure53/DOMPurify
 ZRender - BSD-3-Clause

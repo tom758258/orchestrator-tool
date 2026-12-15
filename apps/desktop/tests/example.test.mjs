@@ -78,9 +78,33 @@ test('undo and redo keep the correct file across grouped text edits, renaming an
       content: {
         type: 'graphic-canvas',
         props: {
-          background: { asset: key },
+          mode: 'annotation',
+          width: 800,
+          height: 600,
+          background: { asset: key, fit: 'contain', locked: true },
           objects: [
-            { shape: { type: 'group', props: { children: [{ shape: { type: 'image', props: { asset: key } } }] } } },
+            {
+              id: 'g-group',
+              transform: [1, 0, 0, 1, 0, 0],
+              visible: true,
+              locked: false,
+              opacity: 1,
+              shape: {
+                type: 'group',
+                props: {
+                  children: [
+                    {
+                      id: 'g-image',
+                      transform: [1, 0, 0, 1, 0, 0],
+                      visible: true,
+                      locked: false,
+                      opacity: 1,
+                      shape: { type: 'image', props: { asset: key, width: 100, height: 80 } },
+                    },
+                  ],
+                },
+              },
+            },
           ],
         },
       },
