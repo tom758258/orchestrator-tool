@@ -1,6 +1,8 @@
 import { useText, isImage } from './bridge'
-import { find, kinds, make, place, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
-import { formerTarget, referenceTargets } from './referenceModel'
+import { find, kinds, make, place, referenceFieldOrder, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
+import { configurationText, formerTarget, referenceTargets, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
+import { useI18n } from '../i18n/I18nProvider'
+import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
@@ -135,6 +137,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
 }
 export function Inspector({ draft, block, change, references }: { draft: Draft; block?: Block; change: Change; references?: ReferenceView | null }) {
   const t = useText()
+  const { t: translate } = useI18n()
   const input = (
     name: string,
     value: string | number | undefined,
@@ -228,11 +231,25 @@ export function Inspector({ draft, block, change, references }: { draft: Draft; 
         const kind = c.type === 'tool-reference' ? 'tool' : c.type === 'chart-reference' ? 'chart' : 'step'
         const choices = referenceTargets(references, kind)
         const current = c.type === 'chart-reference' ? c.props.chart_id : c.type === 'workflow-overview' ? '' : c.props.identity
-        const fields = c.type === 'step-reference' ? ['name','position','type','target','arguments','bindings'] : c.type === 'tool-reference' ? ['name','tool','setup'] : ['title','source','settings']
+        const fields = c.type === 'workflow-overview' ? [] : referenceFieldOrder[c.type]
         const convert = () => {
-          const label = c.type === 'chart-reference' ? (choices.find(item => item.id === current)?.label ?? current) : c.type === 'workflow-overview'
-            ? c.props.roots.map(id => formerTarget(references, 'step', id)).join(', ') : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)
-          const text = [label, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')
+          const unavailable = (id: string) => t('referenceUnavailable') + ': ' + id
+          const labelStep = (step: StepEntry['step']) => stepLabel(step, references?.template.tool_instances ?? [], translate)
+          const overviewText = (entry: StepEntry, indent = ''): string[] => [
+            indent + entry.position + ' · ' + labelStep(entry.step) + ' (' + entry.step.id + ')',
+            ...overviewBranches(entry).flatMap(branch => [
+              ...(branch.label ? [indent + '  ' + t(branch.label)] : []),
+              ...branch.entries.flatMap(child => overviewText(child, indent + '  ')),
+            ]),
+          ]
+          const configuration = c.type === 'workflow-overview'
+            ? overviewSections(references, c.props.roots).flatMap(section => 'entry' in section ? overviewText(section.entry) : [unavailable(section.unavailable)])
+            : (() => {
+              const details = referenceDetails(c, references, labelStep)
+              if ('unavailable' in details) return [unavailable(details.unavailable)]
+              return [details.target, ...details.fields.map(({ key, value }) => t(key) + ': ' + configurationText(value))]
+            })()
+          const text = [...configuration, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')
           change(d => {
             const target = find(d, block.id)
             const rich = make('rich-text')
@@ -252,7 +269,7 @@ export function Inspector({ draft, block, change, references }: { draft: Draft; 
               {!choices.some(item => item.id === current) && <option value={current} disabled>{t('referenceUnavailable')}: {c.type === 'chart-reference' ? current : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)}</option>}
               {choices.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select></label>
-            <fieldset><legend>{t('referenceFields')}</legend>{fields.map(field => <label key={field}><input data-example-history type="checkbox" checked={c.props.fields.includes(field)} onChange={e => prop('fields', e.target.checked ? [...c.props.fields, field] : c.props.fields.filter(value => value !== field))} />{t(field)}</label>)}</fieldset>
+            <fieldset><legend>{t('referenceFields')}</legend>{fields.map(field => <label key={field}><input data-example-history type="checkbox" checked={c.props.fields.includes(field)} onChange={e => prop('fields', fields.filter(value => value === field ? e.target.checked : c.props.fields.includes(value)))} />{t(field)}</label>)}</fieldset>
           </>}
           <label>{t('authorNote')}<textarea data-example-history value={c.props.note} onChange={e => prop('note', e.target.value)} /></label>
           {c.type === 'chart-reference' && <><label>{t('expectedResult')}<textarea data-example-history value={c.props.expected_text ?? ''} onChange={e => prop('expected_text', e.target.value)} /></label>{input('expectedImage', c.props.expected_image, v => prop('expected_image', v || undefined), ['', ...images])}</>}

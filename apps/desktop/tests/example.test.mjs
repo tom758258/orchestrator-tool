@@ -1,5 +1,5 @@
 import test from 'node:test'
-import { reconcileIdentities, stepEntries, resolveTarget } from '../src/example/referenceModel.ts'
+import { reconcileIdentities, stepEntries, resolveTarget, referenceTargets } from '../src/example/referenceModel.ts'
 import { addChartPanel, ensureChartIds } from '../src/chartPanels.ts'
 import assert from 'node:assert/strict'
 import {
@@ -177,6 +177,10 @@ test('Example identity continuity comes from edits, not reused Template IDs', ()
   const pasted = reconcileIdentities(cut, workflow([{ id: 'renamed', type: 'wait' }, { id: 'b-copy', type: 'wait' }]), new Map([[b.id, 'b-copy']]), id)
   assert.equal(resolveTarget({ identities: pasted }, 'step', b.id), 'b-copy')
   assert.equal(resolveTarget({ identities: pasted }, 'tool', tool.id), 'a')
+  const reordered = { template: workflow([{ id: 'b-copy', type: 'wait' }, { id: 'renamed', type: 'wait' }]), identities: pasted }
+  const active = pasted.find(i => i.kind === 'step' && i.target === 'renamed')
+  assert.deepEqual(referenceTargets(reordered, 'step'), [{ id: b.id, label: '1 · b-copy' }, { id: active.id, label: '2 · renamed' }])
+  assert.deepEqual(referenceTargets(reordered, 'tool'), [{ id: tool.id, label: 'a' }])
   assert.deepEqual(stepEntries([{ id: 'root', type: 'if', then_steps: [{ id: 'child', type: 'wait' }], else_steps: [] }]).map(e => e.position), ['1', '1.IF.1'])
 })
 

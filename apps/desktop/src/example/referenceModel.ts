@@ -62,14 +62,79 @@ export function referenceTargets(view: ReferenceView | undefined | null, kind: L
   if (!view) return []
   if (kind === 'chart') return (view.template.output_views?.charts ?? [])
     .filter(chart => !!chart.id).map((chart, index) => ({ id: chart.id!, label: chart.title || ('Chart ' + (index + 1)) }))
-  const steps = new Map(kind === 'step' ? stepEntries(view.template.workflow.steps).map(item => [item.step.id, item] as const) : [])
-  const tools = new Map(kind === 'tool' ? view.template.tool_instances.map(item => [item.id, item] as const) : [])
-  return view.identities.filter(identity => identity.kind === kind && !!identity.target).map(identity => {
-    const target = identity.target!
-    const tool = tools.get(target)
-    const step = steps.get(target)
-    return { id: identity.id, label: tool?.display_name ? tool.display_name + ' (' + target + ')' : step ? step.position + ' · ' + target : target }
+  const identities = new Map(view.identities.filter(identity => identity.kind === kind && !!identity.target)
+    .map(identity => [identity.target, identity.id]))
+  const targets = kind === 'step'
+    ? stepEntries(view.template.workflow.steps).map(({ step, position }) => ({ target: step.id, label: position + ' · ' + step.id }))
+    : view.template.tool_instances.map(tool => ({ target: tool.id, label: tool.display_name ? tool.display_name + ' (' + tool.id + ')' : tool.id }))
+  return targets.flatMap(({ target, label }) => {
+    const id = identities.get(target)
+    return id ? [{ id, label }] : []
   })
+}
+
+type ReferenceContent = Extract<Block['content'], { type: 'step-reference' | 'tool-reference' | 'chart-reference' }>
+type ReferenceDetails = { target: string; fields: { key: string; value: unknown }[] } | { unavailable: string }
+
+// The reader and Convert use the same selected, current configuration.
+export function referenceDetails(content: ReferenceContent, view: ReferenceView | undefined | null,
+  labelStep: (step: WorkflowStep) => string): ReferenceDetails {
+  const selected = (target: string, values: Record<string, unknown>): ReferenceDetails => ({
+    target,
+    fields: content.props.fields.flatMap(key => values[key] === undefined ? [] : [{ key, value: values[key] }]),
+  })
+  if (content.type === 'step-reference') {
+    const target = resolveTarget(view, 'step', content.props.identity)
+    const entry = view && stepEntries(view.template.workflow.steps).find(item => item.step.id === target)
+    if (!entry) return { unavailable: formerTarget(view, 'step', content.props.identity) }
+    const step = entry.step
+    const { id: _id, type: _type, steps: _steps, then_steps: _then, else_steps: _else, bindings, ...settings } = step as unknown as Record<string, unknown>
+    const bindingSettings = bindings ?? (step.type === 'bg-interaction' && step.operation.kind === 'command' && 'bindings' in step.operation ? step.operation.bindings : undefined) ??
+      (step.type === 'bg-interaction' && step.operation.kind === 'get-buffer-data' && step.operation.selection.kind === 'count' ? { count: step.operation.selection.count } : undefined) ??
+      (step.type === 'show-message' && step.fields.some(field => field.kind === 'output') ? step.fields.filter(field => field.kind === 'output') : undefined) ??
+      (step.type === 'output' || step.type === 'set-variable' ? step.value : step.type === 'if' || step.type === 'while' || step.type === 'assert' ? { left: step.left, right: step.right } :
+        step.type === 'string-process' || step.type === 'byte-process' || step.type === 'array-process' ? step.arguments : undefined)
+    return selected(step.id, { name: labelStep(step) + ' (' + step.id + ')', position: entry.position, type: step.type,
+      target: 'target' in step ? step.target : 'background_id' in step ? step.background_id : undefined,
+      arguments: step.type === 'tool-action' ? step.arguments : settings, bindings: bindingSettings })
+  }
+  if (content.type === 'tool-reference') {
+    const tool = view?.template.tool_instances.find(item => item.id === resolveTarget(view, 'tool', content.props.identity))
+    if (!tool) return { unavailable: formerTarget(view, 'tool', content.props.identity) }
+    return selected(tool.id, { name: tool.display_name ? tool.display_name + ' (' + tool.id + ')' : tool.id, tool: tool.tool, setup: tool.setup })
+  }
+  const chart = view?.template.output_views?.charts.find(item => item.id === content.props.chart_id)
+  if (!chart) return { unavailable: content.props.chart_id }
+  const { id, title, source, page, outputs, ...settings } = chart
+  return selected(chart.id!, { title: title || id, source: source ?? { page, outputs }, settings })
+}
+
+export type StepEntry = { step: WorkflowStep; position: string }
+const siblingEntries = (steps: readonly WorkflowStep[], prefix = ''): StepEntry[] =>
+  steps.map((step, index) => ({ step, position: prefix + (index + 1) }))
+
+export function overviewBranches({ step, position }: StepEntry): { label?: 'thenBranch' | 'elseBranch'; entries: StepEntry[] }[] {
+  if (step.type === 'if') return [
+    { label: 'thenBranch', entries: siblingEntries(step.then_steps, position + '.IF.') },
+    { label: 'elseBranch', entries: siblingEntries(step.else_steps, position + '.ELSE.') },
+  ]
+  return step.type === 'for' || step.type === 'while' ? [{ entries: siblingEntries(step.steps, position + '.') }] : []
+}
+
+export function overviewSections(view: ReferenceView | undefined | null, roots: readonly string[]):
+  ({ key: string; entry: StepEntry } | { key: string; unavailable: string })[] {
+  if (!roots.length) return siblingEntries(view?.template.workflow.steps ?? []).map(entry => ({ key: entry.step.id, entry }))
+  const entries = stepEntries(view?.template.workflow.steps ?? [])
+  return roots.map(root => ({
+    root, index: entries.findIndex(item => item.step.id === resolveTarget(view, 'step', root)),
+  })).sort((a, b) => (a.index < 0 ? entries.length : a.index) - (b.index < 0 ? entries.length : b.index))
+    .map(({ root, index }) => index < 0
+      ? { key: root, unavailable: formerTarget(view, 'step', root) }
+      : { key: root, entry: entries[index] })
+}
+
+export function configurationText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? ''
 }
 
 export function isReference(block: Block) {

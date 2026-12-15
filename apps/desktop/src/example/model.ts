@@ -74,6 +74,11 @@ export type Rich = {
 }
 export type Table = { headers?: string[]; rows: string[][] }
 type Graphic = { shape: { type: string; props: { asset?: string; children?: Graphic[] } } }
+export const referenceFieldOrder = {
+  'step-reference': ['name', 'position', 'type', 'target', 'arguments', 'bindings'],
+  'tool-reference': ['name', 'tool', 'setup'],
+  'chart-reference': ['title', 'source', 'settings'],
+}
 export const registry = {
   heading: () =>
     ({ level: 1, text: '', alignment: 'left' }) as {
@@ -95,10 +100,10 @@ export const registry = {
   panel: () => ({ title: '', children: [] as Block[] }),
   divider: () => ({ color: '#94a3b8', thickness: 1 }),
   spacer: () => ({ size: 24 }),
-  'step-reference': () => ({ identity: '', fields: ['name', 'position', 'type', 'target', 'arguments', 'bindings'] as string[], note: '' }),
+  'step-reference': () => ({ identity: '', fields: [...referenceFieldOrder['step-reference']], note: '' }),
   'workflow-overview': () => ({ roots: [] as string[], note: '' }),
-  'tool-reference': () => ({ identity: '', fields: ['name', 'tool', 'setup'] as string[], note: '' }),
-  'chart-reference': (): { chart_id: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: ['title', 'source', 'settings'], note: '' }),
+  'tool-reference': () => ({ identity: '', fields: [...referenceFieldOrder['tool-reference']], note: '' }),
+  'chart-reference': (): { chart_id: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: [...referenceFieldOrder['chart-reference']], note: '' }),
 }
 export type Kind = keyof typeof registry
 type Content = { [K in Kind]: { type: K; props: ReturnType<(typeof registry)[K]> } }[Kind]

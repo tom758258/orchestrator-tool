@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
-import { formerTarget, resolveTarget, stepEntries } from './referenceModel'
-import type { WorkflowStep } from '../workflow'
+import { configurationText, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
 import {
   children,
   headings,
@@ -155,23 +154,24 @@ function edges(e?: Edges) {
 export type View = { draft: Draft; version: Version; references?: ReferenceView | null; locate?: (target: Locate) => void }
 
 function Configuration({ value }: { value: unknown }) {
-  return typeof value === 'string' ? <span>{value}</span> : <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(value, null, 2)}</pre>
+  return typeof value === 'string' ? <span>{value}</span> : <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{configurationText(value)}</pre>
 }
 
-function WorkflowTree({ steps, view, prefix = '', rootPosition }: { steps: readonly WorkflowStep[]; view: View; prefix?: string; rootPosition?: string }) {
+function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: View }) {
   const { t } = useI18n()
   const label = useText()
   const references = view.references
   if (!references) return null
-  return <ol>{steps.map((step, index) => {
-    const position = rootPosition ?? prefix + (index + 1)
+  return <ol>{entries.map(entry => {
+    const { step, position } = entry
     const identity = references.identities.find(item => item.kind === 'step' && item.target === step.id)
     return <li key={step.id}>
       <strong>{position} · {stepLabel(step, references.template.tool_instances, t)}</strong> <code>{step.id}</code>
       {identity && view.locate && <button data-example-search-exclude onClick={() => view.locate?.({ kind: 'step', id: identity.id })}>{label('locateStep')}</button>}
-      {step.type === 'if' ? <><p>{label('thenBranch')}</p><WorkflowTree steps={step.then_steps} view={view} prefix={position + '.IF.'} />
-        <p>{label('elseBranch')}</p><WorkflowTree steps={step.else_steps} view={view} prefix={position + '.ELSE.'} /></>
-        : step.type === 'for' || step.type === 'while' ? <WorkflowTree steps={step.steps} view={view} prefix={position + '.'} /> : null}
+      {overviewBranches(entry).map(branch => <Fragment key={branch.label ?? 'body'}>
+        {branch.label && <p>{label(branch.label)}</p>}
+        <WorkflowTree entries={branch.entries} view={view} />
+      </Fragment>)}
     </li>
   })}</ol>
 }
@@ -187,46 +187,30 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   if (c.type !== 'step-reference' && c.type !== 'tool-reference' && c.type !== 'chart-reference' && c.type !== 'workflow-overview') return null
   const unavailable = (id: string) => <p className="ex-note" role="status" data-example-search-exclude>{t('referenceUnavailable')}: {id}</p>
   const locate = (target: Locate, key: string) => view.locate && <button data-example-search-exclude onClick={() => view.locate?.(target)}>{t(key)}</button>
-  const fields = (selected: string[], values: Record<string, unknown>) => <dl>{selected.map(field => values[field] === undefined ? null : <div key={field}><dt>{t(field)}</dt><dd><Configuration value={values[field]} /></dd></div>)}</dl>
   let body: ReactNode = null
-  if (c.type === 'step-reference') {
-    const target = resolveTarget(refs, 'step', c.props.identity)
-    const entry = refs && stepEntries(refs.template.workflow.steps).find(item => item.step.id === target)
-    if (entry && refs) {
-      const step = entry.step
-      const { id: _id, type: _type, steps: _steps, then_steps: _then, else_steps: _else, bindings, ...settings } = step as unknown as Record<string, unknown>
-      const bindingSettings = bindings ?? (step.type === 'bg-interaction' && step.operation.kind === 'command' && 'bindings' in step.operation ? step.operation.bindings : undefined) ??
-        (step.type === 'bg-interaction' && step.operation.kind === 'get-buffer-data' && step.operation.selection.kind === 'count' ? { count: step.operation.selection.count } : undefined) ??
-        (step.type === 'show-message' && step.fields.some(field => field.kind === 'output') ? step.fields.filter(field => field.kind === 'output') : undefined) ??
-        (step.type === 'output' || step.type === 'set-variable' ? step.value : step.type === 'if' || step.type === 'while' || step.type === 'assert' ? { left: step.left, right: step.right } :
-          step.type === 'string-process' || step.type === 'byte-process' || step.type === 'array-process' ? step.arguments : undefined)
-      body = <>{fields(c.props.fields, { name: stepLabel(step, refs.template.tool_instances, translate) + ' (' + step.id + ')', position: entry.position, type: step.type,
-        target: 'target' in step ? step.target : 'background_id' in step ? step.background_id : undefined, arguments: step.type === 'tool-action' ? step.arguments : settings, bindings: bindingSettings })}{locate({ kind: 'step', id: c.props.identity }, 'locateStep')}</>
-    } else body = unavailable(formerTarget(refs, 'step', c.props.identity))
-  } else if (c.type === 'tool-reference') {
-    const tool = refs?.template.tool_instances.find(item => item.id === resolveTarget(refs, 'tool', c.props.identity))
-    body = tool ? <>{fields(c.props.fields, { name: tool.display_name ? tool.display_name + ' (' + tool.id + ')' : tool.id, tool: tool.tool, setup: tool.setup })}{locate({ kind: 'tool', id: c.props.identity }, 'locateTool')}</> : unavailable(formerTarget(refs, 'tool', c.props.identity))
-  } else if (c.type === 'chart-reference') {
-    const chart = refs?.template.output_views?.charts.find(item => item.id === c.props.chart_id)
-    const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
-    let configuration: ReactNode = unavailable(c.props.chart_id)
-    if (chart) {
-      const { id, title, source, page, outputs, ...settings } = chart
-      configuration = <>{fields(c.props.fields, { title: title || id, source: source ?? { page, outputs }, settings })}{locate({ kind: 'chart', id: c.props.chart_id }, 'locateChart')}</>
+  if (c.type === 'workflow-overview') {
+    if (refs) {
+      const sections = overviewSections(refs, c.props.roots)
+      body = c.props.roots.length ? sections.map(section =>
+        <div key={section.key}>{'entry' in section ? <WorkflowTree entries={[section.entry]} view={view} /> : unavailable(section.unavailable)}</div>)
+        : <WorkflowTree entries={sections.flatMap(section => 'entry' in section ? [section.entry] : [])} view={view} />
     }
-    body = <>{configuration}
-      {(c.props.expected_text || file) && <section><strong>{t('expectedResult')}</strong><p>{c.props.expected_text}</p>
-        {file && c.props.expected_image && <figure><Picture key={file.token + ':' + c.props.expected_image + ':' + view.version.revision} token={file.token} version={view.version} assetKey={c.props.expected_image} alt={t('expectedResult')} priority={priorityImage === block.id} onBeforeLayout={() => onBeforeImageLayout?.(block.id)} onSettled={loaded => onImageSettled?.(block.id, loaded)} /></figure>}</section>}
+  } else {
+    const details = referenceDetails(c, refs, step => stepLabel(step, refs?.template.tool_instances ?? [], translate))
+    const target: Locate = c.type === 'chart-reference' ? { kind: 'chart', id: c.props.chart_id }
+      : { kind: c.type === 'step-reference' ? 'step' : 'tool', id: c.props.identity }
+    const configuration = 'unavailable' in details ? unavailable(details.unavailable) : <>
+      <dl>{details.fields.map(({ key, value }) => <div key={key}><dt>{t(key)}</dt><dd><Configuration value={value} /></dd></div>)}</dl>
+      {locate(target, target.kind === 'step' ? 'locateStep' : target.kind === 'tool' ? 'locateTool' : 'locateChart')}
     </>
-  } else if (refs) {
-    const entries = stepEntries(refs.template.workflow.steps)
-    const roots = c.props.roots.map(root => ({
-      root, index: entries.findIndex(item => item.step.id === resolveTarget(refs, 'step', root)),
-    })).sort((a, b) => (a.index < 0 ? entries.length : a.index) - (b.index < 0 ? entries.length : b.index))
-    body = roots.length ? roots.map(({ root, index }) => {
-      const entry = entries[index]
-      return <div key={root}>{entry ? <WorkflowTree steps={[entry.step]} view={view} rootPosition={entry.position} /> : unavailable(formerTarget(refs, 'step', root))}</div>
-    }) : <WorkflowTree steps={refs.template.workflow.steps} view={view} />
+    body = configuration
+    if (c.type === 'chart-reference') {
+      const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
+      body = <>{configuration}
+        {(c.props.expected_text || file) && <section><strong>{t('expectedResult')}</strong><p>{c.props.expected_text}</p>
+          {file && c.props.expected_image && <figure><Picture key={file.token + ':' + c.props.expected_image + ':' + view.version.revision} token={file.token} version={view.version} assetKey={c.props.expected_image} alt={t('expectedResult')} priority={priorityImage === block.id} onBeforeLayout={() => onBeforeImageLayout?.(block.id)} onSettled={loaded => onImageSettled?.(block.id, loaded)} /></figure>}</section>}
+      </>
+    }
   }
   return <section className="ex-panel"><strong>{t(c.type)}</strong>{body}<p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p></section>
 }

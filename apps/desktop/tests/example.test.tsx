@@ -11,6 +11,7 @@ import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/exam
 import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 import { clipboardMarker } from '../src/example/clipboard'
+import { addChartPanel, chartPanelToSavedChart } from '../src/chartPanels'
 
 const rejectOnce = vi.hoisted(() => new Set<string>())
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
@@ -1980,4 +1981,148 @@ test.each(['overview', 'column', 'target-bound column'] as const)('cross-Example
   await act(async () => handlers.get('example-finish')!({ payload: { request, version: current.version, completed: true, reset: false } }))
   await act(async () => { click('Save Example') })
   expect(actions).toEqual(['apply', 'save'])
+})
+
+
+// Exercise the actual authoring transaction; the converted document no longer
+// depends on the live Reference projection after Apply or reloading its wire.
+test('Reference editing follows current order and Convert preserves selected configuration and author content', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const step = make('step-reference'), tool = make('tool-reference'), chart = make('chart-reference')
+  const full = make('workflow-overview'), scoped = make('workflow-overview'), missing = make('step-reference')
+  if (step.content.type !== 'step-reference' || tool.content.type !== 'tool-reference' || chart.content.type !== 'chart-reference' ||
+      full.content.type !== 'workflow-overview' || scoped.content.type !== 'workflow-overview' || missing.content.type !== 'step-reference') throw Error('Expected references')
+  step.common = { name: 'Step teaching' }
+  tool.common = { name: 'Tool teaching' }
+  chart.common = { name: 'Chart teaching' }
+  full.common = { name: 'Whole workflow teaching' }
+  scoped.common = { name: 'Selected workflow teaching' }
+  missing.common = { name: 'Missing teaching' }
+  Object.assign(step.content.props, { identity: 'step-a', fields: ['name', 'position', 'bindings'], note: 'Step author note' })
+  Object.assign(tool.content.props, { identity: 'tool-a', note: 'Tool author note' })
+  Object.assign(chart.content.props, { chart_id: 'chart-a', expected_image: 'assets/result.png', expected_text: 'Expected voltage', note: 'Chart author note' })
+  full.content.props.note = 'Full author note'
+  Object.assign(scoped.content.props, { roots: ['step-a', 'step-b', 'step-missing'], note: 'Scoped author note' })
+  Object.assign(missing.content.props, { identity: 'step-missing', note: 'Missing author note' })
+  draft.document.components = [step, tool, chart, full, scoped, missing]
+  draft.files['assets/result.png'] = { token: 15, size: 4, binding: null }
+  const panel = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'chart-a', title: 'Voltage chart' }
+  const references: import('../src/example/model').ReferenceView = {
+    template: { name: 'Example', tool_instances: [
+      { id: 'power-b', tool: 'powers', setup: {} },
+      { id: 'power-a', display_name: 'Supply A', tool: 'powers', setup: { protection: { channels: [{ channel: 1, ovp_voltage: 5 }] } } },
+    ], output_views: { charts: [chartPanelToSavedChart(panel)] }, workflow: {
+      interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+      steps: [
+        { type: 'if', id: 'branch', left: { source: 'literal', value: 1 }, right: { source: 'literal', value: 1 }, operator: 'equal',
+          then_steps: [{ type: 'wait', id: 'inside', duration_ms: 10 }], else_steps: [] },
+        { type: 'bg-interaction', id: 'read', background_id: 'background-1', timeout_ms: null,
+          operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'count', count: { source: 'variable', variable: 'sample-count' } } } },
+        { type: 'output', id: 'voltage', name: 'Voltage', page: 'Main', value: { source: 'literal', value: 3 } },
+      ],
+    } },
+    identities: [
+      { id: 'step-a', kind: 'step', target: 'read' }, { id: 'step-b', kind: 'step', target: 'branch' },
+      { id: 'step-inside', kind: 'step', target: 'inside' }, { id: 'step-output', kind: 'step', target: 'voltage' },
+      { id: 'step-missing', kind: 'step', deleted_target: 'gone' },
+      { id: 'tool-a', kind: 'tool', target: 'power-a' }, { id: 'tool-b', kind: 'tool', target: 'power-b' },
+    ],
+  }
+  draft.document.identities = references.identities
+  initial.reference_view = references
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  let request = ''
+  let current = initial
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') {
+      const submission = args as { draft: Snapshot['draft']; request: string }
+      submitted = submission.draft
+      request = submission.request
+      current = { ...current, draft: submitted, version: { ...current.version, revision: current.version.revision + 1 } }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const editor = render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const properties = () => within(screen.getByRole('heading', { name: 'Properties' }).closest('section')!)
+  const relink = () => properties().getByLabelText<HTMLSelectElement>('Relink target')
+  click('Step teaching')
+  expect(Array.from(relink().options).map(option => option.value)).toEqual(['step-b', 'step-inside', 'step-a', 'step-output'])
+  expect(relink().value).toBe('step-a')
+  fireEvent.change(relink(), { target: { value: 'step-b' } })
+  fireEvent.change(relink(), { target: { value: 'step-a' } })
+  const name = () => properties().getByRole('checkbox', { name: 'Name' })
+  fireEvent.click(name())
+  fireEvent.click(name())
+  click('＋ Step reference')
+  expect(relink().value).toBe('step-b')
+  click('Remove reference')
+  click('Tool teaching')
+  expect(Array.from(relink().options).map(option => option.value)).toEqual(['tool-b', 'tool-a'])
+  expect(relink().value).toBe('tool-a')
+  click('Step teaching')
+  click('Convert to text')
+  click('Undo')
+  expect(relink().value).toBe('step-a')
+  click('Redo')
+  expect(properties().queryByLabelText('Relink target')).toBeNull()
+  for (const label of ['Tool teaching', 'Chart teaching', 'Whole workflow teaching', 'Selected workflow teaching', 'Missing teaching']) {
+    click(label)
+    click('Convert to text')
+  }
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const saved = unpack(submitted!)
+  expect(saved.document.components.map(block => block.id)).toEqual(draft.document.components.map(block => block.id))
+  const textOf = (id: string) => {
+    const content = saved.document.components.find(block => block.id === id)!.content
+    const rich = content.type === 'column' ? content.props.children[0].content : content
+    if (rich.type !== 'rich-text') throw Error('Expected converted rich text')
+    return rich.props.blocks.flatMap(block => block.type === 'paragraph' ? block.props.spans.map(span => span.text) : []).join('\n')
+  }
+  const stepText = textOf(step.id)
+  expect(stepText).toContain('Name:')
+  expect(stepText.indexOf('Name:')).toBeLessThan(stepText.indexOf('Position:'))
+  expect(stepText).toContain('Position: 2')
+  expect(stepText).toContain('"variable": "sample-count"')
+  expect(stepText).not.toContain('Arguments:')
+  expect(stepText).toContain('Step author note')
+  expect(textOf(tool.id)).toContain('Supply A (power-a)')
+  expect(textOf(tool.id)).toContain('"ovp_voltage": 5')
+  expect(textOf(tool.id)).toContain('Tool author note')
+  expect(textOf(chart.id)).toContain('Voltage chart')
+  expect(textOf(chart.id)).toContain('"page": "Main"')
+  expect(textOf(chart.id)).toContain('"type": "line"')
+  expect(textOf(chart.id)).toContain('Expected voltage')
+  expect(textOf(chart.id)).toContain('Chart author note')
+  const chartContent = saved.document.components.find(block => block.id === chart.id)!.content
+  expect(chartContent.type).toBe('column')
+  if (chartContent.type !== 'column') throw Error('Expected image column')
+  expect(chartContent.props.children[1].content).toMatchObject({ type: 'image', props: { asset: 'assets/result.png' } })
+  expect(saved.files['assets/result.png']).toEqual(draft.files['assets/result.png'])
+  for (const overview of [full, scoped]) {
+    const text = textOf(overview.id)
+    expect(text).toContain('1.IF.1')
+    expect(text).toContain('THEN')
+    expect(text.indexOf('(branch)')).toBeLessThan(text.indexOf('(read)'))
+    expect(text).toContain(overview === full ? 'Full author note' : 'Scoped author note')
+  }
+  expect(textOf(full.id)).toContain('(voltage)')
+  expect(textOf(scoped.id)).not.toContain('(voltage)')
+  expect(textOf(scoped.id)).toContain('Reference unavailable: gone')
+  expect(textOf(missing.id)).toContain('Reference unavailable: gone')
+  expect(textOf(missing.id)).toContain('Missing author note')
+  expect(saved.document.identities).toEqual(references.identities)
+  await act(async () => handlers.get('example-finish')!({ payload: { request, version: current.version, completed: true, reset: false } }))
+  editor.unmount()
+  render(<Viewer view={{ draft: saved, version: current.version, references: { ...references, identities: [] } }} />)
+  expect(screen.getByText('Step author note')).toBeTruthy()
+  expect(screen.getByText('Position: 2')).toBeTruthy()
+  expect(screen.getByText('Expected voltage')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
 })
