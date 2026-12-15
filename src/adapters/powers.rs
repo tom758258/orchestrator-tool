@@ -1035,13 +1035,13 @@ fn matches_simulated_protection_settings(arguments: &Value, protection: &Value) 
                     .is_some_and(|value| protection[field].as_f64() == Some(value))
             })
         })
-        && arguments.get("ocp").is_none_or(|expected| {
-            match expected.as_str() {
+        && arguments
+            .get("ocp")
+            .is_none_or(|expected| match expected.as_str() {
                 Some("on") => protection["ocp_enabled"] == true,
                 Some("off") => protection["ocp_enabled"] == false,
                 _ => false,
-            }
-        })
+            })
         && arguments
             .get("ocp_delay_trigger")
             .is_none_or(|expected| protection["ocp_delay_trigger"] == *expected)
@@ -1336,7 +1336,10 @@ mod tests {
             ("/data/channels/0/protection/ovp_voltage", json!(6.0)),
             ("/data/channels/0/protection/ocp_enabled", json!(false)),
             ("/data/channels/0/protection/ocp_delay", json!("0.05")),
-            ("/data/channels/0/protection/ocp_delay_trigger", json!("cc-transition")),
+            (
+                "/data/channels/0/protection/ocp_delay_trigger",
+                json!("cc-transition"),
+            ),
         ] {
             let mut invalid = result.clone();
             *invalid.pointer_mut(pointer).unwrap() = value;
