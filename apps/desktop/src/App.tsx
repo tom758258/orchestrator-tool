@@ -1,4 +1,7 @@
 import { useExamples } from './example/useExamples'
+import type { Locate } from './example/model'
+import { ChartDialogsContext } from './chartDialog'
+import ExampleCharts from './example/ExampleCharts'
 import { uiMessage, useMessage } from './i18n/useMessage'
 import { useI18n } from './i18n/I18nProvider'
 import type { Translate } from './i18n/index.ts'
@@ -22,7 +25,7 @@ import type { BackgroundChartSelections } from './BackgroundChartPanel'
 import { EXECUTION_WINDOW_SIZE, MESSAGE_WINDOW_SIZE } from './executionWindow'
 import VirtualizedOutputTable from './VirtualizedOutputTable'
 import PageResultSummary from './PageResultSummary'
-import { reconcileRunChartPanels, savedChartsToPanels, type ChartPanel } from './chartPanels'
+import { ensureChartIds, reconcileRunChartPanels, savedChartsToPanels, type ChartPanel } from './chartPanels'
 import { parseChartThresholdPercent, pruneChartData, type ChartChangeSettings, type PageChartData } from './chartData'
 import { claimRunGate, isCurrentRunGeneration, lastRunWorkspaceState, prepareLastRunReplacement, releaseRunGate } from './runLifecycle'
 import FailureDetails from './FailureDetails'
@@ -272,9 +275,18 @@ function App() {
   const [streamOutputFolder, setStreamOutputFolder] = useState<string | null>(null)
   const [streamOutputFolderError, setStreamOutputFolderError] = useMessage()
   const [chartSaveCount, setChartSaveCount] = useState(0)
+  const chartSaveCountRef = useRef(0)
   const chartSaving = chartSaveCount > 0
   const handleChartSavingChange = useCallback((saving: boolean) => {
-    setChartSaveCount(count => count + (saving ? 1 : -1))
+    chartSaveCountRef.current += saving ? 1 : -1
+    setChartSaveCount(chartSaveCountRef.current)
+  }, [])
+  const [chartDialogOwner, setChartDialogOwner] = useState<string | null>(null)
+  const chartDialogRef = useRef<string | null>(null)
+  const releaseChartDialog = useCallback((owner: string) => {
+    if (chartDialogRef.current !== owner) return
+    chartDialogRef.current = null
+    setChartDialogOwner(null)
   }, [])
   const [choosingStreamOutputFolder, setChoosingStreamOutputFolder] = useState(false)
   const [exportAllPages, setExportAllPages] = useState(false)
@@ -307,6 +319,11 @@ function App() {
   const [messagesExpanded, setMessagesExpanded] = useState(true)
   const [messageTarget, setMessageTarget] = useState<MessageTargetWire>('message-1')
   const [activeTab, setActiveTab] = useState<ActiveTab>('tools')
+  const [exampleLocation, setExampleLocation] = useState<(Locate & { sequence: number }) | null>(null)
+  const exampleLocationSequence = useRef(0)
+  const finishExampleLocation = useCallback((sequence: number) => {
+    setExampleLocation(current => current?.sequence === sequence ? null : current)
+  }, [])
   // Loading an Example must not mount capability probes, even if Setup
   // was open for the previous Template. Keep Setup mounted after first use.
   const [deferSetup, setDeferSetup] = useState(false)
@@ -509,6 +526,7 @@ function App() {
   }, [validationIssue, workflowDraft?.workflow.steps, revealSequencePath])
   const stepClipboardRef = useRef<WorkflowStep[]>([])
   const stepClipboardCutRef = useRef(false)
+  const stepClipboardIdentityRef = useRef<{ session: number; identities: Map<string, string> } | null>(null)
   const pastedStepIdsRef = useRef(new Set<string>())
   const stepEditingBusyRef = useRef(false)
   useEffect(() => {
@@ -657,12 +675,6 @@ function App() {
   const chartData = useMemo(() => new Map<string, PageChartData>(), [runMetadata?.run_id])
   const backgroundChartSelections = useMemo<BackgroundChartSelections>(() => new Map(), [runMetadata?.run_id])
   useEffect(() => {
-    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate) return
-    setChartPanels(panels => reconcileRunChartPanels(
-      panels, outputPages(runWorkflowSnapshot.workflow.steps), displayedRun.pages,
-    ))
-  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate])
-  useEffect(() => {
     pruneChartData(chartData, chartPanels, activeTab === 'output' ? runPage?.name : undefined)
   }, [activeTab, chartData, chartPanels, runPage?.name])
   useEffect(() => {
@@ -741,6 +753,7 @@ function App() {
   }, [])
 
   const installTemplate = useCallback((loadedDraft: WorkflowDraft, example = false) => {
+    setExampleLocation(null)
     setDeferSetup(example)
     if (example) setActiveTab(tab => tab === 'setup' ? 'workflow' : tab)
     runGenerationRef.current += 1
@@ -771,8 +784,40 @@ function App() {
     clearRunFeedback()
   }, [clearValidation, clearRunFeedback])
 
+  function navigateExample(target: Locate): boolean {
+    // Unlike a main-window button, a detached reader can send an event
+    // through an open modal or file picker. Keep the existing operation alive.
+    if (chartSaveCountRef.current > 0 ||
+        (chartDialogRef.current !== null && !(chartDialogRef.current === 'template' && target.kind === 'chart')) ||
+        templateIoStatus !== 'idle' || draftLoading) return false
+    if (!workflowDraft) return true
+    if (target.kind === 'step') {
+      if (!allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.id === target.id)) return true
+      setActiveTab('workflow')
+      revealSequencePath(workflowDraft.workflow.steps, target.id)
+      setSelectedStepId(target.id)
+    } else if (target.kind === 'tool') {
+      if (!workflowDraft.tool_instances.some(tool => tool.id === target.id)) return true
+      setDeferSetup(false)
+      setActiveTab('setup')
+    } else setActiveTab('output')
+    setExampleLocation({ ...target, sequence: ++exampleLocationSequence.current })
+    void getCurrentWindow().setFocus?.().catch(() => {})
+    return true
+  }
+  const locatedExampleStep = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (exampleLocation?.kind !== 'step' || activeTab !== 'workflow' || locatedExampleStep.current === exampleLocation.sequence) return
+    const node = Array.from(document.querySelectorAll<HTMLElement>('[data-example-step]')).find(item => item.dataset.exampleStep === exampleLocation.id)
+    if (node) {
+      locatedExampleStep.current = exampleLocation.sequence
+      node.scrollIntoView?.({ block: 'nearest' })
+      finishExampleLocation(exampleLocation.sequence)
+    }
+  }, [exampleLocation, activeTab, collapsedStepIds, collapsedBranches, finishExampleLocation])
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
-    () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null,
+    () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null ||
+      chartDialogRef.current !== null || chartSaveCountRef.current > 0,
     (draft, replace) => {
       if (replace) {
         installTemplate(draft, true)
@@ -780,7 +825,28 @@ function App() {
       }
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
-    })
+    }, navigateExample)
+  // Historical run metadata must not rewrite an active Example's Chart definitions.
+  useEffect(() => {
+    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate || examples.active) return
+    setChartPanels(panels => reconcileRunChartPanels(
+      panels, outputPages(runWorkflowSnapshot.workflow.steps), displayedRun.pages,
+    ))
+  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate, examples.active])
+  const chartDialogs = {
+    owner: chartDialogOwner,
+    claim: (owner: string) => {
+      if (chartDialogRef.current !== null || examples.isBusy()) return false
+      chartDialogRef.current = owner
+      setChartDialogOwner(owner)
+      return true
+    },
+    release: releaseChartDialog,
+  }
+
+  useEffect(() => {
+    if (examples.active) setChartPanels(ensureChartIds)
+  }, [examples.active, chartPanels])
 
   const createDraft = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
@@ -797,6 +863,7 @@ function App() {
       )
       runGenerationRef.current += 1
       runIdRef.current = null
+      setExampleLocation(null)
       setWorkflowDraft(workflowOnlyDraft(draft))
       setDeferSetup(false)
       examples.markTemplate(savedSignature)
@@ -877,6 +944,7 @@ function App() {
         || JSON.stringify(instance.setup) !== JSON.stringify(current.setup)
     })
     if (!executionChanged && tool_instances.every((instance, index) => instance.display_name === previous[index].display_name)) return
+    examples.trackTools(tool_instances)
     setWorkflowDraft((current) => current ? { ...current, tool_instances } : current)
     if (!executionChanged) return
     setPowersStatuses(current => Object.fromEntries(
@@ -893,7 +961,7 @@ function App() {
     clearRunFeedback()
     clearValidation()
     setTemplateIoMessage(null)
-  }, [workflowDraft, clearValidation, clearRunFeedback])
+  }, [workflowDraft, examples.trackTools, clearValidation, clearRunFeedback])
 
   const insertStepAt = useCallback((preset: StepPresetOption, location: SequenceDropTarget) => {
     if (!workflowDraft || stepEditingBusyRef.current || runInFlightRef.current) return
@@ -978,10 +1046,11 @@ function App() {
     (stepId: string) => {
       if (stepEditingBusyRef.current || runInFlightRef.current || !workflowDraft) return
       const ids = selection.ids.includes(stepId) ? selection.ids : [stepId]
+      examples.trackSteps(deleteSteps(workflowDraft.workflow.steps, ids))
       updateSteps(steps => deleteSteps(steps, ids))
       setStepSelection(current => reconcileSelection(deleteSteps(workflowDraft.workflow.steps, ids), current))
     },
-    [updateSteps, workflowDraft, selection],
+    [updateSteps, workflowDraft, selection, examples.trackSteps],
   )
 
   const clearWorkflow = useCallback(async () => {
@@ -998,9 +1067,10 @@ function App() {
     }
 
     if (stepEditingBusyRef.current || runInFlightRef.current) return
+    examples.trackSteps([])
     updateSteps(() => [])
     setSelectedStepId(null)
-  }, [updateSteps, workflowDraft, t])
+  }, [updateSteps, workflowDraft, t, examples.trackSteps])
 
   const updateStep = useCallback(
     (stepId: string, update: (step: WorkflowStep) => WorkflowStep) => {
@@ -1018,6 +1088,8 @@ function App() {
       return
     }
     if (result.steps !== workflowDraft.workflow.steps) {
+      const identity = examples.identityForStep(oldId)
+      examples.trackSteps(result.steps, identity ? new Map([[identity, stepIdDraft]]) : undefined)
       updateSteps(() => result.steps)
       const mapped = (id: string | null) => id === oldId ? stepIdDraft : id
       setStepSelection(current => ({
@@ -1047,7 +1119,7 @@ function App() {
     }
     setEditingStepId(null)
     setStepIdEditError(null)
-  }, [workflowDraft, stepIdDraft, updateSteps, t])
+  }, [workflowDraft, stepIdDraft, updateSteps, examples.identityForStep, examples.trackSteps, t])
 
   const updateToolArgument = useCallback(
     (stepId: string, name: string, value: number | 'all') => {
@@ -1126,7 +1198,18 @@ function App() {
       event.preventDefault()
       stepClipboardRef.current = copySteps(workflowDraft.workflow.steps, selection)
       stepClipboardCutRef.current = shortcut === 'cut'
-      if (shortcut === 'cut') deleteStep(selection.active!)
+      stepClipboardIdentityRef.current = null
+      if (shortcut === 'cut') {
+        if (examples.runVersion) {
+          const identities = new Map<string, string>()
+          for (const step of allWorkflowSteps(stepClipboardRef.current)) {
+            const identity = examples.identityForStep(step.id)
+            if (identity) identities.set(step.id, identity)
+          }
+          stepClipboardIdentityRef.current = { session: examples.runVersion.session, identities }
+        }
+        deleteStep(selection.active!)
+      }
     } else if (shortcut === 'delete') {
       if (!selection.active || stepEditingBusyRef.current || runInFlightRef.current) return
       event.preventDefault()
@@ -1137,8 +1220,19 @@ function App() {
       const pasted = pasteSteps(workflowDraft.workflow.steps, stepClipboardRef.current, selection,
         pastedStepIdsRef.current, stepClipboardCutRef.current,
         preferredIfBranch.id === selection.active ? preferredIfBranch.branch : 'then')
+      if (pasted.steps === workflowDraft.workflow.steps) return
+      const cut = stepClipboardIdentityRef.current
+      const continuity = new Map<string, string>()
+      if (stepClipboardCutRef.current && cut && cut.session === examples.runVersion?.session) {
+        for (const [oldId, newId] of pasted.idMap ?? []) {
+          const identity = cut.identities.get(oldId)
+          if (identity) continuity.set(identity, newId)
+        }
+      }
       stepClipboardCutRef.current = false
+      stepClipboardIdentityRef.current = null
       for (const step of allWorkflowSteps(pasted.steps)) pastedStepIdsRef.current.add(step.id)
+      examples.trackSteps(pasted.steps, continuity)
       updateSteps(() => pasted.steps)
       setStepSelection(pasted.selection)
       if (pasted.selection.active) revealSequencePath(pasted.steps, pasted.selection.active)
@@ -1641,7 +1735,7 @@ function App() {
   }, [sendWorkflowStop])
 
   const runLive = useCallback(async () => {
-    if (!workflowDraft || !claimRunGate(runInFlightRef)) {
+    if (!workflowDraft || examples.isBusy() || !claimRunGate(runInFlightRef)) {
       return
     }
     setLiveConfirmationPending(true)
@@ -1749,6 +1843,7 @@ function App() {
       invalidateLoadReadbacks([...loadIds, ...loadReadbackPeers(savedResources, loadIds.map(id => confirmedResources[id]))])
       const results = await invoke<RunMetadataDto>('run_workflow_live', {
         templateJson: JSON.stringify(workflowDraft),
+        ...(examples.runVersion ? { exampleVersion: examples.runVersion } : {}),
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
@@ -1780,10 +1875,10 @@ function App() {
       releaseRunGate(runInFlightRef)
       setLiveConfirmationPending(false)
     }
-  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks, savedResources])
+  }, [examples.runVersion, examples.isBusy, resetWorkflowStop, validateTemplate, clearRunFeedback, livePreflight, scopesOutputFolder, resourceDrafts, backendDrafts, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, t, invalidateLoadReadbacks, savedResources])
 
   const runSimulation = useCallback(async () => {
-    if (!workflowDraft || !claimRunGate(runInFlightRef)) {
+    if (!workflowDraft || examples.isBusy() || !claimRunGate(runInFlightRef)) {
       return
     }
 
@@ -1835,6 +1930,7 @@ function App() {
       setClearLastRunError(null)
       const results = await invoke<RunMetadataDto>('run_workflow_simulation', {
         templateJson: JSON.stringify(workflowDraft),
+        ...(examples.runVersion ? { exampleVersion: examples.runVersion } : {}),
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
@@ -1859,7 +1955,7 @@ function App() {
       }
       releaseRunGate(runInFlightRef)
     }
-  }, [resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, simulationSamples, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
+  }, [examples.runVersion, examples.isBusy, resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, simulationSamples, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
 
   const loadRunConfigUnconfirmed = loadExecutableUnconfirmed && Boolean(workflowDraft?.tool_instances.some(instance =>
     instance.tool === 'electronicload' && allWorkflowSteps(workflowDraft?.workflow.steps ?? [])
@@ -2166,7 +2262,7 @@ function App() {
               {t("app.saveTemplate")}</button>
           </div>
         </div>
-        {examples.buttons(workflowBusy || draftLoading)}
+        {examples.buttons(workflowBusy || draftLoading || chartDialogOwner !== null)}
         <div className="execution-mode-control" aria-label={t("app.desktopExecutionMode")}>
           <span>{t("app.executionMode")}</span>
           <div className="execution-mode-options" role="group" aria-label={t("app.executionMode")}>
@@ -2228,8 +2324,8 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'tools'}
           aria-controls="tools-panel"
-          disabled={chartSaving}
-          onClick={() => setActiveTab('tools')}
+          disabled={chartSaving || chartDialogOwner !== null}
+          onClick={() => { setExampleLocation(null); setActiveTab('tools') }}
         >
           {t("app.tools")}</button>
         <button
@@ -2239,8 +2335,8 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'setup'}
           aria-controls="setup-panel"
-          disabled={chartSaving}
-          onClick={() => { setDeferSetup(false); setActiveTab('setup') }}
+          disabled={chartSaving || chartDialogOwner !== null}
+          onClick={() => { setExampleLocation(null); setDeferSetup(false); setActiveTab('setup') }}
         >
           {t("app.setup")}</button>
         <button
@@ -2250,8 +2346,8 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'workflow'}
           aria-controls="workflow-panel"
-          disabled={chartSaving}
-          onClick={() => setActiveTab('workflow')}
+          disabled={chartSaving || chartDialogOwner !== null}
+          onClick={() => { setExampleLocation(null); setActiveTab('workflow') }}
         >
           {t("app.workflow")}</button>
         <button
@@ -2261,8 +2357,8 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'output'}
           aria-controls="output-panel"
-          disabled={chartSaving}
-          onClick={() => setActiveTab('output')}
+          disabled={chartSaving || chartDialogOwner !== null}
+          onClick={() => { setExampleLocation(null); setActiveTab('output') }}
         >
           {t("app.output")}</button>
       </nav>
@@ -2404,6 +2500,8 @@ function App() {
               {toolConfigError && <p className="error" role="alert">{t("app.failedToUpdateToolConfiguration2")}{toolConfigError}</p>}
               <ToolSetupEditor
                 key={templateUiGeneration}
+                locate={exampleLocation?.kind === 'tool' ? exampleLocation : null}
+                onLocated={finishExampleLocation}
                 value={workflowDraft.tool_instances}
                 backgrounds={workflowDraft.backgrounds}
                 onBackgroundsChange={backgrounds => {
@@ -2732,7 +2830,11 @@ function App() {
                   paletteDropRef={sequenceEditorRef}
                   steps={workflowDraft.workflow.steps}
                   selectedStepIds={selectedStepIds}
-                  onSelectStep={(id, modifiers) => setStepSelection(current => selectStep(workflowDraft.workflow.steps, current, id, modifiers))}
+                  onSelectStep={(id, modifiers) => {
+                    const next = selectStep(workflowDraft.workflow.steps, selection, id, modifiers)
+                    setStepSelection(next)
+                    examples.followStep(next.active)
+                  }}
                   onReorderSteps={reorderStep}
                   validationIssue={validationIssue}
                   stepLabel={step => stepLabel(step, workflowDraft.tool_instances)}
@@ -2901,6 +3003,7 @@ function App() {
         </section>
       )}
       {activeTab === 'output' && (
+        <ChartDialogsContext.Provider value={chartDialogs}>
         <section id="output-panel" role="tabpanel" aria-labelledby="output-tab">
           <div className="section-header">
             <h2>{t("app.output")}</h2>
@@ -2914,6 +3017,12 @@ function App() {
               <p>{t("app.addOutputStepsToTheWorkflowToPublishFinal")}</p>
             </>
           )}
+          {examples.active && workflowDraft && <ExampleCharts key={templateUiGeneration} workflow={workflowDraft} panels={chartPanels} include={saveChartsWithTemplate} onInclude={setSaveChartsWithTemplate}
+            disabled={workflowBusy} isBusy={examples.isBusy} locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onLocated={finishExampleLocation} onChange={next => {
+              if (examples.isBusy() || runInFlightRef.current) return
+              for (const [id, selection] of backgroundChartSelections) if (!next.some(panel => panel.id === id && panel.source?.background_id === selection.backgroundId)) backgroundChartSelections.delete(id)
+              setChartPanels(next)
+            }} />}
           {!runWorkspace.visible ? (
             <>
               <p>{t("app.noRunResultsYet")}</p>
@@ -2931,11 +3040,14 @@ function App() {
               {displayedRun?.status === 'stopped' && <p role="status">{t("app.runStopped")}</p>}
               {runWorkflowSnapshot && <OutputCharts key={`charts-${displayedRun?.run_id ?? 'starting'}`} runId={displayedRun?.run_id ?? null}
                 pages={runPages} metadata={displayedRun?.pages ?? []} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
-                currentDraftBackgrounds={workflowDraft?.backgrounds ?? null}
+                currentDraftBackgrounds={examples.active && saveChartsWithTemplate && workflowDraft
+                  ? (workflowDraft.backgrounds ?? []).filter(background => workflowDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
+                  : workflowDraft?.backgrounds ?? null}
+                definitionPages={examples.active && saveChartsWithTemplate && workflowDraft ? outputPages(workflowDraft.workflow.steps) : undefined}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}
-                saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
+                showSaveOption={!examples.active} saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
                 selections={backgroundChartSelections} isEditingLocked={examples.isBusy} />}
               {runWorkflowSnapshot && <LiveMonitors key={`monitors-${displayedRun?.run_id ?? 'starting'}`}
                 runId={displayedRun?.run_id ?? null} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
@@ -3024,6 +3136,7 @@ function App() {
           )}
 
         </section>
+        </ChartDialogsContext.Provider>
       )}
       {simulationSamples.dialog}
     </main>

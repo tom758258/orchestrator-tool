@@ -818,6 +818,49 @@ fn invalid_documents_and_deleted_identity_are_not_silently_rebound() {
 }
 
 #[test]
+fn workflow_identity_transaction_preserves_rename_and_rejects_incomplete_mapping() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = complete_source(dir.path());
+    let loaded = Example::open(&root, Mode::Normal).unwrap();
+    let editor = example::editing::Editor::new(loaded).unwrap();
+    let mut wire: Value =
+        serde_json::from_str(&editor.current().template().to_json_string().unwrap()).unwrap();
+    let step = wire["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|step| step["id"] == "wait")
+        .unwrap();
+    step["id"] = json!("renamed-wait");
+    let mut identities = editor.current().document.identities.clone();
+    let identity = identities
+        .iter_mut()
+        .find(|identity| identity.target.as_deref() == Some("wait"))
+        .unwrap();
+    let original_id = identity.id.clone();
+    identity.target = Some("renamed-wait".into());
+    let mut invalid = identities.clone();
+    invalid.retain(|identity| identity.id != original_id);
+    assert!(
+        editor
+            .revise_with_identities(&wire.to_string(), editor.draft().unwrap(), &[], &invalid)
+            .is_err()
+    );
+    let revised = editor
+        .revise_with_identities(&wire.to_string(), editor.draft().unwrap(), &[], &identities)
+        .unwrap();
+    assert_eq!(revised.current().document.identities, identities);
+    assert!(
+        !revised
+            .current()
+            .report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "unresolved-reference")
+    );
+}
+
+#[test]
 fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let left = dir.path().join("原始 files");

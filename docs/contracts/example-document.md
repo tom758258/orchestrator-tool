@@ -52,9 +52,9 @@ not the runtime panel ID, title or index. Missing Chart IDs in old Templates are
 valid, but a Chart Reference must use an explicit stable ID. Authors allocate a
 new ID for a new/duplicated Chart, retain it through reordering/parameter edits,
 and never reuse a deleted Chart ID for a new Chart within the Example. A missing
-referenced Chart produces the same Normal/Strict diagnostic policy. Existing
-Desktop Template conversion preserves supplied IDs; full Chart identity and
-Reference editing transactions are not exposed yet.
+referenced Chart produces the same Normal/Strict diagnostic policy. Desktop Template conversion preserves supplied IDs. While editing an Example,
+Desktop assigns IDs to Charts without one and to new Chart copies. The
+main window owns identity continuity; teaching Undo/Redo does not roll it back.
 
 Reference fields select current derived configuration. Author notes and static
 expected text/image are persisted separately; never interpret a binding as a

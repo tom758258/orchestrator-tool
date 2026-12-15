@@ -89,9 +89,10 @@ Apply keeps stable file tokens and rebinds unchanged bytes to the newly
 validated snapshot. History-only files retain their own immutable bytes,
 without pinning an otherwise obsolete package. Clipboard and other actual
 lease holders still keep their source alive until released. A main-window
-Apply without an editor drops unneeded editing history. Future Run ownership
-will use the same lease; Stop ACK is not terminal Worker completion. This
-does not connect Run/Stop to the lease or change Worker cleanup contracts.
+Apply without an editor drops unneeded editing history. Desktop Run admission
+checks the applied Example version and holds a cloned lease through terminal
+execution and cleanup. Stop ACK alone does not release the lease. Existing
+Worker cleanup contracts are unchanged.
 On Linux the private workspace root is scoped to the effective UID within
 the selected temporary directory, and must be owned by that UID with no group
 or other permission bits. Before creation or cleanup, the selected temporary

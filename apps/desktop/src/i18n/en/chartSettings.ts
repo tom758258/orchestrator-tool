@@ -32,6 +32,7 @@ export default {
   "chartSettings.boxAmpWhisker": "Box & Whisker",
   "chartSettings.comboRequiresAtLeastTwoSelectedOutputs": "Combo requires at least two selected Outputs.",
   "chartSettings.histogramUsesExactlyOneOutputIfMultipleOutputsAre": "Histogram uses exactly one Output. If multiple Outputs are currently selected, Apply keeps the first selected Output.",
+  "chartSettings.histogramUsesFirstAvailableOutput": "Histogram keeps the first selected Output that is still available. If none is available, repair the Output selection before applying.",
   "chartSettings.showAllRawData": "Show All Raw Data",
   "chartSettings.displayingAllRawDataBypassesDownsamplingAndMayCause": "Displaying all raw data bypasses downsampling and may cause the Desktop interface to lag, especially during Live execution. Line markers remain separately configurable in Series.",
   "chartSettings.backgroundLineDisplaysAtMost": "Background Line displays at most ",

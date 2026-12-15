@@ -1,4 +1,4 @@
-import type { RunPageMetadata } from './workflow'
+import type { OutputStep, RunPageMetadata } from './workflow'
 
 export type AxisSettings = {
   title: string
@@ -298,13 +298,51 @@ export function reconcileChartPanels(
   return reconciled ?? panels
 }
 
+// Persistent IDs are assigned only for Example editing; ordinary Templates
+// still support charts without an ID.
+export function ensureChartIds(panels: ChartPanel[]): ChartPanel[] {
+  const used = new Set(panels.flatMap(panel => panel.persistentId ? [panel.persistentId] : []))
+  if (panels.every(panel => !!panel.persistentId)) return panels
+  return panels.map(panel => {
+    if (panel.persistentId) return panel
+    let persistentId: string
+    do { persistentId = 'chart-' + crypto.randomUUID() } while (used.has(persistentId))
+    used.add(persistentId)
+    return { ...panel, persistentId }
+  })
+}
+
 export const MAX_CHARTS = 8
+
+export function definitionNumericNames(outputs: readonly OutputStep[]): string[] {
+  return outputs.filter(output => output.value.source !== 'timestamp' &&
+    (output.value.source !== 'literal' || typeof output.value.value === 'number')).map(output => output.name)
+}
+
+export function minimumChartOutputs(type: ChartType): number {
+  return type === 'combo' ? 2 : 1
+}
+
+export function canRemoveChartOutput(panel: ChartPanel, name: string, names: readonly string[]): boolean {
+  return !names.includes(name) || panel.outputs.filter(output => names.includes(output)).length > minimumChartOutputs(panel.type)
+}
+
+export function changeChartOutput(panel: ChartPanel, name: string, checked: boolean,
+  definitionNames?: readonly string[]): ChartPanel {
+  if (panel.type === 'histogram') {
+    if (definitionNames && !definitionNames.includes(name)) return panel
+    return { ...panel, outputs: [name], xAxis: panel.xAxis.title === panel.outputs[0] ? { ...panel.xAxis, title: name } : panel.xAxis }
+  }
+  if (checked === panel.outputs.includes(name)) return panel
+  if (definitionNames && (checked ? !definitionNames.includes(name) : !canRemoveChartOutput(panel, name, definitionNames))) return panel
+  return { ...panel, outputs: checked ? [...panel.outputs, name] : panel.outputs.filter(output => output !== name) }
+}
 
 export function foregroundChartNames(panels: ChartPanel[], page: { name: string; outputs: { name: string; value: { source: string } }[] },
   metadata: RunPageMetadata | undefined, running: boolean): string[] {
   return running && !metadata?.row_count
     ? [...new Set(panels.filter(panel => !panel.source && panel.page === page.name).flatMap(chartRequiredOutputs))]
-      .filter(name => !page.outputs.some(output => output.name === name && output.value.source === 'timestamp'))
+      .filter(name => page.outputs.some(output => output.name === name && output.value.source !== 'timestamp'))
     : metadata?.numeric_outputs ?? []
 }
 

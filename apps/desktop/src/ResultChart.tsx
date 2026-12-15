@@ -7,7 +7,7 @@ import ChartPlot from './ChartPlot'
 import ChartPanelView from './ChartPanelView'
 import { chartLoadGroups, chartNeedsLoad, createPageChartData, type ChartChangeSettings, type PageChartData } from './chartData'
 import { invoke } from '@tauri-apps/api/core'
-import { chartSupportsLive, chartRawOutputs, chartRequiredOutputs, type ChartPanel } from './chartPanels'
+import { chartSupportsLive, chartRawOutputs, chartRequiredOutputs, canRemoveChartOutput, changeChartOutput, definitionNumericNames, type ChartPanel } from './chartPanels'
 import { statisticalRequestKey, type BoxPlotDto, type HistogramDto, type StatisticalDto } from './chartStatistics'
 
 type ChartSeriesResponse = { run_id: number; page: string; start_row: number; row_count: number; series: Record<string, number[]> }
@@ -16,7 +16,7 @@ const CHART_SERIES_CHUNK_ROWS = 25_000
 const EMPTY_DATA = createPageChartData()
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
 
-export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData }: {
+export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs }: {
   runId: number | null
   revision: number
   rowCount: number
@@ -29,6 +29,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   numericNames: string[]
   timestampNames: string[]
   outputs: OutputStep[]
+  definitionOutputs?: OutputStep[]
   running: boolean
   changeSettings?: ChartChangeSettings | null
   fitData?: boolean
@@ -38,6 +39,8 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   const [dataVersion, setDataVersion] = useState(0)
   const [statistical, setStatistical] = useState<Record<number, StatisticalState>>({})
   const scatterXNames = useMemo(() => [...numericNames, ...timestampNames], [numericNames, timestampNames])
+  const editNames = definitionOutputs === undefined ? numericNames : definitionNumericNames(definitionOutputs)
+  const editTimestampNames = definitionOutputs === undefined ? timestampNames : definitionOutputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
   const waitingForRunData = runId === null || (running && rowCount === 0)
   const localPanels = useMemo(() => panels.filter(panel => !panel.source && panel.page === page), [panels, page])
   const loadingPanels = useMemo(() => localPanels.filter(panel =>
@@ -179,29 +182,36 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
         const analysisReady = runId !== null && !waitingForRunData && (isStatistical ? statisticReady : panel.type === 'line' ||
           (data !== null && data.commonLength(chartRequiredOutputs(visiblePanel)) >= rowCount))
         const enoughOutputs = panel.type !== 'combo' || selectedOutputs.length >= 2
+        const unavailableRunData = definitionOutputs !== undefined &&
+          (selectedOutputs.length !== panel.outputs.length ||
+            (panel.type === 'scatter' && panel.scatterXOutput !== null && !scatterXNames.includes(panel.scatterXOutput)))
         return createPortal(<ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange}
-          charts={plots.current} numericNames={numericNames} timestampNames={timestampNames} outputs={outputs}
+          charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={definitionOutputs ?? outputs}
+          templateDefinition={definitionOutputs !== undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
-          canExport={!waiting && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
+          canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
           <fieldset className="result-chart-outputs" disabled={waiting}>
             <legend>{t("resultChart.outputs")}</legend>
-            {numericNames.map(name => <label key={name}>
+            {editNames.map(name => <label key={name}>
               <input type={panel.type === 'histogram' ? 'radio' : 'checkbox'}
                 name={panel.type === 'histogram' ? `histogram-output-${panel.id}` : undefined}
-                checked={panel.outputs.includes(name)} onChange={event => {
-                const outputs = panel.type === 'histogram' ? [name] : event.target.checked
-                  ? [...panel.outputs, name] : panel.outputs.filter(output => output !== name)
-                onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, outputs,
-                  xAxis: panel.type === 'histogram' && item.xAxis.title === item.outputs[0]
-                    ? { ...item.xAxis, title: name } : item.xAxis } : item))
-              }} />
+                checked={panel.outputs.includes(name)}
+                disabled={definitionOutputs !== undefined && panel.type !== 'histogram' && panel.outputs.includes(name) && !canRemoveChartOutput(panel, name, editNames)}
+                onChange={event => onPanelsChange(panels.map(item => item.id === panel.id
+                  ? changeChartOutput(item, name, event.target.checked, definitionOutputs === undefined ? undefined : editNames) : item))} />
               {name}
             </label>)}
+            {definitionOutputs !== undefined && panel.outputs.filter(name => !editNames.includes(name)).map(name => <div key={name}>
+              <span>{name} ({t('example.referenceUnavailable')})</span>{' '}
+              {panel.type !== 'histogram' && <button type="button" onClick={() => onPanelsChange(panels.map(item => item.id === panel.id
+                ? { ...item, outputs: item.outputs.filter(output => output !== name) } : item))}>{t('chartPanelView.remove')}</button>}
+            </div>)}
           </fieldset>
           {waiting ? <div className="result-chart-waiting" role="status">
             <p>{t("resultChart.waitingForRunToFinish")}</p>
             <p>{t("resultChart.thisChartDoesNotSupportLiveUpdatesItWill")}</p>
           </div> : waitingForRunData ? <p role="status">{t("resultChart.waitingForRunData")}</p>
+            : unavailableRunData ? <p role="status">{t("resultChart.noCompatibleRunData")}</p>
             : selectedOutputs.length === 0 ? <p>{t("resultChart.selectAtLeastOneOutputToDisplayThisChart")}</p>
             : !enoughOutputs ? <p>{t("resultChart.selectAtLeastTwoOutputsForCombo")}</p>
               : isStatistical && statisticState?.key === statisticKey && statisticState.error

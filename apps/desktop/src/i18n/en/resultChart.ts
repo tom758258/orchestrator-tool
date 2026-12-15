@@ -1,4 +1,5 @@
 export default {
+  "resultChart.noCompatibleRunData": "The Last Run does not contain all selected Chart data.",
   "resultChart.outputs": "Outputs",
   "resultChart.waitingForRunToFinish": "Waiting for run to finish",
   "resultChart.thisChartDoesNotSupportLiveUpdatesItWill": "This chart does not support live updates. It will update automatically when the run finishes.",

@@ -17,7 +17,15 @@ An `.example` file combines a Template with instructions, pictures, attachments 
 
 If Example controls are unavailable and an error appears, select **Retry** in that window. Finish choosing a file in the main window before applying edits in the editor. If the editor cannot close, your draft and undo history remain available.
 
-Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run. Existing Workflow references and graphic canvases are preserved as read-only blocks. Review warnings about missing targets.
+Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run. Graphic canvases are preserved as read-only blocks.
+
+### Workflow references
+
+Add **Step Reference**, **Workflow Overview**, **Tool Reference** or **Chart Reference** from the component toolbox. Choose the target and visible configuration fields in Properties. An overview can show the complete Workflow or selected branches. Author notes and expected result text or pictures remain separate from configuration and measured results. The reader follows current Workflow settings, while teaching edits appear after Apply.
+
+Rename or move an existing Step without losing its Reference. Deleting a target leaves its Reference unavailable; reusing a former ID does not reconnect it. Use **Relink target**, **Convert to text** or **Remove reference** in the editor. In the reader, **Locate Step**, **Locate Tool** and **Locate Chart** navigate to the main window. Turn on **Auto Follow** to move to the first visible Step Reference when selecting a Step in the Workflow; choose another matching Reference if necessary. Auto Follow is off by default and does not follow Run progress.
+
+Use **Template Chart settings** in Output while an Example is active to configure Charts without running the Workflow. Enable **Save charts with template** before selecting a Chart Reference. Chart IDs remain stable through settings changes and reordering, and copies receive new IDs.
 
 ### Pictures, attachments and dependencies
 

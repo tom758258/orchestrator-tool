@@ -1,4 +1,5 @@
 export default {
+  "resultChart.noCompatibleRunData": "上次執行不包含所有選取的圖表資料。",
   "resultChart.outputs": "輸出",
   "resultChart.waitingForRunToFinish": "等待執行結束",
   "resultChart.thisChartDoesNotSupportLiveUpdatesItWill": "此圖表不支援即時更新，將在執行結束時自動更新。",

@@ -95,8 +95,9 @@ lowercase alphanumeric/hyphen segment syntax as a Step ID). Present IDs must
 be unique within the saved Chart list; a missing or null ID is read as absent
 and omitted on serialization. The ID is persistent identity, not the Desktop
 numeric runtime panel ID. Existing files without an ID remain valid. Desktop
-preserves an explicit ID on load/save; full Example Reference editing and ID
-assignment are separate from this compatibility change.
+preserves an explicit ID on load/save. While an Example is active, Charts
+without IDs receive IDs for Reference editing; duplicates receive new IDs.
+Reordering and settings edits retain the ID. Ordinary Templates may still omit it.
 
 output_views is optional and is omitted when Chart persistence is not selected.
 An empty charts array is valid and preserves the selected opt-in state. At most
