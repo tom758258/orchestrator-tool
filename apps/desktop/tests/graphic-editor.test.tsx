@@ -656,7 +656,7 @@ test('object copy pastes only on its marker; external content still pastes as an
   // Preview unmounts the Fabric editor, not its same-canvas clipboard.
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   await screen.findByRole('img', { name: 'Graphic canvas' })
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Example' }))
   await waitFor(() => expect(graphicRoot()).toBeTruthy())
   pasteText(marker)
   await waitFor(() =>
