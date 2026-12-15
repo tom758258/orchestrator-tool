@@ -516,7 +516,7 @@ pub struct PowersSafeOffOutput {
     pub enabled: bool,
 }
 
-/// Requests bounded safe-off for every Powers channel and checks the readback in Live.
+/// Requests bounded safe-off for every Powers channel and checks the mode-specific readback.
 pub fn safe_off_all(
     session: &WorkerSession,
     execution_mode: ExecutionMode,
@@ -538,7 +538,8 @@ pub fn safe_off_all(
     })?;
     let job = command_result(&terminal);
     if execution_mode == ExecutionMode::Simulate {
-        return job.map(|_| PowersSafeOffResult::Simulated);
+        validate_simulated_safe_off(job?)?;
+        return Ok(PowersSafeOffResult::Simulated);
     }
 
     let execution = &terminal["result"]["execution"];
@@ -957,8 +958,80 @@ fn run_command(
     execution_mode: ExecutionMode,
     timeout: Duration,
 ) -> Result<Value, PowersActionError> {
+    let channel = arguments["channel"].as_u64();
     let terminal = submit_command(session, worker_command, arguments, execution_mode, timeout)?;
-    command_result(&terminal).cloned()
+    let result = command_result(&terminal)?;
+    if execution_mode == ExecutionMode::Simulate {
+        validate_simulated_write(worker_command, channel, result)?;
+    }
+    Ok(result.clone())
+}
+
+fn require_simulated_execution(result: &Value) -> Result<(), PowersActionError> {
+    let execution = &result["execution"];
+    if execution["mode"] != "simulate"
+        || execution["dry_run"] != false
+        || execution["hardware_touched"] != false
+    {
+        return Err(PowersActionError::InvalidResponse(
+            "Powers SIM requires actual simulated execution; use a Stateful SIM-capable Powers executable"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_simulated_write(
+    command: &str,
+    channel: Option<u64>,
+    result: &Value,
+) -> Result<(), PowersActionError> {
+    let data = &result["data"];
+    let executed = match command {
+        "set" | "output-on" | "output-off" => {
+            require_simulated_execution(result)?;
+            data["state_source"] == "simulate"
+        }
+        "protection-set" => {
+            require_simulated_execution(result)?;
+            data["channels"].as_array().is_some_and(|channels| {
+                channels.len() == 1
+                    && channel.is_some()
+                    && channels[0]["channel"].as_u64() == channel
+                    && channels[0]["protection"].is_object()
+            })
+        }
+        "clear-protection" => {
+            require_simulated_execution(result)?;
+            channel.is_some() && data["cleared_channels"] == json!([channel])
+        }
+        _ => return Ok(()),
+    };
+    if !executed {
+        return Err(PowersActionError::InvalidResponse(format!(
+            "{command} did not return a Stateful SIM execution result; update the Powers executable"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> {
+    require_simulated_execution(result)?;
+    let data = &result["data"];
+    if data["state_source"] != "simulate" {
+        return Err(PowersActionError::InvalidResponse(
+            "safe-off did not return a Stateful SIM execution result; update the Powers executable"
+                .to_owned(),
+        ));
+    }
+    let readback = parse_safe_off_readback(data).map_err(PowersActionError::InvalidResponse)?;
+    if readback.output_off_confirmed != Some(true) || readback.instrument_errors.is_none() {
+        return Err(PowersActionError::InvalidResponse(
+            "simulated safe-off could not confirm all outputs OFF and complete diagnostics"
+                .to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn submit_command(
@@ -1165,6 +1238,49 @@ mod tests {
         PowersActionError, augment_protection_status_result, read_status_request,
         simulate_worker_launch_spec, validate_arguments, validate_measure_result,
     };
+
+    #[test]
+    fn simulated_writes_require_execution_evidence_not_just_a_plan() {
+        let mut result = json!({
+            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+            "data":{"plan":[],"state_source":"simulate"}
+        });
+        for command in ["set", "output-on", "output-off"] {
+            assert!(super::validate_simulated_write(command, Some(1), &result).is_ok());
+        }
+        result["data"]["state_source"] = json!(null);
+        assert!(super::validate_simulated_write("set", Some(1), &result).is_err());
+        result["data"] = json!({"channels":[{"channel":1,"protection":{"ocp_enabled":true}}]});
+        assert!(super::validate_simulated_write("protection-set", Some(1), &result).is_ok());
+        assert!(super::validate_simulated_write("protection-set", Some(2), &result).is_err());
+        result["data"] = json!({"cleared_channels":[1]});
+        assert!(super::validate_simulated_write("clear-protection", Some(1), &result).is_ok());
+        result["execution"]["dry_run"] = json!(true);
+        assert!(super::validate_simulated_write("clear-protection", Some(1), &result).is_err());
+    }
+
+    #[test]
+    fn simulated_safe_off_requires_confirmed_simulated_readback() {
+        let valid = json!({
+            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+            "data":{"state_source":"simulate","output_off_confirmed":true,
+                "outputs":[{"channel":1,"enabled":false}],"instrument_errors":[],"plan":[]}
+        });
+        assert!(super::validate_simulated_safe_off(&valid).is_ok());
+        for (pointer, value) in [
+            ("/execution/mode", json!("live")),
+            ("/execution/hardware_touched", json!(true)),
+            ("/data/state_source", json!(null)),
+            ("/data/output_off_confirmed", json!(null)),
+            ("/data/outputs/0/enabled", json!(true)),
+            ("/data/outputs", json!([])),
+            ("/data/instrument_errors", json!(null)),
+        ] {
+            let mut invalid = valid.clone();
+            *invalid.pointer_mut(pointer).unwrap() = value;
+            assert!(super::validate_simulated_safe_off(&invalid).is_err());
+        }
+    }
 
     #[test]
     fn powers_live_contract_shape_is_correct() {

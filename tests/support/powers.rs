@@ -5,43 +5,54 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
         env::var_os("ORCHESTRATOR_TEST_POWERS_EXE")
             .expect("Real Powers SIM executable must be explicitly supplied"),
     );
-    let instance = ToolInstanceId::new("powers-real").unwrap();
-    let workflow = Workflow::new(vec![
-        Step::new(
-            StepId::new("set-output").unwrap(),
-            StepKind::ToolAction {
-                target: instance.clone(),
-                action: ActionId::new("set-output").unwrap(),
-                arguments: json!({"channel":1,"voltage":2.5}),
-                bindings: Default::default(),
-            },
-        ),
-        Step::new(
-            StepId::new("output-off").unwrap(),
-            StepKind::ToolAction {
-                target: instance.clone(),
-                action: ActionId::new("output-off").unwrap(),
-                arguments: json!({"channel":1}),
-                bindings: Default::default(),
-            },
-        ),
-    ])
-    .unwrap();
-    let template = Template::new(
-        "Powers Common v3 real SIM".to_owned(),
-        vec![ToolInstance {
-            display_name: None,
-            id: instance.clone(),
-            tool: ToolId::powers(),
-            setup: ToolSetup::Powers(orchestrator_tool::powers_setup::PowersSetup::default()),
-        }],
-        workflow,
+    let template = Template::from_json_str(
+        &json!({
+            "name":"Powers Common v3 real SIM",
+            "tool_instances":[
+                {"id":"powers-real","tool":"powers","setup":{}},
+                {"id":"powers-peer","tool":"powers","setup":{}}
+            ],
+            "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,
+                "buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[
+                {"type":"tool-action","id":"set-output","target":"powers-real",
+                    "action":"set-output","arguments":{"channel":1,"voltage":2.5,"current":0.3}},
+                {"type":"tool-action","id":"output-on","target":"powers-real",
+                    "action":"output-on","arguments":{"channel":1}},
+                {"type":"tool-action","id":"measure-on","target":"powers-real",
+                    "action":"measure","arguments":{"channel":1}},
+                {"type":"assert","id":"assert-on",
+                    "left":{"source":"step-output","step_id":"measure-on","pointer":"/data/measurements/voltage"},
+                    "operator":"equal","right":{"source":"literal","value":2.5},
+                    "message":"Simulation did not retain the programmed voltage"},
+                {"type":"tool-action","id":"measure-peer","target":"powers-peer",
+                    "action":"measure","arguments":{"channel":1}},
+                {"type":"assert","id":"assert-peer",
+                    "left":{"source":"step-output","step_id":"measure-peer","pointer":"/data/measurements/voltage"},
+                    "operator":"equal","right":{"source":"literal","value":0.0},
+                    "message":"Independent Powers Worker shared simulated output state"},
+                {"type":"tool-action","id":"output-off","target":"powers-real",
+                    "action":"output-off","arguments":{"channel":1}},
+                {"type":"tool-action","id":"measure-off","target":"powers-real",
+                    "action":"measure","arguments":{"channel":1}},
+                {"type":"assert","id":"assert-off",
+                    "left":{"source":"step-output","step_id":"measure-off","pointer":"/data/measurements/voltage"},
+                    "operator":"equal","right":{"source":"literal","value":0.0},
+                    "message":"Simulated output did not turn OFF"}
+            ]}
+        })
+        .to_string(),
     )
     .unwrap();
-    let launch_specs = HashMap::from([(
-        instance,
-        orchestrator_tool::adapters::powers::simulate_worker_launch_spec(executable),
-    )]);
+    let launch_specs = HashMap::from([
+        (
+            ToolInstanceId::new("powers-real").unwrap(),
+            orchestrator_tool::adapters::powers::simulate_worker_launch_spec(&executable),
+        ),
+        (
+            ToolInstanceId::new("powers-peer").unwrap(),
+            orchestrator_tool::adapters::powers::simulate_worker_launch_spec(&executable),
+        ),
+    ]);
     let run = run_simulated_workflow(
         &template,
         &launch_specs,
@@ -51,7 +62,7 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
     )
     .unwrap();
     let executions = run.step_executions();
-    assert_eq!(executions.len(), 2);
+    assert_eq!(executions.len(), 9);
     assert!(
         executions
             .iter()
@@ -230,6 +241,7 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
         "manual-sim-clear" => vec![
             ("safe-off", json!({"channel":"all"})),
             ("clear-protection", json!({"channel":2})),
+            ("protection-status", json!({"channel":"all"})),
         ],
         _ => panic!("unknown manual Powers fixture scenario"),
     };
@@ -280,7 +292,9 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
                 ],
                 "outputs":[{"channel":1,"enabled":false},{"channel":2,"enabled":false}]
             }})
-        } else if command == "safe-off" && !simulated {
+        } else if command == "safe-off" && simulated {
+            fixture_simulated_safe_off()
+        } else if command == "safe-off" {
             json!({
                 "execution":{"mode":"live","dry_run":false,"hardware_touched":true},
                 "data":fixture_safe_off_readback(Some(true), json!([]))
@@ -288,8 +302,8 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
         } else if simulated && command == "clear-protection" {
             json!({
                 "request":{"command":"clear-protection","arguments":{"channel":2}},
-                "execution":{"hardware_touched":false},
-                "data":{"plan":{"steps":["safe-off","clear-protection"],"channel":2}}
+                "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                "data":{"cleared_channels":[2]}
             })
         } else {
             json!({"ok":true})
@@ -423,7 +437,9 @@ pub(super) fn run_powers_runtime_fixture() {
                     "request": {
                         "command": "set",
                         "arguments": { "channel": 1, "voltage": 5.0 }
-                    }
+                    },
+                    "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                    "data":{"state_source":"simulate","plan":[]}
                 }
             }
         })
@@ -454,7 +470,7 @@ pub(super) fn run_powers_runtime_fixture() {
             &json!({
                 "schema_version":3,"service":"powers-tool","run_id":run_id,
                 "status":"ready","fatal_error":null,
-                "last_job":{"worker_job_id":"job-cleanup","status":"succeeded","result":{"ok":true}}
+                "last_job":{"worker_job_id":"job-cleanup","status":"succeeded","result":fixture_simulated_safe_off()}
             })
             .to_string(),
         );
@@ -463,6 +479,15 @@ pub(super) fn run_powers_runtime_fixture() {
     assert_eq!(request.method, "POST");
     assert_eq!(request.path, "/stop");
     write_response(request.stream, 200, r#"{"ok":true}"#);
+}
+
+fn fixture_simulated_safe_off() -> serde_json::Value {
+    let mut data = fixture_safe_off_readback(Some(true), json!([]));
+    data["state_source"] = json!("simulate");
+    json!({
+        "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+        "data":data
+    })
 }
 
 fn fixture_safe_off_readback(
@@ -662,6 +687,25 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                             "data": { "protection": { "over_voltage_tripped": scenario.ends_with("protection-trip"), "over_current_tripped": false } },
                             "metadata": { "source": "fixture" }
                         })
+                    } else if command == "safe-off" && !live {
+                        if scenario == "simulate-legacy-safe-off" {
+                            json!({
+                                "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                                "data":{"plan":[]}
+                            })
+                        } else {
+                            fixture_simulated_safe_off()
+                        }
+                    } else if !live && command == "protection-set" {
+                        json!({
+                            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                            "data":{"channels":[{"channel":1,"protection":{"ovp_voltage":5.5,"ocp_enabled":true}}]}
+                        })
+                    } else if !live && matches!(command, "set" | "output-on" | "output-off") {
+                        json!({
+                            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                            "data":{"state_source":"simulate","plan":[]}
+                        })
                     } else if command == "safe-off" && live && scenario != "live-legacy-safe-off" {
                         let simulated = scenario == "live-simulated-safe-off";
                         let errors = if matches!(scenario, "live-success" | "live-step-failure") {
@@ -754,7 +798,9 @@ pub(super) fn powers_runtime_action_succeeds() {
             "request": {
                 "command": "set",
                 "arguments": { "channel": 1, "voltage": 5.0 }
-            }
+            },
+            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+            "data":{"state_source":"simulate","plan":[]}
         })
     );
     assert!(session.shutdown(Duration::from_secs(5)).unwrap().success());
@@ -981,13 +1027,18 @@ pub(super) fn simulated_manual_powers_status_uses_simulation_context() {
     assert!(session.shutdown(Duration::from_secs(2)).unwrap().success());
 }
 
-pub(super) fn simulated_manual_powers_clear_returns_plan_without_reread() {
+pub(super) fn simulated_manual_powers_clear_rereads_and_shuts_down() {
     let session = start_worker(&fixture_spec("manual-sim-clear"), Duration::from_secs(2)).unwrap();
     safe_off_all(&session, ExecutionMode::Simulate, Duration::from_secs(2)).unwrap();
     let result =
         clear_protection(&session, 2, ExecutionMode::Simulate, Duration::from_secs(2)).unwrap();
     assert_eq!(result["execution"]["hardware_touched"], false);
-    assert_eq!(result["data"]["plan"]["channel"], 2);
+    assert_eq!(result["data"]["cleared_channels"], json!([2]));
+    let status =
+        normalized_protection_status_all(&session, ExecutionMode::Simulate, Duration::from_secs(2))
+            .unwrap();
+    assert!(!status.protection_tripped);
+    assert!(status.channels.iter().all(|channel| !channel.output_enabled));
     assert!(session.shutdown(Duration::from_secs(2)).unwrap().success());
 }
 
@@ -1167,6 +1218,7 @@ pub(super) fn powers_protection_setup_lifecycle() {
 pub(super) fn live_workflow_cleanup_lifecycle() {
     for scenario in [
         "simulate-step-failure",
+        "simulate-legacy-safe-off",
         "live-success",
         "live-assert-failure",
         "live-for-failure",
@@ -1351,7 +1403,8 @@ pub(super) fn live_workflow_cleanup_lifecycle() {
                 }
                 assert!(cleanup_failure.is_some());
             }
-            "live-legacy-safe-off"
+            "simulate-legacy-safe-off"
+            | "live-legacy-safe-off"
             | "live-simulated-safe-off"
             | "live-safe-off-without-execution" => {
                 assert!(off.is_none(), "{scenario}: {off:?}");
@@ -1429,6 +1482,7 @@ pub(super) fn live_workflow_cleanup_lifecycle() {
                 assert!(matches!(error, WorkflowRunError::SafetyCleanup { .. }));
                 let message = error.to_string();
                 let classification = match scenario {
+                    "simulate-legacy-safe-off" => "Stateful SIM execution result",
                     "live-queue-failure" => "Error Queue",
                     "live-readback-failure"
                     | "live-legacy-safe-off"

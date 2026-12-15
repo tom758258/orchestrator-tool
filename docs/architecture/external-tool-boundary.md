@@ -150,7 +150,7 @@ Simulation and Live therefore follow the same Orchestrator sequencing where
 the external contract supports it. A Powers Protection Setup performs
 Safe-Off, Protection Status, the existing trip gate, Protection Set, Workflow,
 and final Safe-Off in both modes. In Simulation, those tool operations are
-simulated or planned by powers-tool and do not validate or touch real hardware.
+executed and verified by powers-tool's stateful simulator and do not validate or touch real hardware.
 Live alone requires real resources, operator confirmation, and temporary write
 authorization. This boundary does not move Powers safety logic into Core; it
 defines when Core requests operations from the external tool.

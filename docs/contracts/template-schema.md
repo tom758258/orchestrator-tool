@@ -503,7 +503,7 @@ never automatically clears protection. The final Safe-Off and Worker shutdown
 still run. Live sends these requests to real hardware under its existing
 resource, confirmation, and authorization rules. Simulation sends the
 corresponding initialization and cleanup requests through powers-tool's
-simulate/planning contract and performs no real hardware I/O. Execution Mode
+stateful simulate contract and performs no real hardware I/O. Execution Mode
 remains runtime state and is not saved in this Template.
 
 Workflow Tool Actions use target to reference an existing Tool Instance. A

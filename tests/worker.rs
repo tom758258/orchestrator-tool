@@ -277,12 +277,18 @@ fn main() {
         .first()
         .is_some_and(|arg| arg == "--powers-cleanup-tests")
     {
+        powers_runtime_action_succeeds();
+        powers_set_output_step_outputs_reach_result_row();
+        powers_measure_voltage_and_current_reach_result_row();
+        powers_set_output_binding_reaches_worker();
+        powers_protection_status_asserts_untripped_result();
         live_workflow_cleanup_lifecycle();
         powers_protection_setup_lifecycle();
         manual_powers_clear_safe_offs_clears_rereads_and_shuts_down();
         manual_powers_clear_stops_after_safe_off_failure();
         manual_powers_clear_returns_unresolved_trip_without_retry();
-        simulated_manual_powers_clear_returns_plan_without_reread();
+        simulated_manual_powers_clear_rereads_and_shuts_down();
+        partial_startup_failure_shuts_down_started_worker();
         println!("Powers cleanup and directly affected checks passed");
         return;
     }
@@ -339,7 +345,7 @@ fn main() {
     manual_powers_clear_stops_after_safe_off_failure();
     manual_powers_clear_returns_unresolved_trip_without_retry();
     simulated_manual_powers_status_uses_simulation_context();
-    simulated_manual_powers_clear_returns_plan_without_reread();
+    simulated_manual_powers_clear_rereads_and_shuts_down();
     meters_runtime_measure_returns_sample();
     meters_runtime_rejects_non_single_modes();
     meters_single_auto_exit_completes_workflow();
@@ -495,7 +501,7 @@ fn run_fixture(scenario: &OsStr) {
             write_response(
                 request.stream,
                 200,
-                r#"{"schema_version":3,"service":"powers-tool","run_id":"partial-startup-cleanup-run","status":"ready","fatal_error":null,"last_job":{"worker_job_id":"partial-cleanup","status":"succeeded","result":{"ok":true}}}"#,
+                r#"{"schema_version":3,"service":"powers-tool","run_id":"partial-startup-cleanup-run","status":"ready","fatal_error":null,"last_job":{"worker_job_id":"partial-cleanup","status":"succeeded","result":{"execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},"data":{"state_source":"simulate","output_off_confirmed":true,"outputs":[{"channel":1,"enabled":false}],"instrument_errors":[]}}}}"#,
             );
             let request = accept_request(&listener);
             assert_eq!(
@@ -519,6 +525,7 @@ fn run_fixture(scenario: &OsStr) {
             run_powers_workflow_fixture("simulate-protection-status")
         }
         "simulate-step-failure"
+        | "simulate-legacy-safe-off"
         | "simulate-protection-success"
         | "simulate-protection-trip"
         | "simulate-protection-set-failure"

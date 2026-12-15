@@ -190,7 +190,7 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 - 清空某通道最後一項設定時，會移除該通道 record；全部清空後會回到空 setup，取消勾選 **使用保護設定（Use Protection Setup）** 並停用欄位。
 - 取消勾選也會清除整個 Protection Setup，所有欄位回到 Unchanged。
 - 通道列仍依 capability 顯示，不提供新增或移除 channel 的控制項。
-- Protection Setup 與裝置狀態（Device Status）表格的 **Channel** 欄只顯示通道數字；確認訊息與 clear plan 使用 **Channel 1**。
+- Protection Setup 與裝置狀態（Device Status）表格的 **Channel** 欄只顯示通道數字；確認訊息使用 **Channel 1**。
 - Workflow Sequence 的 compact summary 保留 **CH1**。
 
 ### 保護設定執行順序
@@ -202,7 +202,7 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 3. 狀態正常時逐通道套用保護設定，才開始工作流程。
 4. 流程結束仍執行最終 Safe-Off。
 
-Simulation 只透過 powers-tool 模擬或規劃上述順序，不進行真實硬體 I/O。若希望執行期間偵測到保護觸發也使流程失敗，請使用 **Power Protection Status** 與 **Assert**。
+Simulation 透過 powers-tool 實際執行上述模擬輸出及保護操作，不進行真實硬體 I/O。若希望執行期間偵測到保護觸發也使流程失敗，請使用 **Power Protection Status** 與 **Assert**。
 
 ### 真實硬體安全檢查
 
@@ -219,13 +219,13 @@ Meters 直流電流使用 **10 A terminal** 時，還須確認實體導線接在
 - Simulation 使用模擬器通道，不需儲存連線；Live 依已保存的型號資訊建立通道列，不會因此連線儀器。能力不明時保留已設定通道，不猜測其他通道。即使無型號資訊，成功重新整理後也會顯示實際回傳通道，符合條件的保護觸發通道可使用 Clear Protection。
 - 切換模式會清除舊狀態為 **—**，並顯示新模式已知的通道。
 
-### 模擬：產生清除計畫
+### 模擬：清除保護
 
-在 Simulation 按重新整理狀態（Refresh Status），會啟動已設定的 powers-tool 模擬 Worker，不需真實硬體資源（Live Resource）。沒有操作執行中時，每個模擬器支援的通道皆可使用 **產生清除計畫…（Generate Clear Plan...）**，不要求保護已觸發。
+在 Simulation 按重新整理狀態（Refresh Status），會啟動已設定的 powers-tool 模擬 Worker，不需真實硬體資源（Live Resource）。沒有操作執行中時，每個模擬器支援的通道皆可使用 **清除保護…（Clear Protection...）**，不要求保護已觸發。
 
-- 確認後，程式送出模擬 Safe-Off All 及所選通道的 `clear-protection`，直接關閉 Worker，不重新讀取狀態。
-- 結果顯示 **PLAN GENERATED · SIMULATION** 與 **NO HARDWARE I/O**。
-- **顯示計畫（Show Plan）** 顯示目標通道、先關閉輸出、清除保護、輸出維持關閉及無硬體 I/O；不顯示原始 JSON 或儀器指令，也不會改變真實保護狀態。
+- 確認後，程式驗證模擬 Safe-Off All，送出所選通道的 `clear-protection`，並在同一 Worker 重新讀取 Protection Status 後才關閉。
+- 結果顯示模擬完成及回讀狀態，無硬體 I/O。
+- 每次獨立手動操作會啟動新的模擬器；顯示的是該次操作完成時的狀態快照，不會改變真實保護狀態。
 
 ### 真實硬體：讀取及清除保護
 
