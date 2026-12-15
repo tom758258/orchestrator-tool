@@ -1726,3 +1726,32 @@ test('Step Reference follows current identity while keeping author notes and exp
   expect(screen.getByText('Author teaching note')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
 })
+
+test('Auto Follow is opt-in and selects visible references without following stale revisions', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const first = make('step-reference')
+  const second = make('step-reference')
+  const hidden = make('step-reference')
+  for (const block of [first, second, hidden]) {
+    if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+    block.content.props.identity = 'step-a'
+  }
+  hidden.common = { visible: false }
+  draft.document.components = [hidden, first, second]
+  const view = { draft, version: s.version }
+  const request = (sequence: number, identity = 'step-a', version = s.version) => ({ version, identity, sequence })
+  const mounted = render(<Viewer view={view} />)
+  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  expect(toggle.checked).toBe(false)
+  mounted.rerender(<Viewer view={view} follow={request(1)} />)
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+  fireEvent.click(toggle)
+  mounted.rerender(<Viewer view={view} follow={request(2)} />)
+  const choices = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
+  expect(Array.from(choices.options).map(option => option.value)).toEqual(['', first.id, second.id])
+  mounted.rerender(<Viewer view={view} follow={request(3, 'unknown', { ...s.version, revision: 0 })} />)
+  expect(screen.getByLabelText('Other references')).toBeTruthy()
+  mounted.rerender(<Viewer view={view} follow={request(4, 'unknown')} />)
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+})

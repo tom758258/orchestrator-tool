@@ -462,9 +462,6 @@ pub(super) async fn example_dependencies(
     }
     .map_err(err)
 }
-// This is a read-only projection of the main window's unsaved Workflow,
-// not an applied revision. Invalid intermediate edits leave the applied
-// references available and cannot authorize deletion of a bound file.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LocateTarget {
@@ -487,10 +484,17 @@ pub(super) fn example_locate(
     if !matches!(target.kind.as_str(), "step" | "tool" | "chart") || target.id.is_empty() {
         return Err("Invalid reference target".into());
     }
-    app.emit_to("main", "example-locate", serde_json::json!({ "version": version, "target": target }))
-        .map_err(err)
+    app.emit_to(
+        "main",
+        "example-locate",
+        serde_json::json!({ "version": version, "target": target }),
+    )
+    .map_err(err)
 }
 
+// This is a read-only projection of the main window's unsaved Workflow,
+// not an applied revision. Invalid intermediate edits leave the applied
+// references available and cannot authorize deletion of a bound file.
 #[tauri::command]
 pub(super) async fn example_references(
     app: AppHandle,
@@ -1160,7 +1164,8 @@ mod tests {
 
     #[test]
     fn run_admission_pins_the_current_workspace_until_completion() {
-        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}}).to_string();
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
+        let template = template.to_string();
         let editor = Editor::create("demo", "Example", &template, &[]).unwrap();
         let path = editor.current().lease().path();
         let sessions = Sessions(Mutex::new(Session {
@@ -1187,6 +1192,44 @@ mod tests {
                 .change(version, Change::Clear, &run, &super::super::StoredRuns::default())
                 .is_err()
         );
+        {
+            let mut session = sessions.0.lock().unwrap();
+            let draft = session.editor().unwrap().draft().unwrap();
+            let runs = super::super::StoredRuns::default();
+            assert!(
+                session
+                    .change(
+                        version,
+                        Change::Apply {
+                            template: template.clone(),
+                            draft: Box::new(draft),
+                            retired: vec![],
+                            identities: None,
+                            approved: vec![],
+                        },
+                        &run,
+                        &runs,
+                    )
+                    .is_err()
+            );
+            let destination = tempfile::tempdir().unwrap();
+            let path = destination.path().join("blocked.example");
+            assert!(
+                session
+                    .change(
+                        version,
+                        Change::Save {
+                            path: path.clone(),
+                            overwrite: false,
+                        },
+                        &run,
+                        &runs,
+                    )
+                    .is_err()
+            );
+            assert!(!path.exists());
+            assert_eq!(session.version, version);
+        }
         assert!(sessions.begin_run(&run, Some(version)).is_err());
         // The blocking Run owns its lease, not a Stop response or a reader.
         // Dropping the Session here models the loss of its last other owner.

@@ -4,7 +4,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { emitTo } from '@tauri-apps/api/event'
 import type { ComponentProps } from 'react'
-import type { Snapshot, Version } from '../src/example/model'
+import type { Identity, Snapshot, Version } from '../src/example/model'
+import { allWorkflowSteps } from '../src/workflow'
+import type { WorkflowDraft } from '../src/templateDraft'
 import App from '../src/App'
 import { I18nProvider } from '../src/i18n/I18nProvider'
 import type ResultChart from '../src/ResultChart'
@@ -1167,6 +1169,13 @@ test('Foreground Output Page picker identifies the selected page and keeps expor
   expect(foreground.getByText('Export all Output Pages as separate CSV files. Choose a destination folder.')).toBeTruthy()
 })
 
+function exampleIdentities(template: WorkflowDraft): Identity[] {
+  return [
+    ...allWorkflowSteps(template.workflow.steps).map((step, index) => ({ id: 'step-' + (index + 1), kind: 'step' as const, target: step.id })),
+    ...template.tool_instances.map((tool, index) => ({ id: 'tool-' + (index + 1), kind: 'tool' as const, target: tool.id })),
+  ]
+}
+
 test('Example creation requires approval and a failed replacement leaves the current package available for retry', async () => {
   const existing = vi.mocked(invoke).getMockImplementation()!
   const changes: string[] = []
@@ -1187,7 +1196,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
       version: { session: 1, revision: changes.length },
       draft: {
         manifest: { title: 'Training', id: 'training' },
-        document: JSON.stringify({ version: 1, components: [], identities: [] }), files: {},
+        document: JSON.stringify({ version: 1, components: [], identities: exampleIdentities(state.currentDraft) }), files: {},
       },
       saved: change.action === 'save', warnings: [], template: change.template,
     }
@@ -1222,7 +1231,7 @@ async function mountSerialExample() {
   const original = vi.mocked(invoke).getMockImplementation()!
   const file = { token: 1, size: 3, binding: 1 }
   const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
-    document: JSON.stringify({ version: 1, identities: [], components: [] }) }
+    document: JSON.stringify({ version: 1, identities: exampleIdentities(state.currentDraft), components: [] }) }
   let current = {
     version: { session: 1, revision: 1 }, draft: wire, reading_id: crypto.randomUUID(),
     template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
@@ -1257,13 +1266,15 @@ async function mountSerialExample() {
       return label === 'example-editor' && action === 'exists' && editorExists
     }
     if (command !== 'example_change') return original(command, args)
-    const { change } = args as { change: { action: string; template?: string; draft?: typeof wire } }
+    const { change } = args as { change: { action: string; template?: string; draft?: typeof wire; identities?: Identity[] } }
     if (change.action === 'extract') return current
     if (change.action === 'create' || change.action === 'apply') {
       created = true
       const value = JSON.parse(change.template!)
       value.workflow.steps[0].arguments.path = '/workspace/' + current.version.revision + '/send.bin'
-      current = { ...current, template: JSON.stringify(value), draft: change.draft ?? wire,
+      const data = change.draft ?? wire
+      const document = JSON.stringify({ ...JSON.parse(data.document), identities: change.identities ?? exampleIdentities(value) })
+      current = { ...current, template: JSON.stringify(value), draft: { ...data, document },
         saved: false, version: { session: 1, revision: current.version.revision + 1 } }
     } else if (change.action === 'save') {
       current = { ...current, saved: true, version: { session: 1, revision: current.version.revision + 1 } }
@@ -1648,8 +1659,8 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   loaded.tool_instances = [{ id: 'scopes-1', tool: 'scopes', setup: {} }, ...backgroundDraft(1).tool_instances]
   const chart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
   loaded.output_views = { charts: [{ ...chart, id: 'chart-1' }] }
-  const document = JSON.stringify({ version: 1, identities: [], components: [
-    { id: 'ref', content: { type: 'chart-reference', props: { chart_id: 'chart-1' } } },
+  const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    { id: 'ref', content: { type: 'chart-reference', props: { chart_id: 'chart-1', fields: ['title'], note: '' } } },
   ] })
   const changes: string[] = []
   let template = JSON.stringify(loaded)
@@ -1685,11 +1696,17 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   tab('Workflow')
   fireEvent.click(runButton('Simulation'))
   await finish(85)
+  expect(runCalls()[0][1]).toMatchObject({ exampleVersion: { session: 1, revision: 1 } })
   tab('Output')
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' }).checked).toBe(true)
   const saveCharts = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' })
-  const addChart = () => screen.getByRole<HTMLButtonElement>('button', { name: '+ Add Chart' })
-  const removeChart = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Remove Chart 1' })
+  const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
+  const addChart = () => settings().getByRole<HTMLButtonElement>('button', { name: '+ Add Chart' })
+  const removeChart = () => settings().getByRole<HTMLButtonElement>('button', { name: 'Remove Chart 1' })
+  const allChartControlsDisabled = () => [
+    ...screen.getAllByRole<HTMLButtonElement>('button', { name: '+ Add Chart' }),
+    ...screen.getAllByRole<HTMLButtonElement>('button', { name: 'Remove Chart 1' }),
+  ].every(control => control.matches(':disabled'))
   // Save Template owns the same transaction while its destination picker is pending.
   const destination = deferred<string | null>()
   vi.mocked(save).mockReturnValueOnce(destination.promise)
@@ -1697,6 +1714,7 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   expect(saveCharts().matches(':disabled')).toBe(true)
   expect(addChart().matches(':disabled')).toBe(true)
   expect(removeChart().matches(':disabled')).toBe(true)
+  expect(allChartControlsDisabled()).toBe(true)
   await act(async () => destination.resolve(null))
   expect(saveCharts().matches(':disabled')).toBe(false)
   expect(addChart().matches(':disabled')).toBe(false)
@@ -1713,6 +1731,7 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   expect(saveCharts().matches(':disabled')).toBe(true)
   expect(addChart().matches(':disabled')).toBe(true)
   expect(removeChart().matches(':disabled')).toBe(true)
+  expect(allChartControlsDisabled()).toBe(true)
   fireEvent.click(saveCharts())
   fireEvent.click(removeChart())
   await act(async () => warning.resolve(false))
@@ -1721,7 +1740,7 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   expect(removeChart().matches(':disabled')).toBe(false)
   expect(changes).toEqual(['open'])
   fireEvent.click(screen.getByLabelText('Save charts with template'))
-  await click('Remove Chart 1')
+  await act(async () => fireEvent.click(removeChart()))
   vi.mocked(confirm).mockClear().mockResolvedValueOnce(false)
   await click('Save Example')
   expect(confirm).toHaveBeenCalledTimes(1)

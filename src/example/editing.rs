@@ -564,9 +564,13 @@ impl Editor {
                 .iter()
                 .map(|identity| (&identity.id, identity.kind))
                 .collect();
-            if self.current.document.identities.iter().any(|old| {
-                kinds.get(&old.id) != Some(&old.kind)
-            }) {
+            if self
+                .current
+                .document
+                .identities
+                .iter()
+                .any(|old| kinds.get(&old.id) != Some(&old.kind))
+            {
                 return Err(invalid("Missing or changed persistent identity"));
             }
             document.identities = identities.to_vec();

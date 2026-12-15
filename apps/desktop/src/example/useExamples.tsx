@@ -116,7 +116,7 @@ export function useExamples(
   }
   function followStep(id: string | null) {
     const identity = id && identityForStep(id)
-    if (!snapshot.current.draft || !identity) return
+    if (!snapshot.current.draft || !identity || modeRef.current === 'hidden') return
     const request = { version: snapshot.current.version, identity, sequence: ++followSequence.current }
     setFollow(request)
     if (modeRef.current === 'float') void emitTo(viewer, 'example-follow', request).catch(fail)

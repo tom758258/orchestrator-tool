@@ -185,7 +185,7 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   const c = block.content
   const refs = view.references
   if (c.type !== 'step-reference' && c.type !== 'tool-reference' && c.type !== 'chart-reference' && c.type !== 'workflow-overview') return null
-  const unavailable = (id: string) => <p className="ex-note" role="status">{t('referenceUnavailable')}: {id}</p>
+  const unavailable = (id: string) => <p className="ex-note" role="status" data-example-search-exclude>{t('referenceUnavailable')}: {id}</p>
   const locate = (target: Locate, key: string) => view.locate && <button data-example-search-exclude onClick={() => view.locate?.(target)}>{t(key)}</button>
   const fields = (selected: string[], values: Record<string, unknown>) => <dl>{selected.map(field => values[field] === undefined ? null : <div key={field}><dt>{t(field)}</dt><dd><Configuration value={values[field]} /></dd></div>)}</dl>
   let body: ReactNode = null
@@ -207,7 +207,12 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   } else if (c.type === 'chart-reference') {
     const chart = refs?.template.output_views?.charts.find(item => item.id === c.props.chart_id)
     const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
-    body = <>{chart ? <>{fields(c.props.fields, { title: chart.title || chart.id, source: chart.source ?? { page: chart.page, outputs: chart.outputs }, settings: chart })}{locate({ kind: 'chart', id: c.props.chart_id }, 'locateChart')}</> : unavailable(c.props.chart_id)}
+    let configuration: ReactNode = unavailable(c.props.chart_id)
+    if (chart) {
+      const { id, title, source, page, outputs, ...settings } = chart
+      configuration = <>{fields(c.props.fields, { title: title || id, source: source ?? { page, outputs }, settings })}{locate({ kind: 'chart', id: c.props.chart_id }, 'locateChart')}</>
+    }
+    body = <>{configuration}
       {(c.props.expected_text || file) && <section><strong>{t('expectedResult')}</strong><p>{c.props.expected_text}</p>
         {file && c.props.expected_image && <figure><Picture key={file.token + ':' + c.props.expected_image + ':' + view.version.revision} token={file.token} version={view.version} assetKey={c.props.expected_image} alt={t('expectedResult')} priority={priorityImage === block.id} onBeforeLayout={() => onBeforeImageLayout?.(block.id)} onSettled={loaded => onImageSettled?.(block.id, loaded)} /></figure>}</section>}
     </>
@@ -430,6 +435,7 @@ type Reading = {
   numbered: boolean
   toc: boolean
   autoFollow?: boolean
+  followIdentity?: string
 }
 export function Viewer({ view, preview = false, tools, readingId, follow }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null }) {
   const t = useText()
@@ -451,8 +457,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   const navigationTarget = useRef('')
   const blocks = view.draft.document.components
   const seenFollow = useRef<number | undefined>(follow?.sequence)
-  const [followIdentity, setFollowIdentity] = useState('')
-  const matches = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === followIdentity)
+  const matches = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === reading.followIdentity)
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
@@ -633,11 +638,11 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   useEffect(() => {
     if (!follow || follow.sequence <= (seenFollow.current ?? -1)) return
     seenFollow.current = follow.sequence
-    if (preview || !reading.autoFollow || follow.version.session !== view.version.session) return
+    if (preview || !reading.autoFollow || follow.version.session !== view.version.session || follow.version.revision !== view.version.revision) return
     const matching = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === follow.identity)
-    setFollowIdentity(follow.identity)
+    set(old => ({ ...old, followIdentity: follow.identity }))
     if (matching.length) go(matching[0].block.id)
-  }, [follow, reading.autoFollow, view.version.session, blocks])
+  }, [follow, reading.autoFollow, view.version.session, view.version.revision, blocks])
   const selected = titles.findIndex((h) => h.id === active)
   const parentIds = new Set(titles.flatMap((h) => h.parents))
   const numberMap = new Map(titles.map((h) => [h.id, h.number]))

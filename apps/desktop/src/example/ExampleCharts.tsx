@@ -25,7 +25,9 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
   const update = (next: ChartPanel[]) => { if (!disabled && !isBusy()) onChange(ensureChartIds(next)) }
   const patch = (id: number, next: Partial<ChartPanel>) => update(panels.map(item => item.id === id ? { ...item, ...next } : item))
   useLayoutEffect(() => {
-    if (locate) Array.from(document.querySelectorAll<HTMLElement>('[data-example-chart]')).find(node => node.dataset.exampleChart === locate.id)?.scrollIntoView?.({ block: 'nearest' })
+    if (!locate) return
+    Array.from(document.querySelectorAll<HTMLElement>('[data-example-chart]')).find(node => node.dataset.exampleChart === locate.id)?.scrollIntoView?.({ block: 'nearest' })
+    if (!disabled && !isBusy()) setSettings(locate.id)
   }, [locate])
   return <section className="result-chart" aria-label={label('templateChartSettings')}>
     <h3>{label('templateChartSettings')}</h3>
@@ -61,7 +63,7 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
         <button type="button" disabled={index === 0} onClick={() => { const next = [...panels]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next) }}>{label('up')}</button>
         <button type="button" disabled={index + 1 === panels.length} onClick={() => { const next = [...panels]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next) }}>{label('down')}</button>
         <button type="button" disabled={panels.length >= MAX_CHARTS} onClick={() => update([...panels.slice(0, index + 1), { ...structuredClone(item), id: nextChartPanelId(panels), persistentId: undefined }, ...panels.slice(index + 1)])}>{label('duplicate')}</button>
-        <button type="button" onClick={() => update(panels.filter(chart => chart.id !== item.id))}>{t('chartPanelView.remove')}</button>
+        <button type="button" aria-label={t('chartPanelView.removeChart', { value1: index + 1 })} onClick={() => update(panels.filter(chart => chart.id !== item.id))}>{t('chartPanelView.remove')}</button>
       </section>)}
     </fieldset>
     {panel && <ChartSettings panel={panel} outputs={pages.find(page => page.name === panel.page)?.outputs ?? []} numericNames={panel.source ? ['value'] : numeric(panel.page)} scatterXNames={panel.source ? ['value'] : [...numeric(panel.page), ...(pages.find(page => page.name === panel.page)?.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name) ?? [])]}

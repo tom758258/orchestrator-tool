@@ -98,7 +98,7 @@ export const registry = {
   'step-reference': () => ({ identity: '', fields: ['name', 'position', 'type', 'target', 'arguments', 'bindings'] as string[], note: '' }),
   'workflow-overview': () => ({ roots: [] as string[], note: '' }),
   'tool-reference': () => ({ identity: '', fields: ['name', 'tool', 'setup'] as string[], note: '' }),
-  'chart-reference': () => ({ chart_id: '', fields: ['title', 'source', 'settings'] as string[], note: '', expected_image: undefined as string | undefined, expected_text: '' }),
+  'chart-reference': (): { chart_id: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: ['title', 'source', 'settings'], note: '' }),
 }
 export type Kind = keyof typeof registry
 type Content = { [K in Kind]: { type: K; props: ReturnType<(typeof registry)[K]> } }[Kind]
