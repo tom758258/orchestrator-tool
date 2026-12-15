@@ -2,7 +2,7 @@ import { enumLabel } from './i18n/presentation'
 import { useI18n } from './i18n/I18nProvider'
 import { useEffect, useRef, useState } from 'react'
 import type { OutputStep } from './workflow'
-import { chartSupportsZoom, comboSeriesSettings, lineSeriesSettings, markerStyleSettings,
+import { chartSupportsZoom, comboSeriesSettings, lineSeriesSettings, markerStyleSettings, minimumChartOutputs,
   type AxisSettings, type ChartPanel, type ChartType, type MarkerShape } from './chartPanels'
 import { chartTypeAxisTitles, createChartSettingsDraft, validateChartSettingsDraft, type ChartSettingsDraft } from './chartSettingsModel'
 
@@ -20,7 +20,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
   rawLimit?: number
   hasRows: boolean
   templateDefinition?: boolean
-  onApply: (settings: Pick<ChartPanel, 'title' | 'type' | 'scatterXOutput' | 'scatter' | 'line' | 'markerStyles' | 'seriesColors' | 'showLegend' | 'legendPosition' | 'imageBackground' | 'showAllRawData' | 'zoom' | 'xAxis' | 'yAxis' | 'combo' | 'histogram' | 'boxPlot'>) => void
+  onApply: (settings: Pick<ChartPanel, 'outputs' | 'title' | 'type' | 'scatterXOutput' | 'scatter' | 'line' | 'markerStyles' | 'seriesColors' | 'showLegend' | 'legendPosition' | 'imageBackground' | 'showAllRawData' | 'zoom' | 'xAxis' | 'yAxis' | 'combo' | 'histogram' | 'boxPlot'>) => void
   onClose: () => void
 }) {
   const { t } = useI18n()
@@ -48,10 +48,18 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
     setError(null)
   }
 
-  const insufficientComboOutputs = templateDefinition && panel.outputs.filter(name => numericNames.includes(name)).length < 2
+  // A saved Example uses the current definition, not obsolete selected names
+  // or the Last Run's available samples. Keep session-only selection unchanged.
+  const validOutputs = templateDefinition ? panel.outputs.filter(name => numericNames.includes(name)) : panel.outputs
+  const histogramOutputs = validOutputs.slice(0, 1)
+  const insufficientComboOutputs = templateDefinition && validOutputs.length < minimumChartOutputs('combo')
+  const insufficientHistogramOutputs = templateDefinition && histogramOutputs.length === 0
+  const selectedOutputs = draft.type === 'histogram' ? histogramOutputs : panel.outputs
+  const insufficientOutputs = (draft.type === 'combo' && insufficientComboOutputs) ||
+    (draft.type === 'histogram' && insufficientHistogramOutputs)
 
   function apply() {
-    if (draft.type === 'combo' && insufficientComboOutputs) return
+    if (insufficientOutputs) return
     if (running && draft.type !== panel.type && draft.type !== 'line') {
       setTypeError(true)
       return
@@ -61,7 +69,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
       setError(result.error)
       return
     }
-    onApply(result.settings)
+    onApply({ ...result.settings, outputs: selectedOutputs })
   }
 
   function changeScatterXOutput(value: string | null) {
@@ -188,7 +196,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
         <label className="chart-settings-field">{t("chartSettings.chartType")}<select value={draft.type} disabled={running ? panel.type === 'line' : !templateDefinition && !hasRows && !panel.source} onChange={event => {
             const type = event.target.value as ChartType
             setDraft(current => {
-              const titles = chartTypeAxisTitles(current, type, panel.outputs[0] ?? '')
+              const titles = chartTypeAxisTitles(current, type, histogramOutputs[0] ?? panel.outputs[0] ?? '')
               return { ...current, type,
                 xAxis: { ...current.xAxis, title: titles.x },
                 yAxis: { ...current.yAxis, title: titles.y } }
@@ -201,14 +209,14 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
             <option value="area" disabled={running && panel.type !== 'area'}>{t("chartSettings.area")}</option>
             <option value="bar" disabled={running && panel.type !== 'bar'}>{t("chartSettings.bar")}</option>
             {!panel.source && <option value="combo" disabled={(running && panel.type !== 'combo') || insufficientComboOutputs}>{t("chartSettings.combo")}</option>}
-            {!panel.source && <option value="histogram" disabled={running && panel.type !== 'histogram'}>{t("chartSettings.histogram")}</option>}
+            {!panel.source && <option value="histogram" disabled={(running && panel.type !== 'histogram') || insufficientHistogramOutputs}>{t("chartSettings.histogram")}</option>}
             {!panel.source && <option value="boxplot" disabled={running && panel.type !== 'boxplot'}>{t("chartSettings.boxAmpWhisker")}</option>}
           </select>
         </label>
         {(draft.type === 'combo' || (!panel.source && insufficientComboOutputs)) && <p className="chart-settings-help">
           {t("chartSettings.comboRequiresAtLeastTwoSelectedOutputs")}</p>}
-        {draft.type === 'histogram' && <p className="chart-settings-help">
-          {t("chartSettings.histogramUsesExactlyOneOutputIfMultipleOutputsAre")}</p>}
+        {(draft.type === 'histogram' || (!panel.source && insufficientHistogramOutputs)) && <p className="chart-settings-help">
+          {t(templateDefinition ? "chartSettings.histogramUsesFirstAvailableOutput" : "chartSettings.histogramUsesExactlyOneOutputIfMultipleOutputsAre")}</p>}
         {draft.type === 'line' && <>
           <label><input type="checkbox" checked={draft.showAllRawData}
             onChange={event => setDraft(current => ({ ...current, showAllRawData: event.target.checked }))} />
@@ -231,7 +239,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
       </div>
       <div role="tabpanel" id="chart-settings-panel-Series" aria-labelledby="chart-settings-tab-Series" hidden={tab !== 'Series'}>
       {draft.type !== 'boxplot' && <fieldset className="chart-settings-general"><legend>{t("chartSettings.seriesColors")}</legend>
-        {(draft.type === 'histogram' ? panel.outputs.slice(0, 1) : panel.outputs)
+        {selectedOutputs
           .filter(name => numericNames.includes(name)).map(name => <div key={name}>
             <strong>{name}</strong>
             <label className="chart-settings-field">{t("chartSettings.color")}<select value={Object.prototype.hasOwnProperty.call(draft.seriesColors, name) ? 'custom' : 'auto'} onChange={event => {
@@ -399,7 +407,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
       {error && <p className="chart-settings-error" role="alert">{error}</p>}
       <div className="chart-settings-actions">
         <button className="action-button" type="button" onClick={onClose}>{t("chartSettings.cancel")}</button>
-        <button className="action-button action-button-primary" type="button" disabled={draft.type === 'combo' && insufficientComboOutputs} onClick={apply}>{t("chartSettings.apply")}</button>
+        <button className="action-button action-button-primary" type="button" disabled={insufficientOutputs} onClick={apply}>{t("chartSettings.apply")}</button>
       </div>
     </div>
   </dialog>

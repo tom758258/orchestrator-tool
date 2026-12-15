@@ -32,6 +32,7 @@ export default {
   "chartSettings.boxAmpWhisker": "盒鬚圖",
   "chartSettings.comboRequiresAtLeastTwoSelectedOutputs": "組合圖至少需要兩個選取的輸出。",
   "chartSettings.histogramUsesExactlyOneOutputIfMultipleOutputsAre": "直方圖僅使用一個輸出。若目前選取多個輸出，套用時會保留第一個選取的輸出。",
+  "chartSettings.histogramUsesFirstAvailableOutput": "直方圖會保留第一個仍可用的已選取輸出。若沒有可用輸出，請先修正輸出選取再套用。",
   "chartSettings.showAllRawData": "顯示所有原始資料",
   "chartSettings.displayingAllRawDataBypassesDownsamplingAndMayCause": "顯示所有原始資料會略過降採樣，可能使桌面介面變慢，尤其在真實硬體執行期間。折線標記可在資料系列中另行設定。",
   "chartSettings.backgroundLineDisplaysAtMost": "背景折線圖每個可見範圍最多顯示 ",

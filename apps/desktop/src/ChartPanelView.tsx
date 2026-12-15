@@ -57,8 +57,7 @@ export default function ChartPanelView({ panel, panels, onPanelsChange, charts, 
     {settings.active && <ChartSettings panel={panel} numericNames={numericNames} scatterXNames={[...numericNames, ...timestampNames]}
       outputs={outputs} running={running} hasRows={hasRows} rawLimit={rawLimit} templateDefinition={templateDefinition} onClose={settings.close}
       onApply={value => {
-        onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, ...value,
-          outputs: value.type === 'histogram' ? item.outputs.slice(0, 1) : item.outputs } : item))
+        onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, ...value } : item))
         settings.close()
       }} />}
   </Collapsible>

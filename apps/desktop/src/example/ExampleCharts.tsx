@@ -69,7 +69,11 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
         if (!source) return
         update('background' in source ? addBackgroundChartPanel(panels, source.background.id, source.background.scopes_measurements?.[0]?.id ?? 'value') : addChartPanel(panels, source.page, numeric(source.page)))
       }}>{t('outputCharts.addChart')}</button>
-      {panels.map((item, index) => <section className="result-chart-panel" key={item.id} data-example-chart={item.persistentId}>
+      {panels.map((item, index) => {
+        const required = minimumChartOutputs(item.type)
+        const reassignPages = !item.source && numeric(item.page).length < required
+          ? pages.filter(page => numeric(page.name).length >= required) : []
+        return <section className="result-chart-panel" key={item.id} data-example-chart={item.persistentId}>
         <h4>{item.title || t('chartPanelView.chart', { value1: index + 1 })}</h4>
         <p>{item.source?.background_id ?? item.page} · {item.source?.field ?? item.outputs.join(', ')}</p>
         {item.source && <><label>{label('source')}<select value={item.source.background_id} onChange={e => {
@@ -94,16 +98,17 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
           }}><option value="elapsed">{t('backgroundChartPanel.elapsedTime')}</option><option value="timestamp">{t('backgroundChartPanel.timestamp')}</option><option value="index">{t('backgroundChartPanel.sampleIndex')}</option></select></label>
         </>}
         {!item.source && <>
-          {numeric(item.page).length === 0 && <label>{t('backgroundChartPanel.reassignSource')}<select value="" onChange={e => {
+          {numeric(item.page).length < required && <label>{t('backgroundChartPanel.reassignSource')}<select value="" disabled={!reassignPages.length} onChange={e => {
             const page = e.target.value
-            if (!page) return
-            patch(item.id, { page, outputs: numeric(page).slice(0, minimumChartOutputs(item.type)),
-              scatterXOutput: null,
-              xAxis: item.xAxis.title === (item.scatterXOutput ?? 'Iteration') || (item.type === 'histogram' && item.xAxis.title === item.outputs[0])
-                ? { ...item.xAxis, title: item.type === 'histogram' ? numeric(page)[0] : 'Iteration' } : item.xAxis })
+            const names = numeric(page)
+            if (!page || names.length < required) return
+            const title = item.type === 'histogram' && item.xAxis.title === item.outputs[0] ? names[0]
+              : item.type === 'scatter' && item.xAxis.title === (item.scatterXOutput ?? 'Iteration') ? 'Iteration' : item.xAxis.title
+            patch(item.id, { page, outputs: names.slice(0, required),
+              scatterXOutput: null, xAxis: { ...item.xAxis, title } })
           }}>
-            <option value="">{item.page} ({label('referenceUnavailable')})</option>
-            {pages.filter(page => numeric(page.name).length > 0).map(page => <option key={page.name}>{page.name}</option>)}
+            <option value="">{item.page} ({label('referenceUnavailable')}){!reassignPages.length && ' — ' + t('outputCharts.noAvailableSources')}</option>
+            {reassignPages.map(page => <option key={page.name}>{page.name}</option>)}
           </select></label>}
           <fieldset><legend>{label('source')}</legend>{numeric(item.page).map(name => <label key={name}><input type={item.type === 'histogram' ? 'radio' : 'checkbox'}
             name={item.type === 'histogram' ? `template-histogram-output-${item.id}` : undefined}
@@ -121,9 +126,10 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
         <button type="button" disabled={index + 1 === panels.length} onClick={() => { const next = [...panels]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next) }}>{label('down')}</button>
         <button type="button" disabled={panels.length >= MAX_CHARTS} onClick={() => update([...panels.slice(0, index + 1), { ...structuredClone(item), id: nextChartPanelId(panels), persistentId: undefined }, ...panels.slice(index + 1)])}>{label('duplicate')}</button>
         <button type="button" aria-label={t('chartPanelView.removeChart', { value1: index + 1 })} onClick={() => update(panels.filter(chart => chart.id !== item.id))}>{t('chartPanelView.remove')}</button>
-      </section>)}
+        </section>
+      })}
     </fieldset>
     {panel && dialog.active && <ChartSettings key={panel.persistentId} panel={panel} outputs={pages.find(page => page.name === panel.page)?.outputs ?? []} numericNames={panel.source ? ['value'] : numeric(panel.page)} scatterXNames={panel.source ? ['value'] : [...numeric(panel.page), ...(pages.find(page => page.name === panel.page)?.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name) ?? [])]}
-      running={false} hasRows={false} templateDefinition onClose={closeSettings} onApply={value => { patch(panel.id, { ...value, outputs: value.type === 'histogram' ? panel.outputs.slice(0, 1) : panel.outputs }); closeSettings() }} />}
+      running={false} hasRows={false} templateDefinition onClose={closeSettings} onApply={value => { patch(panel.id, value); closeSettings() }} />}
   </section>
 }
