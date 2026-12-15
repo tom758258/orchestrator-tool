@@ -1,14 +1,16 @@
-import { allWorkflowSteps } from '../workflow'
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo, listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
-import { savedChartsToPanels, type ChartPanel } from '../chartPanels'
+import { chartPanelToSavedChart, savedChartsToPanels, type ChartPanel } from '../chartPanels'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
 import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
-import { executionFingerprint, flatten, readingKey, unpack, type Snapshot, type Wire } from './model'
+import { executionFingerprint, flatten, readingKey, unpack, type Identity, type ReferenceView, type Snapshot, type Wire, type Locate, type FollowRequest } from './model'
+import { reconcileIdentities } from './referenceModel'
+import type { WorkflowStep } from '../workflow'
+import type { ToolInstance } from '../toolSetup/types'
 import { Viewer } from './Viewer'
 import './example.css'
 
@@ -31,6 +33,7 @@ export function useExamples(
   running: boolean,
   blocked: () => boolean,
   install: (draft: WorkflowDraft, replace: boolean) => void,
+  navigate: (target: Locate) => void,
 ) {
   const t = useText()
   const [state, set] = useState(empty)
@@ -48,6 +51,8 @@ export function useExamples(
   const viewerQueue = useRef(Promise.resolve())
   const referenceSequence = useRef(0)
   const [width, resize] = useState(440)
+  const [follow, setFollow] = useState<FollowRequest | null>(null)
+  const followSequence = useRef(0)
   const [savedTemplate, markTemplate] = useState('')
   const [baseline, markExample] = useState('')
   const lock = useRef(false)
@@ -84,21 +89,47 @@ export function useExamples(
     }
   }, [workflow, charts, includeCharts])
   const applied = useMemo(() => (state.draft ? unpack(state.draft) : null), [state.draft])
-  const retired = useRef(new Set<string>())
-  const [removed, setRemoved] = useState(false)
+  const [identities, setIdentities] = useState<Identity[]>([])
+  const identityRef = useRef<Identity[]>([])
+  const recordIdentities = useCallback((next: Identity[]) => {
+    identityRef.current = next
+    setIdentities(next)
+  }, [])
+  const reconcile = useCallback((next: WorkflowDraft, continuity?: ReadonlyMap<string, string>) => {
+    if (snapshot.current.draft) recordIdentities(reconcileIdentities(identityRef.current, next, continuity))
+  }, [recordIdentities])
   useEffect(() => {
-    if (!applied || !workflow) return
-    const step = new Set(allWorkflowSteps(workflow.workflow.steps).map((s) => s.id))
-    const tool = new Set(workflow.tool_instances.map((s) => s.id))
-    for (const i of applied.document.identities) {
-      if (i.target && !(i.kind === 'step' ? step : tool).has(i.target)) retired.current.add(i.id)
-    }
-    setRemoved(retired.current.size > 0)
-  }, [applied, workflow])
+    if (applied && workflow) reconcile(workflow)
+  }, [applied, workflow, reconcile])
+  const trackSteps = useCallback((steps: WorkflowStep[], continuity?: ReadonlyMap<string, string>) => {
+    if (workflow) reconcile({ ...workflow, workflow: { ...workflow.workflow, steps } }, continuity)
+  }, [workflow, reconcile])
+  const trackTools = useCallback((tool_instances: ToolInstance[]) => {
+    if (workflow) reconcile({ ...workflow, tool_instances })
+  }, [workflow, reconcile])
+  const identityForStep = useCallback((id: string) => identityRef.current.find(item => item.kind === 'step' && item.target === id)?.id, [])
+  function locate(target: Locate, version = snapshot.current.version) {
+    if (!snapshot.current.draft || !same(version, snapshot.current.version)) return
+    const id = target.kind === 'chart' ? (includeCharts ? charts.find(chart => chart.persistentId === target.id)?.persistentId : undefined)
+      : identityRef.current.find(identity => identity.id === target.id && identity.kind === target.kind)?.target
+    if (id) navigate({ kind: target.kind, id })
+  }
+  function followStep(id: string | null) {
+    const identity = id && identityForStep(id)
+    if (!snapshot.current.draft || !identity) return
+    const request = { version: snapshot.current.version, identity, sequence: ++followSequence.current }
+    setFollow(request)
+    if (modeRef.current === 'float') void emitTo(viewer, 'example-follow', request).catch(fail)
+  }
+  const identityChanged = JSON.stringify(identities) !== JSON.stringify(applied?.document.identities ?? [])
+  const referenceView = useMemo<ReferenceView | undefined>(() => workflow && state.draft ? {
+    identities,
+    template: includeCharts ? { ...workflowOnlyDraft(workflow), output_views: { charts: charts.map(chartPanelToSavedChart) } } : workflowOnlyDraft(workflow),
+  } : undefined, [workflow, state.draft, identities, charts, includeCharts])
   useEffect(() => {
     if (state.draft && '__TAURI_INTERNALS__' in window) void emitTo(editor, 'example-running', running).catch(fail)
   }, [running, state.version.session])
-  const dirty = !!state.draft && (!state.saved || signature !== baseline || removed)
+  const dirty = !!state.draft && (!state.saved || signature !== baseline || identityChanged)
   const templateDirty = !!savedTemplate && signature !== savedTemplate
   function fail(e: unknown) {
     if (e !== cancelled) show(String(e))
@@ -154,7 +185,7 @@ export function useExamples(
     const sequence = ++referenceSequence.current
     let cancelled = false
     const timer = setTimeout(() => {
-      void invoke('example_references', { version, sequence, template: signature }).catch((e) => {
+      void invoke('example_references', { version, sequence, template: signature, referenceView }).catch((e) => {
         if (!cancelled && same(version, snapshot.current.version)) fail(e)
       })
     }, 150)
@@ -162,7 +193,7 @@ export function useExamples(
       cancelled = true
       clearTimeout(timer)
     }
-  }, [state.version.session, state.version.revision, signature, !!state.draft])
+  }, [state.version.session, state.version.revision, signature, referenceView, !!state.draft])
   async function approved(template: string) {
     const paths = await invoke<string[]>('example_dependencies', { version: snapshot.current.version, template })
     if (paths.length && !(await confirm(t('import') + '\n\n' + paths.join('\n')))) throw cancelled
@@ -206,8 +237,7 @@ export function useExamples(
       next = await recoverChange(request, action, previous, e)
     }
     if (action === 'extract') return
-    retired.current.clear()
-    setRemoved(false)
+    recordIdentities(next.draft ? unpack(next.draft).document.identities : [])
     snapshot.current = next
     set(next)
     if (next.template && action !== 'save') {
@@ -323,10 +353,13 @@ export function useExamples(
     if (!data) throw Error(t('noTemplate'))
     // Compare persisted IDs, not the chart checkbox or transient panel numbers.
     const previous = snapshot.current.template ? JSON.parse(snapshot.current.template) as WorkflowDraft : null
-    const removed = new Set(previous?.output_views?.charts.map(c => c.id))
-    if (includeCharts) for (const chart of charts) removed.delete(chart.persistentId)
-    if (removed.size && flatten(unpack(data).document.components).some(({ block: { content } }) =>
-      content.type === 'chart-reference' && content.props.chart_id && removed.has(content.props.chart_id),
+    const previousIds = new Set(previous?.output_views?.charts.map(c => c.id))
+    const currentIds = new Set(includeCharts ? charts.map(chart => chart.persistentId) : [])
+    const previousRefs = new Set(flatten(applied?.document.components ?? []).flatMap(({ block: { content } }) =>
+      content.type === 'chart-reference' ? [content.props.chart_id] : []))
+    if (flatten(unpack(data).document.components).some(({ block: { content } }) =>
+      content.type === 'chart-reference' && !currentIds.has(content.props.chart_id) &&
+      (previousIds.has(content.props.chart_id) || !previousRefs.has(content.props.chart_id)),
     ) && !(await confirm(t('chartWarning')))) throw cancelled
     if (
       draft &&
@@ -336,12 +369,15 @@ export function useExamples(
       !(await confirm(t('executionChange')))
     )
       throw cancelled
-    if (retired.current.size && !(await confirm(t('identityWarning')))) throw cancelled
-    if (draft || signature !== baseline || retired.current.size)
+    const mapping = workflow ? reconcileIdentities(identityRef.current, workflow) : identityRef.current
+    const newlyRetired = (applied?.document.identities ?? []).some(old => old.target && mapping.some(next => next.id === old.id && !next.target))
+    if (newlyRetired && !(await confirm(t('identityWarning')))) throw cancelled
+    if (draft || signature !== baseline || identityChanged)
       await change('apply', {
         template,
         draft: data,
-        retired: [...retired.current],
+        retired: [],
+        identities: mapping,
         approved: await approved(template),
       })
     if (write) {
@@ -411,6 +447,7 @@ export function useExamples(
     submit: (s: Submission) => {},
     viewer: (action: { action: string; epoch: number }) => {},
     close: async () => false,
+    locate: (_: { version: Snapshot['version']; target: Locate }) => {},
   })
   events.current = {
     submit(s) {
@@ -443,6 +480,7 @@ export function useExamples(
       if (action === 'dock' || action === 'hide')
         void transitionViewer(action === 'dock' ? 'dock' : 'hidden', epoch).catch(fail)
     },
+    locate({ version, target }) { locate(target, version) },
     async close() {
       if (lock.current) return false
       if (!state.draft) return true
@@ -474,6 +512,7 @@ export function useExamples(
         },
         { target: 'main' },
       ),
+      listen<{ version: Snapshot['version']; target: Locate }>('example-locate', e => { if (!done) events.current.locate(e.payload) }, { target: 'main' }),
       getCurrentWindow().onCloseRequested(async (e) => {
         if (done || pending.current) {
           e.preventDefault()
@@ -492,6 +531,7 @@ export function useExamples(
       .then((s) => {
         if (!done && s.version.revision > snapshot.current.version.revision) {
           snapshot.current = s
+          recordIdentities(s.draft ? unpack(s.draft).document.identities : [])
           set(s)
           if (s.template) {
             const value = JSON.parse(s.template)
@@ -516,7 +556,8 @@ export function useExamples(
         <Viewer
           key={state.version.session}
           readingId={state.reading_id}
-          view={{ draft: applied, version: state.version }}
+          view={{ draft: applied, version: state.version, references: referenceView, locate: target => locate(target) }}
+          follow={follow}
           tools={
             <>
               <button
@@ -582,6 +623,11 @@ export function useExamples(
     busy,
     isBusy: () => lock.current,
     active,
+    runVersion: active ? state.version : null,
+    trackSteps,
+    trackTools,
+    identityForStep,
+    followStep,
     exportTemplate,
     replaceTemplate,
     markTemplate,

@@ -298,6 +298,20 @@ export function reconcileChartPanels(
   return reconciled ?? panels
 }
 
+// Persistent IDs are assigned only for Example editing; ordinary Templates
+// still support charts without an ID.
+export function ensureChartIds(panels: ChartPanel[]): ChartPanel[] {
+  const used = new Set(panels.flatMap(panel => panel.persistentId ? [panel.persistentId] : []))
+  if (panels.every(panel => !!panel.persistentId)) return panels
+  return panels.map(panel => {
+    if (panel.persistentId) return panel
+    let persistentId: string
+    do { persistentId = 'chart-' + crypto.randomUUID() } while (used.has(persistentId))
+    used.add(persistentId)
+    return { ...panel, persistentId }
+  })
+}
+
 export const MAX_CHARTS = 8
 
 export function foregroundChartNames(panels: ChartPanel[], page: { name: string; outputs: { name: string; value: { source: string } }[] },

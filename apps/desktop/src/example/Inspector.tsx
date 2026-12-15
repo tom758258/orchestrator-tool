@@ -1,5 +1,6 @@
 import { useText, isImage } from './bridge'
-import { find, kinds, type Draft, type Block, type Common, type Table, type Rich } from './model'
+import { find, kinds, make, place, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
+import { formerTarget, referenceTargets } from './referenceModel'
 import RichEditor from './RichEditor'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
@@ -132,7 +133,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
       )
   }
 }
-export function Inspector({ draft, block, change }: { draft: Draft; block?: Block; change: Change }) {
+export function Inspector({ draft, block, change, references }: { draft: Draft; block?: Block; change: Change; references?: ReferenceView | null }) {
   const t = useText()
   const input = (
     name: string,
@@ -223,6 +224,42 @@ export function Inspector({ draft, block, change }: { draft: Draft; block?: Bloc
         <input data-example-history type="checkbox" checked={p.visible !== false} onChange={(e) => common('visible', e.target.checked)} />
         {t('visible')}
       </label>
+      {(c.type === 'step-reference' || c.type === 'tool-reference' || c.type === 'chart-reference' || c.type === 'workflow-overview') && (() => {
+        const kind = c.type === 'tool-reference' ? 'tool' : c.type === 'chart-reference' ? 'chart' : 'step'
+        const choices = referenceTargets(references, kind)
+        const current = c.type === 'chart-reference' ? c.props.chart_id : c.type === 'workflow-overview' ? '' : c.props.identity
+        const fields = c.type === 'step-reference' ? ['name','position','type','target','arguments','bindings'] : c.type === 'tool-reference' ? ['name','tool','setup'] : ['title','source','settings']
+        function convert() {
+          const label = c.type === 'chart-reference' ? (choices.find(item => item.id === current)?.label ?? current) : c.type === 'workflow-overview'
+            ? c.props.roots.map(id => formerTarget(references, 'step', id)).join(', ') : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)
+          const text = [label, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')
+          change(d => {
+            const target = find(d, block.id)
+            const rich = make('rich-text')
+            rich.content = { type: 'rich-text', props: { blocks: text.split('\n').map(line => ({ type: 'paragraph', props: { alignment: 'left', spans: [{ text: line }] } })) } }
+            if (c.type === 'chart-reference' && c.props.expected_image) {
+              const image = make('image')
+              image.content = { type: 'image', props: { asset: c.props.expected_image, preserve_aspect: true, alignment: 'center', caption: t('expectedResult') } }
+              target.content = { type: 'column', props: { gap: 12, children: [rich, image] } }
+            } else target.content = rich.content
+          })
+        }
+        return <>
+          {c.type === 'workflow-overview' ? <fieldset><legend>{t('overviewRoots')}</legend><p>{t('overviewAll')}</p>
+            {[...choices, ...c.props.roots.filter(id => !choices.some(item => item.id === id)).map(id => ({ id, label: t('referenceUnavailable') + ': ' + formerTarget(references, 'step', id) }))].map(item => <label key={item.id}><input type="checkbox" data-example-history checked={c.props.roots.includes(item.id)} onChange={e => prop('roots', e.target.checked ? [...c.props.roots, item.id] : c.props.roots.filter(id => id !== item.id))} />{item.label}</label>)}
+          </fieldset> : <>
+            <label>{t('relink')}<select data-example-history value={current} onChange={e => prop(c.type === 'chart-reference' ? 'chart_id' : 'identity', e.target.value)}>
+              {!choices.some(item => item.id === current) && <option value={current} disabled>{t('referenceUnavailable')}: {c.type === 'chart-reference' ? current : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)}</option>}
+              {choices.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select></label>
+            <fieldset><legend>{t('referenceFields')}</legend>{fields.map(field => <label key={field}><input data-example-history type="checkbox" checked={c.props.fields.includes(field)} onChange={e => prop('fields', e.target.checked ? [...c.props.fields, field] : c.props.fields.filter(value => value !== field))} />{t(field)}</label>)}</fieldset>
+          </>}
+          <label>{t('authorNote')}<textarea data-example-history value={c.props.note} onChange={e => prop('note', e.target.value)} /></label>
+          {c.type === 'chart-reference' && <><label>{t('expectedResult')}<textarea data-example-history value={c.props.expected_text ?? ''} onChange={e => prop('expected_text', e.target.value)} /></label>{input('expectedImage', c.props.expected_image, v => prop('expected_image', v || undefined), ['', ...images])}</>}
+          <button type="button" onClick={convert}>{t('convertToText')}</button>
+          <button type="button" onClick={() => change(d => place(d, block.id))}>{t('removeReference')}</button>
+        </>
+      })()}
       {c.type === 'heading' && (
         <>
           {input('level', c.props.level, (v) => prop('level', Number(v)), ['1', '2', '3'])}

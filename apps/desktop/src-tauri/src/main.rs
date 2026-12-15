@@ -182,6 +182,8 @@ async fn run_workflow_simulation(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
     runs: tauri::State<'_, StoredRuns>,
+    sessions: tauri::State<'_, examples::Sessions>,
+    example_version: Option<examples::Version>,
     template_json: String,
     on_progress: Channel<WorkflowRunEventDto>,
     stream_csv: Option<StreamCsvOptions>,
@@ -189,9 +191,12 @@ async fn run_workflow_simulation(
     simulation_samples: Option<HashMap<String, usize>>,
     background_csv: Option<orchestrator_tool::background::BackgroundCsvOptions>,
 ) -> Result<RunMetadataDto, String> {
-    let control = state.register()?;
+    let (control, lease) = sessions.begin_run(&state, example_version)?;
     let runs = runs.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // Keep the Example snapshot alive through the existing Worker
+        // shutdown and safety cleanup, including errors and Stop.
+        let _workspace = lease;
         let template =
             Template::from_json_str(&template_json).map_err(|error| error.to_string())?;
         let invalid_files = orchestrator_tool::adapters::serial::send_file_path_errors(&template);
@@ -281,6 +286,8 @@ async fn run_workflow_live(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
     runs: tauri::State<'_, StoredRuns>,
+    sessions: tauri::State<'_, examples::Sessions>,
+    example_version: Option<examples::Version>,
     template_json: String,
     confirmed_resources: HashMap<String, String>,
     confirmed_backends: HashMap<String, VisaBackend>,
@@ -289,9 +296,12 @@ async fn run_workflow_live(
     scopes_output_folder: Option<String>,
     background_csv: Option<orchestrator_tool::background::BackgroundCsvOptions>,
 ) -> Result<RunMetadataDto, String> {
-    let control = state.register()?;
+    let (control, lease) = sessions.begin_run(&state, example_version)?;
     let runs = runs.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        // Keep the Example snapshot alive through the existing Worker
+        // shutdown and safety cleanup, including errors and Stop.
+        let _workspace = lease;
         let template =
             Template::from_json_str(&template_json).map_err(|error| error.to_string())?;
         let invalid_files = orchestrator_tool::adapters::serial::send_file_path_errors(&template);
@@ -1000,6 +1010,7 @@ fn main() {
         examples::example_change,
         examples::example_dependencies,
         examples::example_references,
+        examples::example_locate,
         examples::example_image,
         examples::example_attachment,
         examples::example_import,

@@ -2,9 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
+import { useI18n } from '../i18n/I18nProvider'
+import { stepLabel } from '../stepPresets'
+import { formerTarget, resolveTarget, stepEntries } from './referenceModel'
+import type { WorkflowStep } from '../workflow'
 import {
   children,
   headings,
+  flatten,
+  type ReferenceView,
+  type Locate,
+  type FollowRequest,
   type Block,
   type Draft,
   type Edges,
@@ -144,7 +152,74 @@ function edges(e?: Edges) {
   return e ? [e.top, e.right, e.bottom, e.left].map((n) => n + 'px').join(' ') : undefined
 }
 
-export type View = { draft: Draft; version: Version }
+export type View = { draft: Draft; version: Version; references?: ReferenceView | null; locate?: (target: Locate) => void }
+
+function Configuration({ value }: { value: unknown }) {
+  return typeof value === 'string' ? <span>{value}</span> : <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(value, null, 2)}</pre>
+}
+
+function WorkflowTree({ steps, view, prefix = '', rootPosition }: { steps: readonly WorkflowStep[]; view: View; prefix?: string; rootPosition?: string }) {
+  const { t } = useI18n()
+  const label = useText()
+  const references = view.references
+  if (!references) return null
+  return <ol>{steps.map((step, index) => {
+    const position = rootPosition ?? prefix + (index + 1)
+    const identity = references.identities.find(item => item.kind === 'step' && item.target === step.id)
+    return <li key={step.id}>
+      <strong>{position} · {stepLabel(step, references.template.tool_instances, t)}</strong> <code>{step.id}</code>
+      {identity && view.locate && <button data-example-search-exclude onClick={() => view.locate?.({ kind: 'step', id: identity.id })}>{label('locateStep')}</button>}
+      {step.type === 'if' ? <><p>{label('thenBranch')}</p><WorkflowTree steps={step.then_steps} view={view} prefix={position + '.IF.'} />
+        <p>{label('elseBranch')}</p><WorkflowTree steps={step.else_steps} view={view} prefix={position + '.ELSE.'} /></>
+        : step.type === 'for' || step.type === 'while' ? <WorkflowTree steps={step.steps} view={view} prefix={position + '.'} /> : null}
+    </li>
+  })}</ol>
+}
+
+function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeImageLayout }: {
+  block: Block; view: View; priorityImage?: string;
+  onImageSettled?: (id: string, loaded: boolean) => void; onBeforeImageLayout?: (id: string) => void
+}) {
+  const t = useText()
+  const { t: translate } = useI18n()
+  const c = block.content
+  const refs = view.references
+  if (c.type !== 'step-reference' && c.type !== 'tool-reference' && c.type !== 'chart-reference' && c.type !== 'workflow-overview') return null
+  const unavailable = (id: string) => <p className="ex-note" role="status">{t('referenceUnavailable')}: {id}</p>
+  const locate = (target: Locate, key: string) => view.locate && <button data-example-search-exclude onClick={() => view.locate?.(target)}>{t(key)}</button>
+  const fields = (selected: string[], values: Record<string, unknown>) => <dl>{selected.map(field => values[field] === undefined ? null : <div key={field}><dt>{t(field)}</dt><dd><Configuration value={values[field]} /></dd></div>)}</dl>
+  let body: ReactNode = null
+  if (c.type === 'step-reference') {
+    const target = resolveTarget(refs, 'step', c.props.identity)
+    const entry = refs && stepEntries(refs.template.workflow.steps).find(item => item.step.id === target)
+    if (entry && refs) {
+      const step = entry.step
+      const { id: _id, type: _type, steps: _steps, then_steps: _then, else_steps: _else, bindings, ...settings } = step as unknown as Record<string, unknown>
+      const bindingSettings = bindings ?? (step.type === 'bg-interaction' && step.operation.kind === 'command' && 'bindings' in step.operation ? step.operation.bindings : undefined) ??
+        (step.type === 'output' || step.type === 'set-variable' ? step.value : step.type === 'if' || step.type === 'while' || step.type === 'assert' ? { left: step.left, right: step.right } :
+          step.type === 'string-process' || step.type === 'byte-process' || step.type === 'array-process' ? step.arguments : undefined)
+      body = <>{fields(c.props.fields, { name: stepLabel(step, refs.template.tool_instances, translate) + ' (' + step.id + ')', position: entry.position, type: step.type,
+        target: 'target' in step ? step.target : 'background_id' in step ? step.background_id : undefined, arguments: step.type === 'tool-action' ? step.arguments : settings, bindings: bindingSettings })}{locate({ kind: 'step', id: c.props.identity }, 'locateStep')}</>
+    } else body = unavailable(formerTarget(refs, 'step', c.props.identity))
+  } else if (c.type === 'tool-reference') {
+    const tool = refs?.template.tool_instances.find(item => item.id === resolveTarget(refs, 'tool', c.props.identity))
+    body = tool ? <>{fields(c.props.fields, { name: tool.display_name ? tool.display_name + ' (' + tool.id + ')' : tool.id, tool: tool.tool, setup: tool.setup })}{locate({ kind: 'tool', id: c.props.identity }, 'locateTool')}</> : unavailable(formerTarget(refs, 'tool', c.props.identity))
+  } else if (c.type === 'chart-reference') {
+    const chart = refs?.template.output_views?.charts.find(item => item.id === c.props.chart_id)
+    const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
+    body = <>{chart ? <>{fields(c.props.fields, { title: chart.title || chart.id, source: chart.source ?? { page: chart.page, outputs: chart.outputs }, settings: chart })}{locate({ kind: 'chart', id: c.props.chart_id }, 'locateChart')}</> : unavailable(c.props.chart_id)}
+      {(c.props.expected_text || file) && <section><strong>{t('expectedResult')}</strong><p>{c.props.expected_text}</p>
+        {file && c.props.expected_image && <figure><Picture key={file.token + ':' + c.props.expected_image + ':' + view.version.revision} token={file.token} version={view.version} assetKey={c.props.expected_image} alt={t('expectedResult')} priority={priorityImage === block.id} onBeforeLayout={() => onBeforeImageLayout?.(block.id)} onSettled={loaded => onImageSettled?.(block.id, loaded)} /></figure>}</section>}
+    </>
+  } else if (refs) {
+    const entries = stepEntries(refs.template.workflow.steps)
+    body = c.props.roots.length ? c.props.roots.map(root => {
+      const entry = entries.find(item => item.step.id === resolveTarget(refs, 'step', root))
+      return <div key={root}>{entry ? <WorkflowTree steps={[entry.step]} view={view} rootPosition={entry.position} /> : unavailable(formerTarget(refs, 'step', root))}</div>
+    }) : <WorkflowTree steps={refs.template.workflow.steps} view={view} />
+  }
+  return <section className="ex-panel"><strong>{t(c.type)}</strong>{body}<p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p></section>
+}
 export function BlockView({
   block,
   view,
@@ -304,6 +379,11 @@ export function BlockView({
         return <hr style={{ border: 0, borderTop: c.props.thickness + 'px solid ' + c.props.color }} />
       case 'spacer':
         return <div style={{ height: c.props.size }} />
+      case 'step-reference':
+      case 'workflow-overview':
+      case 'tool-reference':
+      case 'chart-reference':
+        return <ReferenceBody block={block} view={view} priorityImage={priorityImage} onImageSettled={onImageSettled} onBeforeImageLayout={onBeforeImageLayout} />
       default:
         return (
           <aside className="ex-note">
@@ -349,8 +429,9 @@ type Reading = {
   collapsed: string[]
   numbered: boolean
   toc: boolean
+  autoFollow?: boolean
 }
-export function Viewer({ view, preview = false, tools, readingId }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null }) {
+export function Viewer({ view, preview = false, tools, readingId, follow }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null }) {
   const t = useText()
   const doc = useRef<HTMLDivElement>(null)
   const key = preview ? '' : readingKey(readingId)
@@ -369,6 +450,9 @@ export function Viewer({ view, preview = false, tools, readingId }: { view: View
   const navigationTop = useRef<number | null>(null)
   const navigationTarget = useRef('')
   const blocks = view.draft.document.components
+  const seenFollow = useRef<number | undefined>(follow?.sequence)
+  const [followIdentity, setFollowIdentity] = useState('')
+  const matches = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === followIdentity)
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
@@ -493,7 +577,7 @@ export function Viewer({ view, preview = false, tools, readingId }: { view: View
     const top = doc.current!.getBoundingClientRect().top
     const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
     const current = above.at(-1)
-    const image = current?.querySelector<HTMLImageElement>(':scope > figure img')
+    const image = current?.querySelector<HTMLImageElement>(':scope > figure img, :scope > .ex-panel > section > figure img')
     const rect = image?.getBoundingClientRect()
     position.current = {
       anchor: current?.dataset.component ?? '',
@@ -523,7 +607,7 @@ export function Viewer({ view, preview = false, tools, readingId }: { view: View
     navigationTarget.current = saved.anchor
     const target = nodes().find((n) => n.dataset.component === saved.anchor)
     if (target) {
-      const picture = target.querySelector(':scope > figure [data-example-picture]')
+      const picture = target.querySelector(':scope > figure [data-example-picture], :scope > .ex-panel > section > figure [data-example-picture]')
       const image = picture?.querySelector('img')
       if (picture && !picture.querySelector('[role="alert"]') && (!image?.complete || image.style.position === 'absolute')) {
         // Preserve the actual anchor until its real layout is available.
@@ -546,6 +630,14 @@ export function Viewer({ view, preview = false, tools, readingId }: { view: View
   useEffect(() => {
     if (!preview && reading.query) searchBox.current?.focus({ preventScroll: true })
   }, [])
+  useEffect(() => {
+    if (!follow || follow.sequence <= (seenFollow.current ?? -1)) return
+    seenFollow.current = follow.sequence
+    if (preview || !reading.autoFollow || follow.version.session !== view.version.session) return
+    const matching = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === follow.identity)
+    setFollowIdentity(follow.identity)
+    if (matching.length) go(matching[0].block.id)
+  }, [follow, reading.autoFollow, view.version.session, blocks])
   const selected = titles.findIndex((h) => h.id === active)
   const parentIds = new Set(titles.flatMap((h) => h.parents))
   const numberMap = new Map(titles.map((h) => [h.id, h.number]))
@@ -618,11 +710,13 @@ export function Viewer({ view, preview = false, tools, readingId }: { view: View
     if (index >= 0) matches[index].classList.add('ex-hit')
     else if (reading.match) set((old) => ({ ...old, match: '' }))
     setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
-  }, [query, reading.match, view.version.revision, numbered])
+  }, [query, reading.match, view.version.revision, numbered, view.references])
   return (
     <section className="ex-viewer">
       <div className="ex-bar ex-head">
         {tools}
+        {!preview && <label><input type="checkbox" checked={!!reading.autoFollow} onChange={e => set({ ...reading, autoFollow: e.target.checked })} />{t('autoFollow')}</label>}
+        {!preview && reading.autoFollow && matches.length > 1 && <select aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t('step-reference') + ' ' + (index + 1)}</option>)}</select>}
         <button onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
         <button disabled={selected <= 0} onClick={() => go(titles[selected - 1].id)}>
           {t('previous')}

@@ -406,6 +406,7 @@ function SequenceEditor({
                   <span aria-hidden="true">{t("sequenceEditor.drag")}</span>
                 </button>
                 <button
+                  data-example-step={step.id}
                   className={`sequence-step-card${validationIssue?.step_id === step.id ? ' sequence-step-invalid' : ''}`}
                   aria-invalid={validationIssue?.step_id === step.id || undefined}
                   type="button"

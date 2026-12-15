@@ -1,5 +1,11 @@
 // Only the document/manifest and the files addressed by package keys are
 // persisted. Tokens, selection and history belong to the current session.
+import type { WorkflowDraft } from '../templateDraft'
+
+export type Identity = { id: string; kind: 'step' | 'tool'; target?: string | null; deleted_target?: string | null }
+export type ReferenceView = { template: WorkflowDraft; identities: Identity[] }
+export type Locate = { kind: 'step' | 'tool' | 'chart'; id: string }
+export type FollowRequest = { version: Version; identity: string; sequence: number }
 export type Version = { session: number; revision: number }
 export type Asset = { token: number; size: number; binding: number | null }
 export type ExecutionReferences = Record<string, string[]>
@@ -27,12 +33,13 @@ export type Snapshot = {
   execution_references?: ExecutionReferences
   pending_execution_references?: ExecutionReferences | null
   reference_sequence?: number
+  reference_view?: ReferenceView | null
   last_change?: { request: string; action: string; before: Version; after: Version } | null
 }
 export type Draft = Omit<Wire, 'document'> & {
   document: {
     version: number
-    identities: { id: string; target?: string; kind: 'step' | 'tool' }[]
+    identities: Identity[]
     components: Block[]
   }
 }
@@ -88,12 +95,16 @@ export const registry = {
   panel: () => ({ title: '', children: [] as Block[] }),
   divider: () => ({ color: '#94a3b8', thickness: 1 }),
   spacer: () => ({ size: 24 }),
+  'step-reference': () => ({ identity: '', fields: ['name', 'position', 'type', 'target', 'arguments', 'bindings'] as string[], note: '' }),
+  'workflow-overview': () => ({ roots: [] as string[], note: '' }),
+  'tool-reference': () => ({ identity: '', fields: ['name', 'tool', 'setup'] as string[], note: '' }),
+  'chart-reference': () => ({ chart_id: '', fields: ['title', 'source', 'settings'] as string[], note: '', expected_image: undefined as string | undefined, expected_text: '' }),
 }
 export type Kind = keyof typeof registry
 type Content = { [K in Kind]: { type: K; props: ReturnType<(typeof registry)[K]> } }[Kind]
 type Reserved = {
-  type: 'step-reference' | 'workflow-overview' | 'tool-reference' | 'chart-reference' | 'graphic-canvas'
-  props: { chart_id?: string; expected_image?: string; background?: { asset: string }; objects?: Graphic[]; note?: string }
+  type: 'graphic-canvas'
+  props: { background?: { asset: string }; objects?: Graphic[]; note?: string }
 }
 export type Block = { id: string; common?: Common; content: Content | Reserved }
 export const kinds = Object.keys(registry) as Kind[]

@@ -1,6 +1,6 @@
 import { useI18n } from './i18n/I18nProvider'
 import { toolInstanceLabel, toolTypeLabel } from './toolInstanceLabel'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { executionModeLabel, type ExecutionMode } from './executionMode'
 import BackgroundSetup from './BackgroundSetup'
@@ -13,7 +13,8 @@ import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate }: {
+  locate?: { id: string; sequence: number } | null
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
   configuredToolTypes: ToolInstance['tool'][]
   resourceIdentities: Record<string, { model: string | null; model_id?: string | null } | null>
@@ -68,6 +69,15 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       return remaining.length === current.length ? current : remaining
     })
   }, [value])
+  useEffect(() => {
+    if (locate) setCollapsedIds(current => current.filter(id => id !== locate.id))
+  }, [locate])
+  const located = useRef<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!locate || located.current === locate.sequence || collapsedIds.includes(locate.id)) return
+    located.current = locate.sequence
+    Array.from(document.querySelectorAll<HTMLElement>('[data-example-tool]')).find(node => node.dataset.exampleTool === locate.id)?.scrollIntoView?.({ block: 'nearest' })
+  }, [locate, collapsedIds])
   const [selectedTool, setTool] = useState<ToolInstance['tool'] | ''>('')
   const tool = configuredToolTypes.includes(selectedTool as ToolInstance['tool'])
     ? selectedTool : configuredToolTypes[0] ?? ''
@@ -119,7 +129,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       const collapsed = collapsedIds.includes(instance.id)
       const background = backgrounds.find(item => item.tool_instance_id === instance.id)
       const referenced = steps.some(step => step.type === 'tool-action' && step.target === instance.id)
-      return <fieldset key={instance.id} className="tool-instance-card" disabled={disabled}>
+      return <fieldset key={instance.id} data-example-tool={instance.id} className="tool-instance-card" disabled={disabled}>
         <legend>
           <button type="button" className="action-button tool-setup-toggle"
             data-scopes-count-disclosure={instance.tool === 'scopes' ? '' : undefined}

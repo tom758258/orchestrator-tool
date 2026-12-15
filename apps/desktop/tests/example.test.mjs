@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { reconcileIdentities, stepEntries, resolveTarget } from '../src/example/referenceModel.ts'
+import { addChartPanel, ensureChartIds } from '../src/chartPanels.ts'
 import assert from 'node:assert/strict'
 import {
   make,
@@ -152,4 +154,40 @@ test('clipboard paste reuses renamed tokens and retains replaced bytes without a
   assert.deepEqual(d.files['resources/b.png'], replaced)
   assert.equal(new Set(Object.values(d.files).map((f) => f.token)).size, Object.keys(d.files).length)
   assert.equal(pasteAsset(d, 'resources/a.png', original), key)
+})
+
+test('Example identity continuity comes from edits, not reused Template IDs', () => {
+  let n = 0
+  const id = () => 'identity-' + ++n
+  const workflow = steps => ({ tool_instances: [{ id: 'a' }], workflow: { steps } })
+  const original = workflow([{ id: 'a', type: 'wait' }, { id: 'b', type: 'wait' }])
+  const first = reconcileIdentities([], original, new Map(), id)
+  const step = first.find(i => i.kind === 'step' && i.target === 'a')
+  const tool = first.find(i => i.kind === 'tool')
+  assert.notEqual(step.id, tool.id)
+  const renamed = reconcileIdentities(first, workflow([{ id: 'renamed', type: 'wait' }, { id: 'b', type: 'wait' }]), new Map([[step.id, 'renamed']]), id)
+  assert.equal(resolveTarget({ identities: renamed }, 'step', step.id), 'renamed')
+  const deleted = reconcileIdentities(renamed, workflow([{ id: 'b', type: 'wait' }]), new Map(), id)
+  assert.equal(deleted.find(i => i.id === step.id).deleted_target, 'renamed')
+  const reused = reconcileIdentities(deleted, workflow([{ id: 'renamed', type: 'wait' }, { id: 'b', type: 'wait' }]), new Map(), id)
+  assert.equal(resolveTarget({ identities: reused }, 'step', step.id), null)
+  assert.notEqual(reused.find(i => i.kind === 'step' && i.target === 'renamed').id, step.id)
+  const cut = reconcileIdentities(reused, workflow([{ id: 'renamed', type: 'wait' }]), new Map(), id)
+  const b = reused.find(i => i.kind === 'step' && i.target === 'b')
+  const pasted = reconcileIdentities(cut, workflow([{ id: 'renamed', type: 'wait' }, { id: 'b-copy', type: 'wait' }]), new Map([[b.id, 'b-copy']]), id)
+  assert.equal(resolveTarget({ identities: pasted }, 'step', b.id), 'b-copy')
+  assert.equal(resolveTarget({ identities: pasted }, 'tool', tool.id), 'a')
+  assert.deepEqual(stepEntries([{ id: 'root', type: 'if', then_steps: [{ id: 'child', type: 'wait' }], else_steps: [] }]).map(e => e.position), ['1', '1.IF.1'])
+})
+
+test('Example Chart IDs survive settings changes and are distinct for duplicates', () => {
+  const panels = ensureChartIds(addChartPanel([], 'Results', ['value']))
+  const original = panels[0]
+  const edited = { ...original, title: 'Edited' }
+  const duplicate = { ...edited, id: original.id + 1, persistentId: undefined }
+  const both = ensureChartIds([duplicate, edited])
+  assert.ok(original.persistentId)
+  assert.notEqual(both[0].persistentId, original.persistentId)
+  assert.equal(both[1].persistentId, original.persistentId)
+  assert.equal(ensureChartIds(both), both)
 })

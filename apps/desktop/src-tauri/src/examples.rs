@@ -1,9 +1,10 @@
 //! Only the main window commits a revision. The editor owns its pending
 //! transaction and the viewer can read only applied files.
-use super::ActiveRun;
+use super::{ActiveRun, WorkflowControl};
 use orchestrator_tool::example::{
-    Example, Mode,
+    Example, Mode, Workspace,
     editing::{Clipboard, Draft, Editor, FileRef},
+    model::Identity,
     template_resource_sources,
 };
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{
-        Mutex,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -30,7 +31,7 @@ pub(super) fn allowed(label: &str, command: &str) -> bool {
         EDITOR | VIEWER => {
             matches!(
                 command,
-                "example_close" | "example_snapshot" | "example_image" | "example_attachment"
+                "example_close" | "example_snapshot" | "example_image" | "example_attachment" | "example_locate"
             ) || label == EDITOR
                 && matches!(
                     command,
@@ -68,6 +69,26 @@ struct ChangeReceipt {
 
 #[derive(Default)]
 pub(super) struct Sessions(Mutex<Session>);
+impl Sessions {
+    pub(super) fn begin_run(
+        &self,
+        run: &ActiveRun,
+        version: Option<Version>,
+    ) -> Result<(Arc<WorkflowControl>, Option<Workspace>), String> {
+        // Match the lock order of Example publication. Check and pin the
+        // exact applied workspace before releasing the session lock.
+        let session = self.0.lock().map_err(err)?;
+        let lease = match (session.editor.as_ref(), version) {
+            (Some(editor), Some(version)) => {
+                session.check(version)?;
+                Some(editor.current().lease())
+            }
+            (None, None) => None,
+            _ => return Err("Example changed. Reload the current revision.".into()),
+        };
+        Ok((run.register()?, lease))
+    }
+}
 #[derive(Default)]
 struct Session {
     version: Version,
@@ -77,6 +98,7 @@ struct Session {
     saved: bool,
     pending_execution_references: Option<ExecutionReferences>,
     reference_sequence: u64,
+    reference_view: Option<serde_json::Value>,
     last_change: Option<ChangeReceipt>,
 }
 #[derive(Serialize)]
@@ -90,6 +112,7 @@ pub(super) struct Snapshot {
     execution_references: ExecutionReferences,
     pending_execution_references: Option<ExecutionReferences>,
     reference_sequence: u64,
+    reference_view: Option<serde_json::Value>,
     last_change: Option<ChangeReceipt>,
 }
 impl Session {
@@ -164,6 +187,18 @@ impl Session {
                 .unwrap_or_default(),
             pending_execution_references: self.pending_execution_references.clone(),
             reference_sequence: self.reference_sequence,
+            reference_view: self.reference_view.clone().or_else(|| {
+                current.and_then(|example| {
+                    let template: serde_json::Value = serde_json::from_str(
+                        &example.template().to_json_string().ok()?,
+                    )
+                    .ok()?;
+                    Some(serde_json::json!({
+                        "template": template,
+                        "identities": example.document.identities,
+                    }))
+                })
+            }),
             last_change: if main { self.last_change.clone() } else { None },
             warnings: current
                 .map(|c| c.report.diagnostics.iter().map(err).collect())
@@ -221,6 +256,8 @@ pub(super) enum Change {
         template: String,
         draft: Box<Draft>,
         retired: Vec<String>,
+        #[serde(default)]
+        identities: Option<Vec<Identity>>,
         approved: Vec<String>,
     },
     Save {
@@ -326,12 +363,18 @@ impl Session {
                 template,
                 draft,
                 retired,
+                identities,
                 approved,
             } => {
+                let editor = self.editor()?;
                 self.editor = Some(
-                    self.editor()?
-                        .revise_workflow(&template, *draft, &approved, &retired)
-                        .map_err(err)?,
+                    match identities {
+                        Some(identities) => {
+                            editor.revise_with_identities(&template, *draft, &approved, &identities)
+                        }
+                        None => editor.revise_workflow(&template, *draft, &approved, &retired),
+                    }
+                    .map_err(err)?,
                 )
             }
             Change::Save {
@@ -376,6 +419,7 @@ impl Session {
         self.saved = saved;
         self.pending_execution_references = None;
         self.reference_sequence = 0;
+        self.reference_view = None;
         if replace {
             self.version.session += 1;
             self.reading_id = self.editor.as_ref().map(|_| request.to_owned());
@@ -421,6 +465,32 @@ pub(super) async fn example_dependencies(
 // This is a read-only projection of the main window's unsaved Workflow,
 // not an applied revision. Invalid intermediate edits leave the applied
 // references available and cannot authorize deletion of a bound file.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LocateTarget {
+    kind: String,
+    id: String,
+}
+
+#[tauri::command]
+pub(super) fn example_locate(
+    app: AppHandle,
+    state: State<'_, Sessions>,
+    version: Version,
+    target: LocateTarget,
+) -> Result<(), String> {
+    {
+        let session = state.0.lock().map_err(err)?;
+        session.check(version)?;
+        session.editor()?;
+    }
+    if !matches!(target.kind.as_str(), "step" | "tool" | "chart") || target.id.is_empty() {
+        return Err("Invalid reference target".into());
+    }
+    app.emit_to("main", "example-locate", serde_json::json!({ "version": version, "target": target }))
+        .map_err(err)
+}
+
 #[tauri::command]
 pub(super) async fn example_references(
     app: AppHandle,
@@ -428,6 +498,7 @@ pub(super) async fn example_references(
     version: Version,
     sequence: u64,
     template: String,
+    reference_view: Option<serde_json::Value>,
 ) -> Result<(), String> {
     {
         let mut s = state.0.lock().map_err(err)?;
@@ -437,10 +508,12 @@ pub(super) async fn example_references(
         }
         s.pending_execution_references = s.editor()?.execution_references(&template).ok();
         s.reference_sequence = sequence;
+        s.reference_view = reference_view;
     }
-    if app.get_webview_window(EDITOR).is_some() {
-        app.emit_to(EDITOR, "example-references", version)
-            .map_err(err)?;
+    for label in [EDITOR, VIEWER] {
+        if app.get_webview_window(label).is_some() {
+            app.emit_to(label, "example-references", version).map_err(err)?;
+        }
     }
     Ok(())
 }
@@ -994,6 +1067,7 @@ mod tests {
                     template,
                     draft: Box::new(draft),
                     retired: vec![],
+                    identities: None,
                     approved: vec![],
                 },
                 &ActiveRun::default(),
@@ -1082,6 +1156,49 @@ mod tests {
         assert_eq!(receipt.before, v);
         assert_eq!(receipt.after, next.version);
         assert!(s.snapshot(false).unwrap().last_change.is_none());
+    }
+
+    #[test]
+    fn run_admission_pins_the_current_workspace_until_completion() {
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}}).to_string();
+        let editor = Editor::create("demo", "Example", &template, &[]).unwrap();
+        let path = editor.current().lease().path();
+        let sessions = Sessions(Mutex::new(Session {
+            editor: Some(editor),
+            ..Default::default()
+        }));
+        let run = ActiveRun::default();
+        let version = sessions.0.lock().unwrap().version;
+        assert!(sessions.begin_run(&run, None).is_err());
+        let stale = Version {
+            revision: version.revision + 1,
+            ..version
+        };
+        assert!(sessions.begin_run(&run, Some(stale)).is_err());
+        let (control, lease) = sessions.begin_run(&run, Some(version)).unwrap();
+        *control.run_id.lock().unwrap() = Some(1);
+        assert!(run.request_global(1));
+        assert!(path.is_dir());
+        assert!(
+            sessions
+                .0
+                .lock()
+                .unwrap()
+                .change(version, Change::Clear, &run, &super::super::StoredRuns::default())
+                .is_err()
+        );
+        assert!(sessions.begin_run(&run, Some(version)).is_err());
+        // The blocking Run owns its lease, not a Stop response or a reader.
+        // Dropping the Session here models the loss of its last other owner.
+        drop(sessions);
+        assert!(path.is_dir());
+        drop(lease);
+        run.clear();
+        assert!(!path.exists());
+        let ordinary = Sessions::default();
+        assert!(ordinary.begin_run(&run, Some(version)).is_err());
+        assert!(ordinary.begin_run(&run, None).unwrap().1.is_none());
+        run.clear();
     }
 
     #[test]
@@ -1175,6 +1292,7 @@ mod tests {
                     template: template.to_string(),
                     draft: Box::new(draft),
                     retired: vec![],
+                    identities: None,
                     approved: vec![],
                 },
                 &run,

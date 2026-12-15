@@ -243,7 +243,7 @@ function uniqueName(base: string, used: Set<string>, suffix: (index: number) => 
 
 export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowStep[], selection: StepSelection,
   reservedIds: ReadonlySet<string> = new Set(), preserveIds = false, preferredBranch: StepBranch = 'then'): {
-  steps: WorkflowStep[]; selection: StepSelection
+  steps: WorkflowStep[]; selection: StepSelection; idMap?: Map<string, string>
 } {
   const current = reconcileSelection(steps, selection)
   if (!clipboard.length) return { steps, selection: current }
@@ -343,7 +343,7 @@ export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowSt
   })
   if (!validDepth) return { steps, selection: current }
   return { steps: replaceSiblings(steps, container.parentId, next, container.branch),
-    selection: { ids, active: ids.at(-1)!, anchor: ids[0] } }
+    selection: { ids, active: ids.at(-1)!, anchor: ids[0] }, idMap }
 }
 
 export function stepClipboardShortcut(event: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; key: string },

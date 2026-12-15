@@ -451,6 +451,29 @@ impl Editor {
         approved: &[String],
         retired: &[String],
     ) -> Result<Self> {
+        self.revise_snapshot(template, draft, approved, retired, None)
+    }
+
+    /// The main Workflow editor supplies its explicit identity transaction.
+    /// Teaching drafts and their undo history cannot change this mapping.
+    pub fn revise_with_identities(
+        &self,
+        template: &str,
+        draft: Draft,
+        approved: &[String],
+        identities: &[super::model::Identity],
+    ) -> Result<Self> {
+        self.revise_snapshot(template, draft, approved, &[], Some(identities))
+    }
+
+    fn revise_snapshot(
+        &self,
+        template: &str,
+        draft: Draft,
+        approved: &[String],
+        retired: &[String],
+        identities: Option<&[super::model::Identity]>,
+    ) -> Result<Self> {
         if draft.document.len() as u64 > MAX_JSON
             || draft.files.len() > MAX_FILES
             || self.pending(template)? != approved
@@ -534,45 +557,60 @@ impl Editor {
         // Teaching history cannot roll back or forge Workflow identities.
         let path = root.join("document.json");
         let mut document = package::read_document(&path)?;
-        document
-            .identities
-            .clone_from(&self.current.document.identities);
-        let mut used: BTreeSet<_> = document.identities.iter().map(|i| i.id.clone()).collect();
-        let retired: BTreeSet<_> = retired.iter().collect();
-        for (kind, prefix, mut remaining) in [
-            (
-                super::model::IdentityKind::Step,
-                "step",
-                validate::step_ids(&wire),
-            ),
-            (
-                super::model::IdentityKind::Tool,
-                "tool",
-                validate::tool_ids(&wire),
-            ),
-        ] {
-            for identity in document.identities.iter_mut().filter(|i| i.kind == kind) {
-                if let Some(target) = &identity.target
-                    && (retired.contains(&identity.id) || !remaining.remove(target))
-                {
-                    identity.deleted_target = identity.target.take();
-                }
+        if let Some(identities) = identities {
+            // Preserve the previous records, including tombstones, across
+            // publication. Only the main window supplies continuity.
+            let kinds: BTreeMap<_, _> = identities
+                .iter()
+                .map(|identity| (&identity.id, identity.kind))
+                .collect();
+            if self.current.document.identities.iter().any(|old| {
+                kinds.get(&old.id) != Some(&old.kind)
+            }) {
+                return Err(invalid("Missing or changed persistent identity"));
             }
-            let mut counter = 0;
-            for target in remaining {
-                let id = loop {
-                    counter += 1;
-                    let id = format!("{prefix}-{counter}");
-                    if used.insert(id.clone()) {
-                        break id;
+            document.identities = identities.to_vec();
+        } else {
+            document
+                .identities
+                .clone_from(&self.current.document.identities);
+            let mut used: BTreeSet<_> = document.identities.iter().map(|i| i.id.clone()).collect();
+            let retired: BTreeSet<_> = retired.iter().collect();
+            for (kind, prefix, mut remaining) in [
+                (
+                    super::model::IdentityKind::Step,
+                    "step",
+                    validate::step_ids(&wire),
+                ),
+                (
+                    super::model::IdentityKind::Tool,
+                    "tool",
+                    validate::tool_ids(&wire),
+                ),
+            ] {
+                for identity in document.identities.iter_mut().filter(|i| i.kind == kind) {
+                    if let Some(target) = &identity.target
+                        && (retired.contains(&identity.id) || !remaining.remove(target))
+                    {
+                        identity.deleted_target = identity.target.take();
                     }
-                };
-                document.identities.push(super::model::Identity {
-                    id,
-                    kind,
-                    target: Some(target),
-                    deleted_target: None,
-                });
+                }
+                let mut counter = 0;
+                for target in remaining {
+                    let id = loop {
+                        counter += 1;
+                        let id = format!("{prefix}-{counter}");
+                        if used.insert(id.clone()) {
+                            break id;
+                        }
+                    };
+                    document.identities.push(super::model::Identity {
+                        id,
+                        kind,
+                        target: Some(target),
+                        deleted_target: None,
+                    });
+                }
             }
         }
         fs::write(&path, serde_json::to_vec(&document).map_err(invalid)?)?;

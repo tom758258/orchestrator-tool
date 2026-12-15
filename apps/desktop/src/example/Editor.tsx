@@ -46,6 +46,7 @@ import { Inspector, Inline, type Change } from './Inspector'
 import { Resources } from './Resources'
 import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from './clipboard'
 import { hasPasteText } from './RichEditor'
+import { isReference, referenceTargets } from './referenceModel'
 
 function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
@@ -116,7 +117,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const rows = flatten(draft.document.components)
   const row = rows.find((r) => r.block.id === selected)
   const block = row?.block
-  const view = { version, draft }
+  const view = { version, draft, references: snapshot.reference_view }
   const applied = useMemo(() => JSON.stringify(unpack(snapshot.draft!)), [snapshot])
   const dirty = JSON.stringify(draft) !== applied
   const clipboardFailure = useRef<string | null>(null)
@@ -262,7 +263,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       const value = await invoke<boolean>('example_running')
       if (sequence === runSequence) updateRun(value)
     }
-    const recheck = () => void refreshRun().catch((e) => { if (!closed) fail(e) })
+    const recheck = () => { void refreshRun().catch((e) => { if (!closed) fail(e) }); void refreshReferences() }
     const runListener = listen<boolean>(
       'example-running',
       (e) => {
@@ -281,7 +282,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           (next.reference_sequence ?? 0) >= (old.reference_sequence ?? 0)
             ? { ...old, execution_references: next.execution_references,
                 pending_execution_references: next.pending_execution_references,
-                reference_sequence: next.reference_sequence }
+                reference_sequence: next.reference_sequence, reference_view: next.reference_view }
             : old,
         )
       } catch (e) {
@@ -291,7 +292,6 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const referenceListener = listen<Version>('example-references', () => {
       if (closed) return
       recheck()
-      void refreshReferences()
     }, {
       target: 'example-editor',
     })
@@ -332,7 +332,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
             setSnapshot((old) =>
               same(old.version, next.version) && (old.reference_sequence ?? 0) > (next.reference_sequence ?? 0)
                 ? { ...next, pending_execution_references: old.pending_execution_references,
-                    reference_sequence: old.reference_sequence }
+                    reference_sequence: old.reference_sequence, reference_view: old.reference_view }
                 : next,
             )
             current.current = next
@@ -529,6 +529,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     } else {
       const b = make(kind)
       if (b.content.type === 'heading') b.content.props.text = t(kind)
+      if (b.content.type === 'step-reference' || b.content.type === 'tool-reference' || b.content.type === 'chart-reference') {
+        const choice = referenceTargets(snapshot.reference_view, b.content.type === 'step-reference' ? 'step' : b.content.type === 'tool-reference' ? 'tool' : 'chart')[0]
+        if (!choice) { fail(t(b.content.type === 'chart-reference' ? 'noChartReferenceTarget' : 'noReferenceTarget')); return }
+        if (b.content.type === 'chart-reference') b.content.props.chart_id = choice.id
+        else b.content.props.identity = choice.id
+      }
       insert(b, target)
     }
   }
@@ -546,8 +552,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const siblings = row?.parent ? children(find(draft, row.parent))! : draft.document.components
   const prev = row ? siblings[row.index - 1] : undefined
   const parent = rows.find((r) => r.block.id === row?.parent)
-  // Only copy the selected subtree and its reachable assets. References
-  // and graphics stay read-only, including inside a copied container.
+  // Only copy the selected subtree and its reachable assets. Graphics
+  // remain read-only, including inside a copied container.
   function editable(b: Block) {
     return flatten([b]).every((n) => kinds.includes(n.block.content.type as Kind))
   }
@@ -557,7 +563,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     for (const {
       block: { content: c },
     } of flatten([b])) {
-      const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : null
+      const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : c.type === 'chart-reference' ? c.props.expected_image : null
       if (key) files[key] = draft.files[key]
     }
     const request = crypto.randomUUID()
@@ -605,11 +611,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const { session, request, block: sourceBlock, files } = sourceCopy
     const other = session !== version.session
     const b = duplicate(sourceBlock)
+    if (other && flatten([b]).some(({ block }) => isReference(block))) throw Error(t('crossFile'))
     // A renamed attachment can share a token with an older copied image.
     // If its current extension no longer represents that image, use a new
     // token from the existing clipboard lease rather than aliasing a token.
     const imageKeys = new Set(
-      flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : []),
+      flatten([b]).flatMap(({ block: { content } }) => content.type === 'image' ? [content.props.asset] : content.type === 'chart-reference' && content.props.expected_image ? [content.props.expected_image] : []),
     )
     const needsCopy = new Set(
       Object.entries(files).filter(([key, file]) => {
@@ -640,6 +647,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       } of flatten([b])) {
         if (c.type === 'image') c.props.asset = remap.get(c.props.asset)!
         if (c.type === 'file-attachment') c.props.file = remap.get(c.props.file)!
+        if (c.type === 'chart-reference' && c.props.expected_image) c.props.expected_image = remap.get(c.props.expected_image)!
       }
       place(d, b, target)
     })
@@ -917,7 +925,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                 <h3>{t('toolbox')}</h3>
                 {kinds.map((k, i) => (
                   <div key={k}>
-                    {(i === 0 || i === 7) && <h4>{t(i ? 'layout' : 'display')}</h4>}
+                    {(i === 0 || i === 7 || i === 13) && <h4>{t(i === 13 ? 'workflow' : i ? 'layout' : 'display')}</h4>}
                     <Drag id={'+' + k} onClick={() => add(k)}>
                       ＋ {t(k)}
                     </Drag>
@@ -936,7 +944,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               <aside className="ex-right">
                 <section className="ex-inspector">
                   <h3>{t('properties')}</h3>
-                  <Inspector draft={draft} block={block} change={change} />
+                  <Inspector draft={draft} block={block} change={change} references={snapshot.reference_view} />
                 </section>
                 <section className="ex-tree">
                   <h3>{t('tree')}</h3>

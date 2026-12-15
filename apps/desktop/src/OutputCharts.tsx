@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false }: {
+  isEditingLocked = () => false, showSaveOption = true }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -139,6 +139,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   saveChartsWithTemplate: boolean; onSaveChartsWithTemplateChange: (checked: boolean) => void
   selections: BackgroundChartSelections
   isEditingLocked?: () => boolean
+  showSaveOption?: boolean
 }) {
   const { t } = useI18n()
   const [selectedSource, setSelectedSource] = useState('')
@@ -189,8 +190,8 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   const selected = availableSources.find(source => source.key === selectedSource) ?? availableSources[0]
   const visiblePanels = panels.filter(panel => panel.source ? runId !== null : pages.some(page => page.name === panel.page))
   return <Collapsible title={t("outputCharts.charts")} className="result-chart" framed disabled={isEditingLocked()} headingActions={<div className="result-chart-header-actions">
-    <label className="result-chart-template-option"><input type="checkbox" checked={saveChartsWithTemplate}
-      onChange={event => { if (!isEditingLocked()) onSaveChartsWithTemplateChange(event.target.checked) }} />{t("outputCharts.saveChartsWithTemplate")}</label>
+    {showSaveOption && <label className="result-chart-template-option"><input type="checkbox" checked={saveChartsWithTemplate}
+      onChange={event => { if (!isEditingLocked()) onSaveChartsWithTemplateChange(event.target.checked) }} />{t("outputCharts.saveChartsWithTemplate")}</label>}
     <span>{t("outputCharts.charts2")}{panels.length} / {MAX_CHARTS}</span>
   </div>}>
     <div className="result-chart-create">

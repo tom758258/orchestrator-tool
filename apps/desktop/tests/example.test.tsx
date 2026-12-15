@@ -1700,3 +1700,29 @@ test.each(['paragraph', 'ordered-list'] as const)('rich text alignment in %s fol
   fireEvent.change(select, { target: { value: 'center' } })
   expect(alignment(changed.mock.calls.at(-1)![0])).toBe('center')
 })
+
+test('Step Reference follows current identity while keeping author notes and explicit navigation', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = make('step-reference')
+  if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+  block.content.props.identity = 'step-a'
+  block.content.props.fields = ['name', 'position']
+  block.content.props.note = 'Author teaching note'
+  draft.document.components = [block]
+  const locate = vi.fn()
+  const references = {
+    template: { tool_instances: [], workflow: { steps: [{ type: 'wait', id: 'old', duration_ms: 10 }] } },
+    identities: [{ id: 'step-a', kind: 'step', target: 'old' }],
+  } as import('../src/example/model').ReferenceView
+  const view = { draft, version: s.version, references, locate }
+  const mounted = render(<Viewer view={view} />)
+  expect(screen.getByText('Author teaching note')).toBeTruthy()
+  expect(screen.getByText(/\(old\)/)).toBeTruthy()
+  click('Locate Step')
+  expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
+  mounted.rerender(<Viewer view={{ ...view, references: { ...references, identities: [{ id: 'step-a', kind: 'step', deleted_target: 'old' }] } }} />)
+  expect(screen.getByText('Reference unavailable: old')).toBeTruthy()
+  expect(screen.getByText('Author teaching note')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
+})
