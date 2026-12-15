@@ -10,6 +10,8 @@ import {
   graphicAssets,
   graphicEntries,
   graphicGroupDepth,
+  graphicImageInitialSize,
+  graphicViewport,
   graphicScopeTransform,
   sampleFreehand,
   groupGraphics,
@@ -368,4 +370,60 @@ test('duplicating near the transform limit keeps the original transform', () => 
   assert.deepEqual(copy.transform, edge.transform)
   const shifted = duplicateGraphic(rect(0, 0))
   assert.deepEqual([shifted.transform[4], shifted.transform[5]], [16, 16])
+})
+
+test('viewport caps physical drawing dimensions without changing logical geometry', () => {
+  assert.deepEqual(graphicViewport(800, 600, 600, 1, 1),
+    { width: 600, height: 450, scale: 0.75, limited: false })
+  for (const [width, height] of [[10, 100000], [100000, 10], [0.01, 100000], [800, 600]]) {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      const view = graphicViewport(width, height, 1200, 4, dpr)
+      assert.ok(view)
+      assert.ok(view.width > 0 && view.height > 0 && view.scale > 0)
+      assert.ok(Math.ceil(view.width * dpr) <= 4096 && Math.ceil(view.height * dpr) <= 4096)
+      assert.ok(view.width + 1e-9 >= width * view.scale && view.height + 1e-9 >= height * view.scale)
+    }
+  }
+  assert.equal(graphicViewport(800, 600, 0, 1, 1), null)
+  assert.deepEqual(graphicImageInitialSize(100, 80), { width: 100, height: 80 })
+  assert.deepEqual(graphicImageInitialSize(100000, 1), { width: 320, height: 0.01 })
+  assert.deepEqual(graphicImageInitialSize(1, 100000), { width: 0.01, height: 320 })
+})
+
+test('group and align same-parent children in world coordinates without crossing scope', () => {
+  const a = rect(10, 20), b = rect(200, 100)
+  const parent = makeGraphicObject({ type: 'group', props: { children: [a, b] } }, [0, 2, -3, 0, 500, 20])
+  const outside = rect(700, 50)
+  const props = canvas([parent, outside])
+  const world = (id) => graphicEntries(props.objects).find((entry) => entry.object.id === id).world
+  const before = [world(a.id), world(b.id)]
+  const id = groupGraphics(props, [a.id, b.id])
+  assert.ok(id)
+  assert.deepEqual([world(a.id), world(b.id)], before)
+  assert.deepEqual(ungroupGraphic(props, id), [a.id, b.id])
+  assert.deepEqual([world(a.id), world(b.id)], before)
+  for (const mode of ['left', 'center', 'right', 'top', 'middle', 'bottom']) {
+    const first = graphicEntries(props.objects).find((entry) => entry.object.id === a.id).object
+    const second = graphicEntries(props.objects).find((entry) => entry.object.id === b.id).object
+    first.transform = translateMatrix(10, 20)
+    second.transform = translateMatrix(200, 100)
+    assert.equal(alignGraphics(props, [first.id, second.id], mode), 'changed')
+    const aa = worldBounds(first, world(first.id)), bb = worldBounds(second, world(second.id))
+    const edge = (box) => mode === 'left' ? box.x : mode === 'right' ? box.x + box.width
+      : mode === 'center' ? box.x + box.width / 2 : mode === 'top' ? box.y
+      : mode === 'bottom' ? box.y + box.height : box.y + box.height / 2
+    assert.ok(near(edge(aa), edge(bb)))
+  }
+  const unchanged = JSON.stringify(props)
+  assert.equal(groupGraphics(props, [a.id, outside.id]), undefined)
+  assert.equal(alignGraphics(props, [a.id, outside.id], 'left'), 'rejected')
+  assert.equal(JSON.stringify(props), unchanged)
+  parent.locked = true
+  assert.equal(alignGraphics(props, [a.id, b.id], 'left'), 'rejected')
+  parent.locked = false
+  let nested = parent
+  for (let i = 1; i < 20; i++) nested = makeGraphicObject({ type: 'group', props: { children: [nested] } })
+  const deep = canvas([nested])
+  assert.equal(groupGraphics(deep, [a.id, b.id]), undefined)
+  assert.equal(graphicGroupDepth(deep.objects), 20)
 })

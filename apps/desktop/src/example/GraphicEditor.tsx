@@ -15,6 +15,8 @@ import {
   findGraphic,
   graphicEntries,
   graphicGroupDepth,
+  graphicImageInitialSize,
+  graphicViewport,
   graphicNodeLocked,
   graphicScopeTransform,
   groupGraphics,
@@ -79,6 +81,8 @@ export function GraphicEditor({
   onSelect,
   clipboard,
   onClipboardChange,
+  onTextHistory,
+  onTextComposition,
   onPickImage,
   onPickBackground,
   onImportFile,
@@ -93,6 +97,8 @@ export function GraphicEditor({
   onSelect: (ids: string[]) => void
   clipboard: GraphicClipboard | null
   onClipboardChange: (value: GraphicClipboard | null) => void
+  onTextHistory: (redo: boolean) => void
+  onTextComposition: (active: boolean) => void
   onPickImage: (enteredId?: string) => void
   onPickBackground: () => void
   onImportFile: (file: File, enteredId?: string) => void
@@ -106,6 +112,7 @@ export function GraphicEditor({
   const [strokeWidth, setStrokeWidth] = useState(3)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
+  const [viewportLimited, setViewportLimited] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasElRef = useRef<HTMLCanvasElement>(null)
   const fabricRef = useRef<typeof Fabric | null>(null)
@@ -140,6 +147,9 @@ export function GraphicEditor({
   const pinnedUrlsRef = useRef(new Set<string>())
   const restoringRef = useRef(false)
   const commitRejectedRef = useRef(false)
+  const textEventsRef = useRef({ onTextHistory, onTextComposition })
+  textEventsRef.current = { onTextHistory, onTextComposition }
+  const textInputCleanupRef = useRef<(() => void) | null>(null)
   const pendingEditRef = useRef('')
   const editingRef = useRef<{ id: string; target: Fabric.Textbox } | null>(null)
   const suppressRebuildJsonRef = useRef('')
@@ -668,12 +678,46 @@ export function GraphicEditor({
     }, 'graphic-text-' + id)
     if (!done) suppressRebuildJsonRef.current = ''
   }
+  // Fabric owns its actual textarea and its placement (including the IME
+  // candidate position). Bridge only composition state and document undo/
+  // redo; ordinary typing, selection and native clipboard stay with Fabric.
+  function detachTextInput() {
+    textInputCleanupRef.current?.()
+    textInputCleanupRef.current = null
+  }
+  function attachTextInput(target: Fabric.Textbox) {
+    detachTextInput()
+    const input = target.hiddenTextarea
+    if (!input) return
+    let composing = false
+    const start = () => { composing = true; textEventsRef.current.onTextComposition(true) }
+    const end = () => { composing = false; textEventsRef.current.onTextComposition(false) }
+    const keydown = (event: KeyboardEvent) => {
+      if (composing || event.isComposing || event.keyCode === 229) return
+      const key = event.key.toLowerCase()
+      if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        textEventsRef.current.onTextHistory(event.shiftKey || key === 'y')
+      }
+    }
+    input.addEventListener('compositionstart', start, true)
+    input.addEventListener('compositionend', end, true)
+    input.addEventListener('keydown', keydown, true)
+    textInputCleanupRef.current = () => {
+      input.removeEventListener('compositionstart', start, true)
+      input.removeEventListener('compositionend', end, true)
+      input.removeEventListener('keydown', keydown, true)
+      if (composing) end()
+    }
+  }
   function flushText() {
     const editing = editingRef.current
     if (!editing) return
     editingRef.current = null
     updateTextGeometry(editing.id, editing.target)
     commitText(editing.id, editing.target.text ?? '')
+    detachTextInput()
     if (editing.target.isEditing) editing.target.exitEditing()
   }
 
@@ -684,9 +728,12 @@ export function GraphicEditor({
     const width = wrap.clientWidth
     if (!width) return
     containerWidthRef.current = width
-    const scale = (width / propsRef.current.width) * zoomRef.current
-    canvas.setDimensions({ width: propsRef.current.width * scale, height: propsRef.current.height * scale })
-    canvas.setZoom(scale)
+    const viewport = graphicViewport(propsRef.current.width, propsRef.current.height,
+      width, zoomRef.current, Math.max(window.devicePixelRatio || 1, canvas.getRetinaScaling()))
+    setViewportLimited(!viewport || viewport.limited)
+    if (!viewport) return
+    canvas.setDimensions({ width: viewport.width, height: viewport.height })
+    canvas.setZoom(viewport.scale)
     canvas.requestRenderAll()
   }
 
@@ -735,6 +782,8 @@ export function GraphicEditor({
         reportedSelectionRef.current = ids.join(',')
         reportedScopeRef.current = enteredRef.current
         if (JSON.stringify(ids) !== JSON.stringify(selectedRef.current)) onSelect(ids)
+        const mixedMessage = t('graphicMixedSelection')
+        setError((previous) => mixedScopes ? mixedMessage : previous === mixedMessage ? '' : previous)
       }
       canvas.on('selection:created', onSelection)
       canvas.on('selection:updated', onSelection)
@@ -743,6 +792,7 @@ export function GraphicEditor({
         reportedSelectionRef.current = ''
         reportedScopeRef.current = enteredRef.current
         if (selectedRef.current.length) onSelect([])
+        setError((previous) => previous === t('graphicMixedSelection') ? '' : previous)
       })
       canvas.on('object:modified', commitTransforms)
       canvas.on('mouse:up', (event) => {
@@ -767,7 +817,10 @@ export function GraphicEditor({
       canvas.on('text:editing:entered', (event) => {
         const target = event.target as Fabric.Textbox | undefined
         const leafId = (target?.get('data') as { graphicId?: string } | undefined)?.graphicId
-        if (target && leafId) editingRef.current = { id: leafId, target }
+        if (target && leafId) {
+          editingRef.current = { id: leafId, target }
+          attachTextInput(target)
+        }
       })
       canvas.on('text:changed', (event) => {
         const target = event.target as Fabric.Textbox | undefined
@@ -782,8 +835,10 @@ export function GraphicEditor({
         const leafId = (target?.get('data') as { graphicId?: string } | undefined)?.graphicId
         if (!target || !leafId || editingRef.current?.target !== target) return
         editingRef.current = null
+        detachTextInput()
         updateTextGeometry(leafId, target)
         commitText(leafId, target.text ?? '')
+        if (document.activeElement === document.body) wrapRef.current?.focus({ preventScroll: true })
       })
       canvas.on('path:created', (event) => {
         const path = event.path as Fabric.Path
@@ -813,6 +868,7 @@ export function GraphicEditor({
     })
     const observer = new ResizeObserver(() => fitCanvas())
     if (wrapRef.current) observer.observe(wrapRef.current)
+    window.addEventListener('resize', fitCanvas)
     // Leaving the stage (Apply/Save/Preview/Undo buttons, layer list, tool
     // switch) or losing window focus finishes a text edit before the click
     // or close handler reads the draft.
@@ -829,9 +885,11 @@ export function GraphicEditor({
       disposed = true
       disposedRef.current = true
       editingRef.current = null
+      detachTextInput()
       document.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('blur', onWindowBlur)
       observer.disconnect()
+      window.removeEventListener('resize', fitCanvas)
       rebuildSequence.current++
       void canvas?.dispose()
       canvasRef.current = null
@@ -1019,8 +1077,11 @@ export function GraphicEditor({
       // An external Undo/Redo or Inspector edit wins over the stale scene.
       // Do not flush the previous Fabric text back into the restored model.
       const target = editingRef.current.target
+      const hadFocus = target.hiddenTextarea === document.activeElement
       editingRef.current = null
+      detachTextInput()
       if (target.isEditing) target.exitEditing()
+      if (hadFocus) wrapRef.current?.focus({ preventScroll: true })
     }
     void rebuild().catch((e) => {
       if (!disposedRef.current) setError(String(e))
@@ -1089,7 +1150,8 @@ export function GraphicEditor({
   const selectedEntries = selectedIds
     .map((id) => findGraphic(props, id))
     .filter((e): e is NonNullable<typeof e> => !!e)
-  const canGroup = selectedEntries.length >= 2 && selectedEntries.every((e) => !e.parent)
+  const canGroup = selectedEntries.length >= 2 &&
+    selectedEntries.every((e) => (e.parent?.id ?? '') === entered)
   const canUngroup = selectedEntries.length === 1 && selectedEntries[0].object.shape.type === 'group'
 
   function duplicateSelected() {
@@ -1214,12 +1276,12 @@ export function GraphicEditor({
         selectedRef.current.join(',') !== startSelection
       )
         return
-      const scale = Math.min(1, 320 / image.naturalWidth, 320 / image.naturalHeight)
+      const size = graphicImageInitialSize(image.naturalWidth, image.naturalHeight)
       added = addObject(
         makeGraphicObject(
           {
             type: 'image',
-            props: { asset: key, width: image.naturalWidth * scale, height: image.naturalHeight * scale },
+            props: { asset: key, ...size },
           },
           translateMatrix(24, 24),
         ),
@@ -1249,9 +1311,10 @@ export function GraphicEditor({
       }}
       onCopy={(e) => {
         const target = e.target as Element
-        if (target.closest('input,textarea,select,[contenteditable=true]') || !selectedIds.length) return
+        if (target.closest('input,textarea,select,[contenteditable=true]')) return
         e.preventDefault()
         e.stopPropagation()
+        if (!selectedIds.length) return
         const marker = copySelected()
         if (marker) e.clipboardData.setData('text/plain', marker)
       }}
@@ -1276,20 +1339,22 @@ export function GraphicEditor({
       }}
       onKeyDown={(e) => {
         const target = e.target as Element
-        if (target.closest('input,textarea,select,[contenteditable=true]')) return
+        if (target.closest('input,textarea,select,[contenteditable=true]') ||
+            e.nativeEvent.isComposing || e.keyCode === 229) return
         const mod = e.ctrlKey || e.metaKey
         const key = e.key.toLowerCase()
-        if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.length) {
+        if (e.key === 'Delete' || e.key === 'Backspace') {
           e.preventDefault()
           e.stopPropagation()
-          deleteSelected()
-        } else if (mod && key === 'd' && selectedIds.length) {
+          if (selectedIds.length) deleteSelected()
+        } else if (mod && key === 'd') {
           e.preventDefault()
           e.stopPropagation()
-          duplicateSelected()
-        } else if (mod && key === 'c' && selectedIds.length) {
-          // Keep the default copy action so onCopy writes our marker to the
-          // system clipboard; only stop the editor copying the whole block.
+          if (selectedIds.length) duplicateSelected()
+        } else if (mod && key === 'c') {
+          // Keep the default copy action only for a graphic selection.
+          // An empty selection must not fall through to document copy.
+          if (!selectedIds.length) e.preventDefault()
           e.stopPropagation()
         } else if (e.key === 'Escape') {
           e.stopPropagation()
@@ -1414,7 +1479,7 @@ export function GraphicEditor({
         {(['left', 'center', 'right', 'top', 'middle', 'bottom'] as AlignMode[]).map((mode) => (
           <button
             key={mode}
-            disabled={selectedEntries.filter((e) => !e.parent).length < 2}
+            disabled={!canGroup}
             onClick={() => {
               const fabric = fabricRef.current
               const outcome: { value?: ReturnType<typeof alignGraphics> } = {}
@@ -1448,8 +1513,13 @@ export function GraphicEditor({
         )}
       </div>
       {error && <div role="alert">{error}</div>}
+      {viewportLimited && <div role="status" data-example-search-exclude>{t('graphicViewportLimited')}</div>}
       <div className="ex-block" data-component={blockId} style={contentStyle}>
-        <div className="ex-graphic-stage" ref={wrapRef}>
+        <div className="ex-graphic-stage" ref={wrapRef} tabIndex={0}
+          onPointerDownCapture={(event) => {
+            if (!editingRef.current && !(event.target as Element).closest('input,textarea,select,[contenteditable=true]'))
+              event.currentTarget.focus({ preventScroll: true })
+          }}>
           <canvas ref={canvasElRef} />
         </div>
       </div>

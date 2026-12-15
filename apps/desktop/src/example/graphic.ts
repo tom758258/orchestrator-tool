@@ -32,6 +32,26 @@ export type GraphicCanvasProps = {
   objects: GraphicObject[]
 }
 
+// Bound each physical backing-store edge to 4096 pixels (at most 64 MiB
+// of RGBA pixels per surface). This is a presentation budget, not a wire
+// dimension limit. Keep one uniform scene scale, even for thin canvases.
+export function graphicViewport(width: number, height: number, availableWidth: number, zoom: number, dpr: number) {
+  if (![width, height, availableWidth, zoom, dpr].every((n) => Number.isFinite(n) && n > 0)) return null
+  const maxEdge = Math.floor(4096 / Math.max(1, dpr))
+  if (maxEdge < 1) return null
+  const requested = availableWidth / width * zoom
+  const scale = Math.min(requested, maxEdge / width, maxEdge / height)
+  if (!Number.isFinite(scale) || scale <= 0) return null
+  return { width: Math.min(maxEdge, Math.max(1, Math.ceil(width * scale))),
+    height: Math.min(maxEdge, Math.max(1, Math.ceil(height * scale))), scale,
+    limited: scale < requested || width * scale < 1 || height * scale < 1 }
+}
+
+export function graphicImageInitialSize(width: number, height: number) {
+  const scale = Math.min(1, 320 / width, 320 / height)
+  return { width: Math.max(0.01, width * scale), height: Math.max(0.01, height * scale) }
+}
+
 export const identityMatrix = (): Matrix => [1, 0, 0, 1, 0, 0]
 export const translateMatrix = (x: number, y: number): Matrix => [1, 0, 0, 1, x, y]
 // multiply(m, n) applies n first, then m: result(p) = m(n(p)).
@@ -474,18 +494,27 @@ export function removeGraphics(props: GraphicCanvasProps, ids: string[]) {
   }
   remove(props.objects)
 }
-// Group top-level objects under an identity transform so world geometry is
-// unchanged. Returns the new group id, or undefined when not groupable.
+// Group/align operate on one sibling list, never silently discard objects
+// selected in another parent or operate on an expired selection.
+function selectedSiblings(props: GraphicCanvasProps, ids: string[]): GraphicEntry[] {
+  const requested = new Set(ids)
+  const entries = graphicEntries(props.objects).filter((entry) => requested.has(entry.object.id))
+  return entries.length === requested.size && entries.length >= 2 &&
+    entries.every((entry) => entry.parent === entries[0].parent) ? entries : []
+}
+
+// Group siblings under an identity local transform, preserving world geometry.
 export function groupGraphics(props: GraphicCanvasProps, ids: string[], groupId = newGraphicId()): string | undefined {
-  const selected = props.objects.filter((o) => ids.includes(o.id))
-  if (selected.length < 2 || graphicCount(props.objects) >= 1000) return undefined
-  // The new group adds one nesting level above the deepest selected group;
-  // the contract allows at most 20.
-  if (1 + graphicGroupDepth(selected) > 20) return undefined
-  const index = Math.min(...selected.map((o) => props.objects.indexOf(o)))
-  props.objects = props.objects.filter((o) => !ids.includes(o.id))
+  const entries = selectedSiblings(props, ids)
+  if (!entries.length || graphicCount(props.objects) >= 1000) return undefined
+  const selected = entries.map((entry) => entry.object)
+  if (entries[0].depth + 1 + graphicGroupDepth(selected) > 20) return undefined
+  const list = siblingList(props, entries[0].parent)
+  const index = Math.min(...selected.map((object) => list.indexOf(object)))
   const group = { ...makeGraphicObject({ type: 'group', props: { children: selected } }), id: groupId }
-  props.objects.splice(index, 0, group)
+  const remaining = list.filter((object) => !selected.includes(object))
+  remaining.splice(index, 0, group)
+  list.splice(0, list.length, ...remaining)
   return group.id
 }
 // Replace a group by its children, folding the group transform, opacity and
@@ -512,13 +541,13 @@ export function ungroupGraphic(props: GraphicCanvasProps, id: string): string[] 
   return children.map((c) => c.id)
 }
 export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
-// Align top-level objects by their world bounds. The target is computed
+// Align siblings by their world bounds. The target is computed
 // from every selected object, but locked objects never move; with fewer
 // than two movable objects nothing changes.
 export function alignGraphics(
   props: GraphicCanvasProps, ids: string[], mode: AlignMode, measureText?: MeasureGraphicText,
 ): 'changed' | 'unchanged' | 'rejected' {
-  const entries = graphicEntries(props.objects).filter((e) => !e.parent && ids.includes(e.object.id))
+  const entries = selectedSiblings(props, ids)
   if (entries.filter((entry) => !graphicNodeLocked(entry)).length < 2) return 'rejected'
   const boxes = entries.map((entry) => worldBounds(entry.object, entry.world, measureText))
   const target =
@@ -541,9 +570,12 @@ export function alignGraphics(
       mode === 'left' ? target - box.x : mode === 'right' ? target - (box.x + box.width) : mode === 'center' ? target - (box.x + box.width / 2) : 0
     const dy =
       mode === 'top' ? target - box.y : mode === 'bottom' ? target - (box.y + box.height) : mode === 'middle' ? target - (box.y + box.height / 2) : 0
-    const transform = multiplyMatrix(translateMatrix(dx, dy), entry.object.transform)
-    if (!isValidGraphicMatrix(transform)) return 'rejected'
-    if (dx !== 0 || dy !== 0) updates.push({ object: entry.object, transform })
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return 'rejected'
+    if (dx === 0 && dy === 0) continue
+    const transform = graphicScopeTransform(props, entry.parent?.id,
+      multiplyMatrix(translateMatrix(dx, dy), entry.world))
+    if (!transform) return 'rejected'
+    updates.push({ object: entry.object, transform })
   }
   // All-or-nothing: an invalid member cannot leave a partially aligned scene.
   for (const { object, transform } of updates) object.transform = transform

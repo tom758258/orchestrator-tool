@@ -101,8 +101,11 @@ vi.mock('fabric', () => {
       this.objects = []
       this.active = []
     }
-    setDimensions() {}
-    setZoom() {}
+    dimensions = { width: 0, height: 0 }
+    zoom = 1
+    setDimensions(dimensions: { width: number; height: number }) { this.dimensions = dimensions }
+    getRetinaScaling() { return 1 }
+    setZoom(zoom: number) { this.zoom = zoom }
     requestRenderAll() {}
     async dispose() {}
     getActiveObjects() {
@@ -400,6 +403,7 @@ test('copy and paste a graphic canvas keeps background and nested image assets w
 // transform commits can be driven without a real 2D canvas.
 
 type FakeSceneObject = {
+  hiddenTextarea?: HTMLTextAreaElement
   data?: { graphicId?: string }
   text?: string
   isEditing: boolean
@@ -412,6 +416,8 @@ type FakeSceneObject = {
   image?: HTMLImageElement
 }
 type FakeScene = {
+  dimensions: { width: number; height: number }
+  zoom: number
   objects: FakeSceneObject[]
   active: FakeSceneObject[]
   scenePoint: { x: number; y: number }
@@ -1034,4 +1040,113 @@ test('image replacement undo and redo refresh the selected canvas without changi
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
   await waitFor(() => expect(svg.querySelectorAll('image[href^="blob:"]')).toHaveLength(2))
+})
+
+test('graphic keyboard commands stay in the focused graphic area even with no selection', async () => {
+  await openGraphicEditor(snapshot())
+  const stage = graphicRoot().querySelector<HTMLElement>('.ex-graphic-stage')!
+  fireEvent.pointerDown(stage.querySelector('canvas')!)
+  expect(document.activeElement).toBe(stage)
+  for (const event of [{ key: 'Delete' }, { key: 'd', ctrlKey: true }, { key: 'c', ctrlKey: true }])
+    fireEvent.keyDown(document.activeElement!, event)
+  expect(layerCount()).toBe(2)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  fireEvent.paste(stage, {
+    clipboardData: {
+      getData: (type: string) => type === 'text/plain'
+        ? 'orchestrator-example-component:11111111-1111-1111-1111-111111111111' : '',
+      files: [], types: ['text/plain'],
+    },
+  })
+  expect(screen.getByRole('alert').textContent).toContain('outside the drawing area')
+  expect(layerCount()).toBe(2)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  fireEvent.pointerDown(stage.querySelector('canvas')!)
+  fireEvent.keyDown(document.activeElement!, { key: 'Delete' })
+  await waitFor(() => expect(layerCount()).toBe(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(layerCount()).toBe(2))
+  const grip = document.getElementById('edit-canvas-1')!.querySelector<HTMLButtonElement>('.ex-grip')!
+  grip.focus()
+  fireEvent.keyDown(grip, { key: 'Delete' })
+  await waitFor(() => expect(document.getElementById('edit-canvas-1')).toBeNull())
+})
+
+test('same-parent group tools operate inside an entered group and undo restores its children', async () => {
+  await openGraphicEditor(snapshotWith([{
+    ...rectObject('g-parent', 20, 30),
+    shape: { type: 'group', props: { children: [rectObject('g-a', 10, 20), rectObject('g-b', 180, 90)] } },
+  }, rectObject('g-outside', 300, 30)]))
+  fireEvent.doubleClick(within(layersPanel()).getByRole('button', { name: 'Group' }))
+  await waitFor(() => expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('g-parent'))
+  act(() => {
+    fakeCanvas().active = [sceneLeaf('g-a'), sceneLeaf('g-b'), sceneLeaf('g-outside')]
+    fakeCanvas().emit('selection:created')
+  })
+  expect(within(graphicRoot()).getByRole('alert').textContent).toContain('same group')
+  const align = within(graphicRoot()).getByRole<HTMLButtonElement>('button', { name: 'Align left' })
+  expect(align.disabled).toBe(false)
+  fireEvent.click(align)
+  const group = within(graphicRoot()).getAllByRole<HTMLButtonElement>('button', { name: 'Group' })[0]
+  expect(group.disabled).toBe(false)
+  fireEvent.click(group)
+  await waitFor(() => expect(layerCount()).toBe(5))
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(layerCount()).toBe(4))
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('g-parent')
+})
+
+test('Fabric native textarea shares history but does not undo during composition', async () => {
+  await openGraphicEditor(snapshot())
+  const input = document.createElement('textarea')
+  document.body.append(input)
+  try {
+    const leaf = sceneLeaf('g-text')
+    leaf.hiddenTextarea = input
+    input.focus()
+    act(() => fakeCanvas().emit('text:editing:entered', { target: leaf }))
+    leaf.text = 'Changed'
+    act(() => fakeCanvas().emit('text:changed', { target: leaf }))
+    fireEvent.compositionStart(input)
+    fireEvent.keyDown(input, { key: 'z', ctrlKey: true, isComposing: true })
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(false)
+    fireEvent.compositionEnd(input)
+    fireEvent.keyDown(input, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(sceneLeaf('g-text').text).toBe('Check wiring'))
+  } finally {
+    input.remove()
+  }
+})
+
+test('the drawing surface stays bounded on a legal narrow canvas without editing its model', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const block = draft.document.components[0]
+  if (block.content.type !== 'graphic-canvas') throw Error('fixture')
+  block.content.props.width = 10
+  block.content.props.height = 100000
+  initial.draft = { ...initial.draft!, document: JSON.stringify(draft.document) }
+  await openGraphicEditor(initial)
+  const stage = graphicRoot().querySelector<HTMLElement>('.ex-graphic-stage')!
+  Object.defineProperty(stage, 'clientWidth', { value: 600, configurable: true })
+  act(() => { window.dispatchEvent(new Event('resize')) })
+  const bounded = () => {
+    const { width, height } = fakeCanvas().dimensions
+    const dpr = Math.max(1, window.devicePixelRatio || 1)
+    expect(width).toBeGreaterThan(0)
+    expect(height).toBeGreaterThan(0)
+    expect(Math.ceil(width * dpr)).toBeLessThanOrEqual(4096)
+    expect(Math.ceil(height * dpr)).toBeLessThanOrEqual(4096)
+    expect(fakeCanvas().zoom).toBeGreaterThan(0)
+    expect(height + 1e-9).toBeGreaterThanOrEqual(100000 * fakeCanvas().zoom)
+  }
+  bounded()
+  fireEvent.click(within(graphicRoot()).getByRole('button', { name: 'Zoom in' }))
+  bounded()
+  expect(within(graphicRoot()).getByRole('status').textContent).toContain('limited')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  expect(svg.getAttribute('viewBox')).toBe('0 0 10 100000')
 })

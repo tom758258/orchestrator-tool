@@ -53,6 +53,7 @@ import {
   findGraphic,
   graphicAssets,
   graphicCount,
+  graphicImageInitialSize,
   graphicScopeTransform,
   makeGraphicObject,
   remapGraphicAssets,
@@ -444,6 +445,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     }
     requestFocus(n => n + 1)
   }
+  function setComposition(active: boolean) {
+    if (active && !composing.current)
+      setHistoryNow((h) => ({ ...h, group: undefined, time: undefined }))
+    composing.current = active
+  }
   function stepHistory(redo: boolean) {
     if (busyRef.current || preview || composing.current) return
     const next = travel(historyRef.current, redo)
@@ -555,14 +561,13 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       bitmap.close()
     } catch { /* Keep the default size; Core already accepted the image. */ }
     if (!pasteContextCurrent()) return
-    const scale = Math.min(1, 320 / width, 320 / height)
+    const size = graphicImageInitialSize(width, height)
     const object = makeGraphicObject(
       {
         type: 'image',
         props: {
           asset: key,
-          width: Math.max(0.01, width * scale),
-          height: Math.max(0.01, height * scale),
+          ...size,
         },
       },
       translateMatrix(24, 24),
@@ -917,6 +922,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     onSelect={(ids) => setGraphicSelection({ blockId: b.id, ids })}
                     clipboard={graphicClipboard}
                     onClipboardChange={setGraphicClipboard}
+                    onTextHistory={stepHistory}
+                    onTextComposition={setComposition}
                     onPickImage={(enteredId?: string) => pickGraphicFile(b.id, 'object', enteredId)}
                     onPickBackground={() => pickGraphicFile(b.id, 'background')}
                     onImportFile={(file, enteredId?: string) =>
@@ -951,13 +958,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       ref={editorRoot}
       tabIndex={-1}
       onClick={() => setMenu(undefined)}
-      onCompositionStart={() => {
-        if (!composing.current) setHistoryNow((h) => ({ ...h, group: undefined, time: undefined }))
-        composing.current = true
-      }}
-      onCompositionEnd={() => {
-        composing.current = false
-      }}
+      onCompositionStart={() => setComposition(true)}
+      onCompositionEnd={() => setComposition(false)}
       onBlurCapture={(e) => {
         if (composing.current || !(e.target instanceof Element)) return
         const field = e.target.closest('[data-example-history],[contenteditable=true]')
@@ -976,7 +978,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           stepHistory(e.shiftKey || key === 'y')
           return
         }
-        if (typing || resources || !componentTarget(e.target)) return
+        if (typing || resources || !componentTarget(e.target) ||
+            (e.target as Element).closest('[data-graphic-editor]')) return
         if (e.altKey && ['ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowLeft'].includes(e.key)) {
           e.preventDefault()
           command(
@@ -1022,6 +1025,12 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           e.preventDefault()
           e.stopPropagation()
           failClipboard(t('graphicCopyAgain'))
+          return
+        }
+        if (graphic && marker) {
+          e.preventDefault()
+          e.stopPropagation()
+          failClipboard(t('graphicPasteDocument'))
           return
         }
         if (graphic && file && !marker) {
