@@ -1,5 +1,6 @@
 import { useExamples } from './example/useExamples'
 import type { Locate } from './example/model'
+import { ChartDialogsContext } from './chartDialog'
 import ExampleCharts from './example/ExampleCharts'
 import { uiMessage, useMessage } from './i18n/useMessage'
 import { useI18n } from './i18n/I18nProvider'
@@ -274,9 +275,18 @@ function App() {
   const [streamOutputFolder, setStreamOutputFolder] = useState<string | null>(null)
   const [streamOutputFolderError, setStreamOutputFolderError] = useMessage()
   const [chartSaveCount, setChartSaveCount] = useState(0)
+  const chartSaveCountRef = useRef(0)
   const chartSaving = chartSaveCount > 0
   const handleChartSavingChange = useCallback((saving: boolean) => {
-    setChartSaveCount(count => count + (saving ? 1 : -1))
+    chartSaveCountRef.current += saving ? 1 : -1
+    setChartSaveCount(chartSaveCountRef.current)
+  }, [])
+  const [chartDialogOwner, setChartDialogOwner] = useState<string | null>(null)
+  const chartDialogRef = useRef<string | null>(null)
+  const releaseChartDialog = useCallback((owner: string) => {
+    if (chartDialogRef.current !== owner) return
+    chartDialogRef.current = null
+    setChartDialogOwner(null)
   }, [])
   const [choosingStreamOutputFolder, setChoosingStreamOutputFolder] = useState(false)
   const [exportAllPages, setExportAllPages] = useState(false)
@@ -780,20 +790,26 @@ function App() {
     clearRunFeedback()
   }, [clearValidation, clearRunFeedback])
 
-  function navigateExample(target: Locate) {
-    if (!workflowDraft) return
+  function navigateExample(target: Locate): boolean {
+    // Unlike a main-window button, a detached reader can send an event
+    // through an open modal or file picker. Keep the existing operation alive.
+    if (chartSaveCountRef.current > 0 ||
+        (chartDialogRef.current !== null && !(chartDialogRef.current === 'template' && target.kind === 'chart')) ||
+        templateIoStatus !== 'idle' || draftLoading) return false
+    if (!workflowDraft) return true
     if (target.kind === 'step') {
-      if (!allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.id === target.id)) return
+      if (!allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.id === target.id)) return true
       setActiveTab('workflow')
       revealSequencePath(workflowDraft.workflow.steps, target.id)
       setSelectedStepId(target.id)
     } else if (target.kind === 'tool') {
-      if (!workflowDraft.tool_instances.some(tool => tool.id === target.id)) return
+      if (!workflowDraft.tool_instances.some(tool => tool.id === target.id)) return true
       setDeferSetup(false)
       setActiveTab('setup')
     } else setActiveTab('output')
     setExampleLocation({ ...target, sequence: ++exampleLocationSequence.current })
     void getCurrentWindow().setFocus?.().catch(() => {})
+    return true
   }
   const locatedExampleStep = useRef<number | undefined>(undefined)
   useEffect(() => {
@@ -806,7 +822,8 @@ function App() {
     }
   }, [exampleLocation, activeTab, collapsedStepIds, collapsedBranches, finishExampleLocation])
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
-    () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null,
+    () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null ||
+      chartDialogRef.current !== null || chartSaveCountRef.current > 0,
     (draft, replace) => {
       if (replace) {
         installTemplate(draft, true)
@@ -815,6 +832,16 @@ function App() {
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
     }, navigateExample)
+  const chartDialogs = {
+    owner: chartDialogOwner,
+    claim: (owner: string) => {
+      if (chartDialogRef.current !== null || examples.isBusy()) return false
+      chartDialogRef.current = owner
+      setChartDialogOwner(owner)
+      return true
+    },
+    release: releaseChartDialog,
+  }
 
   useEffect(() => {
     if (examples.active) setChartPanels(ensureChartIds)
@@ -2234,7 +2261,7 @@ function App() {
               {t("app.saveTemplate")}</button>
           </div>
         </div>
-        {examples.buttons(workflowBusy || draftLoading)}
+        {examples.buttons(workflowBusy || draftLoading || chartDialogOwner !== null)}
         <div className="execution-mode-control" aria-label={t("app.desktopExecutionMode")}>
           <span>{t("app.executionMode")}</span>
           <div className="execution-mode-options" role="group" aria-label={t("app.executionMode")}>
@@ -2296,7 +2323,7 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'tools'}
           aria-controls="tools-panel"
-          disabled={chartSaving}
+          disabled={chartSaving || chartDialogOwner !== null}
           onClick={() => { setExampleLocation(null); setActiveTab('tools') }}
         >
           {t("app.tools")}</button>
@@ -2307,7 +2334,7 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'setup'}
           aria-controls="setup-panel"
-          disabled={chartSaving}
+          disabled={chartSaving || chartDialogOwner !== null}
           onClick={() => { setExampleLocation(null); setDeferSetup(false); setActiveTab('setup') }}
         >
           {t("app.setup")}</button>
@@ -2318,7 +2345,7 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'workflow'}
           aria-controls="workflow-panel"
-          disabled={chartSaving}
+          disabled={chartSaving || chartDialogOwner !== null}
           onClick={() => { setExampleLocation(null); setActiveTab('workflow') }}
         >
           {t("app.workflow")}</button>
@@ -2329,7 +2356,7 @@ function App() {
           role="tab"
           aria-selected={activeTab === 'output'}
           aria-controls="output-panel"
-          disabled={chartSaving}
+          disabled={chartSaving || chartDialogOwner !== null}
           onClick={() => { setExampleLocation(null); setActiveTab('output') }}
         >
           {t("app.output")}</button>
@@ -2975,6 +3002,7 @@ function App() {
         </section>
       )}
       {activeTab === 'output' && (
+        <ChartDialogsContext.Provider value={chartDialogs}>
         <section id="output-panel" role="tabpanel" aria-labelledby="output-tab">
           <div className="section-header">
             <h2>{t("app.output")}</h2>
@@ -3104,6 +3132,7 @@ function App() {
           )}
 
         </section>
+        </ChartDialogsContext.Provider>
       )}
       {simulationSamples.dialog}
     </main>

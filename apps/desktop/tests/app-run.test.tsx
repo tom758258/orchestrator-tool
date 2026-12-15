@@ -362,14 +362,32 @@ test('invalid Background Chart can be reassigned to a source in both Draft and L
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
 })
 
-test('overlapping chart PNG exports keep application actions busy until every export settles', async () => {
+test.each([false, true])('overlapping chart PNG exports keep application actions busy until every export settles (Example: %s)', async withExample => {
   state.currentDraft = backgroundDraft(1)
+  let exampleSnapshot: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
+  if (withExample) {
+    vi.stubGlobal('__TAURI_INTERNALS__', {})
+    vi.mocked(emitTo).mockResolvedValue(undefined)
+    const chart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
+    state.currentDraft.output_views = { charts: [{ ...chart, id: 'chart-a' }, { ...chart, id: 'chart-b' }] }
+  }
   const series = deferred<BackgroundChartSeries>()
   const original = vi.mocked(invoke).getMockImplementation()!
   const first = deferred<void>()
   const second = deferred<void>()
   const writes = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'save_chart_png')
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (withExample) {
+      if (command === 'example_snapshot') return exampleSnapshot
+      if (command === 'example_references' || command === 'example_window') return false
+      if (command === 'example_change') {
+        expect((args as { change: { action: string } }).change.action).toBe('open')
+        exampleSnapshot = { version: { session: 1, revision: 1 }, template: JSON.stringify(state.currentDraft), saved: true, warnings: [],
+          draft: { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' },
+            files: {}, document: JSON.stringify({ version: 1, identities: exampleIdentities(state.currentDraft), components: [] }) } }
+        return exampleSnapshot
+      }
+    }
     if (command === 'get_background_chart_series') return series.promise
     if (command === 'save_chart_png') {
       return (args as { destinationPath: string }).destinationPath === 'first.png' ? first.promise : second.promise
@@ -377,11 +395,32 @@ test('overlapping chart PNG exports keep application actions busy until every ex
     return original(command, args)
   })
   await mount()
+  if (withExample) {
+    vi.mocked(open).mockResolvedValue('demo.example')
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Load Example' })))
+    await screen.findByRole('button', { name: 'Edit Example' })
+  }
   fireEvent.click(runButton('Simulation'))
   await finish(23)
   tab('Output')
-  fireEvent.change(screen.getByRole('combobox', { name: 'Ground' }), { target: { value: 'background' } })
-  for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: '+ Add Chart' }))
+  if (!withExample) {
+    fireEvent.change(screen.getByRole('combobox', { name: 'Ground' }), { target: { value: 'background' } })
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole('button', { name: '+ Add Chart' }))
+  }
+  const stepId = exampleIdentities(state.currentDraft).find(identity => identity.kind === 'step')!.id
+  const toolId = exampleIdentities(state.currentDraft).find(identity => identity.kind === 'tool')!.id
+  const locate = async (kind: 'step' | 'tool' | 'chart', id: string) => {
+    await act(async () => exampleEvents.get('example-locate')!({ payload: { version: exampleSnapshot.version, target: { kind, id } } }))
+  }
+  const expectLocateBlocked = async () => {
+    if (!withExample) return
+    await locate('step', stepId)
+    await locate('tool', toolId)
+    await locate('chart', 'chart-a')
+    expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  }
   const chart = (n: number) => within(screen.getByRole('region', { name: `Chart ${n}` }))
   const exportButton = (n: number) => chart(n).getByRole<HTMLButtonElement>('button', { name: 'Export PNG' })
   for (const n of [1, 2]) await chart(n).findByRole('img', { name: 'line chart' })
@@ -396,8 +435,14 @@ test('overlapping chart PNG exports keep application actions busy until every ex
   await waitFor(() => {
     for (const n of [1, 2]) expect(exportButton(n).disabled).toBe(false)
   })
-  vi.mocked(save).mockResolvedValueOnce('first.png').mockResolvedValueOnce('second.png')
-  for (const n of [1, 2]) fireEvent.click(exportButton(n))
+  const firstPicker = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(firstPicker.promise).mockResolvedValueOnce('second.png')
+  fireEvent.click(exportButton(1))
+  await expectLocateBlocked()
+  expect(chart(1).getByRole('img', { name: 'line chart' })).toBeTruthy()
+  await act(async () => firstPicker.resolve('first.png'))
+  await waitFor(() => expect(writes()).toHaveLength(1))
+  fireEvent.click(exportButton(2))
   await waitFor(() => expect(writes()).toHaveLength(2))
   expect(writes().map(([, args]) => (args as { destinationPath: string }).destinationPath)).toEqual(['first.png', 'second.png'])
   const expectBusy = (busy: boolean) => {
@@ -406,9 +451,11 @@ test('overlapping chart PNG exports keep application actions busy until every ex
     expect((screen.getByRole('tab', { name: 'Workflow' }) as HTMLButtonElement).disabled).toBe(busy)
   }
   expectBusy(true)
+  await expectLocateBlocked()
   await act(async () => first.resolve())
   await chart(1).findByText('Chart image saved successfully.')
   expectBusy(true)
+  await expectLocateBlocked()
   expect(exportButton(2).disabled).toBe(true)
   await act(async () => second.reject(new Error('Disk full')))
   await chart(2).findByText(/Could not save chart image: .*Disk full/)
@@ -417,10 +464,15 @@ test('overlapping chart PNG exports keep application actions busy until every ex
   vi.mocked(save).mockReturnValueOnce(cancelled.promise)
   fireEvent.click(exportButton(2))
   expectBusy(true)
+  await expectLocateBlocked()
   await act(async () => cancelled.resolve(null))
   expectBusy(false)
   expect(save).toHaveBeenCalledTimes(3)
   expect(writes()).toHaveLength(2)
+  if (withExample) {
+    await locate('step', stepId)
+    expect(screen.getByRole('tab', { name: 'Workflow' }).getAttribute('aria-selected')).toBe('true')
+  }
 })
 
 test('Simulation sample warning supports cancellation, per-instance overrides and fresh defaults', async () => {
@@ -1809,8 +1861,8 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   const title = () => dialog().getByLabelText<HTMLInputElement>('Chart title')
   const apply = () => fireEvent.click(dialog().getByRole('button', { name: 'Apply' }))
   const cancel = () => fireEvent.click(dialog().getByRole('button', { name: 'Cancel' }))
-  const locate = async (id: string, version = { session, revision }) => {
-    await act(async () => exampleEvents.get('example-locate')!({ payload: { version, target: { kind: 'chart', id } } }))
+  const locate = async (id: string, version = { session, revision }, kind: 'step' | 'tool' | 'chart' = 'chart') => {
+    await act(async () => exampleEvents.get('example-locate')!({ payload: { version, target: { kind, id } } }))
   }
 
   fireEvent.click(settings().getByRole('button', { name: '+ Add Chart' }))
@@ -1832,6 +1884,11 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   await locate('chart-a')
   fireEvent.change(type(), { target: { value: 'combo' } })
   fireEvent.change(title(), { target: { value: 'Edited A' } })
+  const step = exampleIdentities(loaded).find(identity => identity.kind === 'step')!
+  await locate(step.id, { session, revision }, 'step')
+  expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+  expect(title().value).toBe('Edited A')
+  expect(screen.getByText('Wait for the current operation to finish.')).toBeTruthy()
   await locate('chart-b')
   expect(title().value).toBe('Edited A')
   apply()
@@ -1847,10 +1904,21 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   cancel()
   expect(title().value).toBe('Chart B')
   cancel()
-  tab('Workflow')
+  await locate(step.id, { session, revision }, 'step')
+  expect(screen.getByRole('tab', { name: 'Workflow' }).getAttribute('aria-selected')).toBe('true')
   tab('Output')
   expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
   expect(runCalls()).toHaveLength(0)
+  // A cross-window Locate must also respect an in-flight Example transaction.
+  const destination = deferred<string | null>()
+  vi.mocked(save).mockReturnValueOnce(destination.promise)
+  fireEvent.click(screen.getByRole('button', { name: 'Save Example' }))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(true))
+  await locate(step.id, { session, revision }, 'step')
+  await locate('chart-a')
+  expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  await act(async () => destination.resolve(null))
   await click('Save Example')
   const charts = (JSON.parse(template) as WorkflowDraft).output_views!.charts
   expect(charts[0]).toMatchObject({ id: 'chart-a', title: 'Edited A', type: 'combo', outputs: ['Voltage', 'Current'] })
@@ -1929,6 +1997,18 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   tab('Workflow')
   fireEvent.click(runButton('Simulation'))
   await waitFor(() => expect(runCalls()).toHaveLength(1))
+  const identities = exampleIdentities(loaded)
+  const stepId = identities.find(identity => identity.kind === 'step')!.id
+  const toolId = identities.find(identity => identity.kind === 'tool')!.id
+  const locate = async (kind: 'step' | 'tool' | 'chart', id: string) => {
+    await act(async () => exampleEvents.get('example-locate')!({ payload: { version: current.version, target: { kind, id } } }))
+  }
+  await locate('chart', 'chart-a')
+  expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  await locate('step', stepId)
+  expect(screen.getByRole('tab', { name: 'Workflow' }).getAttribute('aria-selected')).toBe('true')
+  expect(runCalls()).toHaveLength(1)
   await finish(86)
   tab('Output')
   const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
@@ -1939,8 +2019,50 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
     return within(screen.getByRole('dialog', { name: 'Source settings' }))
   }
   const setSource = (id: string) => fireEvent.change(definition().getByLabelText('Source'), { target: { value: id } })
+  const remainsOnOutput = () => expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+  const chartDialog = () => within(screen.getByRole('dialog', { name: 'Chart Settings' }))
+  const chartTitle = () => chartDialog().getByLabelText<HTMLInputElement>('Chart title')
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-2' }))
+  // The original Last Run settings and Template settings edit the same panel.
+  fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
+  fireEvent.change(chartTitle(), { target: { value: 'Unapplied capture title' } })
+  await locate('step', stepId)
+  await locate('tool', toolId)
+  await locate('chart', 'chart-a')
+  remainsOnOutput()
+  expect(screen.getAllByRole('dialog', { name: 'Chart Settings' })).toHaveLength(1)
+  expect(chartTitle().value).toBe('Unapplied capture title')
+  fireEvent.click(chartDialog().getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
+  fireEvent.change(chartTitle(), { target: { value: 'Applied Last Run title' } })
+  await locate('chart', 'chart-a')
+  fireEvent.click(chartDialog().getByRole('button', { name: 'Apply' }))
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  await locate('chart', 'chart-a')
+  expect(chartTitle().value).toBe('Applied Last Run title')
+  fireEvent.change(chartTitle(), { target: { value: 'Capture chart' } })
+  await locate('step', stepId)
+  await locate('tool', toolId)
+  const changesBefore = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_change').length
+  await act(async () => exampleEvents.get('example-submit')!({ payload: {
+    request: 'chart-settings-busy', version: current.version, action: 'apply', draft: current.draft,
+  } }))
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_change')).toHaveLength(changesBefore)
+  remainsOnOutput()
+  expect(chartTitle().value).toBe('Capture chart')
+  fireEvent.click(chartDialog().getByRole('button', { name: 'Apply' }))
+  await locate('tool', toolId)
+  expect(screen.getByRole('tab', { name: 'Setup' }).getAttribute('aria-selected')).toBe('true')
+  await locate('step', stepId)
+  expect(screen.getByRole('tab', { name: 'Workflow' }).getAttribute('aria-selected')).toBe('true')
+  tab('Output')
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-2' }))
   let dialog = sourceDialog()
+  await locate('tool', toolId)
+  await locate('chart', 'chart-a')
+  remainsOnOutput()
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  expect(screen.getByRole('dialog', { name: 'Source settings' })).toBeTruthy()
   fireEvent.change(dialog.getByLabelText('Capture Dataset'), { target: { value: 'a-1' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-1' }))

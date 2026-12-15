@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { EChartsType } from 'echarts/core'
 import ChartPlot from './ChartPlot'
 import ChartPanelView from './ChartPanelView'
+import { useChartDialog } from './chartDialog'
 import { createPageChartData } from './chartData'
 import { backgroundAxisTitle, chartSupportsZoom, type ChartPanel } from './chartPanels'
 import type { BackgroundConfig } from './workflow'
@@ -54,7 +55,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
   const [range, setRange] = useState<{ min: number; max: number } | null>(null)
   const [series, setSeries] = useState<BackgroundChartSeries | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [sourceSettingsOpen, setSourceSettingsOpen] = useState(false)
+  const sourceSettings = useChartDialog(`source:${panel.id}`)
   const [previousSource, setPreviousSource] = useState(source)
   // Both the Template settings and Last Run controls can change this source.
   // Adjust before committing the render so the query effect never sees a
@@ -117,8 +118,8 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
   return <ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange} charts={charts.current}
     numericNames={['value']} running={running} hasRows={(series?.total_count ?? 0) > 0}
     rawLimit={series?.raw_limit} canExport={!waiting && !error && !!series?.returned_count && !series.raw_limit_exceeded}
-    onSavingChange={onSavingChange} onSourceSettings={() => setSourceSettingsOpen(true)}>
-    {sourceSettingsOpen && <SourceSettingsDialog onClose={() => setSourceSettingsOpen(false)}>
+    onSavingChange={onSavingChange} onSourceSettings={sourceSettings.open}>
+    {sourceSettings.active && <SourceSettingsDialog onClose={sourceSettings.close}>
     <div className="result-chart-source-info source-settings-source">
       <strong>{t("backgroundChartPanel.dataSource")}</strong>
       <span className="result-chart-source-badge result-chart-source-background">{t("backgroundChartPanel.background")}</span>

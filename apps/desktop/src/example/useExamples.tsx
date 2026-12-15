@@ -33,7 +33,7 @@ export function useExamples(
   running: boolean,
   blocked: () => boolean,
   install: (draft: WorkflowDraft, replace: boolean) => void,
-  navigate: (target: Locate) => void,
+  navigate: (target: Locate) => boolean,
 ) {
   const t = useText()
   const [state, set] = useState(empty)
@@ -112,7 +112,9 @@ export function useExamples(
     if (!snapshot.current.draft || !same(version, snapshot.current.version)) return
     const id = target.kind === 'chart' ? (includeCharts ? charts.find(chart => chart.persistentId === target.id)?.persistentId : undefined)
       : identityRef.current.find(identity => identity.id === target.id && identity.kind === target.kind)?.target
-    if (id) navigate({ kind: target.kind, id })
+    if (!id) return
+    if (lock.current || !navigate({ kind: target.kind, id })) show(t('busy'))
+    else if (error === t('busy')) show('')
   }
   function followStep(id: string | null) {
     const identity = id && identityForStep(id)
