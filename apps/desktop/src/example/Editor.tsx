@@ -638,7 +638,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       // An empty WebView event is not proof of either a component or an image.
       // Check the exact current OS marker before considering the PNG fallback.
       if (probeMarker && source && await clipboardMatches(source.request)) {
-        if (allowComponent && pasteContextCurrent()) await pasteCopied(source, target)
+        if (!pasteContextCurrent()) return
+        if (graphic) failClipboard(t('graphicPasteDocument'))
+        else if (allowComponent) await pasteCopied(source, target)
         return
       }
       if (!pasteContextCurrent()) return

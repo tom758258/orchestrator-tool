@@ -114,6 +114,7 @@ export function GraphicEditor({
   const [error, setError] = useState('')
   const [viewportLimited, setViewportLimited] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
+  const surfaceRef = useRef<HTMLDivElement>(null)
   const canvasElRef = useRef<HTMLCanvasElement>(null)
   const fabricRef = useRef<typeof Fabric | null>(null)
   const canvasRef = useRef<Fabric.Canvas | null>(null)
@@ -734,6 +735,17 @@ export function GraphicEditor({
     if (!viewport) return
     canvas.setDimensions({ width: viewport.width, height: viewport.height })
     canvas.setZoom(viewport.scale)
+    // Fabric needs whole CSS pixels. Clip the rounded surface (including
+    // its upper interaction layer) to the fixed logical canvas instead of
+    // exposing extra content at the right or bottom edge.
+    const surface = surfaceRef.current
+    if (surface) {
+      const right = Math.max(0, viewport.width - propsRef.current.width * viewport.scale)
+      const bottom = Math.max(0, viewport.height - propsRef.current.height * viewport.scale)
+      surface.style.width = viewport.width + 'px'
+      surface.style.height = viewport.height + 'px'
+      surface.style.clipPath = right || bottom ? `inset(0 ${right}px ${bottom}px 0)` : ''
+    }
     canvas.requestRenderAll()
   }
 
@@ -1520,7 +1532,7 @@ export function GraphicEditor({
             if (!editingRef.current && !(event.target as Element).closest('input,textarea,select,[contenteditable=true]'))
               event.currentTarget.focus({ preventScroll: true })
           }}>
-          <canvas ref={canvasElRef} />
+          <div ref={surfaceRef}><canvas ref={canvasElRef} /></div>
         </div>
       </div>
       <div className="ex-graphic-layers" data-example-search-exclude>

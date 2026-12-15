@@ -236,6 +236,11 @@ export function sampleFreehand(commands: unknown[][]): Point[] {
       current = end
     }
   }
+  // Distance filtering may discard the final short segment. Preserve the
+  // actual endpoint before applying the existing point-count limit.
+  const last = points.at(-1)
+  if (current && last && (current.x !== last.x || current.y !== last.y))
+    points.push(current)
   const limit = 10_000
   if (points.length <= limit) return points
   // Evenly sample exactly the permitted number, including both endpoints.

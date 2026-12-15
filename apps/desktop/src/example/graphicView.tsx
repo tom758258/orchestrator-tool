@@ -299,14 +299,22 @@ export function GraphicView({
     <svg
       className="ex-graphic-view"
       viewBox={`0 0 ${props.width} ${props.height}`}
-      style={{ aspectRatio: `${props.width} / ${props.height}` }}
+      // Keep tall legal canvases from expanding the document by millions of
+      // CSS pixels. The extra 2px accounts for the existing border-box border.
+      // This is presentation only; the viewBox is unchanged.
+      style={{ aspectRatio: `${props.width} / ${props.height}`,
+        maxWidth: Math.max(1, 4096 * props.width / props.height) + 2 }}
       role="img"
       aria-label={label}
     >
-      <Background props={props} draft={draft} version={version} />
-      {props.objects.map((object) => (
-        <ShapeView key={object.id} object={object} draft={draft} version={version} />
-      ))}
+      {/* The outer viewport may be rounded or letterboxed at extreme
+          ratios; clip the scene to its logical bounds in either case. */}
+      <svg width={props.width} height={props.height} overflow="hidden">
+        <Background props={props} draft={draft} version={version} />
+        {props.objects.map((object) => (
+          <ShapeView key={object.id} object={object} draft={draft} version={version} />
+        ))}
+      </svg>
     </svg>
   )
 }

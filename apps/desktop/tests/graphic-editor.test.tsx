@@ -602,8 +602,8 @@ test('switching from a nested group to a root layer resets drawing and selection
   expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('')
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
-  expect(Array.from(svg.children).some((child) =>
-    child.tagName.toLowerCase() === 'rect' && child.getAttribute('width') === '100000')).toBe(true)
+  expect(Array.from(svg.querySelectorAll('rect')).some((rect) =>
+    rect.getAttribute('width') === '100000' && !rect.closest('g'))).toBe(true)
 })
 
 test('duplicate and paste refuse to exceed the object limit', async () => {
@@ -1043,7 +1043,20 @@ test('image replacement undo and redo refresh the selected canvas without changi
 })
 
 test('graphic keyboard commands stay in the focused graphic area even with no selection', async () => {
-  await openGraphicEditor(snapshot())
+  let marker = ''
+  await openGraphicEditor(snapshot(), (command, args) => {
+    if (command === 'example_clipboard_marker') {
+      const { request, write } = args as { request: string; write: boolean }
+      if (write) marker = request
+      return marker === request
+    }
+    return undefined
+  })
+  const copyGrip = document.getElementById('edit-canvas-1')!.querySelector<HTMLButtonElement>('.ex-grip')!
+  copyGrip.focus()
+  await act(async () => { fireEvent.keyDown(copyGrip, { key: 'c', ctrlKey: true }) })
+  expect(marker).not.toBe('')
+  const componentCount = screen.getAllByRole('button', { name: /Graphic canvas/ }).length
   const stage = graphicRoot().querySelector<HTMLElement>('.ex-graphic-stage')!
   fireEvent.pointerDown(stage.querySelector('canvas')!)
   expect(document.activeElement).toBe(stage)
@@ -1051,10 +1064,23 @@ test('graphic keyboard commands stay in the focused graphic area even with no se
     fireEvent.keyDown(document.activeElement!, event)
   expect(layerCount()).toBe(2)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  // The native empty-event fallback must reject the document marker,
+  // not insert a component or create a history entry.
+  await act(async () => {
+    fireEvent.paste(stage, {
+      clipboardData: { getData: () => '', files: [], types: [] },
+    })
+  })
+  expect(vi.mocked(invoke)).toHaveBeenCalledWith('example_clipboard_marker',
+    expect.objectContaining({ request: marker, write: false }))
+  expect(screen.getByRole('alert').textContent).toContain('outside the drawing area')
+  expect(screen.getAllByRole('button', { name: /Graphic canvas/ })).toHaveLength(componentCount)
+  expect(layerCount()).toBe(2)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
   fireEvent.paste(stage, {
     clipboardData: {
       getData: (type: string) => type === 'text/plain'
-        ? 'orchestrator-example-component:11111111-1111-1111-1111-111111111111' : '',
+        ? 'orchestrator-example-component:' + marker : '',
       files: [], types: ['text/plain'],
     },
   })

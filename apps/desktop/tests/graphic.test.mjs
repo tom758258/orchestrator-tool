@@ -335,12 +335,20 @@ test('scope conversion rejects missing groups and out-of-range local transforms'
 })
 
 test('freehand sampling preserves both endpoints without exceeding the contract', () => {
+  assert.deepEqual(sampleFreehand([['M', 0, 0], ['L', 0.1, 0]]), [{ x: 0, y: 0 }, { x: 0.1, y: 0 }])
+  const curved = sampleFreehand([['M', 0, 0], ['Q', 5, 3, 10, 0], ['C', 11, 1, 12, 1, 13, 0], ['L', 13.1, 0]])
+  assert.deepEqual(curved.at(-1), { x: 13.1, y: 0 })
+  assert.ok(curved.some((point) => point.y > 0))
   for (const length of [2, 10_000, 10_001, 20_000]) {
     const commands = Array.from({ length }, (_, i) => [i ? 'L' : 'M', i, 0])
     const points = sampleFreehand(commands)
     assert.equal(points.length, Math.min(length, 10_000))
     assert.deepEqual(points[0], { x: 0, y: 0 })
     assert.deepEqual(points.at(-1), { x: length - 1, y: 0 })
+    const withShortEnd = sampleFreehand([...commands, ['L', length - 0.9, 0]])
+    assert.equal(withShortEnd.length, Math.min(length + 1, 10_000))
+    assert.deepEqual(withShortEnd[0], { x: 0, y: 0 })
+    assert.deepEqual(withShortEnd.at(-1), { x: length - 0.9, y: 0 })
   }
 })
 
