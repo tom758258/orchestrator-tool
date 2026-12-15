@@ -60,6 +60,16 @@ export function useAssetUrl(token: number | undefined, version: Version, key: st
   return { url, error }
 }
 
+function GraphicImageError({ asset, x, y, height }: { asset: string; x: number; y: number; height: number }) {
+  const t = useText()
+  const size = Math.min(16, height)
+  return (
+    <text role="alert" data-example-search-exclude x={x} y={y + size} fontSize={size} fill="#b91c1c">
+      {t('graphicImageRenderError')}: {asset}
+    </text>
+  )
+}
+
 function GraphicImage({
   asset,
   draft,
@@ -78,16 +88,21 @@ function GraphicImage({
   height: number
 }) {
   const file = draft.files[asset]
-  const { url } = useAssetUrl(file?.token, version, asset)
+  const { url, error } = useAssetUrl(file?.token, version, asset)
+  const [failedUrl, setFailedUrl] = useState('')
+  if (!file || error || (url && failedUrl === url))
+    return <GraphicImageError asset={asset} x={x} y={y} height={height} />
   if (!url) return null
-  return <image href={url} x={x} y={y} width={width} height={height} preserveAspectRatio="none" />
+  return <image href={url} x={x} y={y} width={width} height={height} preserveAspectRatio="none"
+    onError={() => setFailedUrl(url)} />
 }
 
 function Background({ props, draft, version }: { props: GraphicCanvasProps; draft: Draft; version: Version }) {
   const background = props.background
   const file = background ? draft.files[background.asset] : undefined
-  const { url } = useAssetUrl(file?.token, version, background?.asset)
+  const { url, error } = useAssetUrl(file?.token, version, background?.asset)
   const [natural, setNatural] = useState<{ width: number; height: number }>()
+  const [failedUrl, setFailedUrl] = useState('')
   useEffect(() => {
     setNatural(undefined)
     if (!url) return
@@ -96,16 +111,24 @@ function Background({ props, draft, version }: { props: GraphicCanvasProps; draf
     image.onload = () => {
       if (!closed) setNatural({ width: image.naturalWidth, height: image.naturalHeight })
     }
+    image.onerror = () => {
+      if (!closed) setFailedUrl(url)
+    }
     image.src = url
     return () => {
       closed = true
       image.onload = null
+      image.onerror = null
     }
   }, [url])
-  if (!background || !url) return null
+  if (!background) return null
+  if (!file || error || (url && failedUrl === url))
+    return <GraphicImageError asset={background.asset} x={0} y={0} height={props.height} />
+  if (!url) return null
   const rect = backgroundRect(props.width, props.height, natural?.width ?? 0, natural?.height ?? 0, background.fit)
   return (
-    <image href={url} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none" />
+    <image href={url} x={rect.x} y={rect.y} width={rect.width} height={rect.height} preserveAspectRatio="none"
+      onError={() => setFailedUrl(url)} />
   )
 }
 

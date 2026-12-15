@@ -253,6 +253,34 @@ test('viewer renders graphic shapes and preserves the original text in read-only
   expect(svg.querySelector('script')).toBeNull()
 })
 
+test('editor and preview apply the same graphic block layout without changing the viewBox', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const block = draft.document.components[0]
+  block.common = { width: 420, height: 240, alignment: 'center', background: '#ffeeaa',
+    padding: { top: 5, right: 6, bottom: 7, left: 8 },
+    margin: { top: 2, right: 3, bottom: 4, left: 5 }, border: { width: 2, radius: 6, color: '#123456' } }
+  draft.document.components = [{
+    id: 'layout-panel',
+    content: { type: 'panel', props: { title: 'Diagram panel', children: [block] } },
+  }]
+  initial.draft = { ...initial.draft!, document: JSON.stringify(draft.document) }
+  await openGraphicEditor(initial)
+  const editing = graphicRoot().querySelector<HTMLElement>('[data-component="canvas-1"]')!
+  expect(editing.style.width).toBe('420px')
+  expect(editing.style.minHeight).toBe('240px')
+  expect(editing.style.paddingLeft).toBe('8px')
+  expect(editing.style.marginLeft).toBe('5px')
+  expect(editing.style.borderRadius).toBe('6px')
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  const reading = svg.closest<HTMLElement>('[data-component="canvas-1"]')!
+  for (const property of ['width', 'min-height', 'justify-self', 'align-self', 'padding', 'margin',
+    'background-color', 'border', 'border-radius'])
+    expect(reading.style.getPropertyValue(property)).toBe(editing.style.getPropertyValue(property))
+  expect(svg.getAttribute('viewBox')).toBe('0 0 800 600')
+})
+
 test('editor opens the graphic tools and layers, edits object properties and undoes as one history', async () => {
   const initial = snapshot()
   const applied = snapshot()
@@ -522,6 +550,56 @@ test('drawing inside a transformed group stores group-local coordinates and clam
   expect([...svg.querySelectorAll('rect')].map((r) => r.getAttribute('width'))).toContain('1')
 })
 
+test('switching from a nested group to a root layer resets drawing and selection scope', async () => {
+  const inner = {
+    ...rectObject('g-inner', 20, 30),
+    shape: { type: 'group', props: { children: [rectObject('g-child', 0, 0)] } },
+  }
+  const outer = {
+    ...rectObject('g-outer', 200, 100),
+    shape: { type: 'group', props: { children: [inner] } },
+  }
+  const root = {
+    ...rectObject('g-root', 10, 10),
+    shape: { type: 'ellipse', props: { width: 100, height: 80, paint: { fill: '#93c5fd' } } },
+  }
+  await openGraphicEditor(snapshotWith([outer, root]))
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('g-inner')
+  const groups = within(layersPanel()).getAllByRole('button', { name: 'Group' })
+  fireEvent.click(groups.at(-1)!)
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('')
+  await waitFor(() => expect(fakeCanvas().active[0]?.data?.graphicId).toBe('g-child'))
+  fireEvent.click(groups[0])
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('g-outer')
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('g-inner')
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Ellipse' }))
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('')
+  await waitFor(() => expect(fakeCanvas().active[0]?.data?.graphicId).toBe('g-root'))
+  const canvas = fakeCanvas()
+  const draw = (x: number) => {
+    fireEvent.click(screen.getAllByRole('button', { name: 'Rectangle' })[0])
+    canvas.scenePoint = { x: 0, y: 0 }
+    act(() => canvas.emit('mouse:down', { e: {} }))
+    canvas.scenePoint = { x, y: 10 }
+    act(() => canvas.emit('mouse:up', { e: {} }))
+  }
+  const count = layerCount()
+  draw(100001)
+  expect(layerCount()).toBe(count)
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  draw(100000)
+  await waitFor(() => expect(layerCount()).toBe(count + 1))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(graphicRoot().getAttribute('data-graphic-scope')).toBe('')
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  expect(Array.from(svg.children).some((child) =>
+    child.tagName.toLowerCase() === 'rect' && child.getAttribute('width') === '100000')).toBe(true)
+})
+
 test('duplicate and paste refuse to exceed the object limit', async () => {
   const objects = Array.from({ length: 1000 }, (_, i) => rectObject('g-' + i, i % 700, Math.floor(i / 700) * 90))
   await openGraphicEditor(snapshotWith(objects))
@@ -581,6 +659,27 @@ test('a locked ancestor blocks nudge; an unlocked rotated group follows scene di
   fireEvent.click(within(childLayer as HTMLElement).getByRole('button', { name: 'Lock' }))
   fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Group' }))
   expect(screen.getByLabelText<HTMLInputElement>('Position X').disabled).toBe(true)
+})
+
+test('nudging a mixed locked selection moves only the unlocked object and reports the skipped one', async () => {
+  await openGraphicEditor(snapshotWith([
+    rectObject('g-locked', 10, 20, { locked: true }),
+    rectObject('g-movable', 100, 20),
+  ]))
+  const canvas = fakeCanvas()
+  act(() => {
+    canvas.active = [sceneLeaf('g-locked'), sceneLeaf('g-movable')]
+    canvas.emit('selection:created')
+  })
+  fireEvent.keyDown(graphicRoot(), { key: 'ArrowRight' })
+  expect(screen.getByRole('alert')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Redo' }).disabled).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  expect(svg.querySelector('rect[transform="matrix(1 0 0 1 10 20)"]')).toBeTruthy()
+  expect(svg.querySelector('rect[transform="matrix(1 0 0 1 101 20)"]')).toBeTruthy()
 })
 
 test('text edits update the draft while typing and flush before Preview', async () => {
@@ -839,6 +938,44 @@ test('copied image tokens survive undo and a cleared redo branch before paste', 
   const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
   // A valid asset mapping produces a controlled image URL in the reader.
   await waitFor(() => expect(svg.querySelector('image[href^="blob:"]')).toBeTruthy())
+})
+
+test('graphic viewer reports unavailable background and nested images without hiding other shapes', async () => {
+  const background = 'assets/background.png'
+  const picture = 'assets/picture.png'
+  const initial = snapshotWith([rectObject('g-rect', 40, 30), {
+    ...rectObject('g-group', 0, 0),
+    shape: { type: 'group', props: { children: [{
+      ...rectObject('g-image', 20, 20),
+      shape: { type: 'image', props: { asset: picture, width: 100, height: 80 } },
+    }] } },
+  }], {
+    [background]: { token: 5, size: 10, binding: null },
+    [picture]: { token: 6, size: 10, binding: null },
+  })
+  const draft = unpack(initial.draft!)
+  const content = draft.document.components[0].content
+  if (content.type !== 'graphic-canvas') throw Error('fixture')
+  content.props.mode = 'annotation'
+  content.props.background = { asset: background, fit: 'contain', locked: true }
+  ;(URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => 'blob:graphic-image-test')
+  ;(URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_image') {
+      if ((args as { key: string }).key === background) throw Error('Preview unavailable')
+      return new Uint8Array([137, 80, 78, 71]).buffer
+    }
+  })
+  render(<Viewer view={{ version: initial.version, draft }} preview />)
+  const svg = screen.getByRole('img', { name: 'Graphic canvas' })
+  await waitFor(() => expect(svg.querySelector('image[href="blob:graphic-image-test"]')).toBeTruthy())
+  // The other failure is a decode error after successful IPC.
+  fireEvent.error(svg.querySelector('image[href="blob:graphic-image-test"]')!)
+  await waitFor(() => expect(svg.querySelectorAll('[role="alert"]')).toHaveLength(2))
+  expect(svg.textContent).toContain(background)
+  expect(svg.textContent).toContain(picture)
+  expect(svg.querySelector('rect[transform="matrix(1 0 0 1 40 30)"]')).toBeTruthy()
+  expect(svg.querySelectorAll('[role="alert"][data-example-search-exclude]')).toHaveLength(2)
 })
 
 test('image replacement undo and redo refresh the selected canvas without changing graphic props', async () => {

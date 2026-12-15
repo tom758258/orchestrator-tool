@@ -15,6 +15,7 @@ import {
   groupGraphics,
   invertMatrix,
   isValidGraphicMatrix,
+  isValidNewGraphicGeometry,
   localBounds,
   makeGraphicObject,
   multiplyMatrix,
@@ -155,6 +156,24 @@ test('graphic matrix validity enforces finiteness, range and determinant', () =>
   assert.equal(isValidGraphicMatrix([1e-12, 0, 0, 1, 0, 0]), false)
   assert.equal(isValidGraphicMatrix([1.1e-12, 0, 0, 1, 0, 0]), true)
   assert.equal(isValidGraphicMatrix([-2, 0, 0, 3, 0, 0]), true)
+})
+
+test('new graphic geometry accepts the Core coordinate boundary and rejects invalid coordinates', () => {
+  const stroke = { color: '#123456', width: 2 }
+  for (const type of ['line', 'arrow']) {
+    const shape = { type, props: { start: { x: -1_000_000, y: 0 }, end: { x: 1_000_000, y: 0 }, stroke, head_size: 16 } }
+    assert.equal(isValidNewGraphicGeometry(shape), true)
+    shape.props.end.x = 1_000_001
+    assert.equal(isValidNewGraphicGeometry(shape), false)
+    shape.props.end.x = NaN
+    assert.equal(isValidNewGraphicGeometry(shape), false)
+  }
+  const freehand = { type: 'freehand', props: { points: [{ x: 0, y: 0 }, { x: 0, y: -1_000_000 }], stroke } }
+  assert.equal(isValidNewGraphicGeometry(freehand), true)
+  freehand.props.points[1].y = -1_000_001
+  assert.equal(isValidNewGraphicGeometry(freehand), false)
+  freehand.props.points[1].y = Infinity
+  assert.equal(isValidNewGraphicGeometry(freehand), false)
 })
 
 test('text wrapping breaks English at spaces, CJK per character and long words by force', () => {

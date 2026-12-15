@@ -215,6 +215,23 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   }
   return <section className="ex-panel"><strong>{t(c.type)}</strong>{body}<p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p></section>
 }
+// The selected graphic editor and read-only blocks share document layout.
+export function blockCommonStyle(block: Block): CSSProperties {
+  const p = block.common
+  const border = p?.border
+  return {
+    width: p?.width,
+    minHeight: p?.height,
+    justifySelf: p?.alignment,
+    alignSelf: p?.alignment,
+    margin: edges(p?.margin),
+    padding: edges(p?.padding),
+    backgroundColor: p?.background,
+    border: border && border.width + 'px solid ' + border.color,
+    borderRadius: border?.radius,
+  }
+}
+
 export function BlockView({
   block,
   view,
@@ -237,8 +254,7 @@ export function BlockView({
   onBeforeImageLayout?: (id: string) => void
 }) {
   const c = block.content,
-    p = block.common,
-    border = p?.border
+    p = block.common
   const t = useText()
   const [error, setError] = useState('')
   function body() {
@@ -392,17 +408,7 @@ export function BlockView({
     <div
       data-component={block.id}
       className="ex-block"
-      style={{
-        width: p?.width,
-        minHeight: p?.height,
-        justifySelf: p?.alignment,
-        alignSelf: p?.alignment,
-        margin: edges(p?.margin),
-        padding: edges(p?.padding),
-        backgroundColor: p?.background,
-        border: border && border.width + 'px solid ' + border.color,
-        borderRadius: border?.radius,
-      }}
+      style={blockCommonStyle(block)}
     >
       {body()}
       {error && <div role="alert">{error}</div>}

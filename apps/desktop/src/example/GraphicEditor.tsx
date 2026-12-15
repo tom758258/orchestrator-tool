@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type * as Fabric from 'fabric'
 import { useText } from './bridge'
@@ -21,6 +21,7 @@ import {
   identityMatrix,
   invertMatrix,
   isValidGraphicMatrix,
+  isValidNewGraphicGeometry,
   localBounds,
   makeGraphicObject,
   multiplyMatrix,
@@ -70,6 +71,7 @@ function modelWorldMatrix(info: LeafInfo, fabric: Matrix): Matrix {
 export function GraphicEditor({
   blockId,
   props,
+  contentStyle,
   draft,
   version,
   change,
@@ -83,6 +85,7 @@ export function GraphicEditor({
 }: {
   blockId: string
   props: GraphicCanvasProps
+  contentStyle: CSSProperties
   draft: Draft
   version: Version
   change: Change
@@ -130,6 +133,7 @@ export function GraphicEditor({
   const rebuiltJsonRef = useRef('')
   const rebuiltAssetsRef = useRef('')
   const reportedSelectionRef = useRef('')
+  const reportedScopeRef = useRef('')
   const syncingRef = useRef(false)
   const disposedRef = useRef(false)
   const urlsRef = useRef(new Map<string, UrlEntry>())
@@ -241,6 +245,16 @@ export function GraphicEditor({
     return image
   }
 
+  function changeScope(id: string) {
+    enteredRef.current = id
+    setEntered(id)
+  }
+
+  function exitGroup() {
+    changeScope('')
+    onSelect([])
+  }
+
   function nodeForLeaf(leafId: string): string {
     const entry = findGraphic(propsRef.current, leafId)
     if (!entry) return leafId
@@ -264,6 +278,7 @@ export function GraphicEditor({
 
   function applySelection(canvas: Fabric.Canvas, fabric: typeof Fabric, ids: string[]) {
     reportedSelectionRef.current = ids.join(',')
+    reportedScopeRef.current = enteredRef.current
     if (toolRef.current !== 'select') return
     // Locked nodes stay selected in the model/Inspector but are never made
     // the Fabric active object, so neither a direct drag nor a multi-object
@@ -691,7 +706,7 @@ export function GraphicEditor({
       canvasRef.current = canvas
       const onSelection = () => {
         if (syncingRef.current) return
-        const ids = [
+        let ids = [
           ...new Set(
             canvas!
               .getActiveObjects()
@@ -700,13 +715,25 @@ export function GraphicEditor({
               .map((id) => nodeForLeaf(id)),
           ),
         ]
+        // A selection and its insertion scope must agree, including when
+        // clicking outside an entered group. A multi-selection stays within
+        // one parent, preferring the current scope if it is represented.
+        const scopeOf = (id: string) => findGraphic(propsRef.current, id)?.parent?.id ?? ''
+        const previousScope = enteredRef.current
+        const scope = ids.some((id) => scopeOf(id) === previousScope)
+          ? previousScope : ids.length ? scopeOf(ids[0]) : previousScope
+        if (scope !== previousScope) changeScope(scope)
+        const mixedScopes = ids.some((id) => scopeOf(id) !== scope)
+        ids = ids.filter((id) => scopeOf(id) === scope)
         // Expand a partially selected group to all of its (unlocked) leaves.
         const activeCount = canvas!.getActiveObjects().length
         const expected = ids
           .filter((id) => !nodeLocked(id))
           .reduce((sum, id) => sum + leavesOfNode(id).length, 0)
-        if (expected !== activeCount) applySelection(canvas!, fabric, ids)
+        if (mixedScopes || scope !== previousScope || expected !== activeCount)
+          applySelection(canvas!, fabric, ids)
         reportedSelectionRef.current = ids.join(',')
+        reportedScopeRef.current = enteredRef.current
         if (JSON.stringify(ids) !== JSON.stringify(selectedRef.current)) onSelect(ids)
       }
       canvas.on('selection:created', onSelection)
@@ -714,6 +741,7 @@ export function GraphicEditor({
       canvas.on('selection:cleared', () => {
         if (syncingRef.current) return
         reportedSelectionRef.current = ''
+        reportedScopeRef.current = enteredRef.current
         if (selectedRef.current.length) onSelect([])
       })
       canvas.on('object:modified', commitTransforms)
@@ -732,7 +760,7 @@ export function GraphicEditor({
         const next = entry.ancestors[index + 1]
         if (next && next.shape.type === 'group') {
           flushText()
-          setEntered(next.id)
+          changeScope(next.id)
           onSelect([nodeForLeafWith(leafId, next.id)])
         }
       })
@@ -760,12 +788,21 @@ export function GraphicEditor({
       canvas.on('path:created', (event) => {
         const path = event.path as Fabric.Path
         canvas!.remove(path)
-        const points = sampleFreehand(path.path as unknown[][])
-        if (points.length < 2) return
+        const commands = path.path as unknown[][]
+        if (commands.some((command) => command.some((value) => typeof value === 'number' && !Number.isFinite(value)))) {
+          setError(t('graphicGeometryRejected'))
+          canvas!.requestRenderAll()
+          return
+        }
+        const points = sampleFreehand(commands)
+        if (points.length < 2) {
+          canvas!.requestRenderAll()
+          return
+        }
         const { strokeColor: color, strokeWidth: width } = styleRef.current
-        addObject(
+        if (!addObject(
           makeGraphicObject({ type: 'freehand', props: { points, stroke: { color, width } } }),
-        )
+        )) canvas!.requestRenderAll()
       })
       setupDrawing(canvas, fabric)
       fitCanvas()
@@ -823,6 +860,10 @@ export function GraphicEditor({
   // The object's transform (and freehand points) are in world coordinates;
   // insertion converts them into the entered group's local coordinates.
   function addObject(object: GraphicObject): boolean {
+    if (!isValidNewGraphicGeometry(object.shape)) {
+      setError(t('graphicGeometryRejected'))
+      return false
+    }
     if (!canAddGraphicObjects(propsRef.current, [object])) {
       setError(t('graphicLimit'))
       return false
@@ -850,6 +891,10 @@ export function GraphicEditor({
       const currentTool = toolRef.current
       if (currentTool === 'select' || currentTool === 'freehand' || currentTool === 'image') return
       const point = canvas.getScenePoint(event.e)
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        setError(t('graphicGeometryRejected'))
+        return
+      }
       start = { x: point.x, y: point.y }
       const { strokeColor: color, fillColor: fill, strokeWidth: width } = styleRef.current
       preview =
@@ -867,6 +912,7 @@ export function GraphicEditor({
     canvas.on('mouse:move', (event) => {
       if (!start || !preview) return
       const point = canvas.getScenePoint(event.e)
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return
       const currentTool = toolRef.current
       if (currentTool === 'rectangle' || currentTool === 'ellipse') {
         const width = Math.max(1, Math.abs(point.x - start.x))
@@ -888,6 +934,12 @@ export function GraphicEditor({
       start = null
       if (preview) canvas.remove(preview)
       preview = null
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        setError(t('graphicGeometryRejected'))
+        setTool('select')
+        canvas.requestRenderAll()
+        return
+      }
       const { strokeColor: color, fillColor: fill, strokeWidth: width } = styleRef.current
       const dx = point.x - origin.x
       const dy = point.y - origin.y
@@ -924,7 +976,10 @@ export function GraphicEditor({
         )
         pendingEditRef.current = object.id
       }
-      if (!addObject(object)) pendingEditRef.current = ''
+      if (!addObject(object)) {
+        pendingEditRef.current = ''
+        canvas.requestRenderAll()
+      }
       setTool('select')
     })
   }
@@ -1009,14 +1064,27 @@ export function GraphicEditor({
     const fabric = fabricRef.current
     // A selection that originated in Fabric is already applied; re-applying
     // it would discard the active object and cancel an in-progress drag.
-    if (canvas && fabric && ready && !editingRef.current && selectedIds.join(',') !== reportedSelectionRef.current)
+    if (canvas && fabric && ready && !editingRef.current &&
+        (selectedIds.join(',') !== reportedSelectionRef.current || entered !== reportedScopeRef.current))
       applySelection(canvas, fabric, selectedIds)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedIds.join(','), ready, entered])
 
   useEffect(() => {
-    if (entered && !findGraphic(props, entered)) setEntered('')
-  }, [entered, props])
+    const entry = entered ? findGraphic(props, entered) : undefined
+    if (entered && entry?.object.shape.type !== 'group') {
+      exitGroup()
+      return
+    }
+    // Undo/Redo can delete or reparent a selected object. Do not leave a
+    // stale selection that no longer belongs to the active scope.
+    const valid = selectedIds.filter((id) => {
+      const selected = findGraphic(props, id)
+      return selected && (selected.parent?.id ?? '') === entered
+    })
+    if (valid.length !== selectedIds.length) onSelect(valid)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entered, props, selectedIds.join(',')])
   const entries = graphicEntries(props.objects)
   const selectedEntries = selectedIds
     .map((id) => findGraphic(props, id))
@@ -1226,7 +1294,7 @@ export function GraphicEditor({
         } else if (e.key === 'Escape') {
           e.stopPropagation()
           flushText()
-          if (entered) setEntered('')
+          if (entered) exitGroup()
           else setTool('select')
         } else if (e.key.startsWith('Arrow') && selectedIds.length) {
           e.preventDefault()
@@ -1251,12 +1319,14 @@ export function GraphicEditor({
             }
             transforms.set(id, next)
           }
-          commit((canvasProps) => {
+          const moved = commit((canvasProps) => {
             for (const [id, next] of transforms) {
               const entry = findGraphic(canvasProps, id)
               if (entry) entry.object.transform = next
             }
           }, 'graphic-nudge-' + movable.join(','))
+          if (moved && movable.length < selectedIds.length)
+            setError(t('graphicLockedSkipped'))
         }
         // Ctrl+V is deliberately not intercepted: the paste event carries
         // the real clipboard contents and decides what gets pasted.
@@ -1370,7 +1440,7 @@ export function GraphicEditor({
           <button
             onClick={() => {
               flushText()
-              setEntered('')
+              exitGroup()
             }}
           >
             {t('graphicExitGroup')}
@@ -1378,8 +1448,10 @@ export function GraphicEditor({
         )}
       </div>
       {error && <div role="alert">{error}</div>}
-      <div className="ex-graphic-stage" ref={wrapRef}>
-        <canvas ref={canvasElRef} />
+      <div className="ex-block" data-component={blockId} style={contentStyle}>
+        <div className="ex-graphic-stage" ref={wrapRef}>
+          <canvas ref={canvasElRef} />
+        </div>
       </div>
       <div className="ex-graphic-layers" data-example-search-exclude>
         <strong>{t('graphicLayers')}</strong>
@@ -1395,13 +1467,14 @@ export function GraphicEditor({
               onClick={() => {
                 flushText()
                 const entry = findGraphic(props, object.id)
-                if (entry?.parent && entered !== entry.parent.id) setEntered(entry.parent.id)
+                changeScope(entry?.parent?.id ?? '')
                 onSelect([object.id])
               }}
               onDoubleClick={() => {
                 if (object.shape.type === 'group') {
                   flushText()
-                  setEntered(object.id)
+                  changeScope(object.id)
+                  onSelect([])
                 }
               }}
             >

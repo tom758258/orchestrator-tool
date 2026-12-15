@@ -41,7 +41,7 @@ import {
   type Version,
   type History,
 } from './model'
-import { BlockView, Viewer } from './Viewer'
+import { BlockView, Viewer, blockCommonStyle } from './Viewer'
 import { Inspector, Inline, type Change } from './Inspector'
 import { Resources } from './Resources'
 import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from './clipboard'
@@ -909,6 +909,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     key={b.id}
                     blockId={b.id}
                     props={b.content.props}
+                    contentStyle={blockCommonStyle(b)}
                     draft={draft}
                     version={version}
                     change={change}

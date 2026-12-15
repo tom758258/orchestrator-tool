@@ -141,6 +141,28 @@ export function canAddGraphicObjects(props: GraphicCanvasProps, additional: Grap
   return graphicCount(props.objects) + graphicCount(additional) <= 1000
 }
 
+// Check the geometry of a newly drawn leaf against the existing Core limits.
+// Scope conversion separately validates its persisted transform.
+export function isValidNewGraphicGeometry(shape: GraphicShape): boolean {
+  const dimension = (value: number) => Number.isFinite(value) && value >= 0.01 && value <= 100_000
+  const point = (value: Point) => [value.x, value.y].every((n) => Number.isFinite(n) && Math.abs(n) <= 1_000_000)
+  switch (shape.type) {
+    case 'rectangle':
+    case 'ellipse':
+    case 'image':
+      return dimension(shape.props.width) && dimension(shape.props.height)
+    case 'text':
+      return dimension(shape.props.width) && dimension(shape.props.font_size)
+    case 'line':
+    case 'arrow':
+      return point(shape.props.start) && point(shape.props.end)
+    case 'freehand':
+      return shape.props.points.length >= 2 && shape.props.points.length <= 10_000 && shape.props.points.every(point)
+    case 'group':
+      return false
+  }
+}
+
 // Sample a Fabric freehand path, keeping the quadratic/cubic control points
 // that shape each stroke instead of only the segment endpoints.
 export function sampleFreehand(commands: unknown[][]): Point[] {
