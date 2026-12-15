@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } f
 import { invoke } from '@tauri-apps/api/core'
 import type { EChartsType } from 'echarts/core'
 import type { BackgroundConfig, OutputStep, RunPageMetadata } from './workflow'
-import { addBackgroundChartPanel, addChartPanel, foregroundChartNames, MAX_CHARTS, type ChartPanel } from './chartPanels'
+import { addBackgroundChartPanel, addChartPanel, definitionNumericNames, foregroundChartNames, MAX_CHARTS, type ChartPanel } from './chartPanels'
 import { createPageChartData, type ChartChangeSettings, type PageChartData } from './chartData'
 import { backgroundPlotData, type BackgroundOutputData, type BackgroundChartPoint } from './backgroundChartData'
 import BackgroundChartPanel, { type BackgroundChartSelections } from './BackgroundChartPanel'
@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false, showSaveOption = true }: {
+  isEditingLocked = () => false, showSaveOption = true, definitionPages }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -140,6 +140,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   selections: BackgroundChartSelections
   isEditingLocked?: () => boolean
   showSaveOption?: boolean
+  definitionPages?: { name: string; outputs: OutputStep[] }[]
 }) {
   const { t } = useI18n()
   const [selectedSource, setSelectedSource] = useState('')
@@ -174,8 +175,10 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   }
   const sources = [
     ...pages.map(page => ({ key: `page:${page.name}`, label: t("outputCharts.foregroundSource", { value1: page.name }), page,
-      names: metadata.find(item => item.name === page.name)?.numeric_outputs ?? [] })),
-    ...backgrounds.filter(background => toolKinds[background.tool_instance_id] !== 'serial')
+      names: (metadata.find(item => item.name === page.name)?.numeric_outputs ?? []).filter(name =>
+        definitionPages === undefined || definitionNumericNames(definitionPages.find(item => item.name === page.name)?.outputs ?? []).includes(name)) })),
+    ...backgrounds.filter(background => toolKinds[background.tool_instance_id] !== 'serial' &&
+      (definitionPages === undefined || currentDraftBackgrounds?.some(item => item.id === background.id)))
       .map(background => ({ key: `background:${background.id}`, label: t("outputCharts.backgroundSource", { value1: background.id }), background })),
   ]
 
@@ -184,6 +187,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   const validBackgrounds = backgrounds.filter(background =>
     toolKinds[background.tool_instance_id] !== 'serial' &&
     (currentDraftBackgrounds === null || currentDraftBackgrounds.some(draft => draft.id === background.id)))
+    .map(background => definitionPages === undefined ? background : currentDraftBackgrounds?.find(draft => draft.id === background.id) ?? background)
   const ground = selectedGround ?? (foregroundSources.length ? 'foreground'
     : backgroundSources.length ? 'background' : 'foreground')
   const availableSources = ground === 'foreground' ? foregroundSources : backgroundSources
@@ -218,7 +222,8 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
             disabled={!selected || panels.length >= MAX_CHARTS || ('names' in selected && selected.names.length === 0)}
             onClick={() => {
               if (!selected) return
-              updatePanels('background' in selected ? addBackgroundChartPanel(panels, selected.background.id, selected.background.scopes_measurements?.[0]?.id ?? 'value')
+              updatePanels('background' in selected ? addBackgroundChartPanel(panels, selected.background.id,
+                (definitionPages === undefined ? selected.background : currentDraftBackgrounds?.find(item => item.id === selected.background.id))?.scopes_measurements?.[0]?.id ?? 'value')
                 : addChartPanel(panels, selected.page.name, selected.names))
             }}>{t("outputCharts.addChart")}</button>
         </div>
@@ -233,6 +238,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
         {panel.source && runId !== null && <BackgroundChartPanel
           panel={panel} panels={panels} onPanelsChange={updatePanels} runId={runId}
           backgrounds={backgrounds} validBackgrounds={validBackgrounds}
+          definitionBackgrounds={definitionPages === undefined ? undefined : currentDraftBackgrounds ?? []}
           datasets={output?.datasets ?? []} running={running} selections={selections}
           onSavingChange={onSavingChange} />}
       </div>)}
@@ -241,6 +247,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
       const pageMetadata = metadata.find(item => item.name === page.name)
       const numericNames = foregroundChartNames(panels, page, pageMetadata, running)
       return <ResultChart key={page.name} runId={runId} page={page.name} outputs={page.outputs}
+        definitionOutputs={definitionPages === undefined ? undefined : definitionPages.find(item => item.name === page.name)?.outputs ?? []}
         revision={pageMetadata?.revision ?? 0} rowCount={pageMetadata?.row_count ?? 0}
         numericNames={numericNames} timestampNames={running && (pageMetadata?.row_count ?? 0) === 0
           ? page.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name)

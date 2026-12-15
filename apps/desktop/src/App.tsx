@@ -675,12 +675,6 @@ function App() {
   const chartData = useMemo(() => new Map<string, PageChartData>(), [runMetadata?.run_id])
   const backgroundChartSelections = useMemo<BackgroundChartSelections>(() => new Map(), [runMetadata?.run_id])
   useEffect(() => {
-    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate) return
-    setChartPanels(panels => reconcileRunChartPanels(
-      panels, outputPages(runWorkflowSnapshot.workflow.steps), displayedRun.pages,
-    ))
-  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate])
-  useEffect(() => {
     pruneChartData(chartData, chartPanels, activeTab === 'output' ? runPage?.name : undefined)
   }, [activeTab, chartData, chartPanels, runPage?.name])
   useEffect(() => {
@@ -832,6 +826,13 @@ function App() {
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
     }, navigateExample)
+  // Historical run metadata must not rewrite an active Example's Chart definitions.
+  useEffect(() => {
+    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate || examples.active) return
+    setChartPanels(panels => reconcileRunChartPanels(
+      panels, outputPages(runWorkflowSnapshot.workflow.steps), displayedRun.pages,
+    ))
+  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate, examples.active])
   const chartDialogs = {
     owner: chartDialogOwner,
     claim: (owner: string) => {
@@ -3039,7 +3040,10 @@ function App() {
               {displayedRun?.status === 'stopped' && <p role="status">{t("app.runStopped")}</p>}
               {runWorkflowSnapshot && <OutputCharts key={`charts-${displayedRun?.run_id ?? 'starting'}`} runId={displayedRun?.run_id ?? null}
                 pages={runPages} metadata={displayedRun?.pages ?? []} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
-                currentDraftBackgrounds={workflowDraft?.backgrounds ?? null}
+                currentDraftBackgrounds={examples.active && saveChartsWithTemplate && workflowDraft
+                  ? (workflowDraft.backgrounds ?? []).filter(background => workflowDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
+                  : workflowDraft?.backgrounds ?? null}
+                definitionPages={examples.active && saveChartsWithTemplate && workflowDraft ? outputPages(workflowDraft.workflow.steps) : undefined}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}

@@ -48,7 +48,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
     setError(null)
   }
 
-  const insufficientComboOutputs = templateDefinition && panel.outputs.length < 2
+  const insufficientComboOutputs = templateDefinition && panel.outputs.filter(name => numericNames.includes(name)).length < 2
 
   function apply() {
     if (draft.type === 'combo' && insufficientComboOutputs) return
@@ -276,6 +276,8 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
         {!panel.source && <label className="chart-settings-field">{t("chartSettings.xSource")}<select value={draft.scatterXOutput ?? ''} onChange={event =>
             changeScatterXOutput(event.target.value || null)}>
             <option value="">{t("chartSettings.iteration")}</option>
+            {templateDefinition && draft.scatterXOutput !== null && !scatterXNames.includes(draft.scatterXOutput) &&
+              <option value={draft.scatterXOutput} disabled>{draft.scatterXOutput} ({t('example.referenceUnavailable')})</option>}
             {scatterXNames.map(name => <option key={name} value={name}>{name}</option>)}
           </select>
         </label>}

@@ -38,10 +38,10 @@ function SourceSettingsDialog({ children, onClose }: { children: ReactNode; onCl
 }
 
 export default function BackgroundChartPanel({ panel, panels, onPanelsChange, runId, backgrounds, validBackgrounds, datasets,
-  running, selections, onSavingChange }: {
+  running, selections, onSavingChange, definitionBackgrounds }: {
   panel: ChartPanel; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
   runId: number; backgrounds: BackgroundConfig[]; validBackgrounds: BackgroundConfig[]
-  datasets: BackgroundDataset[]; running: boolean
+  datasets: BackgroundDataset[]; running: boolean; definitionBackgrounds?: BackgroundConfig[]
   selections: BackgroundChartSelections; onSavingChange: (saving: boolean) => void
 }) {
   const { t } = useI18n()
@@ -68,8 +68,14 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
     setSeries(null)
     setError(null)
   }
-  const available = datasets.filter(dataset => dataset.background_id === source.background_id)
-  const fields = backgrounds.find(background => background.id === source.background_id)?.scopes_measurements ?? []
+  const sourceDatasets = datasets.filter(dataset => dataset.background_id === source.background_id && dataset.tool_kind !== 'serial')
+  const available = sourceDatasets.filter(dataset => dataset.fields?.length
+    ? dataset.fields.includes(source.field) : source.field === 'value')
+  // Never query a historical capture that lacks the selected Measurement.
+  const activeDatasetId = available.some(dataset => dataset.id === datasetId) ? datasetId : null
+  const definition = (definitionBackgrounds ?? backgrounds).find(background => background.id === source.background_id)
+  const fields = definition?.scopes_measurements?.map(field => field.id) ?? []
+  if (definition && fields.length === 0 && source.field !== 'value' && definitionBackgrounds !== undefined) fields.push('value')
   const sourceIsValid = validBackgrounds.some(background => background.id === source.background_id)
   const waiting = running && panel.type !== 'line'
   const onRangeChange = useCallback((next: { min: number; max: number } | null) => {
@@ -82,8 +88,8 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
     else selections.delete(panel.id)
   }
   useEffect(() => {
-    if (datasetId === null && available.length > 0) selectDataset(available.at(-1)!.id)
-  }, [datasetId, datasets, source.background_id])
+    if (activeDatasetId === null && available.length > 0) selectDataset(available.at(-1)!.id)
+  }, [activeDatasetId, datasets, source.background_id, source.field])
   const minimum = (chartSupportsZoom(panel.type) ? range?.min : undefined) ?? panel.xAxis.min
   const maximum = (chartSupportsZoom(panel.type) ? range?.max : undefined) ?? panel.xAxis.max
   // Backend validates a finite query. Open bounds are represented by finite numeric extremes.
@@ -91,7 +97,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     setSeries(current => current ? { ...current, points: [], returned_count: 0, raw_limit_exceeded: false } : null); setError(null)
-    if (!datasetId || waiting) return
+    if (!activeDatasetId || waiting) return
     const query = async () => {
       try {
         // Let an older request finish before asking for the latest viewport.
@@ -99,7 +105,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
         await pendingQuery.current?.catch(() => undefined)
         if (cancelled) return
         const request = invoke<BackgroundChartSeries>('get_background_chart_series', {
-          runId, backgroundId: source.background_id, datasetId,
+          runId, backgroundId: source.background_id, datasetId: activeDatasetId,
           query: { field: source.field, x_axis: source.x_axis, chart_type: panel.type, point_budget: 2000,
             raw: panel.type === 'line' && panel.showAllRawData,
             range: minimum === null && maximum === null ? null : { min: minimum ?? -Number.MAX_VALUE, max: maximum ?? Number.MAX_VALUE } },
@@ -113,11 +119,11 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
     }
     void query()
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [runId, source.background_id, source.field, source.x_axis, datasetId, panel.type, panel.showAllRawData, minimum, maximum, running, waiting])
+  }, [runId, source.background_id, source.field, source.x_axis, activeDatasetId, panel.type, panel.showAllRawData, minimum, maximum, running, waiting])
   const bounded = useMemo(() => ({ ...backgroundPlotData(series?.points ?? [], series?.domain ?? null, t), onRangeChange }), [series, onRangeChange, t])
   return <ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange} charts={charts.current}
     numericNames={['value']} running={running} hasRows={(series?.total_count ?? 0) > 0}
-    rawLimit={series?.raw_limit} canExport={!waiting && !error && !!series?.returned_count && !series.raw_limit_exceeded}
+    rawLimit={series?.raw_limit} canExport={!!activeDatasetId && !waiting && !error && !!series?.returned_count && !series.raw_limit_exceeded}
     onSavingChange={onSavingChange} onSourceSettings={sourceSettings.open}>
     {sourceSettings.active && <SourceSettingsDialog onClose={sourceSettings.close}>
     <div className="result-chart-source-info source-settings-source">
@@ -142,7 +148,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
         </select>
       </label>}
     </>}
-    <label className="chart-settings-field">{t("backgroundChartPanel.captureDataset")}<select value={datasetId ?? ''} onChange={event => selectDataset(event.target.value || null)}>
+    <label className="chart-settings-field">{t("backgroundChartPanel.captureDataset")}<select value={activeDatasetId ?? ''} onChange={event => selectDataset(event.target.value || null)}>
       <option value="">{t("backgroundChartPanel.waitingForCapturedData")}</option>
       {available.map(dataset => <option key={dataset.id} value={dataset.id}>{dataset.id} · {dataset.row_count} {t("backgroundChartPanel.samples")}</option>)}
     </select></label>
@@ -151,7 +157,8 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
         onPanelsChange(panels.map(item => item.id === panel.id
           ? { ...item, source: { ...source, field: event.target.value } } : item))
       }}>
-        {fields.map(field => <option key={field.id} value={field.id}>{field.id}</option>)}
+        {!fields.includes(source.field) && <option value={source.field} disabled>{source.field} ({t('example.referenceUnavailable')})</option>}
+        {fields.map(field => <option key={field} value={field}>{field}</option>)}
       </select>
     </label>}
     <label className="chart-settings-field">{t("backgroundChartPanel.xAxisData")}<select value={source.x_axis} onChange={event => {
@@ -164,7 +171,8 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
     }}><option value="elapsed">{t("backgroundChartPanel.elapsedTime")}</option><option value="timestamp">{t("backgroundChartPanel.timestamp")}</option><option value="index">{t("backgroundChartPanel.sampleIndex")}</option></select></label>
     </SourceSettingsDialog>}
     {waiting ? <p role="status">{t("backgroundChartPanel.waitingForRunToFinishOnlyLineUpdatesDuring")}</p>
-      : !datasetId ? <p role="status">{t("backgroundChartPanel.waitingForCapturedData2")}</p>
+      : !activeDatasetId ? <p role="status">{sourceDatasets.length && !available.length
+        ? t("backgroundChartPanel.noCompatibleDataset") : t("backgroundChartPanel.waitingForCapturedData2")}</p>
       : <>
         {error && <p role="alert">{t("backgroundChartPanel.couldNotPrepareChart")}{error}</p>}
         {series && <section className="chart-info-summary" aria-label={t("backgroundChartPanel.dataSummary")}>
@@ -179,7 +187,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
         </section>}
         {series?.raw_limit_exceeded && <p role="alert">{t("backgroundChartPanel.thisRangeContains")}{series.visible_count.toLocaleString()} {t("backgroundChartPanel.samplesShowAllRawDataSupportsAtMost")}{series.raw_limit.toLocaleString()}{t("backgroundChartPanel.narrowZoomOrTurnOffShowAllRawData")}</p>}
         {!series && !error && <p role="status">{t("backgroundChartPanel.preparingChartData")}</p>}
-        <ChartPlot key={`${runId}:${source.background_id}:${source.field}:${datasetId}:${source.x_axis}`} panel={panel} data={EMPTY_DATA}
+        <ChartPlot key={`${runId}:${source.background_id}:${source.field}:${activeDatasetId}:${source.x_axis}`} panel={panel} data={EMPTY_DATA}
           numericNames={['value']} charts={charts.current} bounded={bounded} />
       </>}
   </ChartPanelView>

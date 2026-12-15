@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { useText } from './bridge'
 import ChartSettings from '../ChartSettings'
 import { useChartDialog } from '../chartDialog'
-import { addBackgroundChartPanel, addChartPanel, backgroundAxisTitle, ensureChartIds, MAX_CHARTS, nextChartPanelId, type ChartPanel } from '../chartPanels'
+import { addBackgroundChartPanel, addChartPanel, backgroundAxisTitle, canRemoveChartOutput, changeChartOutput, definitionNumericNames, ensureChartIds, MAX_CHARTS, minimumChartOutputs, nextChartPanelId, type ChartPanel } from '../chartPanels'
 import type { WorkflowDraft } from '../templateDraft'
 import { outputPages } from '../workflow'
 
@@ -25,8 +25,11 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
   }
   const pages = outputPages(workflow.workflow.steps)
   const backgrounds = (workflow.backgrounds ?? []).filter(background => workflow.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
-  const numeric = (page: string) => pages.find(item => item.name === page)?.outputs.filter(output => output.value.source !== 'timestamp' &&
-    (output.value.source !== 'literal' || typeof output.value.value === 'number')).map(output => output.name) ?? []
+  const numeric = (page: string) => definitionNumericNames(pages.find(item => item.name === page)?.outputs ?? [])
+  const measurementNames = (id: string) => {
+    const background = backgrounds.find(item => item.id === id)
+    return !background ? [] : background.scopes_measurements?.length ? background.scopes_measurements.map(field => field.id) : ['value']
+  }
   const sources = [...pages.filter(page => numeric(page.name).length).map(page => ({ id: 'page:' + page.name, label: page.name, page: page.name })),
     ...backgrounds.map(background => ({ id: 'bg:' + background.id, label: background.id, background }))]
   const source = sources.find(item => item.id === selected) ?? sources[0]
@@ -76,25 +79,43 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
           {!backgrounds.some(bg => bg.id === item.source?.background_id) && <option value={item.source.background_id}>{item.source.background_id} ({label('referenceUnavailable')})</option>}
           {backgrounds.map(bg => <option key={bg.id}>{bg.id}</option>)}
         </select></label>
-          {!!backgrounds.find(bg => bg.id === item.source?.background_id)?.scopes_measurements?.length && <label>{t('backgroundChartPanel.measurement')}<select value={item.source.field} onChange={e => item.source && patch(item.id, { source: { ...item.source, field: e.target.value } })}>{backgrounds.find(bg => bg.id === item.source?.background_id)?.scopes_measurements?.map(field => <option key={field.id}>{field.id}</option>)}</select></label>}
+          {measurementNames(item.source.background_id).length > 0 &&
+            (item.source.field !== 'value' || measurementNames(item.source.background_id)[0] !== 'value') &&
+            <label>{t('backgroundChartPanel.measurement')}<select value={item.source.field}
+              onChange={e => item.source && patch(item.id, { source: { ...item.source, field: e.target.value } })}>
+              {!measurementNames(item.source.background_id).includes(item.source.field) &&
+                <option value={item.source.field} disabled>{item.source.field} ({label('referenceUnavailable')})</option>}
+              {measurementNames(item.source.background_id).map(name => <option key={name}>{name}</option>)}
+            </select></label>}
           <label>{t('backgroundChartPanel.xAxisData')}<select value={item.source.x_axis} onChange={e => {
             if (!item.source) return
             const axis = e.target.value as typeof item.source.x_axis
             patch(item.id, { source: { ...item.source, x_axis: axis }, xAxis: { ...item.xAxis, min: null, max: null, interval: null, title: item.xAxis.title === backgroundAxisTitle(item.source.x_axis) ? backgroundAxisTitle(axis) : item.xAxis.title } })
           }}><option value="elapsed">{t('backgroundChartPanel.elapsedTime')}</option><option value="timestamp">{t('backgroundChartPanel.timestamp')}</option><option value="index">{t('backgroundChartPanel.sampleIndex')}</option></select></label>
         </>}
-        {!item.source && numeric(item.page).length > 0 && <fieldset><legend>{label('source')}</legend>{numeric(item.page).map(name => <label key={name}><input type={item.type === 'histogram' ? 'radio' : 'checkbox'}
-          name={item.type === 'histogram' ? `template-histogram-output-${item.id}` : undefined}
-          checked={item.outputs.includes(name)}
-          disabled={item.type !== 'histogram' && item.outputs.includes(name) && item.outputs.length <= (item.type === 'combo' ? 2 : 1)}
-          onChange={e => {
-            if (item.type === 'histogram') {
-              patch(item.id, { outputs: [name], xAxis: item.xAxis.title === item.outputs[0] ? { ...item.xAxis, title: name } : item.xAxis })
-            } else if (e.target.checked !== item.outputs.includes(name)) {
-              const outputs = e.target.checked ? [...item.outputs, name] : item.outputs.filter(value => value !== name)
-              if (outputs.length >= (item.type === 'combo' ? 2 : 1) || e.target.checked) patch(item.id, { outputs })
-            }
-          }} />{name}</label>)}</fieldset>}
+        {!item.source && <>
+          {numeric(item.page).length === 0 && <label>{t('backgroundChartPanel.reassignSource')}<select value="" onChange={e => {
+            const page = e.target.value
+            if (!page) return
+            patch(item.id, { page, outputs: numeric(page).slice(0, minimumChartOutputs(item.type)),
+              scatterXOutput: null,
+              xAxis: item.xAxis.title === (item.scatterXOutput ?? 'Iteration') || (item.type === 'histogram' && item.xAxis.title === item.outputs[0])
+                ? { ...item.xAxis, title: item.type === 'histogram' ? numeric(page)[0] : 'Iteration' } : item.xAxis })
+          }}>
+            <option value="">{item.page} ({label('referenceUnavailable')})</option>
+            {pages.filter(page => numeric(page.name).length > 0).map(page => <option key={page.name}>{page.name}</option>)}
+          </select></label>}
+          <fieldset><legend>{label('source')}</legend>{numeric(item.page).map(name => <label key={name}><input type={item.type === 'histogram' ? 'radio' : 'checkbox'}
+            name={item.type === 'histogram' ? `template-histogram-output-${item.id}` : undefined}
+            checked={item.outputs.includes(name)}
+            disabled={item.type !== 'histogram' && item.outputs.includes(name) && !canRemoveChartOutput(item, name, numeric(item.page))}
+            onChange={e => patch(item.id, changeChartOutput(item, name, e.target.checked, numeric(item.page)))} />{name}</label>)}
+            {item.outputs.filter(name => !numeric(item.page).includes(name)).map(name => <div key={name}>
+              <span>{name} ({label('referenceUnavailable')})</span>{' '}
+              {item.type !== 'histogram' && <button type="button" onClick={() => patch(item.id, { outputs: item.outputs.filter(output => output !== name) })}>{t('chartPanelView.remove')}</button>}
+            </div>)}
+          </fieldset>
+        </>}
         <button type="button" disabled={dialog.occupied} onClick={() => { if (item.persistentId) openSettings(item.persistentId) }}>{t('chartPanelView.settings')}</button>
         <button type="button" disabled={index === 0} onClick={() => { const next = [...panels]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next) }}>{label('up')}</button>
         <button type="button" disabled={index + 1 === panels.length} onClick={() => { const next = [...panels]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next) }}>{label('down')}</button>

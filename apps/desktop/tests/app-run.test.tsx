@@ -1938,6 +1938,73 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   expect(chart('Edited A').getByRole('button', { name: 'Settings' })).toBeTruthy()
   expect(chart('New Histogram').getByRole<HTMLInputElement>('radio', { name: 'Current' }).checked).toBe(true)
   expect(runCalls()).toHaveLength(0)
+  // A Scatter X definition can become obsolete independently of its Y Outputs.
+  fireEvent.click(chart('Chart B').getByRole('button', { name: 'Settings' }))
+  fireEvent.change(type(), { target: { value: 'scatter' } })
+  fireEvent.click(dialog().getByRole('tab', { name: 'Series' }))
+  fireEvent.change(dialog().getByRole('combobox', { name: 'X source' }), { target: { value: 'Current' } })
+  apply()
+
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  await finish(87)
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out-b$/ }))
+  fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'NewCurrent' } })
+  tab('Output')
+  fireEvent.click(chart('Edited A').getByRole('checkbox', { name: 'NewCurrent' }))
+  fireEvent.click(chart('Edited A').getByText('Current (Reference unavailable)').closest('div')!.querySelector('button')!)
+  fireEvent.click(chart('Chart B').getByRole('button', { name: 'Settings' }))
+  fireEvent.click(dialog().getByRole('tab', { name: 'Series' }))
+  const xSource = dialog().getByRole<HTMLSelectElement>('combobox', { name: 'X source' })
+  expect(xSource.value).toBe('Current')
+  expect(dialog().getByRole<HTMLOptionElement>('option', { name: 'Current (Reference unavailable)' }).disabled).toBe(true)
+  fireEvent.change(xSource, { target: { value: '' } })
+  apply()
+  const include = () => settings().getByLabelText('Save charts with template')
+  fireEvent.click(include())
+  fireEvent.click(include())
+  expect(chart('Edited A').getByRole<HTMLInputElement>('checkbox', { name: 'NewCurrent' }).checked).toBe(true)
+  tab('Workflow')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out-b$/ }))
+  fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Moved' } })
+  tab('Output')
+  expect(chart('Edited A').getByText('NewCurrent (Reference unavailable)')).toBeTruthy()
+  fireEvent.click(chart('Edited A').getByRole('button', { name: 'Settings' }))
+  fireEvent.change(type(), { target: { value: 'line' } })
+  apply()
+  fireEvent.click(chart('Edited A').getByText('NewCurrent (Reference unavailable)').closest('div')!.querySelector('button')!)
+  expect(chart('Edited A').queryByText('NewCurrent (Reference unavailable)')).toBeNull()
+  // Replace the obsolete Histogram Output in place, preserving the default X title.
+  expect(chart('New Histogram').getByText('Current (Reference unavailable)')).toBeTruthy()
+  fireEvent.click(chart('New Histogram').getByRole('radio', { name: 'Voltage' }))
+  const source = settings().getByLabelText<HTMLSelectElement>('Source', { selector: 'select' })
+  fireEvent.change(source, { target: { value: 'page:Moved' } })
+  fireEvent.click(settings().getByRole('button', { name: '+ Add Chart' }))
+  fireEvent.click(chart('Chart 4').getByRole('button', { name: 'Settings' }))
+  fireEvent.change(title(), { target: { value: 'Moved Chart' } })
+  apply()
+  fireEvent.click(include())
+  fireEvent.click(include())
+  expect(chart('Moved Chart').getByRole<HTMLInputElement>('checkbox', { name: 'NewCurrent' }).checked).toBe(true)
+  await click('Save Example')
+  const repaired = (JSON.parse(template) as WorkflowDraft).output_views!.charts
+  expect(repaired[0]).toMatchObject({ id: 'chart-a', title: 'Edited A', outputs: ['Voltage'], type: 'line' })
+  expect(repaired[1]).toMatchObject({ id: 'chart-b', type: 'scatter', scatter_x_output: null })
+  expect(repaired[2]).toMatchObject({ id: charts[2].id, outputs: ['Voltage'], x_axis: { title: 'Voltage' } })
+  expect(repaired[3]).toMatchObject({ title: 'Moved Chart', page: 'Moved', outputs: ['NewCurrent'] })
+  expect(repaired[3].id).toBeTruthy()
+  tab('Workflow')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out-b$/ }))
+  fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'MovedAgain' } })
+  tab('Output')
+  fireEvent.change(chart('Moved Chart').getByLabelText('Reassign source'), { target: { value: 'MovedAgain' } })
+  await click('Save Example')
+  expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[3]).toMatchObject({ id: repaired[3].id, page: 'MovedAgain', outputs: ['NewCurrent'] })
+  await click('Load Example')
+  tab('Output')
+  expect(chart('Moved Chart').getByRole('checkbox', { name: 'NewCurrent' })).toBeTruthy()
+  expect(within(screen.getByText('Teaching chart A').closest('section')!).getByText('Edited A')).toBeTruthy()
 })
 
 
@@ -1959,6 +2026,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   let template = JSON.stringify(loaded)
   let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
   const datasetSources = new Map([['a-1', 'background-1'], ['a-2', 'background-1'], ['b-1', 'background-2']])
+  const capturedFields = ['ch1_frequency', 'ch2_vpp']
   type ChartQuery = { backgroundId: string; datasetId: string; query: { field: string; x_axis: string; range: { min: number; max: number } | null } }
   const queries = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_background_chart_series').map(([, args]) => args as ChartQuery)
   vi.mocked(invoke).mockImplementation(async (command, args) => {
@@ -1976,13 +2044,14 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
     }
     if (command === 'get_background_output') {
       const result = await original(command, args) as BackgroundOutputData
-      return { ...result, datasets: [...datasetSources].map(([id, background_id]) => ({ ...result.datasets[0], id, background_id })) }
+      return { ...result, datasets: [...datasetSources].map(([id, background_id]) => ({ ...result.datasets[0], id, background_id,
+        ...(background_id === 'background-2' ? { tool_kind: 'scopes', fields: [...capturedFields] } : {}) })) }
     }
     if (command === 'get_background_chart_series') {
       const { backgroundId, datasetId } = args as ChartQuery
       if (datasetSources.get(datasetId) !== backgroundId) throw Error('Dataset does not belong to the selected Background')
       const { field } = (args as ChartQuery).query
-      if (backgroundId === 'background-2' && !['ch1_frequency', 'ch2_vpp'].includes(field)) throw Error('Unknown Scopes Measurement Field')
+      if (backgroundId === 'background-2' && !capturedFields.includes(field)) throw Error('Unknown Scopes Measurement Field')
     }
     return original(command, args)
   })
@@ -2086,6 +2155,25 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await waitFor(() => expect(queries().at(-1)?.query.range).toEqual({ min: 1, max: 2 }))
   fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch2_vpp' } })
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { field: 'ch2_vpp', range: null } }))
+  // Edit the real Workflow after the old Run. Its Dataset still has only the captured fields.
+  tab('Setup')
+  const collapsedScopes = screen.queryByRole('button', { name: 'Expand scopes-1' })
+  if (collapsedScopes) fireEvent.click(collapsedScopes)
+  const scopeCard = within(screen.getByRole('button', { name: 'Collapse scopes-1' }).closest('fieldset')!)
+  const expandBackground = scopeCard.queryByRole('button', { name: 'Expand Background Streaming' })
+  if (expandBackground) fireEvent.click(expandBackground)
+  fireEvent.click(scopeCard.getByRole('button', { name: '+ Add Measurement' }))
+  tab('Output')
+  await chart().findByRole('region', { name: 'Data summary' })
+  const beforeMissingField = queries().length
+  fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch1_frequency_2' } })
+  await chart().findByText('No captured dataset contains the selected Measurement.')
+  expect(queries()).toHaveLength(beforeMissingField)
+  expect(chart().queryByRole('alert')).toBeNull()
+  expect(definition().getByLabelText<HTMLSelectElement>('Measurement').value).toBe('ch1_frequency_2')
+  fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch2_vpp' } })
+  await waitFor(() => expect(queries().length).toBeGreaterThan(beforeMissingField))
+  expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { field: 'ch2_vpp', range: null } })
   setSource('background-3')
   await chart().findByText('Waiting for captured data.')
   expect(queries().some(query => query.backgroundId === 'background-3')).toBe(false)
@@ -2098,4 +2186,16 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   tab('Output')
   expect((definition().getByLabelText('Source') as HTMLSelectElement).value).toBe('background-2')
   expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
+  fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch1_frequency_2' } })
+  await action('Save Example')
+  expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[0]).toMatchObject({ id: 'chart-a', source: { field: 'ch1_frequency_2' } })
+  state.run = deferred<RunMetadataDto>()
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(2))
+  capturedFields.push('ch1_frequency_2')
+  await finish(88)
+  tab('Output')
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { field: 'ch1_frequency_2' } }))
+  await chart().findByRole('region', { name: 'Data summary' })
 })

@@ -1,4 +1,5 @@
 export default {
+  "backgroundChartPanel.noCompatibleDataset": "沒有包含所選量測項目的擷取資料集。",
   "backgroundChartPanel.sourceSettings": "來源設定",
   "backgroundChartPanel.close": "關閉",
   "backgroundChartPanel.dataSource": "資料來源",

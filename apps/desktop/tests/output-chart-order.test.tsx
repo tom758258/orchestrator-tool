@@ -120,3 +120,48 @@ test('Serial Live Monitor follows new RX until manually scrolled up, then resume
   expect(rx.textContent).toBe('DD')
   expect(rx.scrollTop).toBe(1200)
 })
+
+test('Last Run edits a saved Example Chart using current definitions, without changing session-only controls', () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  const currentOutputs: OutputStep[] = [
+    { type: 'output', id: 'voltage', name: 'Voltage', page: 'Main', value: { source: 'literal', value: 1 } },
+    { type: 'output', id: 'current', name: 'Current', page: 'Main', value: { source: 'literal', value: 2 } },
+  ]
+  function View() {
+    const [include, setInclude] = useState(true)
+    const [panels, setPanels] = useState<ChartPanel[]>(() => [{ ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'chart-a' }])
+    return <>
+      <OutputCharts runId={7} pages={[pages[0]]} metadata={[metadata[0]]}
+        backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
+        panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
+        onSavingChange={() => {}} saveChartsWithTemplate={include} onSaveChartsWithTemplateChange={setInclude}
+        definitionPages={include ? [{ name: 'Main', outputs: currentOutputs }] : undefined}
+        selections={new Map()} />
+      <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
+    </>
+  }
+  render(<View />)
+  const chart = () => within(screen.getByRole('region', { name: 'Chart 1' }))
+  const settings = () => within(screen.getByRole('dialog', { name: 'Chart Settings' }))
+  const voltage = () => chart().getByRole<HTMLInputElement>('checkbox', { name: 'Voltage' })
+  const saved = () => JSON.parse(screen.getByLabelText('Saved Chart').textContent!)[0]
+  expect(voltage().disabled).toBe(true)
+  fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
+  expect(settings().getByRole<HTMLOptionElement>('option', { name: 'Combo' }).disabled).toBe(true)
+  fireEvent.click(settings().getByRole('button', { name: 'Cancel' }))
+  fireEvent.click(chart().getByRole('checkbox', { name: 'Current' }))
+  expect(saved()).toMatchObject({ id: 'chart-a', outputs: ['Voltage', 'Current'] })
+  expect(chart().getByText('The Last Run does not contain all selected Chart data.')).toBeTruthy()
+  fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
+  fireEvent.change(settings().getByRole('combobox', { name: 'Chart type' }), { target: { value: 'combo' } })
+  fireEvent.click(settings().getByRole('button', { name: 'Apply' }))
+  expect(saved()).toMatchObject({ id: 'chart-a', type: 'combo', outputs: ['Voltage', 'Current'] })
+  expect(voltage().disabled).toBe(true)
+  expect(chart().getByRole<HTMLInputElement>('checkbox', { name: 'Current' }).disabled).toBe(true)
+  // Session-only editing retains the original permissive behavior.
+  fireEvent.click(screen.getByLabelText('Save charts with template'))
+  expect(voltage().disabled).toBe(false)
+  fireEvent.click(voltage())
+  expect(saved()).toMatchObject({ id: 'chart-a', outputs: ['Current'] })
+})

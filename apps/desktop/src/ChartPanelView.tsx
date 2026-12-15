@@ -12,11 +12,11 @@ import { chartPng } from './chartPng'
 import { useChartDialog } from './chartDialog'
 
 export default function ChartPanelView({ panel, panels, onPanelsChange, charts, numericNames, timestampNames = [],
-  outputs = [], running, hasRows, canExport, onSavingChange, children, rawLimit, onSourceSettings }: {
+  outputs = [], running, hasRows, canExport, onSavingChange, children, rawLimit, onSourceSettings, templateDefinition = false }: {
   panel: ChartPanel; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
   charts: Map<number, EChartsType>; numericNames: string[]; timestampNames?: string[]; outputs?: OutputStep[]
   running: boolean; hasRows: boolean; canExport: boolean; onSavingChange: (saving: boolean) => void
-  children: ReactNode; rawLimit?: number; onSourceSettings?: () => void
+  children: ReactNode; rawLimit?: number; onSourceSettings?: () => void; templateDefinition?: boolean
 }) {
   const { t } = useI18n()
   const settings = useChartDialog(`result:${panel.id}`)
@@ -55,7 +55,7 @@ export default function ChartPanelView({ panel, panels, onPanelsChange, charts, 
     {feedback && <p role="status">{feedback}</p>}
     <fieldset className="result-chart-controls" disabled={saving}>{children}</fieldset>
     {settings.active && <ChartSettings panel={panel} numericNames={numericNames} scatterXNames={[...numericNames, ...timestampNames]}
-      outputs={outputs} running={running} hasRows={hasRows} rawLimit={rawLimit} onClose={settings.close}
+      outputs={outputs} running={running} hasRows={hasRows} rawLimit={rawLimit} templateDefinition={templateDefinition} onClose={settings.close}
       onApply={value => {
         onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, ...value,
           outputs: value.type === 'histogram' ? item.outputs.slice(0, 1) : item.outputs } : item))

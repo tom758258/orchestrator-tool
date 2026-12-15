@@ -1,4 +1,5 @@
 export default {
+  "backgroundChartPanel.noCompatibleDataset": "No captured dataset contains the selected Measurement.",
   "backgroundChartPanel.sourceSettings": "Source settings",
   "backgroundChartPanel.close": "Close",
   "backgroundChartPanel.dataSource": "Data source",
