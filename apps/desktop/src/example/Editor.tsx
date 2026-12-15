@@ -611,7 +611,9 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     const { session, request, block: sourceBlock, files } = sourceCopy
     const other = session !== version.session
     const b = duplicate(sourceBlock)
-    if (other && flatten([b]).some(({ block }) => isReference(block))) throw Error(t('crossFile'))
+    // A whole-Workflow overview has no document-specific identity to map.
+    if (other && flatten([b]).some(({ block }) => isReference(block) &&
+      (block.content.type !== 'workflow-overview' || block.content.props.roots.length > 0))) throw Error(t('crossFile'))
     // A renamed attachment can share a token with an older copied image.
     // If its current extension no longer represents that image, use a new
     // token from the existing clipboard lease rather than aliasing a token.

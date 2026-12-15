@@ -196,6 +196,8 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
       const step = entry.step
       const { id: _id, type: _type, steps: _steps, then_steps: _then, else_steps: _else, bindings, ...settings } = step as unknown as Record<string, unknown>
       const bindingSettings = bindings ?? (step.type === 'bg-interaction' && step.operation.kind === 'command' && 'bindings' in step.operation ? step.operation.bindings : undefined) ??
+        (step.type === 'bg-interaction' && step.operation.kind === 'get-buffer-data' && step.operation.selection.kind === 'count' ? { count: step.operation.selection.count } : undefined) ??
+        (step.type === 'show-message' && step.fields.some(field => field.kind === 'output') ? step.fields.filter(field => field.kind === 'output') : undefined) ??
         (step.type === 'output' || step.type === 'set-variable' ? step.value : step.type === 'if' || step.type === 'while' || step.type === 'assert' ? { left: step.left, right: step.right } :
           step.type === 'string-process' || step.type === 'byte-process' || step.type === 'array-process' ? step.arguments : undefined)
       body = <>{fields(c.props.fields, { name: stepLabel(step, refs.template.tool_instances, translate) + ' (' + step.id + ')', position: entry.position, type: step.type,

@@ -55,6 +55,18 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
   const [series, setSeries] = useState<BackgroundChartSeries | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sourceSettingsOpen, setSourceSettingsOpen] = useState(false)
+  const [previousSource, setPreviousSource] = useState(source)
+  // Both the Template settings and Last Run controls can change this source.
+  // Adjust before committing the render so the query effect never sees a
+  // new Background with the previous Dataset or an obsolete viewport.
+  if (previousSource.background_id !== source.background_id ||
+      previousSource.field !== source.field || previousSource.x_axis !== source.x_axis) {
+    setPreviousSource(source)
+    if (previousSource.background_id !== source.background_id) setDatasetId(null)
+    setRange(null)
+    setSeries(null)
+    setError(null)
+  }
   const available = datasets.filter(dataset => dataset.background_id === source.background_id)
   const fields = backgrounds.find(background => background.id === source.background_id)?.scopes_measurements ?? []
   const sourceIsValid = validBackgrounds.some(background => background.id === source.background_id)

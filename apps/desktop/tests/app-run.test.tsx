@@ -45,8 +45,8 @@ vi.mock('../src/ResultChart', () => ({ default: (props: ComponentProps<typeof Re
   </>,
 }))
 
-vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { type: string }; bounded?: { values: Float64Array } }) =>
-  <div role="img" aria-label={`${panel.type} chart`}>{bounded?.values.length ?? 0} displayed samples</div> }))
+vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { type: string }; bounded?: { values: Float64Array; onRangeChange?: (range: { min: number; max: number }) => void } }) =>
+  <div role="img" aria-label={`${panel.type} chart`} onDoubleClick={() => bounded?.onRangeChange?.({ min: 1, max: 2 })}>{bounded?.values.length ?? 0} displayed samples</div> }))
 
 const { state, draft, backgroundDraft, metadata, deferred, tab, runButton, snapshot, runCalls, progressChannel, mount, selectLive, finish, previousRun, savedDraft } = createAppRunFixture()
 
@@ -1870,4 +1870,110 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   expect(chart('Edited A').getByRole('button', { name: 'Settings' })).toBeTruthy()
   expect(chart('New Histogram').getByRole<HTMLInputElement>('radio', { name: 'Current' }).checked).toBe(true)
   expect(runCalls()).toHaveLength(0)
+})
+
+
+test('Example Background Chart source changes keep the Last Run Dataset and query range compatible', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockResolvedValue(undefined)
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = backgroundDraft(3)
+  loaded.tool_instances[1] = { id: 'scopes-1', tool: 'scopes', setup: {} }
+  loaded.backgrounds![1] = { ...loaded.backgrounds![1], tool_instance_id: 'scopes-1',
+    scopes_measurements: [{ id: 'ch1_frequency', channel: 1, item: 'frequency' }, { id: 'ch2_vpp', channel: 2, item: 'vpp' }],
+    scopes_interval_seconds: 1 }
+  loaded.workflow.steps.unshift({ type: 'background', id: 'on-two', background_id: 'background-2', action: 'worker-on', capture: true })
+  const initialChart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
+  loaded.output_views = { charts: [{ ...initialChart, id: 'chart-a', title: 'Capture chart' }] }
+  const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    { id: 'ref-a', content: { type: 'chart-reference', props: { chart_id: 'chart-a', fields: ['source'], note: 'Teaching capture chart' } } },
+  ] })
+  let template = JSON.stringify(loaded)
+  let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
+  const datasetSources = new Map([['a-1', 'background-1'], ['a-2', 'background-1'], ['b-1', 'background-2']])
+  type ChartQuery = { backgroundId: string; datasetId: string; query: { field: string; x_axis: string; range: { min: number; max: number } | null } }
+  const queries = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_background_chart_series').map(([, args]) => args as ChartQuery)
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return current
+    if (command === 'example_references') return undefined
+    if (command === 'example_window') return false
+    if (command === 'example_dependencies') return []
+    if (command === 'example_change') {
+      const { change } = args as { change: { action: string; template?: string } }
+      template = change.template ?? template
+      current = { version: { session: change.action === 'open' ? current.version.session + 1 : current.version.session, revision: current.version.revision + 1 },
+        template, saved: true, warnings: [],
+        draft: { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' }, files: {}, document } }
+      return current
+    }
+    if (command === 'get_background_output') {
+      const result = await original(command, args) as BackgroundOutputData
+      return { ...result, datasets: [...datasetSources].map(([id, background_id]) => ({ ...result.datasets[0], id, background_id })) }
+    }
+    if (command === 'get_background_chart_series') {
+      const { backgroundId, datasetId } = args as ChartQuery
+      if (datasetSources.get(datasetId) !== backgroundId) throw Error('Dataset does not belong to the selected Background')
+      const { field } = (args as ChartQuery).query
+      if (backgroundId === 'background-2' && !['ch1_frequency', 'ch2_vpp'].includes(field)) throw Error('Unknown Scopes Measurement Field')
+    }
+    return original(command, args)
+  })
+  await mount()
+  vi.mocked(open).mockResolvedValue('demo.example')
+  const action = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
+  await action('Load Example')
+  await screen.findByRole('button', { name: 'Edit Example' })
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  await finish(86)
+  tab('Output')
+  const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
+  const definition = () => within(settings().getByRole('heading', { name: 'Capture chart' }).closest('section')!)
+  const chart = () => within(screen.getByRole('region', { name: 'Chart 1' }))
+  const sourceDialog = () => {
+    fireEvent.click(chart().getByRole('button', { name: 'Source settings' }))
+    return within(screen.getByRole('dialog', { name: 'Source settings' }))
+  }
+  const setSource = (id: string) => fireEvent.change(definition().getByLabelText('Source'), { target: { value: id } })
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-2' }))
+  let dialog = sourceDialog()
+  fireEvent.change(dialog.getByLabelText('Capture Dataset'), { target: { value: 'a-1' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-1' }))
+  // Exercise the existing ChartPlot viewport callback through the plotting mock.
+  fireEvent.doubleClick(chart().getByRole('img', { name: 'line chart' }))
+  await waitFor(() => expect(queries().at(-1)?.query.range).toEqual({ min: 1, max: 2 }))
+  fireEvent.change(definition().getByLabelText('X-axis data'), { target: { value: 'index' } })
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-1', query: { x_axis: 'index', range: null } }))
+  fireEvent.click(definition().getByRole('button', { name: 'Settings' }))
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Chart Settings' })).getByRole('button', { name: 'Apply' }))
+  dialog = sourceDialog()
+  expect(dialog.getByLabelText<HTMLSelectElement>('Capture Dataset').value).toBe('a-1')
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
+
+  setSource('background-2')
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { range: null } }))
+  await chart().findByRole('region', { name: 'Data summary' })
+  expect(chart().queryByRole('alert')).toBeNull()
+  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
+  fireEvent.doubleClick(chart().getByRole('img', { name: 'line chart' }))
+  await waitFor(() => expect(queries().at(-1)?.query.range).toEqual({ min: 1, max: 2 }))
+  fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch2_vpp' } })
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { field: 'ch2_vpp', range: null } }))
+  setSource('background-3')
+  await chart().findByText('Waiting for captured data.')
+  expect(queries().some(query => query.backgroundId === 'background-3')).toBe(false)
+  expect(queries().every(query => datasetSources.get(query.datasetId) === query.backgroundId)).toBe(true)
+  setSource('background-2')
+  await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1' }))
+  await action('Save Example')
+  expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[0]).toMatchObject({ id: 'chart-a', source: { background_id: 'background-2', x_axis: 'index' } })
+  await action('Load Example')
+  tab('Output')
+  expect((definition().getByLabelText('Source') as HTMLSelectElement).value).toBe('background-2')
+  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
 })

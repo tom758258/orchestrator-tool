@@ -1822,3 +1822,162 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
   expect(orderedSteps()).toEqual(['b', 'a', 'loop', 'inside', 'otherwise', 'else-wait'])
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
 })
+
+
+test('Step Reference Bindings includes buffer Count and message output references independently of Arguments', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = make('step-reference')
+  if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+  block.content.props.identity = 'step-a'
+  block.content.props.fields = ['bindings']
+  block.content.props.note = 'Author binding note'
+  draft.document.components = [block]
+  const view = (step: import('../src/workflow').WorkflowStep) => ({
+    draft, version: s.version,
+    references: {
+      template: { name: 'Example', tool_instances: [], workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo' as const, overflow_policy: 'fail-run' as const } },
+        steps: [step],
+      } },
+      identities: [{ id: 'step-a', kind: 'step' as const, target: step.id }],
+    },
+  })
+  const buffer = (count: import('../src/inputValue').ExpressionOperandWire): import('../src/workflow').WorkflowStep => ({
+    type: 'bg-interaction', id: 'read', background_id: 'background-1', timeout_ms: null,
+    operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'count', count } },
+  })
+  const mounted = render(<Viewer view={view(buffer({ source: 'variable', variable: 'sample-count' }))} />)
+  expect(screen.getByText('Bindings')).toBeTruthy()
+  expect(screen.getByText(/"variable": "sample-count"/)).toBeTruthy()
+  expect(screen.queryByText('Arguments')).toBeNull()
+  mounted.rerender(<Viewer view={view(buffer({ source: 'step-output', step_id: 'size', pointer: '/count' }))} />)
+  expect(screen.getByText(/"pointer": "\/count"/)).toBeTruthy()
+  expect(screen.queryByText(/"variable": "sample-count"/)).toBeNull()
+  mounted.rerender(<Viewer view={view(buffer({ source: 'literal', value: 4 }))} />)
+  expect(screen.getByText(/"value": 4/)).toBeTruthy()
+  mounted.rerender(<Viewer view={view({ type: 'show-message', id: 'read', target: 'message-1', fields: [
+    { kind: 'text', text: 'Plain message', newline: false },
+    { kind: 'output', step_id: 'measure', pointer: '/voltage', newline: true },
+  ] })} />)
+  expect(screen.getByText(/"pointer": "\/voltage"/)).toBeTruthy()
+  expect(screen.queryByText(/Plain message/)).toBeNull()
+  mounted.rerender(<Viewer view={view({ type: 'output', id: 'read', page: 'Results', name: 'Value', value: { source: 'variable', variable: 'existing-value' } })} />)
+  expect(screen.getByText(/"variable": "existing-value"/)).toBeTruthy()
+  mounted.rerender(<Viewer view={view({ type: 'tool-action', id: 'read', target: 'meters-1', action: 'measure', arguments: {}, bindings: { range: { source: 'variable', variable: 'existing-range' } } })} />)
+  expect(screen.getByText(/"variable": "existing-range"/)).toBeTruthy()
+  mounted.rerender(<Viewer view={view({ type: 'if', id: 'read', operator: 'equal', left: { source: 'variable', variable: 'condition' }, right: { source: 'literal', value: 1 }, then_steps: [], else_steps: [] })} />)
+  expect(screen.getByText(/"variable": "condition"/)).toBeTruthy()
+  expect(screen.getByText('Author binding note')).toBeTruthy()
+  block.content.props.fields = ['arguments']
+  mounted.rerender(<Viewer view={view(buffer({ source: 'variable', variable: 'sample-count' }))} />)
+  expect(screen.getByText('Arguments')).toBeTruthy()
+  expect(screen.queryByText('Bindings')).toBeNull()
+  expect(screen.getByText(/"variable": "sample-count"/)).toBeTruthy()
+})
+
+test.each(['overview', 'column', 'target-bound column'] as const)('cross-Example paste of %s respects concrete identity references and keeps the destination intact', async kind => {
+  const makeSession = (session: number, stepId: string): Snapshot => {
+    const s = snapshot()
+    return { ...s, version: { session, revision: session }, reference_view: {
+      template: { name: 'Example', tool_instances: [], workflow: {
+        interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [{ type: 'wait', id: stepId, duration_ms: 10 }],
+      } },
+      identities: [{ id: 'step-a', kind: 'step', target: stepId }],
+    } }
+  }
+  const first = makeSession(1, 'source-step')
+  const source = unpack(first.draft!)
+  const overview = make('workflow-overview')
+  if (overview.content.type !== 'workflow-overview') throw Error('Expected Workflow Overview')
+  overview.content.props.note = 'Copied teaching note'
+  overview.common = { name: 'Whole workflow', width: 300 }
+  const scoped = make('workflow-overview')
+  if (scoped.content.type !== 'workflow-overview') throw Error('Expected Workflow Overview')
+  scoped.content.props.roots = ['step-a']
+  const column = make('column')
+  if (column.content.type !== 'column') throw Error('Expected Column')
+  column.common = { name: 'Copied column' }
+  column.content.props.children = kind === 'target-bound column' ? [overview, scoped] : [overview]
+  const sourceBlock = kind === 'overview' ? overview : column
+  source.document.components = [sourceBlock]
+  source.document.identities = first.reference_view!.identities
+  first.draft = { ...source, document: JSON.stringify(source.document) }
+  const second = makeSession(2, 'destination-step')
+  const destination = unpack(second.draft!)
+  destination.document.identities = second.reference_view!.identities
+  second.draft = { ...destination, document: JSON.stringify(destination.document) }
+  let current = first
+  let owner = ''
+  let submitted: Snapshot['draft'] = null
+  let request = ''
+  const actions: string[] = []
+  const imported: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_clipboard_marker') return (args as { request: string }).request === owner
+    if (command === 'example_clipboard') {
+      const { request, tokens } = args as { request: string; tokens: number[] | null }
+      if (tokens !== null) { owner = request; return {} }
+      if (owner !== request) throw Error('Invalid clipboard request')
+      imported.push(request)
+      return {}
+    }
+    if (command === 'example_submit') {
+      const submission = args as { action: string; draft: Snapshot['draft']; request: string }
+      actions.push(submission.action)
+      request = submission.request
+      submitted = submission.draft
+      current = { ...current, version: { ...current.version, revision: current.version.revision + 1 }, draft: submitted ?? current.draft }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  const firstEditor = render(<Editor initial={first} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  const name = sourceBlock.common!.name!
+  click(name)
+  click('Copy')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  expect(owner).not.toBe('')
+  firstEditor.unmount()
+  current = second
+  render(<Editor initial={second} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  await act(async () => { click('Paste') })
+  if (kind === 'target-bound column') {
+    expect((await screen.findByRole('alert')).textContent).toMatch(/identities cannot be matched safely/)
+    expect(imported).toEqual([])
+    expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Spacer' })).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+    expect(actions).toEqual([])
+    return
+  }
+  expect(imported).toEqual([owner])
+  expect(screen.getByRole('button', { name })).toBeTruthy()
+  click('Undo')
+  expect(screen.queryByRole('button', { name })).toBeNull()
+  click('Redo')
+  expect(screen.getByRole('button', { name })).toBeTruthy()
+  click('Preview')
+  expect(screen.getByText('Copied teaching note')).toBeTruthy()
+  expect(screen.getByText('destination-step', { selector: 'code' })).toBeTruthy()
+  expect(screen.queryByText('source-step', { selector: 'code' })).toBeNull()
+  click('Edit Example')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const result = unpack(submitted!)
+  expect(result.document.identities).toEqual(destination.document.identities)
+  expect(result.document.components).toHaveLength(2)
+  const pasted = result.document.components[1]
+  expect(pasted.id).not.toBe(sourceBlock.id)
+  const pastedOverview = pasted.content.type === 'column' ? pasted.content.props.children[0] : pasted
+  expect(pastedOverview.id).not.toBe(overview.id)
+  expect(pastedOverview.common).toEqual(overview.common)
+  expect(pastedOverview.content).toEqual(overview.content)
+  await act(async () => handlers.get('example-finish')!({ payload: { request, version: current.version, completed: true, reset: false } }))
+  await act(async () => { click('Save Example') })
+  expect(actions).toEqual(['apply', 'save'])
+})
