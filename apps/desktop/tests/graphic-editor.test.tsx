@@ -45,9 +45,25 @@ vi.mock('fabric', () => {
   class FakeRect extends FakeObject {}
   class FakeEllipse extends FakeObject {}
   class FakeTextbox extends FakeObject {
+    width: number
+    height: number
+    fontFamily = 'Times New Roman'
     constructor(text: string, options: Record<string, unknown> = {}) {
       super(options)
       this.text = text
+      this.width = Number(options.width ?? 240)
+      this.height = Number(options.fontSize ?? 24) * 1.2
+    }
+    // This double only verifies renderer wiring and escaping, not Fabric
+    // font measurement, line breaks, or native text interactions.
+    toSVG() {
+      const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+      const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan')
+      span.setAttribute('x', String(-this.width / 2))
+      span.setAttribute('y', '0')
+      span.textContent = this.text ?? ''
+      text.append(span)
+      return new XMLSerializer().serializeToString(text)
     }
   }
   class FakeGroup extends FakeObject {
@@ -212,15 +228,25 @@ const snapshot = (): Snapshot => ({
   },
 })
 
-test('viewer renders graphic canvas shapes as read-only SVG with stored transforms', () => {
+test('viewer renders graphic shapes and preserves the original text in read-only SVG', async () => {
   const initial = snapshot()
-  render(<Viewer view={{ version: initial.version, draft: unpack(initial.draft!) }} preview />)
+  const draft = unpack(initial.draft!)
+  const block = draft.document.components[0]
+  if (block.content.type !== 'graphic-canvas') throw Error('fixture')
+  const text = block.content.props.objects[1].shape
+  if (text.type !== 'text') throw Error('fixture')
+  text.props.text = '  Check <wiring> & connections  '
+  render(<Viewer view={{ version: initial.version, draft }} preview />)
   const svg = screen.getByRole('img', { name: 'Graphic canvas' })
   expect(svg.getAttribute('viewBox')).toBe('0 0 800 600')
   const rect = svg.querySelector('rect')
   expect(rect?.getAttribute('transform')).toBe('matrix(1 0 0 1 40 30)')
   expect(rect?.getAttribute('fill')).toBe('#93c5fd')
-  expect(svg.textContent).toContain('Check wiring')
+  expect(svg.querySelector('title')?.textContent).toBe('  Check <wiring> & connections  ')
+  await waitFor(() =>
+    expect(svg.querySelector('tspan')?.textContent).toBe('  Check <wiring> & connections  '),
+  )
+  expect(svg.querySelector('script')).toBeNull()
 })
 
 test('editor opens the graphic tools and layers, edits object properties and undoes as one history', async () => {
@@ -510,11 +536,11 @@ test('duplicate and paste refuse to exceed the object limit', async () => {
   expect(layerCount()).toBe(1000)
 }, 30000)
 
-test('a locked ancestor group blocks nudge and canvas dragging of its child', async () => {
+test('a locked ancestor blocks nudge; an unlocked rotated group follows scene directions', async () => {
   const initial = snapshotWith([
     {
       id: 'g-group',
-      transform: [1, 0, 0, 1, 0, 0],
+      transform: [0, 1, -1, 0, 200, 100],
       visible: true,
       locked: true,
       opacity: 1,
@@ -532,7 +558,8 @@ test('a locked ancestor group blocks nudge and canvas dragging of its child', as
   fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Unlock' }))
   fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
   fireEvent.keyDown(graphicRoot(), { key: 'ArrowRight' })
-  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('11'))
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Position Y').value).toBe('9'))
+  expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('10')
 })
 
 test('text edits update the draft while typing and flush before Preview', async () => {
@@ -543,9 +570,16 @@ test('text edits update the draft while typing and flush before Preview', async 
   act(() => fakeCanvas().emit('text:changed', { target: textLeaf }))
   // Dirty state follows the first change, without waiting for blur.
   expect(await screen.findByText(/Demo \*/)).toBeTruthy()
+  // Undo while the old Fabric text editing target still exists must not
+  // flush that target back into the restored model during scene rebuild.
+  fireEvent.keyDown(graphicRoot(), { key: 'z', ctrlKey: true })
+  await waitFor(() => expect(sceneLeaf('g-text').text).toBe('Check wiring'))
+  expect(screen.queryByText(/Demo \*/)).toBeNull()
+  const restored = sceneLeaf('g-text')
+  act(() => fakeCanvas().emit('text:editing:entered', { target: restored }))
   // A further change that Fabric has not reported yet is flushed by the
   // pointer press on Preview, before the click switches views.
-  textLeaf.text = 'Final wiring'
+  restored.text = 'Final wiring'
   fireEvent.pointerDown(screen.getByRole('button', { name: 'Preview' }))
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
@@ -653,8 +687,15 @@ test('one gesture reported twice makes one history entry; invalid transforms are
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
   // A singular transform is refused and leaves no history behind.
   await waitFor(() => expect(fakeCanvas().active).toHaveLength(1))
-  fakeCanvas().active[0].transformMatrix = [0, 0, 0, 0, 0, 0]
+  const rejected = fakeCanvas().active[0]
+  rejected.transformMatrix = [0, 0, 0, 0, 0, 0]
   act(() => fakeCanvas().emit('object:modified', {}))
+  // Rebuilding the scene is part of refusal; the stale Fabric object must
+  // not remain displayed even though the draft never changed.
+  await waitFor(() => {
+    expect(fakeCanvas().active).toHaveLength(1)
+    expect(fakeCanvas().active[0]).not.toBe(rejected)
+  })
   expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('40')
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
 })
@@ -689,4 +730,76 @@ test('pasting a copied group child at the root keeps its world geometry', async 
     expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('226'),
   )
   expect(screen.getByLabelText<HTMLInputElement>('Position Y').value).toBe('136')
+})
+
+test.each(['file', 'native mime', 'native empty'])('image paste in an entered group uses its scope (%s)', async (kind) => {
+  const initial = snapshotWith([
+    {
+      id: 'g-group',
+      transform: [1, 0, 0, 1, 200, 100],
+      visible: true,
+      locked: false,
+      opacity: 1,
+      shape: { type: 'group', props: { children: [rectObject('g-a', 0, 0)] } },
+    },
+  ])
+  await openGraphicEditor(initial, (command) => {
+    if (command === 'example_clipboard_marker') return false
+    if (command === 'example_clipboard_image') return new Uint8Array([137, 80, 78, 71]).buffer
+    return undefined
+  })
+  fireEvent.doubleClick(within(layersPanel()).getByRole('button', { name: 'Group' }))
+  const file = new File(['x'], 'shot.png', { type: 'image/png' })
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: {
+      getData: () => '',
+      files: kind === 'file' ? [file] : [],
+      types: kind === 'file' ? ['Files'] : kind === 'native mime' ? ['image/png'] : [],
+    },
+  })
+  const image = await within(layersPanel()).findByRole('button', { name: 'Image' })
+  fireEvent.click(image)
+  expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('-176')
+  expect(screen.getByLabelText<HTMLInputElement>('Position Y').value).toBe('-76')
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  await waitFor(() =>
+    expect(svg.querySelector('g[transform="matrix(1 0 0 1 200 100)"] image')).toBeTruthy(),
+  )
+})
+
+test('copied image tokens survive undo and a cleared redo branch before paste', async () => {
+  await openGraphicEditor(snapshot())
+  const file = new File(['x'], 'shot.png', { type: 'image/png' })
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: { getData: () => '', files: [file], types: ['Files'] },
+  })
+  fireEvent.click(await within(layersPanel()).findByRole('button', { name: 'Image' }))
+  let marker = ''
+  fireEvent.copy(graphicRoot(), {
+    clipboardData: { setData: (_type: string, value: string) => (marker = value) },
+  })
+  expect(marker).toContain('orchestrator-graphic-objects:')
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() => expect(within(layersPanel()).queryByRole('button', { name: 'Image' })).toBeNull())
+  // An unrelated edit clears the redo entry that otherwise pins the image.
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  fireEvent.keyDown(graphicRoot(), { key: 'ArrowRight' })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Redo' }).disabled).toBe(true)
+  vi.mocked(invoke).mockClear()
+  await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith(
+    'example_retain', expect.objectContaining({ tokens: expect.arrayContaining([99]) }),
+  ))
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: {
+      getData: (type: string) => type === 'text/plain' ? marker : '',
+      files: [],
+      types: ['text/plain'],
+    },
+  })
+  await within(layersPanel()).findByRole('button', { name: 'Image' })
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  // A valid asset mapping produces a controlled image URL in the reader.
+  await waitFor(() => expect(svg.querySelector('image[href^="blob:"]')).toBeTruthy())
 })

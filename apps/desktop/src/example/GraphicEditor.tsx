@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type * as Fabric from 'fabric'
 import { useText } from './bridge'
-import { find, type Draft, type Version } from './model'
+import { assetKeyForToken, find, imageExtension, pasteAsset, type Asset, type Draft, type Version } from './model'
+import { createGraphicTextbox, graphicTextboxBounds } from './graphicText'
 import type { Change } from './Inspector'
 import {
   alignGraphics,
+  applyMatrix,
   arrowHead,
   backgroundRect,
   canAddGraphicObjects,
@@ -13,6 +15,8 @@ import {
   findGraphic,
   graphicEntries,
   graphicGroupDepth,
+  graphicNodeLocked,
+  graphicScopeTransform,
   groupGraphics,
   identityMatrix,
   invertMatrix,
@@ -23,6 +27,8 @@ import {
   reidentifyGraphics,
   removeGraphics,
   reorderGraphic,
+  remapGraphicAssets,
+  sampleFreehand,
   translateMatrix,
   ungroupGraphic,
   type AlignMode,
@@ -44,11 +50,6 @@ type ClipboardItem = { object: GraphicObject; world: Matrix }
 // selectable node is its top-level ancestor, or the child of the group the
 // user has entered. Fabric matrices map centered local coordinates, so the
 // model matrix is recovered by translating by the local bounds center.
-function fabricMatrix(object: GraphicObject, world: Matrix): Matrix {
-  const bounds = localBounds(object)
-  const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
-  return multiplyMatrix(world, translateMatrix(center.x, center.y))
-}
 function modelWorldMatrix(info: LeafInfo, fabric: Matrix): Matrix {
   // Fabric image coordinates span the natural size; model coordinates span
   // the stored width/height. Scale first, then un-center.
@@ -57,70 +58,6 @@ function modelWorldMatrix(info: LeafInfo, fabric: Matrix): Matrix {
     : [1, 0, 0, 1, 0, 0]
   return multiplyMatrix(fabric, multiplyMatrix(scale, translateMatrix(-info.center.x, -info.center.y)))
 }
-function subtreeLocked(object: GraphicObject): boolean {
-  return (
-    object.locked ||
-    (object.shape.type === 'group' && object.shape.props.children.some((child) => subtreeLocked(child)))
-  )
-}
-// Sample a Fabric freehand path, keeping the quadratic/cubic control points
-// that shape each stroke instead of only the segment endpoints.
-function sampleFreehand(commands: unknown[][]): Point[] {
-  const points: Point[] = []
-  let current: Point | null = null
-  const push = (p: Point) => {
-    const last = points[points.length - 1]
-    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.25) points.push(p)
-  }
-  for (const command of commands) {
-    const kind = command[0]
-    const numbers = command.filter((value): value is number => typeof value === 'number')
-    if ((kind === 'M' || kind === 'L') && numbers.length >= 2) {
-      current = { x: numbers[numbers.length - 2], y: numbers[numbers.length - 1] }
-      push(current)
-    } else if (kind === 'Q' && numbers.length >= 4 && current) {
-      const control = { x: numbers[0], y: numbers[1] }
-      const end = { x: numbers[2], y: numbers[3] }
-      const length =
-        Math.hypot(control.x - current.x, control.y - current.y) +
-        Math.hypot(end.x - control.x, end.y - control.y)
-      const steps = Math.min(64, Math.max(2, Math.ceil(length / 1.5)))
-      const from = current
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps
-        const u = 1 - t
-        push({
-          x: u * u * from.x + 2 * u * t * control.x + t * t * end.x,
-          y: u * u * from.y + 2 * u * t * control.y + t * t * end.y,
-        })
-      }
-      current = end
-    } else if (kind === 'C' && numbers.length >= 6 && current) {
-      const c1 = { x: numbers[0], y: numbers[1] }
-      const c2 = { x: numbers[2], y: numbers[3] }
-      const end = { x: numbers[4], y: numbers[5] }
-      const length =
-        Math.hypot(c1.x - current.x, c1.y - current.y) +
-        Math.hypot(c2.x - c1.x, c2.y - c1.y) +
-        Math.hypot(end.x - c2.x, end.y - c2.y)
-      const steps = Math.min(64, Math.max(2, Math.ceil(length / 1.5)))
-      const from = current
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps
-        const u = 1 - t
-        push({
-          x: u ** 3 * from.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * end.x,
-          y: u ** 3 * from.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * end.y,
-        })
-      }
-      current = end
-    }
-  }
-  if (points.length <= 10000) return points
-  const stride = Math.ceil(points.length / 10000)
-  return points.filter((_, i) => i % stride === 0 || i === points.length - 1)
-}
-
 export function GraphicEditor({
   blockId,
   props,
@@ -129,6 +66,7 @@ export function GraphicEditor({
   change,
   selectedIds,
   onSelect,
+  onClipboardAssets,
   onPickImage,
   onPickBackground,
   onImportFile,
@@ -140,6 +78,7 @@ export function GraphicEditor({
   change: Change
   selectedIds: string[]
   onSelect: (ids: string[]) => void
+  onClipboardAssets: (value: { version: Version; files: Record<string, Asset> } | null) => void
   onPickImage: (enteredId?: string) => void
   onPickBackground: () => void
   onImportFile: (file: File, enteredId?: string) => void
@@ -183,7 +122,9 @@ export function GraphicEditor({
   const disposedRef = useRef(false)
   const urlsRef = useRef(new Map<string, UrlEntry>())
   const pinnedUrlsRef = useRef(new Set<string>())
-  const clipboardRef = useRef<{ marker: string; items: ClipboardItem[] } | null>(null)
+  const clipboardRef = useRef<{ marker: string; items: ClipboardItem[]; version: Version; files: Record<string, Asset> } | null>(null)
+  const restoringRef = useRef(false)
+  const commitRejectedRef = useRef(false)
   const pendingEditRef = useRef('')
   const editingRef = useRef<{ id: string; target: Fabric.Textbox } | null>(null)
   const suppressRebuildJsonRef = useRef('')
@@ -198,6 +139,7 @@ export function GraphicEditor({
   // invalidate the remembered result in the effect below, so repeating the
   // same operation afterwards commits again.
   function commit(mutate: (canvas: GraphicCanvasProps) => void, group?: string): boolean {
+    commitRejectedRef.current = false
     const baseJson = JSON.stringify(propsRef.current)
     const preview = structuredClone(propsRef.current)
     mutate(preview)
@@ -208,7 +150,11 @@ export function GraphicEditor({
       const block = find(d, blockId)
       if (block.content.type === 'graphic-canvas') mutate(block.content.props)
     }, group) as unknown
-    if (result === false) return false
+    if (result === false) {
+      commitRejectedRef.current = true
+      return false
+    }
+    setError('')
     lastJsonRef.current = previewJson
     lastBaseJsonRef.current = baseJson
     return true
@@ -302,7 +248,7 @@ export function GraphicEditor({
   }
   function nodeLocked(nodeId: string): boolean {
     const entry = findGraphic(propsRef.current, nodeId)
-    return !!entry && (entry.ancestors.some((a) => a.locked) || subtreeLocked(entry.object))
+    return !!entry && graphicNodeLocked(entry)
   }
 
   function applySelection(canvas: Fabric.Canvas, fabric: typeof Fabric, ids: string[]) {
@@ -380,7 +326,9 @@ export function GraphicEditor({
     }
     const fabricObject = toFabric(fabric, object, images)
     if (!fabricObject) return null
-    const bounds = localBounds(object)
+    const bounds = object.shape.type === 'text'
+      ? graphicTextboxBounds(fabricObject as Fabric.Textbox)
+      : localBounds(object)
     const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }
     const info: LeafInfo = { nodeId: nodeForLeaf(object.id), world, center }
     if (object.shape.type === 'image') {
@@ -391,7 +339,7 @@ export function GraphicEditor({
           y: image.naturalHeight / object.shape.props.height,
         }
     }
-    const matrix = fabricMatrix(object, world)
+    const matrix = multiplyMatrix(world, translateMatrix(center.x, center.y))
     const adjusted =
       object.shape.type === 'image' && info.imageScale
         ? multiplyMatrix(matrix, [1 / info.imageScale.x, 0, 0, 1 / info.imageScale.y, 0, 0])
@@ -560,14 +508,7 @@ export function GraphicEditor({
         })
       }
       case 'text':
-        return new fabric.Textbox(shape.props.text, {
-          width: shape.props.width,
-          fontSize: shape.props.font_size,
-          fill: shape.props.color,
-          textAlign: (['left','center','right','justify'].includes(shape.props.alignment) ? shape.props.alignment : 'left') as 'left' | 'center' | 'right' | 'justify',
-          fontWeight: shape.props.bold ? 'bold' : 'normal',
-          fontStyle: shape.props.italic ? 'italic' : 'normal',
-        })
+        return createGraphicTextbox(fabric, shape.props)
       case 'image': {
         const image = images.get(shape.props.asset)
         return image ? new fabric.FabricImage(image) : null
@@ -577,12 +518,24 @@ export function GraphicEditor({
     }
   }
 
+  function restoreRejectedTransform() {
+    if (restoringRef.current) return
+    restoringRef.current = true
+    setError(t('graphicTransformRejected'))
+    // Fabric has already moved the selection. Rebuild from the persisted
+    // model, not the rejected scene, and ignore duplicate gesture events.
+    void rebuild().catch((e) => {
+      if (!disposedRef.current) setError(String(e))
+    }).finally(() => { restoringRef.current = false })
+  }
+
   function commitTransforms() {
     const canvas = canvasRef.current
-    if (!canvas || syncingRef.current) return
+    if (!canvas || syncingRef.current || restoringRef.current || editingRef.current) return
     const active = canvas.getActiveObjects()
     if (!active.length) return
     const updates = new Map<string, { local: Matrix; delta: Matrix }>()
+    let rejected = false
     for (const fabricObject of active) {
       const leafId = (fabricObject.get('data') as { graphicId?: string } | undefined)?.graphicId
       if (!leafId) continue
@@ -590,7 +543,11 @@ export function GraphicEditor({
       const entry = findGraphic(propsRef.current, leafId)
       if (!info || !entry) continue
       const nodeId = nodeForLeaf(leafId)
-      if (updates.has(nodeId) || nodeLocked(nodeId)) continue
+      if (updates.has(nodeId)) continue
+      if (nodeLocked(nodeId)) {
+        rejected = true
+        continue
+      }
       const nodeEntry = findGraphic(propsRef.current, nodeId)
       if (!nodeEntry) continue
       const parentWorld = nodeEntry.ancestors.reduce<Matrix>(
@@ -600,7 +557,10 @@ export function GraphicEditor({
       // A transform that leaves the contract (non-finite, out of range, or
       // a determinant too small to invert) is refused for this gesture;
       // nothing is committed, so the dedup state stays in sync.
-      if (!isValidGraphicMatrix(parentWorld) || !isValidGraphicMatrix(info.world)) continue
+      if (!isValidGraphicMatrix(parentWorld) || !isValidGraphicMatrix(info.world)) {
+        rejected = true
+        continue
+      }
       let local: Matrix
       let delta: Matrix
       try {
@@ -611,10 +571,18 @@ export function GraphicEditor({
           multiplyMatrix(delta, multiplyMatrix(parentWorld, nodeEntry.object.transform)),
         )
       } catch {
+        rejected = true
         continue
       }
-      if (!isValidGraphicMatrix(local)) continue
+      if (!isValidGraphicMatrix(local)) {
+        rejected = true
+        continue
+      }
       updates.set(nodeId, { local, delta })
+    }
+    if (rejected) {
+      restoreRejectedTransform()
+      return
     }
     if (!updates.size) return
     const done = commit((canvasProps) => {
@@ -623,7 +591,10 @@ export function GraphicEditor({
         if (entry) entry.object.transform = local
       }
     })
-    if (!done) return
+    if (!done) {
+      if (commitRejectedRef.current) restoreRejectedTransform()
+      return
+    }
     // Fabric may report the same gesture again (object:modified, then
     // mouse:up) after React has re-rendered with the new model. Advancing
     // the remembered leaf worlds makes that second report compute an
@@ -634,6 +605,28 @@ export function GraphicEditor({
         const info = infoRef.current.get(leafId)
         if (info) info.world = multiplyMatrix(delta, info.world)
       }
+  }
+
+  function updateTextGeometry(id: string, target: Fabric.Textbox) {
+    const info = infoRef.current.get(id)
+    if (!info) return
+    const bounds = graphicTextboxBounds(target)
+    const center = { x: bounds.width / 2, y: bounds.height / 2 }
+    if (!Number.isFinite(center.x) || !Number.isFinite(center.y) ||
+        (center.x === info.center.x && center.y === info.center.y)) return
+    // In-place wrapping changes Fabric's center. Keep the model's top-left
+    // origin fixed, including when the leaf is in a render-only group.
+    const worldCenter = applyMatrix(info.world, center)
+    try {
+      const parent = target.group?.calcTransformMatrix() as Matrix | undefined
+      const localCenter = parent ? applyMatrix(invertMatrix(parent), worldCenter) : worldCenter
+      target.set({ left: localCenter.x, top: localCenter.y })
+      target.setCoords()
+      info.center = center
+    } catch {
+      // The next model rebuild will restore a scene whose parent is no
+      // longer safely invertible.
+    }
   }
 
   function commitText(id: string, text: string) {
@@ -658,6 +651,7 @@ export function GraphicEditor({
     const editing = editingRef.current
     if (!editing) return
     editingRef.current = null
+    updateTextGeometry(editing.id, editing.target)
     commitText(editing.id, editing.target.text ?? '')
     if (editing.target.isEditing) editing.target.exitEditing()
   }
@@ -742,13 +736,17 @@ export function GraphicEditor({
       canvas.on('text:changed', (event) => {
         const target = event.target as Fabric.Textbox | undefined
         const leafId = (target?.get('data') as { graphicId?: string } | undefined)?.graphicId
-        if (target && leafId) commitText(leafId, target.text ?? '')
+        if (target && leafId && editingRef.current?.target === target) {
+          updateTextGeometry(leafId, target)
+          commitText(leafId, target.text ?? '')
+        }
       })
       canvas.on('text:editing:exited', (event) => {
         const target = event.target as Fabric.Textbox | undefined
         const leafId = (target?.get('data') as { graphicId?: string } | undefined)?.graphicId
-        if (!target || !leafId) return
-        if (editingRef.current?.id === leafId) editingRef.current = null
+        if (!target || !leafId || editingRef.current?.target !== target) return
+        editingRef.current = null
+        updateTextGeometry(leafId, target)
         commitText(leafId, target.text ?? '')
       })
       canvas.on('path:created', (event) => {
@@ -786,6 +784,8 @@ export function GraphicEditor({
       disposed = true
       disposedRef.current = true
       editingRef.current = null
+      clipboardRef.current = null
+      onClipboardAssets(null)
       document.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('blur', onWindowBlur)
       observer.disconnect()
@@ -810,27 +810,8 @@ export function GraphicEditor({
 
   // World transform of the scope new objects are inserted into: the entered
   // group, or the canvas root.
-  function scopeWorld(): Matrix {
-    const enteredId = enteredRef.current
-    if (enteredId) {
-      const entry = findGraphic(propsRef.current, enteredId)
-      if (entry && entry.object.shape.type === 'group') return entry.world
-    }
-    return identityMatrix()
-  }
-  // Convert a world transform into the current scope. Returns null when the
-  // scope transform cannot be inverted safely, so the insertion is refused
-  // with a message instead of throwing or landing in the wrong place.
   function toScopeTransform(worldTransform: Matrix): Matrix | null {
-    const world = scopeWorld()
-    if (!isValidGraphicMatrix(world)) return null
-    let local: Matrix
-    try {
-      local = multiplyMatrix(invertMatrix(world), worldTransform)
-    } catch {
-      return null
-    }
-    return isValidGraphicMatrix(local) ? local : null
+    return graphicScopeTransform(propsRef.current, enteredRef.current || undefined, worldTransform)
   }
 
   // The object's transform (and freehand points) are in world coordinates;
@@ -969,7 +950,13 @@ export function GraphicEditor({
       suppressRebuildJsonRef.current = ''
       return
     }
-    if (editingRef.current) flushText()
+    if (editingRef.current) {
+      // An external Undo/Redo or Inspector edit wins over the stale scene.
+      // Do not flush the previous Fabric text back into the restored model.
+      const target = editingRef.current.target
+      editingRef.current = null
+      if (target.isEditing) target.exitEditing()
+    }
     void rebuild()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [propsJson, ready])
@@ -1051,17 +1038,37 @@ export function GraphicEditor({
   // The system clipboard only carries an opaque marker for this copy: if
   // the user copies something else afterwards, the marker no longer
   // matches and paste falls through to the editor's image/component paste.
-  function copySelected(): string {
+  function copySelected(): string | undefined {
     const marker = 'orchestrator-graphic-objects:' + crypto.randomUUID()
-    clipboardRef.current = {
-      marker,
-      items: selectedEntries.map((entry) => ({ object: structuredClone(entry.object), world: entry.world })),
+    const items = selectedEntries.map((entry) => ({ object: structuredClone(entry.object), world: entry.world }))
+    const files: Record<string, Asset> = {}
+    for (const { object } of graphicEntries(items.map((item) => item.object))) {
+      if (object.shape.type !== 'image') continue
+      const key = object.shape.props.asset
+      const asset = draftRef.current.files[key]
+      if (!asset) {
+        clipboardRef.current = null
+        onClipboardAssets(null)
+        setError(t('graphicClipboardImageUnavailable'))
+        return undefined
+      }
+      files[key] = { ...asset }
     }
+    const clipboardVersion = { ...versionRef.current }
+    clipboardRef.current = { marker, items, version: clipboardVersion, files }
+    // Keep the copied image tokens in the existing editor retain transaction.
+    onClipboardAssets({ version: clipboardVersion, files })
+    setError('')
     return marker
   }
   function pasteObjects() {
     const clipboard = clipboardRef.current
     if (!clipboard?.items.length) return
+    if (clipboard.version.session !== versionRef.current.session ||
+        clipboard.version.revision !== versionRef.current.revision) {
+      setError(t('copyAgain'))
+      return
+    }
     const enteredEntry = enteredRef.current ? findGraphic(propsRef.current, enteredRef.current) : undefined
     const enteredDepth =
       enteredEntry && enteredEntry.object.shape.type === 'group' ? enteredEntry.depth + 1 : 0
@@ -1081,17 +1088,34 @@ export function GraphicEditor({
       setError(t('graphicLimit'))
       return
     }
-    const done = commit((canvasProps) => {
+    const done = change((d) => {
+      const block = find(d, blockId)
+      if (block.content.type !== 'graphic-canvas') throw Error(t('stale'))
+      const canvasProps = block.content.props
+      const remap = new Map<string, string>()
+      for (const [key, file] of Object.entries(clipboard.files)) {
+        const existing = assetKeyForToken(d, file.token)
+        if (existing && imageExtension(existing) !== imageExtension(key))
+          throw Error(t('graphicClipboardImageUnavailable'))
+        remap.set(key, pasteAsset(d, key, file))
+      }
+      const objects = structuredClone(pasted)
+      remapGraphicAssets({ ...canvasProps, background: undefined, objects }, remap)
       const target = enteredRef.current ? findGraphic(canvasProps, enteredRef.current) : undefined
       const list =
         target && target.object.shape.type === 'group' ? target.object.shape.props.children : canvasProps.objects
-      list.push(...structuredClone(pasted))
-    })
-    if (done) onSelect(pasted.map((o) => o.id))
+      list.push(...objects)
+    }) as unknown
+    if (done !== false) {
+      setError('')
+      onSelect(pasted.map((o) => o.id))
+    }
   }
   async function addExistingImage(key: string) {
     if (!key) return
     const startJson = JSON.stringify(propsRef.current)
+    const startDraft = draftRef.current
+    const startVersion = { ...versionRef.current }
     const startEntered = enteredRef.current
     const startSelection = selectedRef.current.join(',')
     const id = assetId(key)
@@ -1103,6 +1127,10 @@ export function GraphicEditor({
       // this insertion stale; it must not write into the current history.
       if (
         disposedRef.current ||
+        draftRef.current !== startDraft ||
+        versionRef.current.session !== startVersion.session ||
+        versionRef.current.revision !== startVersion.revision ||
+        assetId(key) !== id ||
         JSON.stringify(propsRef.current) !== startJson ||
         enteredRef.current !== startEntered ||
         selectedRef.current.join(',') !== startSelection
@@ -1131,6 +1159,7 @@ export function GraphicEditor({
     <div
       className="ex-graphic-editor"
       data-graphic-editor={blockId}
+      data-graphic-scope={entered}
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.stopPropagation()}
       onDragOver={(e) => e.preventDefault()}
@@ -1145,7 +1174,8 @@ export function GraphicEditor({
         if (target.closest('input,textarea,select,[contenteditable=true]') || !selectedIds.length) return
         e.preventDefault()
         e.stopPropagation()
-        e.clipboardData.setData('text/plain', copySelected())
+        const marker = copySelected()
+        if (marker) e.clipboardData.setData('text/plain', marker)
       }}
       onPaste={(e) => {
         const target = e.target as Element
@@ -1191,12 +1221,22 @@ export function GraphicEditor({
           const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
           const movable = selectedIds.filter((id) => !nodeLocked(id))
           if (!movable.length) return
+          const transforms = new Map<string, Matrix>()
+          for (const id of movable) {
+            const entry = findGraphic(propsRef.current, id)
+            if (!entry) continue
+            const next = graphicScopeTransform(propsRef.current, entry.parent?.id,
+              multiplyMatrix(translateMatrix(dx, dy), entry.world))
+            if (!next) {
+              setError(t('graphicTransformRejected'))
+              return
+            }
+            transforms.set(id, next)
+          }
           commit((canvasProps) => {
-            for (const id of movable) {
+            for (const [id, next] of transforms) {
               const entry = findGraphic(canvasProps, id)
-              if (!entry) continue
-              const next = multiplyMatrix(translateMatrix(dx, dy), entry.object.transform)
-              if (isValidGraphicMatrix(next)) entry.object.transform = next
+              if (entry) entry.object.transform = next
             }
           }, 'graphic-nudge-' + movable.join(','))
         }
@@ -1268,8 +1308,10 @@ export function GraphicEditor({
       <div className="ex-bar ex-graphic-tools" data-example-search-exclude>
         <button disabled={!canGroup} onClick={() => {
           const groupId = 'g-' + crypto.randomUUID()
-          if (commit((canvasProps) => { groupGraphics(canvasProps, selectedIds, groupId) }))
+          const outcome = { accepted: false }
+          if (commit((canvasProps) => { outcome.accepted = !!groupGraphics(canvasProps, selectedIds, groupId) }))
             onSelect([groupId])
+          else if (!outcome.accepted) setError(t('graphicGroupLimit'))
         }}>
           {t('graphicGroup')}
         </button>
@@ -1277,6 +1319,7 @@ export function GraphicEditor({
           let childIds: string[] = []
           if (commit((canvasProps) => { childIds = ungroupGraphic(canvasProps, selectedIds[0]) }) && childIds.length)
             onSelect(childIds)
+          else if (!childIds.length) setError(t('graphicTransformRejected'))
         }}>
           {t('graphicUngroup')}
         </button>
@@ -1284,7 +1327,16 @@ export function GraphicEditor({
           <button
             key={mode}
             disabled={selectedEntries.filter((e) => !e.parent).length < 2}
-            onClick={() => commit((canvasProps) => alignGraphics(canvasProps, selectedIds, mode))}
+            onClick={() => {
+              const fabric = fabricRef.current
+              const outcome: { value?: ReturnType<typeof alignGraphics> } = {}
+              commit((canvasProps) => {
+                outcome.value = alignGraphics(canvasProps, selectedIds, mode, fabric
+                  ? (text) => graphicTextboxBounds(createGraphicTextbox(fabric, text))
+                  : undefined)
+              })
+              if (outcome.value === 'rejected') setError(t('graphicAlignRejected'))
+            }}
           >
             {t('graphicAlign-' + mode)}
           </button>

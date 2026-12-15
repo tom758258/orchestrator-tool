@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { Draft, Version } from './model'
+import { useText } from './bridge'
+import { graphicTextLayout, type GraphicTextLayout } from './graphicText'
 import {
   arrowHead,
   backgroundRect,
   matrixText,
-  wrapGraphicText,
+  type GraphicTextProps,
   type GraphicCanvasProps,
   type GraphicObject,
 } from './graphic'
@@ -107,6 +109,55 @@ function Background({ props, draft, version }: { props: GraphicCanvasProps; draf
   )
 }
 
+// Load the existing browser-only Fabric chunk only for graphic text. The
+// model's original string remains the searchable text, while the visible
+// spans come from the same measured textbox used for editing.
+function GraphicTextView({ object, props }: { object: GraphicObject; props: GraphicTextProps }) {
+  const t = useText()
+  const key = JSON.stringify(props)
+  const [result, setResult] = useState<{ key: string; layout?: GraphicTextLayout }>()
+  useEffect(() => {
+    let closed = false
+    void import('fabric').then((fabric) => {
+      const layout = graphicTextLayout(fabric, props)
+      if (!closed) setResult({ key, layout })
+    }).catch(() => {
+      if (!closed) setResult({ key })
+    })
+    return () => { closed = true }
+    // The serialized props identify exactly the text being rendered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  const current = result?.key === key ? result : undefined
+  const layout = current?.layout
+  return (
+    <g transform={matrixText(object.transform)} opacity={object.opacity}>
+      <title>{props.text}</title>
+      {layout ? (
+        <text
+          data-example-search-exclude
+          transform={`translate(${layout.width / 2} ${layout.height / 2})`}
+          fontFamily={layout.fontFamily}
+          fontSize={props.font_size}
+          fontWeight={props.bold ? 'bold' : 'normal'}
+          fontStyle={props.italic ? 'italic' : 'normal'}
+          fill={props.color}
+          xmlSpace="preserve"
+          style={{ whiteSpace: 'pre' }}
+        >
+          {layout.spans.map((span, i) => (
+            <tspan key={i} x={span.x} y={span.y}>{span.text}</tspan>
+          ))}
+        </text>
+      ) : current ? (
+        <text role="alert" data-example-search-exclude x={0} y={props.font_size} fontSize={props.font_size}>
+          {t('graphicTextRenderError')}
+        </text>
+      ) : null}
+    </g>
+  )
+}
+
 function ShapeView({ object, draft, version }: { object: GraphicObject; draft: Draft; version: Version }) {
   if (!object.visible) return null
   const shape = object.shape
@@ -203,47 +254,8 @@ function ShapeView({ object, draft, version }: { object: GraphicObject; draft: D
           />
         </g>
       )
-    case 'text': {
-      const { text, width, font_size, color, alignment, bold, italic } = shape.props
-      const anchor = alignment === 'center' ? 'middle' : alignment === 'right' ? 'end' : 'start'
-      const x = alignment === 'center' ? width / 2 : alignment === 'right' ? width : 0
-      // Wrap to the stored width like the editor's text box. Justify
-      // stretches every wrapped line except the last line of a paragraph
-      // to the full width by distributing the extra space between glyphs.
-      const lines = text
-        .split('\n')
-        .flatMap((paragraph) =>
-          wrapGraphicText(paragraph, width, font_size).map((line, i, wrapped) => ({
-            line,
-            justify: alignment === 'justify' && i < wrapped.length - 1 && line.trim().length > 1,
-          })),
-        )
-      return (
-        <text
-          {...common}
-          x={x}
-          y={font_size}
-          fontSize={font_size}
-          fill={color}
-          textAnchor={anchor}
-          fontWeight={bold ? 'bold' : undefined}
-          fontStyle={italic ? 'italic' : undefined}
-          style={{ whiteSpace: 'pre-wrap' }}
-        >
-          {lines.map(({ line, justify }, i) => (
-            <tspan
-              key={i}
-              x={justify ? 0 : x}
-              dy={i ? font_size * 1.2 : 0}
-              textLength={justify ? width : undefined}
-              lengthAdjust={justify ? 'spacing' : undefined}
-            >
-              {line}
-            </tspan>
-          ))}
-        </text>
-      )
-    }
+    case 'text':
+      return <GraphicTextView object={object} props={shape.props} />
   }
 }
 

@@ -53,9 +53,8 @@ import {
   findGraphic,
   graphicAssets,
   graphicCount,
-  invertMatrix,
+  graphicScopeTransform,
   makeGraphicObject,
-  multiplyMatrix,
   remapGraphicAssets,
   translateMatrix,
 } from './graphic'
@@ -99,6 +98,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const draft = history.current
   const [selected, select] = useState('')
   const [graphicSelection, setGraphicSelection] = useState<{ blockId: string; ids: string[] }>({ blockId: '', ids: [] })
+  const [graphicClipboard, setGraphicClipboard] = useState<{ version: Version; files: Record<string, Asset> } | null>(null)
   const [error, setError] = useState('')
   const composing = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -200,6 +200,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     for (const item of [draft, ...history.past, ...history.future])
       Object.values(item.files).forEach((f) => tokens.add(f.token))
     if (copied?.session === version.session) Object.values(copied.files).forEach((f) => tokens.add(f.token))
+    if (graphicClipboard && same(graphicClipboard.version, version))
+      Object.values(graphicClipboard.files).forEach((f) => tokens.add(f.token))
     const through = Math.max(observed.current.session === version.session ? observed.current.through : 0, ...tokens)
     observed.current = { session: version.session, through }
     const id = setTimeout(() => {
@@ -210,7 +212,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       })
     }, 300)
     return () => clearTimeout(id)
-  }, [history, version, busy, assetReceipt])
+  }, [history, version, busy, assetReceipt, graphicClipboard])
 
   function commitPendingField() {
     // A main-window flush or native close need not click a control in
@@ -502,6 +504,25 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     enteredId?: string,
   ) {
     if (busyRef.current || !isImage(file.name)) return
+    preserveFocus()
+    working(true, true)
+    try {
+      await insertGraphicImage(file, blockId, target, enteredId)
+    } catch (e) {
+      fail(e)
+    } finally {
+      working(false)
+    }
+  }
+  // Both WebView File pastes and the native PNG fallback use this same
+  // controlled import transaction. The caller owns busy/focus handling.
+  async function insertGraphicImage(
+    file: File,
+    blockId: string,
+    target: 'object' | 'background',
+    enteredId?: string,
+  ) {
+    if (!pasteContextCurrent() || !isImage(file.name)) return
     // Reject oversize files before any decode. The controlled Core upload
     // then enforces the 16-million-pixel limit from the image header, so
     // the bitmap decode below only runs on an accepted, bounded image.
@@ -520,65 +541,56 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         return
       }
     }
-    preserveFocus()
-    working(true, true)
+    const key = fileKey(file.name, draft)
+    const asset = await upload(file, key, true, version)
+    observeTokens(asset.token)
+    if (!pasteContextCurrent()) return
+    let width = 320
+    let height = 240
     try {
-      const key = fileKey(file.name, draft)
-      const asset = await upload(file, key, true, version)
-      observeTokens(asset.token)
-      if (!same(version, current.current.version)) return
-      let width = 320
-      let height = 240
-      try {
-        const bitmap = await createImageBitmap(file)
-        width = bitmap.width
-        height = bitmap.height
-        bitmap.close()
-      } catch { /* Keep the default size; Core already accepted the image. */ }
-      const scale = Math.min(1, 320 / width, 320 / height)
-      const object = makeGraphicObject(
-        {
-          type: 'image',
-          props: {
-            asset: key,
-            width: Math.max(0.01, width * scale),
-            height: Math.max(0.01, height * scale),
-          },
+      const bitmap = await createImageBitmap(file)
+      width = bitmap.width
+      height = bitmap.height
+      bitmap.close()
+    } catch { /* Keep the default size; Core already accepted the image. */ }
+    if (!pasteContextCurrent()) return
+    const scale = Math.min(1, 320 / width, 320 / height)
+    const object = makeGraphicObject(
+      {
+        type: 'image',
+        props: {
+          asset: key,
+          width: Math.max(0.01, width * scale),
+          height: Math.max(0.01, height * scale),
         },
-        translateMatrix(24, 24),
-      )
-      change((d) => {
-        const targetBlock = find(d, blockId)
-        if (targetBlock.content.type !== 'graphic-canvas') return
-        const props = targetBlock.content.props
-        if (target === 'background') {
-          if (props.background?.locked)
-            throw Error(t('graphicBackgroundLockedError'))
-          props.mode = 'annotation'
-          props.background = {
-            asset: key,
-            fit: props.background?.fit ?? 'contain',
-            locked: true,
-          }
-        } else {
-          if (!canAddGraphicObjects(props, [object])) throw Error(t('graphicLimit'))
-          const entered = enteredId ? findGraphic(props, enteredId) : undefined
-          if (entered && entered.object.shape.type === 'group') {
-            // Place at the same world position as a root import, expressed
-            // in the entered group's local coordinates.
-            object.transform = multiplyMatrix(invertMatrix(entered.world), translateMatrix(24, 24))
-            entered.object.shape.props.children.push(object)
-          } else {
-            props.objects.push(object)
-          }
+      },
+      translateMatrix(24, 24),
+    )
+    change((d) => {
+      const targetBlock = find(d, blockId)
+      if (targetBlock.content.type !== 'graphic-canvas') throw Error(t('stale'))
+      const props = targetBlock.content.props
+      if (target === 'background') {
+        if (props.background?.locked)
+          throw Error(t('graphicBackgroundLockedError'))
+        props.mode = 'annotation'
+        props.background = {
+          asset: key,
+          fit: props.background?.fit ?? 'contain',
+          locked: true,
         }
-        d.files[key] = asset
-      })
-    } catch (e) {
-      fail(e)
-    } finally {
-      working(false)
-    }
+      } else {
+        if (!canAddGraphicObjects(props, [object])) throw Error(t('graphicLimit'))
+        const local = graphicScopeTransform(props, enteredId, object.transform)
+        if (!local) throw Error(t('graphicGroupTransform'))
+        object.transform = local
+        const entered = enteredId ? findGraphic(props, enteredId) : undefined
+        if (entered && entered.object.shape.type === 'group')
+          entered.object.shape.props.children.push(object)
+        else props.objects.push(object)
+      }
+      d.files[key] = asset
+    })
   }
   function pickGraphicFile(blockId: string, target: 'object' | 'background', enteredId?: string) {
     if (busyRef.current || !same(version, current.current.version)) return
@@ -606,7 +618,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   }
   const clipboardMatches = (request: string) =>
     invoke<boolean>('example_clipboard_marker', { version, request, write: false })
-  async function pasteMissingImage(allowComponent: boolean, probeMarker: boolean) {
+  async function pasteMissingImage(
+    allowComponent: boolean,
+    probeMarker: boolean,
+    graphic?: { blockId: string; enteredId?: string },
+  ) {
     if (busyRef.current) return
     const target = insertion()
     const source = copied
@@ -623,6 +639,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       const bytes = await invoke<ArrayBuffer>('example_clipboard_image', { version })
       if (!pasteContextCurrent()) return
       if (bytes?.byteLength) {
+        if (graphic) {
+          await insertGraphicImage(new File([bytes], 'clipboard.png', { type: 'image/png' }),
+            graphic.blockId, 'object', graphic.enteredId)
+          return
+        }
         const key = fileKey('clipboard.png', draft)
         const asset = await upload(new Uint8Array(bytes), key, true, version)
         observeTokens(asset.token)
@@ -892,6 +913,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     change={change}
                     selectedIds={graphicSelection.blockId === b.id ? graphicSelection.ids : []}
                     onSelect={(ids) => setGraphicSelection({ blockId: b.id, ids })}
+                    onClipboardAssets={setGraphicClipboard}
                     onPickImage={(enteredId?: string) => pickGraphicFile(b.id, 'object', enteredId)}
                     onPickBackground={() => pickGraphicFile(b.id, 'background')}
                     onImportFile={(file, enteredId?: string) =>
@@ -986,12 +1008,16 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         const file = Array.from(data.files).find((f) => isImage(f.name) || extensions[f.type])
         const empty = !data.types.length && !plain && !html
         const probe = !data.files.length && (empty || Array.from(data.types).some((type) => type.startsWith('image/')))
-        const graphicTarget = (e.target as Element).closest?.('[data-graphic-editor]')
-        if (graphicTarget && file && !marker) {
+        const graphicTarget = !typing ? (e.target as Element).closest?.('[data-graphic-editor]') : null
+        const graphic = graphicTarget ? {
+          blockId: graphicTarget.getAttribute('data-graphic-editor')!,
+          enteredId: graphicTarget.getAttribute('data-graphic-scope') || undefined,
+        } : undefined
+        if (graphic && file && !marker) {
           e.preventDefault()
           e.stopPropagation()
           const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
-          void importGraphicFile(new File([file], name, { type: file.type }), graphicTarget.getAttribute('data-graphic-editor')!, 'object')
+          void importGraphicFile(new File([file], name, { type: file.type }), graphic.blockId, 'object', graphic.enteredId)
           return
         }
         const intent = pasteIntent(scope, marker, scope === 'rich' && hasPasteText(data), !!file, probe)
@@ -1005,7 +1031,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           const name = isImage(file.name) ? file.name : 'clipboard.' + extensions[file.type]
           void importFile(file, true, undefined, name, true)
         } else if (intent === 'probe') {
-          void pasteMissingImage(scope === 'component', empty)
+          void pasteMissingImage(scope === 'component', empty, graphic)
         }
       }}
       onDragOver={(e) => e.preventDefault()}

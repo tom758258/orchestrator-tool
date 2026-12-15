@@ -15,6 +15,7 @@ export type GraphicShape =
   | { type: 'image'; props: { asset: string; width: number; height: number } }
   | { type: 'freehand'; props: { points: Point[]; stroke: Stroke } }
   | { type: 'group'; props: { children: GraphicObject[] } }
+export type GraphicTextProps = Extract<GraphicShape, { type: 'text' }>['props']
 export type GraphicObject = {
   id: string
   transform: Matrix
@@ -99,6 +100,33 @@ export function graphicEntries(objects: GraphicObject[]): GraphicEntry[] {
 }
 export const findGraphic = (props: GraphicCanvasProps, id: string) =>
   graphicEntries(props.objects).find((entry) => entry.object.id === id)
+// A selected node must not move if it or any ancestor/descendant is locked.
+export function subtreeLocked(object: GraphicObject): boolean {
+  return object.locked ||
+    (object.shape.type === 'group' && object.shape.props.children.some(subtreeLocked))
+}
+export const graphicNodeLocked = (entry: GraphicEntry): boolean =>
+  entry.ancestors.some((ancestor) => ancestor.locked) || subtreeLocked(entry.object)
+
+// Convert a scene/world transform into the selected group's local space.
+// Missing or unsafe scopes must never silently redirect an insertion to root.
+export function graphicScopeTransform(
+  props: GraphicCanvasProps,
+  enteredId: string | undefined,
+  worldTransform: Matrix,
+): Matrix | null {
+  const entered = enteredId ? findGraphic(props, enteredId) : undefined
+  if (enteredId && (!entered || entered.object.shape.type !== 'group')) return null
+  const world = entered?.world ?? identityMatrix()
+  if (!isValidGraphicMatrix(world)) return null
+  try {
+    const local = multiplyMatrix(invertMatrix(world), worldTransform)
+    return isValidGraphicMatrix(local) ? local : null
+  } catch {
+    return null
+  }
+}
+
 export const graphicCount = (objects: GraphicObject[]): number =>
   objects.reduce((sum, o) => sum + 1 + (o.shape.type === 'group' ? graphicCount(o.shape.props.children) : 0), 0)
 // Deepest group nesting in a list: 0 without groups, 1 for a root group.
@@ -111,6 +139,67 @@ export function graphicGroupDepth(objects: GraphicObject[]): number {
 // The contract caps a canvas at 1,000 objects counting nested children.
 export function canAddGraphicObjects(props: GraphicCanvasProps, additional: GraphicObject[]): boolean {
   return graphicCount(props.objects) + graphicCount(additional) <= 1000
+}
+
+// Sample a Fabric freehand path, keeping the quadratic/cubic control points
+// that shape each stroke instead of only the segment endpoints.
+export function sampleFreehand(commands: unknown[][]): Point[] {
+  const points: Point[] = []
+  let current: Point | null = null
+  const push = (p: Point) => {
+    const last = points[points.length - 1]
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) > 0.25) points.push(p)
+  }
+  for (const command of commands) {
+    const kind = command[0]
+    const numbers = command.filter((value): value is number => typeof value === 'number')
+    if ((kind === 'M' || kind === 'L') && numbers.length >= 2) {
+      current = { x: numbers[numbers.length - 2], y: numbers[numbers.length - 1] }
+      push(current)
+    } else if (kind === 'Q' && numbers.length >= 4 && current) {
+      const control = { x: numbers[0], y: numbers[1] }
+      const end = { x: numbers[2], y: numbers[3] }
+      const length =
+        Math.hypot(control.x - current.x, control.y - current.y) +
+        Math.hypot(end.x - control.x, end.y - control.y)
+      const steps = Math.min(64, Math.max(2, Math.ceil(length / 1.5)))
+      const from = current
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps
+        const u = 1 - t
+        push({
+          x: u * u * from.x + 2 * u * t * control.x + t * t * end.x,
+          y: u * u * from.y + 2 * u * t * control.y + t * t * end.y,
+        })
+      }
+      current = end
+    } else if (kind === 'C' && numbers.length >= 6 && current) {
+      const c1 = { x: numbers[0], y: numbers[1] }
+      const c2 = { x: numbers[2], y: numbers[3] }
+      const end = { x: numbers[4], y: numbers[5] }
+      const length =
+        Math.hypot(c1.x - current.x, c1.y - current.y) +
+        Math.hypot(c2.x - c1.x, c2.y - c1.y) +
+        Math.hypot(end.x - c2.x, end.y - c2.y)
+      const steps = Math.min(64, Math.max(2, Math.ceil(length / 1.5)))
+      const from = current
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps
+        const u = 1 - t
+        push({
+          x: u ** 3 * from.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t ** 3 * end.x,
+          y: u ** 3 * from.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t ** 3 * end.y,
+        })
+      }
+      current = end
+    }
+  }
+  const limit = 10_000
+  if (points.length <= limit) return points
+  // Evenly sample exactly the permitted number, including both endpoints.
+  return Array.from({ length: limit }, (_, i) =>
+    points[Math.round(i * (points.length - 1) / (limit - 1))],
+  )
 }
 
 // Arrow head endpoints in local coordinates, head at end.
@@ -132,8 +221,8 @@ function pointsBounds(points: Point[]): Bounds {
 }
 // Estimated advance width of one character, in em. CJK and other wide
 // characters take a full em, ASCII about 0.55em and a space 0.3em. This is
-// an approximation shared by the renderer and localBounds so both agree on
-// the wrapped line count; it never affects persisted data.
+// a fallback for non-rendering geometry callers; the editor and reader
+// use measured Fabric text layout. It never affects persisted data.
 function graphicCharWidthEm(char: string): number {
   if (char === ' ' || char === '\t') return 0.3
   const code = char.codePointAt(0) ?? 0
@@ -153,7 +242,7 @@ const isWideGraphicChar = (char: string) => graphicCharWidthEm(char) === 1
 // Wrap text to a box width: manual newlines and empty lines are preserved,
 // CJK text may break between any characters, other text breaks at spaces,
 // and a single word wider than the box is broken by force. Spaces at a wrap
-// point are dropped. Shared by the Viewer and localBounds.
+// point are dropped. This is only a non-rendering bounds estimate.
 export function wrapGraphicText(text: string, width: number, fontSize: number): string[] {
   const paragraphs = text.split('\n')
   if (!(width > 0) || !(fontSize > 0) || !Number.isFinite(width) || !Number.isFinite(fontSize)) return paragraphs
@@ -223,10 +312,12 @@ export function wrapGraphicText(text: string, width: number, fontSize: number): 
 // Local bounds before the object transform. Text height is an estimate from
 // the font size and the wrapped line count; it only guides
 // selection/alignment, never persisted data.
-export function localBounds(object: GraphicObject): Bounds {
+export type MeasureGraphicText = (props: GraphicTextProps) => Bounds
+export function localBounds(object: GraphicObject, measureText?: MeasureGraphicText): Bounds {
   const shape = object.shape
   switch (shape.type) {
     case 'text': {
+      if (measureText) return measureText(shape.props)
       const lines = wrapGraphicText(shape.props.text, shape.props.width, shape.props.font_size).length
       return { x: 0, y: 0, width: shape.props.width, height: shape.props.font_size * 1.2 * lines }
     }
@@ -245,7 +336,7 @@ export function localBounds(object: GraphicObject): Bounds {
     case 'freehand':
       return pointsBounds(shape.props.points)
     case 'group': {
-      const boxes = shape.props.children.map((child) => worldBounds(child, child.transform))
+      const boxes = shape.props.children.map((child) => worldBounds(child, child.transform, measureText))
       const x = Math.min(...boxes.map((b) => b.x))
       const y = Math.min(...boxes.map((b) => b.y))
       return {
@@ -257,8 +348,8 @@ export function localBounds(object: GraphicObject): Bounds {
     }
   }
 }
-export function worldBounds(object: GraphicObject, world: Matrix): Bounds {
-  const local = localBounds(object)
+export function worldBounds(object: GraphicObject, world: Matrix, measureText?: MeasureGraphicText): Bounds {
+  const local = localBounds(object, measureText)
   const corners = [
     { x: local.x, y: local.y },
     { x: local.x + local.width, y: local.y },
@@ -368,10 +459,12 @@ export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom
 // Align top-level objects by their world bounds. The target is computed
 // from every selected object, but locked objects never move; with fewer
 // than two movable objects nothing changes.
-export function alignGraphics(props: GraphicCanvasProps, ids: string[], mode: AlignMode) {
+export function alignGraphics(
+  props: GraphicCanvasProps, ids: string[], mode: AlignMode, measureText?: MeasureGraphicText,
+): 'changed' | 'unchanged' | 'rejected' {
   const entries = graphicEntries(props.objects).filter((e) => !e.parent && ids.includes(e.object.id))
-  if (entries.filter((e) => !e.object.locked).length < 2) return
-  const boxes = entries.map((e) => worldBounds(e.object, e.world))
+  if (entries.filter((entry) => !graphicNodeLocked(entry)).length < 2) return 'rejected'
+  const boxes = entries.map((entry) => worldBounds(entry.object, entry.world, measureText))
   const target =
     mode === 'left'
       ? Math.min(...boxes.map((b) => b.x))
@@ -384,15 +477,21 @@ export function alignGraphics(props: GraphicCanvasProps, ids: string[], mode: Al
             : mode === 'bottom'
               ? Math.max(...boxes.map((b) => b.y + b.height))
               : (Math.min(...boxes.map((b) => b.y)) + Math.max(...boxes.map((b) => b.y + b.height))) / 2
-  entries.forEach((entry, i) => {
-    if (entry.object.locked) return
+  const updates: { object: GraphicObject; transform: Matrix }[] = []
+  for (const [i, entry] of entries.entries()) {
+    if (graphicNodeLocked(entry)) continue
     const box = boxes[i]
     const dx =
       mode === 'left' ? target - box.x : mode === 'right' ? target - (box.x + box.width) : mode === 'center' ? target - (box.x + box.width / 2) : 0
     const dy =
       mode === 'top' ? target - box.y : mode === 'bottom' ? target - (box.y + box.height) : mode === 'middle' ? target - (box.y + box.height / 2) : 0
-    entry.object.transform = multiplyMatrix(translateMatrix(dx, dy), entry.object.transform)
-  })
+    const transform = multiplyMatrix(translateMatrix(dx, dy), entry.object.transform)
+    if (!isValidGraphicMatrix(transform)) return 'rejected'
+    if (dx !== 0 || dy !== 0) updates.push({ object: entry.object, transform })
+  }
+  // All-or-nothing: an invalid member cannot leave a partially aligned scene.
+  for (const { object, transform } of updates) object.transform = transform
+  return updates.length ? 'changed' : 'unchanged'
 }
 // Background placement for the fixed viewBox, given the image natural size.
 export function backgroundRect(

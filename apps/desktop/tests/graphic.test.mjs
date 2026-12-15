@@ -10,6 +10,8 @@ import {
   graphicAssets,
   graphicEntries,
   graphicGroupDepth,
+  graphicScopeTransform,
+  sampleFreehand,
   groupGraphics,
   invertMatrix,
   isValidGraphicMatrix,
@@ -233,8 +235,45 @@ test('align moves only unlocked objects toward a target from all selected', () =
 
   const only = rect(200, 0)
   const pair = canvas([locked, only])
-  alignGraphics(pair, [locked.id, only.id], 'left')
+  assert.equal(alignGraphics(pair, [locked.id, only.id], 'left'), 'rejected')
   assert.equal(only.transform[4], 200)
+
+  const child = rect(0, 0)
+  child.locked = true
+  const group = makeGraphicObject({ type: 'group', props: { children: [child] } }, translateMatrix(10, 0))
+  const x = rect(200, 0), y = rect(300, 0)
+  const nested = canvas([group, x, y])
+  assert.equal(alignGraphics(nested, [group.id, x.id, y.id], 'right'), 'changed')
+  assert.equal(group.transform[4], 10)
+  assert.equal(x.transform[4], 300)
+
+  const left = rect(-1_000_000, 0), right = rect(1_000_000, 0, 200)
+  const edge = canvas([left, right])
+  const before = JSON.stringify(edge)
+  assert.equal(alignGraphics(edge, [left.id, right.id], 'right'), 'rejected')
+  assert.equal(JSON.stringify(edge), before)
+})
+
+test('scope conversion rejects missing groups and out-of-range local transforms', () => {
+  const group = makeGraphicObject({ type: 'group', props: { children: [rect(0, 0)] } }, [0, 2, -1, 0, 200, 100])
+  const props = canvas([group])
+  const world = translateMatrix(24, 24)
+  const local = graphicScopeTransform(props, group.id, world)
+  assert.ok(local)
+  assert.deepEqual(multiplyMatrix(group.transform, local), world)
+  assert.equal(graphicScopeTransform(props, 'missing', world), null)
+  group.transform = [0.00001, 0, 0, 1, 0, 0]
+  assert.equal(graphicScopeTransform(props, group.id, world), null)
+})
+
+test('freehand sampling preserves both endpoints without exceeding the contract', () => {
+  for (const length of [2, 10_000, 10_001, 20_000]) {
+    const commands = Array.from({ length }, (_, i) => [i ? 'L' : 'M', i, 0])
+    const points = sampleFreehand(commands)
+    assert.equal(points.length, Math.min(length, 10_000))
+    assert.deepEqual(points[0], { x: 0, y: 0 })
+    assert.deepEqual(points.at(-1), { x: length - 1, y: 0 })
+  }
 })
 
 test('adding objects respects the recursive 1000 object cap', () => {
