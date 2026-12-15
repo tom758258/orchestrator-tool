@@ -429,7 +429,7 @@ const allSceneObjects = (objects: FakeSceneObject[]): FakeSceneObject[] =>
   objects.flatMap((o) => [o, ...allSceneObjects(o.children ?? [])])
 const sceneLeaf = (id: string) =>
   allSceneObjects(fakeCanvas().objects).find((o) => o.data?.graphicId === id)!
-const graphicRoot = () => document.querySelector('[data-graphic-editor]')!
+const graphicRoot = () => document.querySelector<HTMLDivElement>('[data-graphic-editor]')!
 const layersPanel = () => screen.getByText('Layers').closest('div')!
 const layerCount = () => layersPanel().querySelectorAll('.ex-graphic-layer').length
 
