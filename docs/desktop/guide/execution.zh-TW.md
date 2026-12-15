@@ -27,7 +27,7 @@
 流程若引用外部工具，先確認對應執行檔的 Manifest 與 Worker 相容性檢查成功。按 Validate 可預先檢查範本；開始執行時也會驗證。
 
 - Simulation 不使用 Live Resource，透過外部 Worker 的模擬介面執行，不應操作實體硬體。
-- Powers 保護設定與最終 Safe-Off 仍交由 powers-tool 模擬或規劃，用來驗證協調順序，不代表真實硬體已驗證。
+- Powers 需要支援 Stateful SIM 的執行檔：同一 Worker 內的 Workflow 步驟共用模擬狀態，保護設定與最終 Safe-Off 實際模擬執行並驗證結果，不代表真實硬體已驗證。
 - Software Meters Measure 位於 Unlimited While 且無法預先推導量測筆數時，Simulation 不設定來源筆數上限。請使用支援非 Streaming Simple SIM 無限擷取的新版 Meters 執行檔。
 - Custom 僅供背景擷取。
 
@@ -93,8 +93,8 @@ Powers write authorization 只存在於該次 Live run 的 runtime。
 - Temporary runtime authorization file 只用於該次 run，並會 best-effort remove。
 
 明確的 Powers `output-off` 工具步驟不會取代 run-level cleanup。Simulation
-會在相同 cleanup 位置透過 powers-tool 送出 simulated Safe-Off，但不宣稱真實
-outputs 已被改變。
+會在相同 cleanup 位置透過 powers-tool 執行 simulated Safe-Off，並要求模擬回讀確認 OFF，
+但不宣稱真實 outputs 已被改變。
 
 ## Electronic Load：執行與安全收尾
 

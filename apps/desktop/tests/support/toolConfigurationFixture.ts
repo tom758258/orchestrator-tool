@@ -68,8 +68,9 @@ export function createToolConfigurationFixture() {
         case 'refresh_powers_status': return { protection_tripped: params.executionMode === 'live', over_voltage_tripped: params.executionMode === 'live',
           over_current_tripped: false, channels: [{ channel: 1, output_enabled: false,
             over_voltage_tripped: params.executionMode === 'live', over_current_tripped: false }] }
-        case 'clear_powers_protection': return { mode: params.executionMode, status: {
-          protection_tripped: false, over_voltage_tripped: false, over_current_tripped: false, channels: [],
+        case 'clear_powers_protection': return { mode: params.executionMode, outcome: 'completed', status: {
+          protection_tripped: false, over_voltage_tripped: false, over_current_tripped: false,
+          channels: [{ channel: 1, output_enabled: false, over_voltage_tripped: false, over_current_tripped: false }],
         } }
         case 'set_live_resource':
           state.resources[String(params.instanceId)] = String(params.resource)

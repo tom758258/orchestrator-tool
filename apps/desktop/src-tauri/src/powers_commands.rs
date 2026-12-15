@@ -122,7 +122,7 @@ pub(super) async fn refresh_powers_status(
 pub(super) enum PowersClearResult {
     Simulate {
         outcome: &'static str,
-        plan: serde_json::Value,
+        status: orchestrator_tool::adapters::powers::PowersProtectionStatus,
     },
     Live {
         outcome: &'static str,
@@ -162,31 +162,29 @@ pub(super) async fn clear_powers_protection(
                 RUN_ACTION_TIMEOUT,
             )
             .map_err(|error| format!("Safe-Off All failed: {error}"))?;
-            let clear_result = orchestrator_tool::adapters::powers::clear_protection(
+            orchestrator_tool::adapters::powers::clear_protection(
                 &session,
                 channel,
                 execution_mode,
                 RUN_ACTION_TIMEOUT,
             )
             .map_err(|error| error.to_string())?;
-            match execution_mode {
-                ExecutionMode::Simulate => Ok(PowersClearResult::Simulate {
-                    outcome: "planned",
-                    plan: clear_result,
-                }),
-                ExecutionMode::Live => {
-                    orchestrator_tool::adapters::powers::normalized_protection_status_all(
-                        &session,
-                        execution_mode,
-                        RUN_ACTION_TIMEOUT,
-                    )
-                    .map(|status| PowersClearResult::Live {
-                        outcome: "completed",
-                        status,
-                    })
-                    .map_err(|error| error.to_string())
-                }
-            }
+            let status = orchestrator_tool::adapters::powers::normalized_protection_status_all(
+                &session,
+                execution_mode,
+                RUN_ACTION_TIMEOUT,
+            )
+            .map_err(|error| error.to_string())?;
+            Ok(match execution_mode {
+                ExecutionMode::Simulate => PowersClearResult::Simulate {
+                    outcome: "completed",
+                    status,
+                },
+                ExecutionMode::Live => PowersClearResult::Live {
+                    outcome: "completed",
+                    status,
+                },
+            })
         })();
         let shutdown = session.shutdown(RUN_SHUTDOWN_TIMEOUT);
         finish_manual_powers_operation(operation, shutdown)
@@ -199,30 +197,31 @@ pub(super) async fn clear_powers_protection(
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     #[test]
-    fn powers_clear_result_distinguishes_planned_simulation_from_completed_live() {
+    fn powers_clear_result_returns_status_for_both_execution_modes() {
+        let status = orchestrator_tool::adapters::powers::PowersProtectionStatus {
+            protection_tripped: false,
+            over_voltage_tripped: false,
+            over_current_tripped: false,
+            channels: Vec::new(),
+        };
         let simulated = serde_json::to_value(super::PowersClearResult::Simulate {
-            outcome: "planned",
-            plan: json!({"execution":{"hardware_touched":false},"data":{"plan":[]}}),
+            outcome: "completed",
+            status: status.clone(),
         })
         .unwrap();
         assert_eq!(simulated["mode"], "simulate");
-        assert_eq!(simulated["outcome"], "planned");
-        assert_eq!(simulated["plan"]["execution"]["hardware_touched"], false);
+        assert_eq!(simulated["outcome"], "completed");
+        assert_eq!(simulated["status"]["protection_tripped"], false);
+        assert!(simulated.get("plan").is_none());
 
         let live = serde_json::to_value(super::PowersClearResult::Live {
             outcome: "completed",
-            status: orchestrator_tool::adapters::powers::PowersProtectionStatus {
-                protection_tripped: false,
-                over_voltage_tripped: false,
-                over_current_tripped: false,
-                channels: Vec::new(),
-            },
+            status,
         })
         .unwrap();
         assert_eq!(live["mode"], "live");
         assert_eq!(live["outcome"], "completed");
+        assert_eq!(simulated["status"], live["status"]);
     }
 }

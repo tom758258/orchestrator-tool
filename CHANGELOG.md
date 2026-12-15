@@ -3,6 +3,7 @@
 ## [0.2.0] - Unreleased
 
 ### Changed
+- Execute and validate Stateful Powers SIM writes and Safe-Off; reread manual protection status after simulated Clear Protection.
 - Migrate external Worker integration to Common Worker v3.
 - Update orchestration integration for the new Common contracts.
 

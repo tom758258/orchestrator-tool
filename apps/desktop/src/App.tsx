@@ -1526,18 +1526,18 @@ function App() {
     setPowersOperationBusy(instanceId)
     setPowersStatuses(current => ({
       ...current,
-      [instanceId]: { status: null, error: null, operation: 'refresh', clearPlan: null, clearCompleted: false },
+      [instanceId]: { status: null, error: null, operation: 'refresh', clearCompleted: false },
     }))
     try {
       const status = await invoke<PowersProtectionStatus>('refresh_powers_status', { instanceId, executionMode })
       setPowersStatuses(current => ({
         ...current,
-        [instanceId]: { status, error: null, operation: null, clearPlan: null, clearCompleted: false },
+        [instanceId]: { status, error: null, operation: null, clearCompleted: false },
       }))
     } catch (message) {
       setPowersStatuses(current => ({
         ...current,
-        [instanceId]: { status: null, error: String(message), operation: null, clearPlan: null, clearCompleted: false },
+        [instanceId]: { status: null, error: String(message), operation: null, clearCompleted: false },
       }))
     } finally {
       setPowersOperationBusy(null)
@@ -1552,7 +1552,7 @@ function App() {
     const approved = executionMode === 'simulate'
       ? await confirm(
           t("app.simulationClearConfirmation", { value1: instanceId, value2: channel.channel }),
-          { title: t("app.generateClearPlan2"), kind: 'info', okLabel: t("app.generatePlan"), cancelLabel: t("app.cancel") },
+          { title: t("app.clearProtection2"), kind: 'info', okLabel: t("app.clearProtection2"), cancelLabel: t("app.cancel") },
         )
       : await confirm(
           t("app.liveClearConfirmation", { value1: instanceId, value2: channel.channel, value3: channel.over_voltage_tripped ? t("app.tripped") : t("app.oK"), value4: channel.over_current_tripped ? t("app.tripped") : t("app.oK") }),
@@ -1562,7 +1562,7 @@ function App() {
     setPowersOperationBusy(instanceId)
     setPowersStatuses(current => ({
       ...current,
-      [instanceId]: { status: current[instanceId]?.status ?? null, error: null, operation: 'clear', clearPlan: null, clearCompleted: false },
+      [instanceId]: { status: current[instanceId]?.status ?? null, error: null, operation: 'clear', clearCompleted: false },
     }))
     try {
       const result = await invoke<PowersClearResult>('clear_powers_protection', {
@@ -1570,14 +1570,12 @@ function App() {
       })
       setPowersStatuses(current => ({
         ...current,
-        [instanceId]: result.mode === 'simulate'
-          ? { status: current[instanceId]?.status ?? null, error: null, operation: null, clearPlan: { channel: channel.channel }, clearCompleted: false }
-          : { status: result.status, error: null, operation: null, clearPlan: null, clearCompleted: true },
+        [instanceId]: { status: result.status, error: null, operation: null, clearCompleted: true },
       }))
     } catch (message) {
       setPowersStatuses(current => ({
         ...current,
-        [instanceId]: { status: current[instanceId]?.status ?? null, error: String(message), operation: null, clearPlan: null, clearCompleted: false },
+        [instanceId]: { status: current[instanceId]?.status ?? null, error: String(message), operation: null, clearCompleted: false },
       }))
     } finally {
       setPowersOperationBusy(null)

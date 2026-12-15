@@ -18,12 +18,11 @@ export type PowersStatusState = {
   status: PowersProtectionStatus | null
   error: string | null
   operation: 'refresh' | 'clear' | null
-  clearPlan: { channel: number } | null
   clearCompleted: boolean
 }
 
 export type PowersClearResult =
-  | { mode: 'simulate'; outcome: 'planned'; plan: unknown }
+  | { mode: 'simulate'; outcome: 'completed'; status: PowersProtectionStatus }
   | { mode: 'live'; outcome: 'completed'; status: PowersProtectionStatus }
 
 type Props = {
@@ -54,7 +53,6 @@ export default function PowersDeviceStatus({
   onClear,
 }: Props) {
   const { t } = useI18n()
-  const clearPlan = deviceStatus?.clearPlan ?? null
   const unresolved = deviceStatus?.status?.channels.some(channel =>
     (channel.over_voltage_tripped || channel.over_current_tripped))
   const outputOn = deviceStatus?.status?.channels.some(channel => channel.output_enabled)
@@ -70,24 +68,11 @@ export default function PowersDeviceStatus({
       onClick={() => void onRefresh(instance.id)}>
       {deviceStatus?.operation === 'refresh' ? t("app.refreshing") : t("app.refreshStatus")}
     </button>
-    {deviceStatus?.operation === 'clear' && <p role="status">{executionMode === 'simulate' ? t("app.generatingClearPlan") : t("app.clearingProtection")}</p>}
+    {deviceStatus?.operation === 'clear' && <p role="status">{t("app.clearingProtection")}</p>}
     {deviceStatus?.error && <p className="error" role="alert">{deviceStatus.error}</p>}
-    {clearPlan !== null && <div className="simulation-plan-result" role="status">
-      <strong>{t("app.pLANGENERATEDSIMULATION")}</strong>
-      <p>{t("app.nOHARDWAREIO")}</p>
-      <p>{t("app.noRealProtectionLatchWasChanged")}</p>
-      <details><summary>{t("app.showPlan")}</summary>
-        <strong>{t("app.cLEARPROTECTIONPLANSIMULATION")}</strong>
-        <dl className="tool-details">
-          <div className="detail-row"><dt className="detail-label">{t("app.target")}</dt><dd className="detail-value">{instance.id} {t("app.channel2")}{clearPlan.channel}</dd></div>
-          <div className="detail-row"><dt className="detail-label">{t("app.safety")}</dt><dd className="detail-value">{t("app.allPowerOutputsWillBeTurnedOFFFirst")}</dd></div>
-          <div className="detail-row"><dt className="detail-label">{t("app.action")}</dt><dd className="detail-value">{t("app.clearChannel")}{clearPlan.channel} {t("app.protection")}</dd></div>
-          <div className="detail-row"><dt className="detail-label">{t("app.finalOutput")}</dt><dd className="detail-value">{t("app.remainsOFF")}</dd></div>
-          <div className="detail-row"><dt className="detail-label">{t("app.hardwareIO")}</dt><dd className="detail-value">{t("app.none")}</dd></div>
-        </dl>
-      </details>
-    </div>}
-    {deviceStatus?.clearCompleted && <p className="validation-success" role="status">{t("app.protectionClearCompletedInLIVEModeRealHardwareWas")}</p>}
+    {deviceStatus?.clearCompleted && <p className="validation-success" role="status">{executionMode === 'simulate'
+      ? t("app.protectionClearCompletedInSimulation")
+      : t("app.protectionClearCompletedInLIVEModeRealHardwareWas")}</p>}
     <section className="powers-protection-summary" aria-label={t("app.protectionSummary")}>
       <h6>{t("app.protectionSummary")}</h6>
       <dl>
@@ -122,7 +107,7 @@ export default function PowersDeviceStatus({
               onClick={() => void onClear(instance.id, status ?? {
                 channel, output_enabled: false, over_voltage_tripped: false, over_current_tripped: false,
               })}>
-              {executionMode === 'simulate' ? t("app.generateClearPlan") : t("app.clearProtection")}
+              {t("app.clearProtection")}
             </button></td>
           </tr>
         })}</tbody>

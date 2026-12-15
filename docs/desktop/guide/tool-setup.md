@@ -210,13 +210,13 @@ A connection failure during a read may mean the instrument removed an entry befo
 - Clearing the last setting removes that channel's record; clearing all settings returns to an empty setup, unchecks **Use Protection Setup**, and disables the fields.
 - Unchecking it also clears the entire Protection Setup and returns all fields to Unchanged.
 - Channel rows stay visible according to capabilities; there are no Add Channel or Remove Channel controls.
-- Protection Setup and Device Status tables show plain channel numbers under **Channel**; confirmations and clear plans use **Channel 1**. Workflow Sequence compact summaries retain **CH1**.
+- Protection Setup and Device Status tables show plain channel numbers under **Channel**; confirmations use **Channel 1**. Workflow Sequence compact summaries retain **CH1**.
 
 ### Protection setup execution order
 
 - In both modes, a referenced Powers instance with Protection Setup requests Safe-Off, reads Protection Status, applies settings one channel at a time only when status is clear, then starts Workflow steps.
 - A reported trip blocks the run; Orchestrator never clears it automatically. The final Safe-Off still runs.
-- In Simulation these operations use powers-tool's simulate/planning contract, so they validate sequencing without real hardware I/O.
+- In Simulation these operations execute against the powers-tool simulator, including output and protection state, without real hardware I/O.
 - To fail a Workflow on a trip detected during execution, add a **Power Protection Status** step followed by **Assert**.
 
 ### Live safety checks
@@ -243,13 +243,13 @@ terminal.
 - Even without a saved model identity, a successful Refresh displays the actual returned channels and makes reported trip channels eligible for Clear Protection under the usual rules.
 - Switching Execution Mode clears stale values back to **—** and shows the channels known for the selected mode.
 
-### Simulation: generate a clear plan
+### Simulation: clear protection
 
 - In Simulation, Refresh Status starts the configured powers-tool simulate Worker and does not require a saved Live Resource.
-- **Generate Clear Plan...** is available for every simulator-supported channel, even when status is not tripped.
-- After confirmation, Orchestrator sends simulated Safe-Off All and `clear-protection` for the selected channel, then shuts down without rereading status.
-- The result is shown as **PLAN GENERATED · SIMULATION** and **NO HARDWARE I/O**.
-- **Show Plan** presents the target channel, Safe-Off first, protection clear, outputs remaining OFF, and no hardware I/O as a short operator preview. It does not display raw JSON or instrument commands. No real protection latch was changed.
+- **Clear Protection...** is available for every simulator-supported channel, even when status is not tripped.
+- After confirmation, Orchestrator verifies simulated Safe-Off All, sends `clear-protection` for the selected channel and rereads Protection Status in the same Worker before shutdown.
+- The result shows completion in Simulation and the returned status, without hardware I/O.
+- Each independent manual operation starts a fresh simulator; the returned status is the snapshot from the completed operation. No real protection latch was changed.
 
 ### Live: refresh and clear protection
 
@@ -259,7 +259,7 @@ Clear Protection can be used. Device Status prompts you to save the Live Resourc
 in the controls below when no resource is saved or draft changes are unsaved.
 
 - Each channel row has a fixed Action column.
-- **Generate Clear Plan...** is enabled for simulator-supported channels when no operation is busy.
+- In Simulation, **Clear Protection...** is enabled for simulator-supported channels when no operation is busy.
 - In Live, **Clear Protection...** remains visible but disabled before Refresh Status and when the channel has no reported OVP or OCP trip.
 - It becomes enabled for a reported trip when no Workflow or manual operation is busy, and always requires explicit confirmation.
 - Orchestrator first performs Safe-Off All, clears only the selected channel protection latch, then rereads the full status.

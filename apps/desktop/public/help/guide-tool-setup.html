@@ -379,13 +379,13 @@ cleanup. The diagnostic is manual and its results are shown only in Setup.</p>
 <li>Clearing the last setting removes that channel's record; clearing all settings returns to an empty setup, unchecks <strong>Use Protection Setup</strong>, and disables the fields.</li>
 <li>Unchecking it also clears the entire Protection Setup and returns all fields to Unchanged.</li>
 <li>Channel rows stay visible according to capabilities; there are no Add Channel or Remove Channel controls.</li>
-<li>Protection Setup and Device Status tables show plain channel numbers under <strong>Channel</strong>; confirmations and clear plans use <strong>Channel 1</strong>. Workflow Sequence compact summaries retain <strong>CH1</strong>.</li>
+<li>Protection Setup and Device Status tables show plain channel numbers under <strong>Channel</strong>; confirmations use <strong>Channel 1</strong>. Workflow Sequence compact summaries retain <strong>CH1</strong>.</li>
 </ul>
 <h3 id="protection-setup-execution-order">Protection setup execution order</h3>
 <ul>
 <li>In both modes, a referenced Powers instance with Protection Setup requests Safe-Off, reads Protection Status, applies settings one channel at a time only when status is clear, then starts Workflow steps.</li>
 <li>A reported trip blocks the run; Orchestrator never clears it automatically. The final Safe-Off still runs.</li>
-<li>In Simulation these operations use powers-tool's simulate/planning contract, so they validate sequencing without real hardware I/O.</li>
+<li>In Simulation these operations execute against the powers-tool simulator, including output and protection state, without real hardware I/O.</li>
 <li>To fail a Workflow on a trip detected during execution, add a <strong>Power Protection Status</strong> step followed by <strong>Assert</strong>.</li>
 </ul>
 <h3 id="live-safety-checks">Live safety checks</h3>
@@ -411,13 +411,13 @@ terminal.</p>
 <li>Even without a saved model identity, a successful Refresh displays the actual returned channels and makes reported trip channels eligible for Clear Protection under the usual rules.</li>
 <li>Switching Execution Mode clears stale values back to <strong>—</strong> and shows the channels known for the selected mode.</li>
 </ul>
-<h3 id="simulation-generate-a-clear-plan">Simulation: generate a clear plan</h3>
+<h3 id="simulation-clear-protection">Simulation: clear protection</h3>
 <ul>
 <li>In Simulation, Refresh Status starts the configured powers-tool simulate Worker and does not require a saved Live Resource.</li>
-<li><strong>Generate Clear Plan...</strong> is available for every simulator-supported channel, even when status is not tripped.</li>
-<li>After confirmation, Orchestrator sends simulated Safe-Off All and <code>clear-protection</code> for the selected channel, then shuts down without rereading status.</li>
-<li>The result is shown as <strong>PLAN GENERATED · SIMULATION</strong> and <strong>NO HARDWARE I/O</strong>.</li>
-<li><strong>Show Plan</strong> presents the target channel, Safe-Off first, protection clear, outputs remaining OFF, and no hardware I/O as a short operator preview. It does not display raw JSON or instrument commands. No real protection latch was changed.</li>
+<li><strong>Clear Protection...</strong> is available for every simulator-supported channel, even when status is not tripped.</li>
+<li>After confirmation, Orchestrator verifies simulated Safe-Off All, sends <code>clear-protection</code> for the selected channel and rereads Protection Status in the same Worker before shutdown.</li>
+<li>The result shows completion in Simulation and the returned status, without hardware I/O.</li>
+<li>Each independent manual operation starts a fresh simulator; the returned status is the snapshot from the completed operation. No real protection latch was changed.</li>
 </ul>
 <h3 id="live-refresh-and-clear-protection">Live: refresh and clear protection</h3>
 <p>In Live, Refresh Status uses a temporary Powers connection and the saved Live
@@ -426,7 +426,7 @@ Clear Protection can be used. Device Status prompts you to save the Live Resourc
 in the controls below when no resource is saved or draft changes are unsaved.</p>
 <ul>
 <li>Each channel row has a fixed Action column.</li>
-<li><strong>Generate Clear Plan...</strong> is enabled for simulator-supported channels when no operation is busy.</li>
+<li>In Simulation, <strong>Clear Protection...</strong> is enabled for simulator-supported channels when no operation is busy.</li>
 <li>In Live, <strong>Clear Protection...</strong> remains visible but disabled before Refresh Status and when the channel has no reported OVP or OCP trip.</li>
 <li>It becomes enabled for a reported trip when no Workflow or manual operation is busy, and always requires explicit confirmation.</li>
 <li>Orchestrator first performs Safe-Off All, clears only the selected channel protection latch, then rereads the full status.</li>

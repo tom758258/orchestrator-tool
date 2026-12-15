@@ -1602,7 +1602,7 @@ test('Setup preserves independent groups, local drafts and protection data throu
   expect(power.queryByRole('heading', { name: 'Device Status' })).toBeNull()
   expect(power.queryByRole('button', { name: 'Refresh Status' })).toBeNull()
   expect(power.queryByRole('region', { name: 'Protection Summary' })).toBeNull()
-  expect(power.queryByRole('button', { name: 'Generate Clear Plan...' })).toBeNull()
+  expect(power.queryByRole('button', { name: 'Clear Protection...' })).toBeNull()
   expect(power.queryByRole('table')).toBeNull()
   expect((power.getByRole('button', { name: 'Remove Tool Instance' }) as HTMLButtonElement).disabled).toBe(false)
   expect(scope.queryByRole('spinbutton', { name: 'Average Count' })).toBeNull()
@@ -1613,7 +1613,7 @@ test('Setup preserves independent groups, local drafts and protection data throu
   expect((power.getByRole('checkbox', { name: 'Use Protection Setup' }) as HTMLInputElement).checked).toBe(true)
   expect(power.getByRole('region', { name: 'Protection Summary' })).toBeTruthy()
   expect(power.getByRole('textbox', { name: 'Live Resource' })).toBeTruthy()
-  expect(power.getByRole('button', { name: 'Generate Clear Plan...' })).toBeTruthy()
+  expect(power.getByRole('button', { name: 'Clear Protection...' })).toBeTruthy()
   const ocp = power.getByRole('combobox', { name: 'Channel 1 OCP' }) as HTMLSelectElement
   expect(ocp.value).toBe('on')
   fireEvent.click(power.getByRole('button', { name: 'Collapse Protection Setup' }))
@@ -1783,6 +1783,23 @@ test('External Tools keep status visible and independent state across refresh/ta
 })
 
 test('Protection Setup hides Device status and results while preserving resource controls and mode badges in Simulation and Live', async () => {
+  const defaultInvoke = vi.mocked(invoke).getMockImplementation()!
+  let clearGate: Promise<void> | undefined
+  let failClear = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    const params = args as { executionMode?: string } | undefined
+    if (params?.executionMode === 'simulate') {
+      if (command === 'refresh_powers_status') return {
+        protection_tripped: true, over_voltage_tripped: true, over_current_tripped: false,
+        channels: [{ channel: 1, output_enabled: false, over_voltage_tripped: true, over_current_tripped: false }],
+      }
+      if (command === 'clear_powers_protection') {
+        await clearGate
+        if (failClear) throw new Error('SIM protection readback unavailable')
+      }
+    }
+    return defaultInvoke(command, args)
+  })
   state.newDraft.workflow.steps = [{ type: 'tool-action', id: 'power-off', target: 'powers-1',
     action: 'output-off', arguments: { channel: 1 } }]
   await mount()
@@ -1832,10 +1849,27 @@ test('Protection Setup hides Device status and results while preserving resource
   fireEvent.click(power.getByRole('button', { name: 'Expand Protection Setup' }))
   fireEvent.click(power.getByRole('button', { name: 'Refresh Status' }))
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('refresh_powers_status', { instanceId: 'powers-1', executionMode: 'simulate' }))
-  await waitFor(() => expect((power.getByRole('button', { name: 'Generate Clear Plan...' }) as HTMLButtonElement).disabled).toBe(false))
-  fireEvent.click(power.getByRole('button', { name: 'Generate Clear Plan...' }))
-  await power.findByText('PLAN GENERATED · SIMULATION')
-  checkCollapse('PLAN GENERATED · SIMULATION', 'SIMULATION · NO HARDWARE I/O', 'Generate Clear Plan...')
+  await waitFor(() => expect((power.getByRole('button', { name: 'Clear Protection...' }) as HTMLButtonElement).disabled).toBe(false))
+  await waitFor(() => expect(power.getByRole('region', { name: 'Protection Summary' }).textContent).toContain('TRIPPED'))
+  let releaseClear!: () => void
+  clearGate = new Promise<void>(resolve => { releaseClear = resolve })
+  fireEvent.click(power.getByRole('button', { name: 'Clear Protection...' }))
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('clear_powers_protection', { instanceId: 'powers-1', channel: 1, executionMode: 'simulate' }))
+  expect((screen.getByRole('button', { name: 'Live' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((power.getByRole('button', { name: 'Clear Protection...' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((power.getByRole('button', { name: 'Refresh Status' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(power.queryByText('Protection clear completed in Simulation. No hardware I/O.')).toBeNull()
+  await act(async () => { releaseClear() })
+  clearGate = undefined
+  await power.findByText('Protection clear completed in Simulation. No hardware I/O.')
+  expect(invoke).toHaveBeenCalledWith('clear_powers_protection', { instanceId: 'powers-1', channel: 1, executionMode: 'simulate' })
+  expect(power.getByRole('region', { name: 'Protection Summary' }).textContent).toContain('CLEAR')
+  checkCollapse('Protection clear completed in Simulation. No hardware I/O.', 'SIMULATION · NO HARDWARE I/O', 'Clear Protection...')
+  failClear = true
+  fireEvent.click(power.getByRole('button', { name: 'Clear Protection...' }))
+  await power.findByText(/SIM protection readback unavailable/)
+  expect(power.queryByText('Protection clear completed in Simulation. No hardware I/O.')).toBeNull()
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Live' }) as HTMLButtonElement).disabled).toBe(false))
   expect(power.getByRole('combobox', { name: 'Discovered Resources' })).toBe(discovered)
   fireEvent.click(power.getByRole('button', { name: 'Collapse Protection Setup' }))
   expect(power.getByRole('combobox', { name: 'Discovered Resources' })).toBe(discovered)

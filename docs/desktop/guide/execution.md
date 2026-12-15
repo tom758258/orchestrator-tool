@@ -31,7 +31,7 @@ Template when it starts.
 
 - Select **Simulation** in Execution Mode and use the single **Run Simulation** button. Simulation does not require Live Resources.
 - It uses the external Workers' simulate contracts and is not intended to operate physical hardware.
-- For Powers, Protection Setup and final Safe-Off are still sent to powers-tool for simulation or planning; this is orchestration validation, not Live hardware validation.
+- Powers requires a Stateful SIM-capable executable: Workflow steps share simulated state within each Worker, and Protection Setup and final Safe-Off execute and verify simulated results. This is not Live hardware validation.
 - If the Software Meters Measure count cannot be determined in an Unlimited While, Simulation does not set a source sample limit. Use a Meters executable that supports unlimited non-streaming Simple Simulation. Custom modes are available only in Background.
 
 ## Run Live
@@ -109,8 +109,8 @@ runtime of the Live run.
 - The temporary runtime authorization file is used only for the run and removed on a best-effort basis.
 
 An explicit Powers `output-off` step does not replace the run-level
-cleanup. Simulation follows the same cleanup position by sending simulated
-Safe-Off through powers-tool; it does not claim that real outputs were changed.
+cleanup. Simulation follows the same cleanup position and requires simulated
+Safe-Off readback confirming OFF; it does not claim that real outputs were changed.
 
 ## Electronic Load: execution and safe cleanup
 
