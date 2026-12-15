@@ -153,7 +153,16 @@ impl Drop for WorkspaceInner {
 
 impl Workspace {
     fn new() -> Result<Self> {
-        Self::new_in(&std::env::temp_dir())
+        #[cfg(windows)]
+        let parent = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "LOCALAPPDATA must be absolute")
+            })?;
+        #[cfg(not(windows))]
+        let parent = std::env::temp_dir();
+        Self::new_in(&parent)
     }
 
     fn new_in(temp: &Path) -> Result<Self> {
@@ -197,15 +206,13 @@ fn workspace_base_in(temp: &Path) -> Result<safe_io::Directory> {
     let parent = safe_io::Directory::open(temp)?;
     #[cfg(target_os = "linux")]
     parent.ensure_trusted_hierarchy(true)?;
-    #[cfg(windows)]
-    parent.ensure_private_workspace()?;
     #[cfg(target_os = "linux")]
     let name = format!(
         "orchestrator-example-workspaces-{}",
         rustix::process::geteuid().as_raw()
     );
     #[cfg(not(target_os = "linux"))]
-    let name = "orchestrator-example-workspaces".to_owned();
+    let name = "orchestrator-tool-example-workspaces".to_owned();
     let base = parent.path().join(&name);
     #[cfg(unix)]
     let result = {
@@ -428,7 +435,7 @@ fn initialize(
                 "import-confirmation-required",
                 "template.json",
                 format!(
-                    "confirm import of these local files using --import-resources: {}",
+                    "confirm import of these files using --import-resources: {}",
                     sources.join(", ")
                 ),
             ));
@@ -609,19 +616,19 @@ mod tests {
         assert_eq!(fs::read(outside.join("sentinel")).unwrap(), b"unchanged");
         fs::remove_dir(link).unwrap();
 
-        // A local drive alone does not establish account isolation.
-        let shared = temp.path().join("shared");
-        fs::create_dir(&shared).unwrap();
+        // Use the profile directory's native permissions, not an account allowlist.
+        let profile = temp.path().join("profile");
+        fs::create_dir(&profile).unwrap();
         let output = Command::new("icacls")
-            .arg(&shared)
-            .args(["/grant", "*S-1-1-0:(OI)(CI)(M)"])
+            .arg(&profile)
+            .args(["/grant", "*S-1-1-0:(OI)(CI)(RX)"])
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        assert!(workspace_base_in(&shared).is_err());
-        assert_eq!(fs::read_dir(&shared).unwrap().count(), 0);
-        let workspace = Workspace::new_in(temp.path()).unwrap();
+        let workspace = Workspace::new_in(&profile).unwrap();
         let path = workspace.path();
+        assert!(path.starts_with(&profile));
+        assert!(path.is_dir());
         drop(workspace);
         assert!(!path.exists());
     }
@@ -677,6 +684,22 @@ mod tests {
 
         let isolated = tempfile::tempdir().unwrap();
         let ready = isolated.path().join("ready");
+        #[cfg(windows)]
+        let temp = {
+            // Simulate a TEMP with extra inherited ACLs, without changing
+            // the actual user's TEMP or changing the process environment.
+            let temp = isolated.path().join("temp");
+            fs::create_dir(&temp).unwrap();
+            let output = Command::new("icacls")
+                .arg(&temp)
+                .args(["/grant", "*S-1-1-0:(OI)(CI)(M)"])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            temp
+        };
+        #[cfg(not(windows))]
+        let temp = isolated.path().to_path_buf();
         let base = workspace_base_in(isolated.path()).unwrap();
         let executable = std::env::current_exe().unwrap();
         #[cfg(target_os = "linux")]
@@ -698,9 +721,10 @@ mod tests {
                 "example::tests::workspace_crash_fixture",
             ])
             .env("EXAMPLE_WORKSPACE_TEST_READY", &ready)
-            .env("TMPDIR", isolated.path())
-            .env("TEMP", isolated.path())
-            .env("TMP", isolated.path())
+            .env("LOCALAPPDATA", isolated.path())
+            .env("TMPDIR", &temp)
+            .env("TEMP", &temp)
+            .env("TMP", &temp)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -741,5 +765,7 @@ mod tests {
         cleanup_abandoned(base.original()).unwrap();
         assert!(!workspace.exists());
         assert!(!owner.exists());
+        #[cfg(windows)]
+        assert_eq!(fs::read_dir(&temp).unwrap().count(), 0);
     }
 }

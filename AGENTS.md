@@ -70,6 +70,9 @@ These instructions define long-term, repository-specific boundaries for agents w
 ## 6. Scope Control
 
 - Prefer the smallest implementation that establishes the current requirement.
+- Keep security and implementation complexity proportional to approved requirements, real usage and concrete risks. Prefer existing OS and standard library mechanisms.
+- Do not silently expand the threat model, impose new account or environment policies, or turn unapproved restrictions into contracts.
+- Review necessity, requirement alignment and normal-environment compatibility as well as correctness; avoid disproportionate dependencies, maintenance and tests.
 - Do not implement future phases opportunistically.
 - Ask for user confirmation before changing durable component ownership, contract boundaries, workflow/template semantics, external process lifecycle semantics, or distribution strategy.
 
