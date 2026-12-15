@@ -1711,10 +1711,17 @@ test('Step Reference follows current identity while keeping author notes and exp
   block.content.props.note = 'Author teaching note'
   draft.document.components = [block]
   const locate = vi.fn()
-  const references = {
-    template: { tool_instances: [], workflow: { steps: [{ type: 'wait', id: 'old', duration_ms: 10 }] } },
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [],
+      workflow: {
+        interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [{ type: 'wait', id: 'old', duration_ms: 10 }],
+      },
+    },
     identities: [{ id: 'step-a', kind: 'step', target: 'old' }],
-  } as import('../src/example/model').ReferenceView
+  }
   const view = { draft, version: s.version, references, locate }
   const mounted = render(<Viewer view={view} />)
   expect(screen.getByText('Author teaching note')).toBeTruthy()

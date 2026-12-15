@@ -229,7 +229,7 @@ export function Inspector({ draft, block, change, references }: { draft: Draft; 
         const choices = referenceTargets(references, kind)
         const current = c.type === 'chart-reference' ? c.props.chart_id : c.type === 'workflow-overview' ? '' : c.props.identity
         const fields = c.type === 'step-reference' ? ['name','position','type','target','arguments','bindings'] : c.type === 'tool-reference' ? ['name','tool','setup'] : ['title','source','settings']
-        function convert() {
+        const convert = () => {
           const label = c.type === 'chart-reference' ? (choices.find(item => item.id === current)?.label ?? current) : c.type === 'workflow-overview'
             ? c.props.roots.map(id => formerTarget(references, 'step', id)).join(', ') : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)
           const text = [label, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')

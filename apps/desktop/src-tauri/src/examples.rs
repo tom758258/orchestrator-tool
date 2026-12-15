@@ -31,7 +31,11 @@ pub(super) fn allowed(label: &str, command: &str) -> bool {
         EDITOR | VIEWER => {
             matches!(
                 command,
-                "example_close" | "example_snapshot" | "example_image" | "example_attachment" | "example_locate"
+                "example_close"
+                    | "example_snapshot"
+                    | "example_image"
+                    | "example_attachment"
+                    | "example_locate"
             ) || label == EDITOR
                 && matches!(
                     command,
@@ -1212,8 +1216,8 @@ mod tests {
                     )
                     .is_err()
             );
-            let destination = tempfile::tempdir().unwrap();
-            let path = destination.path().join("blocked.example");
+            let output = Editor::create("output", "Output", &template, &[]).unwrap();
+            let path = output.current().lease().path().join("blocked.example");
             assert!(
                 session
                     .change(
