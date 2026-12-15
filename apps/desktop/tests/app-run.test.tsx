@@ -1759,6 +1759,9 @@ test('loading an Example defers tool queries until Setup and protects a removed 
 })
 
 test('Example Chart definitions work before Run, preserve IDs and do not replay or retarget Locate', async () => {
+  // This case exercises native-window events, unlike the browser-only tests.
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockResolvedValue(undefined)
   const original = vi.mocked(invoke).getMockImplementation()!
   const loaded = structuredClone(draft)
   loaded.workflow.steps = [
@@ -1776,19 +1779,26 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   let template = JSON.stringify(loaded)
   let revision = 0
   let session = 0
+  let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return current
+    if (command === 'example_references') return undefined
     if (command === 'example_window') return false
     if (command === 'example_dependencies') return []
     if (command !== 'example_change') return original(command, args)
     const { change } = args as { change: { action: string; template?: string } }
     if (change.action === 'open') session++
     template = change.template ?? template
-    return { version: { session, revision: ++revision }, template, saved: true, warnings: [],
-      draft: { manifest: { id: 'demo', title: 'Demo' }, files: {}, document } }
+    current = { version: { session, revision: ++revision }, template, saved: true, warnings: [],
+      draft: { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' }, files: {}, document } }
+    return current
   })
   await mount()
   vi.mocked(open).mockResolvedValue('demo.example')
-  const click = async (name: string) => { await act(async () => fireEvent.click(screen.getByRole('button', { name }))) }
+  const click = async (name: string) => {
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name })))
+  }
   await click('Load Example')
   await screen.findByRole('button', { name: 'Edit Example' })
   tab('Output')
