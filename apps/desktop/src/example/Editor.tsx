@@ -47,7 +47,7 @@ import { Resources } from './Resources'
 import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from './clipboard'
 import { hasPasteText } from './RichEditor'
 import { isReference, referenceTargets } from './referenceModel'
-import { GraphicEditor } from './GraphicEditor'
+import { GraphicEditor, isGraphicClipboardMarker, type GraphicClipboard } from './GraphicEditor'
 import {
   canAddGraphicObjects,
   findGraphic,
@@ -98,7 +98,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   const draft = history.current
   const [selected, select] = useState('')
   const [graphicSelection, setGraphicSelection] = useState<{ blockId: string; ids: string[] }>({ blockId: '', ids: [] })
-  const [graphicClipboard, setGraphicClipboard] = useState<{ version: Version; files: Record<string, Asset> } | null>(null)
+  const [graphicClipboard, setGraphicClipboard] = useState<GraphicClipboard | null>(null)
   const [error, setError] = useState('')
   const composing = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -336,6 +336,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
               throw Error(t('stale'))
             if (next.version.session !== current.current.version.session || payload.reset) {
               setHistoryNow(start(unpack(next.draft)))
+              setGraphicClipboard(null)
               select('')
               setResources(false)
               setPreview(false)
@@ -527,7 +528,7 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     // then enforces the 16-million-pixel limit from the image header, so
     // the bitmap decode below only runs on an accepted, bounded image.
     if (file.size > 20 * 1024 * 1024) {
-      fail(Error('File size limit'))
+      fail(Error(t('graphicImageSizeLimit')))
       return
     }
     const canvasBlock = flatten(draft.document.components).find(({ block: b }) => b.id === blockId)?.block
@@ -913,7 +914,8 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     change={change}
                     selectedIds={graphicSelection.blockId === b.id ? graphicSelection.ids : []}
                     onSelect={(ids) => setGraphicSelection({ blockId: b.id, ids })}
-                    onClipboardAssets={setGraphicClipboard}
+                    clipboard={graphicClipboard}
+                    onClipboardChange={setGraphicClipboard}
                     onPickImage={(enteredId?: string) => pickGraphicFile(b.id, 'object', enteredId)}
                     onPickBackground={() => pickGraphicFile(b.id, 'background')}
                     onImportFile={(file, enteredId?: string) =>
@@ -1013,6 +1015,14 @@ export default function Editor({ initial }: { initial: Snapshot }) {
           blockId: graphicTarget.getAttribute('data-graphic-editor')!,
           enteredId: graphicTarget.getAttribute('data-graphic-scope') || undefined,
         } : undefined
+        // A graphic marker outside the drawing surface cannot paste a
+        // document component. Make an expired/out-of-scope copy explicit.
+        if (!graphic && scope === 'component' && !data.files.length && !html && isGraphicClipboardMarker(plain)) {
+          e.preventDefault()
+          e.stopPropagation()
+          failClipboard(t('graphicCopyAgain'))
+          return
+        }
         if (graphic && file && !marker) {
           e.preventDefault()
           e.stopPropagation()

@@ -43,6 +43,15 @@ const tools: Tool[] = ['select', 'text', 'rectangle', 'ellipse', 'line', 'arrow'
 type LeafInfo = { nodeId: string; world: Matrix; center: Point; imageScale?: Point }
 type UrlEntry = { url?: string; promise?: Promise<string> }
 type ClipboardItem = { object: GraphicObject; world: Matrix }
+export type GraphicClipboard = {
+  blockId: string
+  marker: string
+  items: ClipboardItem[]
+  version: Version
+  files: Record<string, Asset>
+}
+export const isGraphicClipboardMarker = (text: string) =>
+  /^orchestrator-graphic-objects:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text)
 
 // Fabric renders leaves inside render-only groups that mirror the model
 // groups, so a group's opacity composites the whole subtree (Fabric caches
@@ -66,7 +75,8 @@ export function GraphicEditor({
   change,
   selectedIds,
   onSelect,
-  onClipboardAssets,
+  clipboard,
+  onClipboardChange,
   onPickImage,
   onPickBackground,
   onImportFile,
@@ -78,7 +88,8 @@ export function GraphicEditor({
   change: Change
   selectedIds: string[]
   onSelect: (ids: string[]) => void
-  onClipboardAssets: (value: { version: Version; files: Record<string, Asset> } | null) => void
+  clipboard: GraphicClipboard | null
+  onClipboardChange: (value: GraphicClipboard | null) => void
   onPickImage: (enteredId?: string) => void
   onPickBackground: () => void
   onImportFile: (file: File, enteredId?: string) => void
@@ -117,12 +128,12 @@ export function GraphicEditor({
   const lastBaseJsonRef = useRef('')
   const prevPropsJsonRef = useRef('')
   const rebuiltJsonRef = useRef('')
+  const rebuiltAssetsRef = useRef('')
   const reportedSelectionRef = useRef('')
   const syncingRef = useRef(false)
   const disposedRef = useRef(false)
   const urlsRef = useRef(new Map<string, UrlEntry>())
   const pinnedUrlsRef = useRef(new Set<string>())
-  const clipboardRef = useRef<{ marker: string; items: ClipboardItem[]; version: Version; files: Record<string, Asset> } | null>(null)
   const restoringRef = useRef(false)
   const commitRejectedRef = useRef(false)
   const pendingEditRef = useRef('')
@@ -554,13 +565,8 @@ export function GraphicEditor({
         (world, ancestor) => multiplyMatrix(world, ancestor.transform),
         identityMatrix(),
       )
-      // A transform that leaves the contract (non-finite, out of range, or
-      // a determinant too small to invert) is refused for this gesture;
-      // nothing is committed, so the dedup state stays in sync.
-      if (!isValidGraphicMatrix(parentWorld) || !isValidGraphicMatrix(info.world)) {
-        rejected = true
-        continue
-      }
+      // Inversion checks numerical safety of intermediate world matrices;
+      // only the resulting persisted local transform has the contract limits.
       let local: Matrix
       let delta: Matrix
       try {
@@ -711,8 +717,10 @@ export function GraphicEditor({
         if (selectedRef.current.length) onSelect([])
       })
       canvas.on('object:modified', commitTransforms)
-      canvas.on('mouse:up', () => {
-        if (toolRef.current === 'select') commitTransforms()
+      canvas.on('mouse:up', (event) => {
+        // A click/selection alone is not a transform. Fabric may also report
+        // a completed gesture here after object:modified.
+        if (toolRef.current === 'select' && event.transform?.actionPerformed) commitTransforms()
       })
       canvas.on('mouse:dblclick', (event) => {
         const leafId = (event.target?.get('data') as { graphicId?: string } | undefined)?.graphicId
@@ -784,8 +792,6 @@ export function GraphicEditor({
       disposed = true
       disposedRef.current = true
       editingRef.current = null
-      clipboardRef.current = null
-      onClipboardAssets(null)
       document.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('blur', onWindowBlur)
       observer.disconnect()
@@ -924,6 +930,7 @@ export function GraphicEditor({
   }
 
   const propsJson = JSON.stringify(props)
+  const assetsJson = JSON.stringify([...neededAssetIds()].sort())
   // An external model change (Undo/Redo, Inspector, import) invalidates the
   // remembered commit result; our own commit landing in props does not.
   useEffect(() => {
@@ -944,12 +951,15 @@ export function GraphicEditor({
   // The exception is text typed in place, which the scene already shows.
   useEffect(() => {
     if (!ready) return
-    if (propsJson === rebuiltJsonRef.current) return
+    const assetsChanged = assetsJson !== rebuiltAssetsRef.current
+    if (propsJson === rebuiltJsonRef.current && !assetsChanged) return
     rebuiltJsonRef.current = propsJson
-    if (propsJson === suppressRebuildJsonRef.current) {
+    rebuiltAssetsRef.current = assetsJson
+    if (!assetsChanged && propsJson === suppressRebuildJsonRef.current) {
       suppressRebuildJsonRef.current = ''
       return
     }
+    suppressRebuildJsonRef.current = ''
     if (editingRef.current) {
       // An external Undo/Redo or Inspector edit wins over the stale scene.
       // Do not flush the previous Fabric text back into the restored model.
@@ -957,9 +967,11 @@ export function GraphicEditor({
       editingRef.current = null
       if (target.isEditing) target.exitEditing()
     }
-    void rebuild()
+    void rebuild().catch((e) => {
+      if (!disposedRef.current) setError(String(e))
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [propsJson, ready])
+  }, [propsJson, assetsJson, ready])
   useEffect(() => {
     const canvas = canvasRef.current
     const fabric = fabricRef.current
@@ -1047,26 +1059,24 @@ export function GraphicEditor({
       const key = object.shape.props.asset
       const asset = draftRef.current.files[key]
       if (!asset) {
-        clipboardRef.current = null
-        onClipboardAssets(null)
+        onClipboardChange(null)
         setError(t('graphicClipboardImageUnavailable'))
         return undefined
       }
       files[key] = { ...asset }
     }
     const clipboardVersion = { ...versionRef.current }
-    clipboardRef.current = { marker, items, version: clipboardVersion, files }
-    // Keep the copied image tokens in the existing editor retain transaction.
-    onClipboardAssets({ version: clipboardVersion, files })
+    // Keep the copy and its image leases at the document editor boundary:
+    // Preview/Resources unmount the drawing surface, not the same document.
+    onClipboardChange({ blockId, marker, items, version: clipboardVersion, files })
     setError('')
     return marker
   }
-  function pasteObjects() {
-    const clipboard = clipboardRef.current
-    if (!clipboard?.items.length) return
-    if (clipboard.version.session !== versionRef.current.session ||
+  function pasteObjects(clipboard: GraphicClipboard) {
+    if (!clipboard.items.length) return
+    if (clipboard.blockId !== blockId || clipboard.version.session !== versionRef.current.session ||
         clipboard.version.revision !== versionRef.current.revision) {
-      setError(t('copyAgain'))
+      setError(t('graphicCopyAgain'))
       return
     }
     const enteredEntry = enteredRef.current ? findGraphic(propsRef.current, enteredRef.current) : undefined
@@ -1186,10 +1196,15 @@ export function GraphicEditor({
         // into this canvas. Only our exact marker pastes graphic objects.
         if (!data || data.files.length || data.getData('text/html')) return
         if (Array.from(data.types).some((type) => type.startsWith('image/'))) return
-        if (!clipboardRef.current || data.getData('text/plain') !== clipboardRef.current.marker) return
+        const marker = data.getData('text/plain')
+        if (!isGraphicClipboardMarker(marker)) return
         e.preventDefault()
         e.stopPropagation()
-        pasteObjects()
+        if (!clipboard || marker !== clipboard.marker) {
+          setError(t('graphicCopyAgain'))
+          return
+        }
+        pasteObjects(clipboard)
       }}
       onKeyDown={(e) => {
         const target = e.target as Element
@@ -1220,7 +1235,10 @@ export function GraphicEditor({
           const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
           const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
           const movable = selectedIds.filter((id) => !nodeLocked(id))
-          if (!movable.length) return
+          if (!movable.length) {
+            setError(t('graphicTransformRejected'))
+            return
+          }
           const transforms = new Map<string, Matrix>()
           for (const id of movable) {
             const entry = findGraphic(propsRef.current, id)
@@ -1336,6 +1354,7 @@ export function GraphicEditor({
                   : undefined)
               })
               if (outcome.value === 'rejected') setError(t('graphicAlignRejected'))
+              else if (outcome.value === 'unchanged') setError('')
             }}
           >
             {t('graphicAlign-' + mode)}

@@ -231,6 +231,8 @@ export default {
   'example.graphicAlignRejected': 'Select at least two movable objects and keep their transforms within the canvas limits.',
   'example.graphicClipboardImageUnavailable': 'The copied graphic image is no longer available. Copy the graphic again.',
   'example.graphicTextRenderError': 'Graphic text could not be rendered.',
+  'example.graphicCopyAgain': 'The copied graphic is no longer available here. Copy it again in this canvas.',
+  'example.graphicImageSizeLimit': 'Image files must be 20 MiB or smaller.',
   'example.graphicMode': 'Canvas mode',
   'example.diagram': 'Diagram',
   'example.annotation': 'Annotation',

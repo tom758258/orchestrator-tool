@@ -4,7 +4,7 @@ import { configurationText, formerTarget, referenceTargets, referenceDetails, ov
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
-import { clampGraphicNumber, clampGraphicRadius, findGraphic, type GraphicCanvasProps } from './graphic'
+import { clampGraphicNumber, clampGraphicRadius, findGraphic, graphicNodeLocked, type GraphicCanvasProps } from './graphic'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
 
@@ -145,11 +145,12 @@ export function Inspector({ draft, block, change, references, graphicSelection =
     onChange: (value: string) => void,
     options?: string[],
     type = 'text',
+    disabled = false,
   ) => (
     <label key={name}>
       {t(name)}
       {options ? (
-        <select data-example-history value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+        <select data-example-history disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           {options.map((k) => (
             <option key={k} value={k}>
               {k.includes('/') || /^\d+$/.test(k) ? k : t(k || 'auto')}
@@ -160,6 +161,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
         <input
           data-example-history
           type={type}
+          disabled={disabled}
           step={type === 'number' ? 'any' : undefined}
           value={value ?? ''}
           onChange={(e) => onChange(e.target.value)}
@@ -167,8 +169,8 @@ export function Inspector({ draft, block, change, references, graphicSelection =
       )}
     </label>
   )
-  const number = (name: string, value: number | undefined, fn: (v: number | undefined) => void) =>
-    input(name, value, (v) => fn(v === '' ? undefined : Number(v)), undefined, 'number')
+  const number = (name: string, value: number | undefined, fn: (v: number | undefined) => void, disabled = false) =>
+    input(name, value, (v) => fn(v === '' ? undefined : Number(v)), undefined, 'number', disabled)
   const color = (name: string, value: string | undefined, fn: (v: string | undefined) => void) => (
     <div key={name} className="ex-color">
       {input(name, value ?? '#334155', fn, undefined, 'color')}
@@ -347,16 +349,23 @@ export function Inspector({ draft, block, change, references, graphicSelection =
             const target = find(d, block.id)
             if (target.content.type === 'graphic-canvas') fn(target.content.props)
           }, block.id + '-graphic-' + part)
-        const selected = graphicSelection.length === 1 ? findGraphic(canvas, graphicSelection[0])?.object : undefined
+        const selectedEntry = graphicSelection.length === 1 ? findGraphic(canvas, graphicSelection[0]) : undefined
+        const selected = selectedEntry?.object
+        const geometryLocked = !!selectedEntry && graphicNodeLocked(selectedEntry)
         const patchObject = (fn: (object: NonNullable<typeof selected>) => void, part: string) => {
-          if (!selected) return
+          const geometry = ['x', 'y', 'width', 'height', 'radius', 'head', 'font-size'].includes(part)
+          if (!selected || (geometry && geometryLocked)) return
           patchCanvas((props) => {
             const entry = findGraphic(props, selected.id)
-            if (entry) fn(entry.object)
+            if (!entry) return
+            if (geometry && graphicNodeLocked(entry)) throw Error(t('graphicTransformRejected'))
+            fn(entry.object)
           }, 'object-' + selected.id + '-' + part)
         }
-        const bounded = (name: string, value: number, min: number, max: number, fn: (v: number) => void) =>
-          number(name, value, (v) => fn(clampGraphicNumber(v ?? value, min, max, value)))
+        const bounded = (name: string, value: number, min: number, max: number, fn: (v: number) => void, disabled = false) =>
+          number(name, value, (v) => fn(clampGraphicNumber(v ?? value, min, max, value)), disabled)
+        const geometryNumber = (name: string, value: number, min: number, max: number, fn: (v: number) => void) =>
+          bounded(name, value, min, max, fn, geometryLocked)
         const paintColor = (name: string, value: string | undefined, fn: (v: string | undefined) => void) => (
           <div key={name} className="ex-color">
             {input(name, value?.slice(0, 7) ?? '#93c5fd', (v) => fn(v + (value?.length === 9 ? value.slice(7) : '')), undefined, 'color')}
@@ -425,23 +434,23 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 onChange={(e) => patchObject((o) => { o.locked = e.target.checked }, 'locked')} />
               {t('graphicLock')}
             </label>
-            {bounded('graphicX', selected.transform[4], -1000000, 1000000, (v) => patchObject((o) => { o.transform[4] = v }, 'x'))}
-            {bounded('graphicY', selected.transform[5], -1000000, 1000000, (v) => patchObject((o) => { o.transform[5] = v }, 'y'))}
+            {geometryNumber('graphicX', selected.transform[4], -1000000, 1000000, (v) => patchObject((o) => { o.transform[4] = v }, 'x'))}
+            {geometryNumber('graphicY', selected.transform[5], -1000000, 1000000, (v) => patchObject((o) => { o.transform[5] = v }, 'y'))}
             {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse' || selected.shape.type === 'image') && <>
               {/* Shrinking a rectangle also clamps its corner radius to
                   half the smaller side, as the contract requires. */}
-              {bounded('width', selected.shape.props.width, 0.01, 100000, (v) => patchObject((o) => {
+              {geometryNumber('width', selected.shape.props.width, 0.01, 100000, (v) => patchObject((o) => {
                 if ('width' in o.shape.props) o.shape.props.width = v
                 if (o.shape.type === 'rectangle')
                   o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
               }, 'width'))}
-              {bounded('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => {
+              {geometryNumber('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => {
                 if ('height' in o.shape.props) o.shape.props.height = v
                 if (o.shape.type === 'rectangle')
                   o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
               }, 'height'))}
             </>}
-            {selected.shape.type === 'rectangle' && bounded('radius', selected.shape.props.radius, 0,
+            {selected.shape.type === 'rectangle' && geometryNumber('radius', selected.shape.props.radius, 0,
               Math.min(selected.shape.props.width, selected.shape.props.height) / 2,
               (v) => patchObject((o) => {
                 if (o.shape.type === 'rectangle')
@@ -471,14 +480,14 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                   o.shape.props.stroke.width = v
               }, 'stroke-width'))}
             </>}
-            {selected.shape.type === 'arrow' && bounded('graphicHeadSize', selected.shape.props.head_size, 0.01, 100000,
+            {selected.shape.type === 'arrow' && geometryNumber('graphicHeadSize', selected.shape.props.head_size, 0.01, 100000,
               (v) => patchObject((o) => { if (o.shape.type === 'arrow') o.shape.props.head_size = v }, 'head'))}
             {selected.shape.type === 'image' && input('asset', selected.shape.props.asset,
               (v) => patchObject((o) => { if (o.shape.type === 'image') o.shape.props.asset = v }, 'asset'), images)}
             {selected.shape.type === 'text' && <>
-              {bounded('width', selected.shape.props.width, 0.01, 100000,
+              {geometryNumber('width', selected.shape.props.width, 0.01, 100000,
                 (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.width = v }, 'width'))}
-              {bounded('font_size', selected.shape.props.font_size, 0.01, 100000,
+              {geometryNumber('font_size', selected.shape.props.font_size, 0.01, 100000,
                 (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.font_size = v }, 'font-size'))}
               {paintColor('color', selected.shape.props.color,
                 (v) => patchObject((o) => { if (o.shape.type === 'text' && v) o.shape.props.color = v }, 'color'))}

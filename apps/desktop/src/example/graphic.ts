@@ -46,16 +46,17 @@ export function multiplyMatrix(m: Matrix, n: Matrix): Matrix {
   ]
 }
 export function invertMatrix(m: Matrix): Matrix {
+  // Intermediate world matrices can exceed the persisted local limits.
+  // Reject only non-finite or numerically singular inversions here; callers
+  // validate the resulting local matrix before committing it.
+  if (!m.every(Number.isFinite)) throw Error('Invalid graphic transform')
   const det = m[0] * m[3] - m[1] * m[2]
-  if (!Number.isFinite(det) || Math.abs(det) <= 1e-12) throw Error('Invalid graphic transform')
-  return [
-    m[3] / det,
-    -m[1] / det,
-    -m[2] / det,
-    m[0] / det,
-    (m[2] * m[5] - m[3] * m[4]) / det,
-    (m[1] * m[4] - m[0] * m[5]) / det,
-  ]
+  if (!Number.isFinite(det) || det === 0) throw Error('Invalid graphic transform')
+  const inverse: Matrix = [m[3] / det, -m[1] / det, -m[2] / det, m[0] / det, 0, 0]
+  inverse[4] = -(inverse[0] * m[4] + inverse[2] * m[5])
+  inverse[5] = -(inverse[1] * m[4] + inverse[3] * m[5])
+  if (!inverse.every(Number.isFinite)) throw Error('Invalid graphic transform')
+  return inverse
 }
 export const applyMatrix = (m: Matrix, p: Point): Point => ({
   x: m[0] * p.x + m[2] * p.y + m[4],
@@ -118,7 +119,6 @@ export function graphicScopeTransform(
   const entered = enteredId ? findGraphic(props, enteredId) : undefined
   if (enteredId && (!entered || entered.object.shape.type !== 'group')) return null
   const world = entered?.world ?? identityMatrix()
-  if (!isValidGraphicMatrix(world)) return null
   try {
     const local = multiplyMatrix(invertMatrix(world), worldTransform)
     return isValidGraphicMatrix(local) ? local : null
@@ -349,6 +349,40 @@ export function localBounds(object: GraphicObject, measureText?: MeasureGraphicT
   }
 }
 export function worldBounds(object: GraphicObject, world: Matrix, measureText?: MeasureGraphicText): Bounds {
+  const shape = object.shape
+  // Align actual transformed geometry, not the transformed corners of a
+  // local axis-aligned box. For example, a diagonal line rotated horizontal
+  // has no geometric height. Stroke width is excluded, as for local bounds.
+  if (shape.type === 'line' || shape.type === 'arrow' || shape.type === 'freehand') {
+    const points = shape.type === 'freehand' ? shape.props.points
+      : shape.type === 'arrow' ? [shape.props.start, shape.props.end,
+        ...arrowHead(shape.props.start, shape.props.end, shape.props.head_size)]
+        : [shape.props.start, shape.props.end]
+    return pointsBounds(points.map((point) => applyMatrix(world, point)))
+  }
+  if (shape.type === 'group') {
+    const boxes = shape.props.children.map((child) =>
+      worldBounds(child, multiplyMatrix(world, child.transform), measureText))
+    const x = Math.min(...boxes.map((box) => box.x))
+    const y = Math.min(...boxes.map((box) => box.y))
+    return {
+      x, y,
+      width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+      height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+    }
+  }
+  if (shape.type === 'ellipse' || (shape.type === 'rectangle' && shape.props.radius > 0)) {
+    const rx = shape.props.width / 2
+    const ry = shape.props.height / 2
+    const center = applyMatrix(world, { x: rx, y: ry })
+    const radius = shape.type === 'rectangle' ? shape.props.radius : 0
+    const extent = (a: number, b: number) => shape.type === 'ellipse'
+      ? Math.hypot(a * rx, b * ry)
+      : Math.abs(a) * (rx - radius) + Math.abs(b) * (ry - radius) + radius * Math.hypot(a, b)
+    const dx = extent(world[0], world[2])
+    const dy = extent(world[1], world[3])
+    return { x: center.x - dx, y: center.y - dy, width: 2 * dx, height: 2 * dy }
+  }
   const local = localBounds(object, measureText)
   const corners = [
     { x: local.x, y: local.y },

@@ -30,7 +30,11 @@ export type GraphicTextLayout = {
 // text from its generated spans; never insert arbitrary SVG or HTML.
 export function graphicTextLayout(fabric: typeof Fabric, props: GraphicTextProps): GraphicTextLayout {
   const box = createGraphicTextbox(fabric, props)
-  const doc = new DOMParser().parseFromString(box.toSVG(), 'image/svg+xml')
+  // XML 1.0 cannot represent certain control characters or lone
+  // surrogates. Omit only those from the generated presentation markup;
+  // keep the original model string, measurement and searchable title.
+  const svg = box.toSVG().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '')
+  const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
   const text = doc.querySelector('text')
   if (!text || doc.querySelector('parsererror')) throw Error('Invalid graphic text layout')
   const spans = Array.from(text.querySelectorAll('tspan'), (span) => {

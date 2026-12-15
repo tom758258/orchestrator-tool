@@ -230,6 +230,8 @@ export default {
   'example.graphicAlignRejected': '請選取至少兩個可移動的物件，並確保變換結果符合畫布限制。',
   'example.graphicClipboardImageUnavailable': '已複製的圖形圖片不再可用，請重新複製圖形。',
   'example.graphicTextRenderError': '無法呈現圖形文字。',
+  'example.graphicCopyAgain': '已複製的圖形在此處不再可用，請在此畫布重新複製。',
+  'example.graphicImageSizeLimit': '圖片檔案大小不得超過 20 MiB。',
   'example.graphicMode': '畫布模式',
   'example.diagram': '示意圖',
   'example.annotation': '圖片標註',

@@ -24,6 +24,7 @@ import {
   translateMatrix,
   ungroupGraphic,
   wrapGraphicText,
+  worldBounds,
 } from '../src/example/graphic.ts'
 import { duplicate, make, references, renameAsset } from '../src/example/model.ts'
 
@@ -254,6 +255,34 @@ test('align moves only unlocked objects toward a target from all selected', () =
   assert.equal(JSON.stringify(edge), before)
 })
 
+test('align uses transformed shape geometry, including nested groups', () => {
+  const c = Math.SQRT1_2
+  const matrix = [c, -c, c, c, 100, 100]
+  const start = { x: 0, y: 0 }, end = { x: 100, y: 100 }
+  const stroke = { color: '#111827', width: 2 }
+  const line = makeGraphicObject({ type: 'line', props: { start, end, stroke } }, matrix)
+  const box = rect(0, 50)
+  const props = canvas([line, box])
+  assert.ok(near(worldBounds(line, matrix).height, 0))
+  assert.equal(alignGraphics(props, [line.id, box.id], 'top'), 'changed')
+  assert.ok(near(applyMatrix(line.transform, start).y, 50))
+  assert.ok(near(applyMatrix(line.transform, end).y, 50))
+  assert.equal(box.transform[5], 50)
+
+  const free = makeGraphicObject({ type: 'freehand', props: { points: [start, { x: 50, y: 50 }, end], stroke } })
+  const group = makeGraphicObject({ type: 'group', props: { children: [free] } }, matrix)
+  const bounds = worldBounds(group, matrix)
+  assert.ok(near(bounds.y, 100) && near(bounds.height, 0))
+
+  const ellipse = makeGraphicObject({ type: 'ellipse', props: { width: 100, height: 40, paint: {} } }, matrix)
+  const ellipseBounds = worldBounds(ellipse, matrix)
+  assert.ok(near(ellipseBounds.height, 2 * Math.hypot(c * 50, c * 20)))
+  const arrow = makeGraphicObject({ type: 'arrow', props: { start, end, stroke, head_size: 10 } }, matrix)
+  const arrowBounds = worldBounds(arrow, matrix)
+  assert.ok(arrowBounds.height > 0 && arrowBounds.height < 20)
+  assert.ok(near(arrowBounds.y + arrowBounds.height / 2, 100))
+})
+
 test('scope conversion rejects missing groups and out-of-range local transforms', () => {
   const group = makeGraphicObject({ type: 'group', props: { children: [rect(0, 0)] } }, [0, 2, -1, 0, 200, 100])
   const props = canvas([group])
@@ -264,6 +293,24 @@ test('scope conversion rejects missing groups and out-of-range local transforms'
   assert.equal(graphicScopeTransform(props, 'missing', world), null)
   group.transform = [0.00001, 0, 0, 1, 0, 0]
   assert.equal(graphicScopeTransform(props, group.id, world), null)
+
+  // World products are not persisted local transforms. Both a large
+  // product and a small determinant can still have a valid local result.
+  for (const scales of [[1000, 1000, 10], [0.01, 0.01, 0.001]]) {
+    let child = rect(0, 0)
+    let enteredId
+    for (const scale of [...scales].reverse()) {
+      child = makeGraphicObject({ type: 'group', props: { children: [child] } }, [scale, 0, 0, scale, 0, 0])
+      enteredId ??= child.id
+      assert.ok(isValidGraphicMatrix(child.transform))
+    }
+    const nested = canvas([child])
+    const entered = graphicEntries(nested.objects).find((entry) => entry.object.id === enteredId)
+    assert.ok(!isValidGraphicMatrix(entered.world))
+    const local = graphicScopeTransform(nested, enteredId, entered.world)
+    assert.ok(local && local.every((v, i) => near(v, [1, 0, 0, 1, 0, 0][i])))
+  }
+  assert.throws(() => invertMatrix([Infinity, 0, 0, 1, 0, 0]))
 })
 
 test('freehand sampling preserves both endpoints without exceeding the contract', () => {
