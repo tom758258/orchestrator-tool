@@ -3,8 +3,7 @@
 See the [document JSON Schema](schemas/example-document.schema.json) for exact
 field names, types, required/optional properties and enums. All objects reject
 unknown fields. Author text and code are plain data. The wire model is
-independent of Tiptap, Fabric and React. Desktop edits heading through chart-reference in
-the table below. Graphic Canvas is preserved as a read-only block.
+independent of Tiptap, Fabric and React. Desktop edits every component in the table below, including Graphic Canvas.
 
 ## Common properties
 
@@ -82,5 +81,7 @@ skew; no flattening to a bitmap or lossy decomposition is implied.
 Point is {x,y}; stroke is {color,width}; paint optionally contains fill and/or
 stroke. Image shapes reference original bytes. Objects with width/height use
 a local top-left origin, line/arrow/freehand use explicit local points.
-Full editor conversion, group/ungroup, image decoding, IME, renderer and HTML
-round-trip behavior must be verified when those capabilities are integrated.
+The Desktop editor converts between this model and its drawing surface
+without storing a second representation; the reader renders the same model
+read-only. HTML export of Graphic Canvas is not part of the current
+integration and must preserve the same visible geometry when added.

@@ -17,7 +17,7 @@ An `.example` file combines a Template with instructions, pictures, attachments 
 
 If Example controls are unavailable and an error appears, select **Retry** in that window. Finish choosing a file in the main window before applying edits in the editor. If the editor cannot close, your draft and undo history remain available.
 
-Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run. Graphic canvases are preserved as read-only blocks.
+Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run.
 
 ### Workflow references
 
@@ -26,6 +26,14 @@ Add **Step Reference**, **Workflow Overview**, **Tool Reference** or **Chart Ref
 Rename or move an existing Step without losing its Reference. Deleting a target leaves its Reference unavailable; reusing a former ID does not reconnect it. Use **Relink target**, **Convert to text** or **Remove reference** in the editor. In the reader, **Locate Step**, **Locate Tool** and **Locate Chart** navigate to the main window. Turn on **Auto Follow** to move to the first visible Step Reference when selecting a Step in the Workflow; choose another matching Reference if necessary. Auto Follow is off by default and does not follow Run progress.
 
 Use **Template Chart settings** in Output while an Example is active to configure Charts without running the Workflow. Enable **Save charts with template** before selecting a Chart Reference. Chart IDs remain stable through settings changes and reordering, and copies receive new IDs.
+
+### Graphic canvas
+
+Add **Graphic canvas** from the Graphic section of the component toolbox to draw a wiring or setup diagram, or to annotate a picture. A new canvas is a blank **Diagram**; use **Set background image** (or choose a background image in Properties) to switch to **Annotation** over a picture. The background fit can be **Contain**, **Cover** or **Stretch**, and a locked background cannot be replaced, removed or refitted until it is unlocked. Removing the background returns the canvas to Diagram mode and keeps the drawn objects.
+
+Select the canvas to open its tools: **Select**, **Text**, **Rectangle**, **Ellipse**, **Line**, **Arrow**, **Image** and **Freehand**. Drag on the canvas to place a shape, or click to place a default size. Double-click text to edit it. Drag to move objects and use the handles to resize or rotate; the arrow keys nudge the selection. **Zoom in**, **Zoom out** and **Fit** only change the editing view, never the stored drawing. The canvas has a fixed logical width and height, adjustable in Properties, and scales as a whole in the reader.
+
+Use the **Layers** list to reorder objects toward the front or back, hide or show them, and lock them against accidental moves. Select several objects to **Group**, align them, duplicate or delete them; double-click a group to edit inside it and press Escape to leave. **Ungroup** keeps every object's position and applies the group's opacity to each object, so overlapping objects in a semi-transparent group may look different after ungrouping. Object properties such as opacity, fill, stroke, text style and position are edited in **Properties**. Paste or drop a picture onto the canvas, import one with the **Image** tool, or add an existing resource picture; the original picture file is kept in the package and managed in **Resources** like other pictures. Drawing edits share the document **Undo** and **Redo** history. A canvas can contain at most 1,000 objects. The diagram is teaching material only; it does not verify real wiring.
 
 ### Pictures, attachments and dependencies
 
