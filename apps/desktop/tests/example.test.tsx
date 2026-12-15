@@ -1708,7 +1708,7 @@ test('Step Reference follows current identity while keeping author notes and exp
   const block = make('step-reference')
   if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
   block.content.props.identity = 'step-a'
-  block.content.props.fields = ['name', 'position']
+  block.content.props.fields = ['position', 'name', 'name']
   block.content.props.note = 'Author teaching note'
   draft.document.components = [block]
   const locate = vi.fn()
@@ -1727,6 +1727,8 @@ test('Step Reference follows current identity while keeping author notes and exp
   const mounted = render(<Viewer view={view} />)
   expect(screen.getByText('Author teaching note')).toBeTruthy()
   expect(screen.getByText(/\(old\)/)).toBeTruthy()
+  expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Name', 'Position'])
+  expect(block.content.props.fields).toEqual(['position', 'name', 'name'])
   click('Locate Step')
   expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
   mounted.rerender(<Viewer view={{ ...view, references: { ...references, identities: [{ id: 'step-a', kind: 'step', deleted_target: 'old' }] } }} />)
@@ -2000,8 +2002,8 @@ test('Reference editing follows current order and Convert preserves selected con
   scoped.common = { name: 'Selected workflow teaching' }
   missing.common = { name: 'Missing teaching' }
   Object.assign(step.content.props, { identity: 'step-a', fields: ['name', 'position', 'bindings'], note: 'Step author note' })
-  Object.assign(tool.content.props, { identity: 'tool-a', note: 'Tool author note' })
-  Object.assign(chart.content.props, { chart_id: 'chart-a', expected_image: 'assets/result.png', expected_text: 'Expected voltage', note: 'Chart author note' })
+  Object.assign(tool.content.props, { identity: 'tool-a', fields: ['setup', 'tool', 'name', 'name'], note: 'Tool author note' })
+  Object.assign(chart.content.props, { chart_id: 'chart-a', fields: ['settings', 'source', 'title', 'title'], expected_image: 'assets/result.png', expected_text: 'Expected voltage', note: 'Chart author note' })
   full.content.props.note = 'Full author note'
   Object.assign(scoped.content.props, { roots: ['step-a', 'step-b', 'step-missing'], note: 'Scoped author note' })
   Object.assign(missing.content.props, { identity: 'step-missing', note: 'Missing author note' })
@@ -2095,7 +2097,9 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(textOf(tool.id)).toContain('Supply A (power-a)')
   expect(textOf(tool.id)).toContain('"ovp_voltage": 5')
   expect(textOf(tool.id)).toContain('Tool author note')
+  expect(textOf(tool.id).match(/^(Name|Tool|Setup):/gm)).toEqual(['Name:', 'Tool:', 'Setup:'])
   expect(textOf(chart.id)).toContain('Voltage chart')
+  expect(textOf(chart.id).match(/^(Title|Source|Settings):/gm)).toEqual(['Title:', 'Source:', 'Settings:'])
   expect(textOf(chart.id)).toContain('"page": "Main"')
   expect(textOf(chart.id)).toContain('"type": "line"')
   expect(textOf(chart.id)).toContain('Expected voltage')

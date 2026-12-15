@@ -1,6 +1,6 @@
 import { allWorkflowSteps, type WorkflowStep } from '../workflow.ts'
 import type { WorkflowDraft } from '../templateDraft'
-import type { Block, Identity, ReferenceView, Locate } from './model'
+import { referenceFieldOrder, type Block, type Identity, type ReferenceView, type Locate } from './model.ts'
 
 // Only explicit Workflow operations establish continuity. A matching ID
 // cannot revive a tombstone. The caller supplies identity -> new target
@@ -81,7 +81,8 @@ export function referenceDetails(content: ReferenceContent, view: ReferenceView 
   labelStep: (step: WorkflowStep) => string): ReferenceDetails {
   const selected = (target: string, values: Record<string, unknown>): ReferenceDetails => ({
     target,
-    fields: content.props.fields.flatMap(key => values[key] === undefined ? [] : [{ key, value: values[key] }]),
+    fields: referenceFieldOrder[content.type].flatMap(key => content.props.fields.includes(key) && values[key] !== undefined
+      ? [{ key, value: values[key] }] : []),
   })
   if (content.type === 'step-reference') {
     const target = resolveTarget(view, 'step', content.props.identity)
