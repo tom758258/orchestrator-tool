@@ -509,6 +509,9 @@ mod tests {
         assert!(!stale.exists());
         assert!(active.join("payload").is_file());
         assert!(unknown.join("payload").is_file());
+        // Parallel tests may spawn a child that briefly inherits the file
+        // descriptor on Unix. Closing only our handle need not release its lock.
+        lock.unlock().unwrap();
         drop(lock);
         cleanup_abandoned(base.path()).unwrap();
         assert!(!active.exists());
