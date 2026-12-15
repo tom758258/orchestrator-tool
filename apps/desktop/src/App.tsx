@@ -310,6 +310,10 @@ function App() {
   const [messageTarget, setMessageTarget] = useState<MessageTargetWire>('message-1')
   const [activeTab, setActiveTab] = useState<ActiveTab>('tools')
   const [exampleLocation, setExampleLocation] = useState<(Locate & { sequence: number }) | null>(null)
+  const exampleLocationSequence = useRef(0)
+  const finishExampleLocation = useCallback((sequence: number) => {
+    setExampleLocation(current => current?.sequence === sequence ? null : current)
+  }, [])
   // Loading an Example must not mount capability probes, even if Setup
   // was open for the previous Template. Keep Setup mounted after first use.
   const [deferSetup, setDeferSetup] = useState(false)
@@ -745,6 +749,7 @@ function App() {
   }, [])
 
   const installTemplate = useCallback((loadedDraft: WorkflowDraft, example = false) => {
+    setExampleLocation(null)
     setDeferSetup(example)
     if (example) setActiveTab(tab => tab === 'setup' ? 'workflow' : tab)
     runGenerationRef.current += 1
@@ -787,7 +792,7 @@ function App() {
       setDeferSetup(false)
       setActiveTab('setup')
     } else setActiveTab('output')
-    setExampleLocation(current => ({ ...target, sequence: (current?.sequence ?? 0) + 1 }))
+    setExampleLocation({ ...target, sequence: ++exampleLocationSequence.current })
     void getCurrentWindow().setFocus?.().catch(() => {})
   }
   const locatedExampleStep = useRef<number | undefined>(undefined)
@@ -797,8 +802,9 @@ function App() {
     if (node) {
       locatedExampleStep.current = exampleLocation.sequence
       node.scrollIntoView?.({ block: 'nearest' })
+      finishExampleLocation(exampleLocation.sequence)
     }
-  }, [exampleLocation, activeTab, collapsedStepIds, collapsedBranches])
+  }, [exampleLocation, activeTab, collapsedStepIds, collapsedBranches, finishExampleLocation])
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
     () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null,
     (draft, replace) => {
@@ -829,6 +835,7 @@ function App() {
       )
       runGenerationRef.current += 1
       runIdRef.current = null
+      setExampleLocation(null)
       setWorkflowDraft(workflowOnlyDraft(draft))
       setDeferSetup(false)
       examples.markTemplate(savedSignature)
@@ -2290,7 +2297,7 @@ function App() {
           aria-selected={activeTab === 'tools'}
           aria-controls="tools-panel"
           disabled={chartSaving}
-          onClick={() => setActiveTab('tools')}
+          onClick={() => { setExampleLocation(null); setActiveTab('tools') }}
         >
           {t("app.tools")}</button>
         <button
@@ -2301,7 +2308,7 @@ function App() {
           aria-selected={activeTab === 'setup'}
           aria-controls="setup-panel"
           disabled={chartSaving}
-          onClick={() => { setDeferSetup(false); setActiveTab('setup') }}
+          onClick={() => { setExampleLocation(null); setDeferSetup(false); setActiveTab('setup') }}
         >
           {t("app.setup")}</button>
         <button
@@ -2312,7 +2319,7 @@ function App() {
           aria-selected={activeTab === 'workflow'}
           aria-controls="workflow-panel"
           disabled={chartSaving}
-          onClick={() => setActiveTab('workflow')}
+          onClick={() => { setExampleLocation(null); setActiveTab('workflow') }}
         >
           {t("app.workflow")}</button>
         <button
@@ -2323,7 +2330,7 @@ function App() {
           aria-selected={activeTab === 'output'}
           aria-controls="output-panel"
           disabled={chartSaving}
-          onClick={() => setActiveTab('output')}
+          onClick={() => { setExampleLocation(null); setActiveTab('output') }}
         >
           {t("app.output")}</button>
       </nav>
@@ -2466,6 +2473,7 @@ function App() {
               <ToolSetupEditor
                 key={templateUiGeneration}
                 locate={exampleLocation?.kind === 'tool' ? exampleLocation : null}
+                onLocated={finishExampleLocation}
                 value={workflowDraft.tool_instances}
                 backgrounds={workflowDraft.backgrounds}
                 onBackgroundsChange={backgrounds => {
@@ -2980,8 +2988,8 @@ function App() {
               <p>{t("app.addOutputStepsToTheWorkflowToPublishFinal")}</p>
             </>
           )}
-          {examples.active && workflowDraft && <ExampleCharts workflow={workflowDraft} panels={chartPanels} include={saveChartsWithTemplate} onInclude={setSaveChartsWithTemplate}
-            disabled={workflowBusy} isBusy={examples.isBusy} locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onChange={next => {
+          {examples.active && workflowDraft && <ExampleCharts key={templateUiGeneration} workflow={workflowDraft} panels={chartPanels} include={saveChartsWithTemplate} onInclude={setSaveChartsWithTemplate}
+            disabled={workflowBusy} isBusy={examples.isBusy} locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onLocated={finishExampleLocation} onChange={next => {
               if (examples.isBusy() || runInFlightRef.current) return
               for (const [id, selection] of backgroundChartSelections) if (!next.some(panel => panel.id === id && panel.source?.background_id === selection.backgroundId)) backgroundChartSelections.delete(id)
               setChartPanels(next)

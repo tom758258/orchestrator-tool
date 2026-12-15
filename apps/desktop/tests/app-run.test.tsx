@@ -1119,6 +1119,9 @@ test('the final Foreground Chart can be removed without any result rows', () => 
   expect(screen.getByText('Foreground')).toBeTruthy()
   expect(screen.getByText('Page: Results')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Source settings' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(screen.getByLabelText<HTMLSelectElement>('Chart type').disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
   fireEvent.click(screen.getByRole('button', { name: 'Remove Chart 1' }))
   expect(onPanelsChange).toHaveBeenCalledWith([])
 })
@@ -1331,6 +1334,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await app.clickAction('Create Example')
   await app.clickAction('Show Example')
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
   const original = vi.mocked(invoke).getMockImplementation()!
   let loseOpen = true
   let loseRead = false
@@ -1376,6 +1380,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
   localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
 
@@ -1751,4 +1756,108 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   expect(JSON.parse(template).output_views.charts).toEqual([])
   await click('Save Example')
   expect(confirm).toHaveBeenCalledTimes(2)
+})
+
+test('Example Chart definitions work before Run, preserve IDs and do not replay or retarget Locate', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = structuredClone(draft)
+  loaded.workflow.steps = [
+    { id: 'out-a', type: 'output', name: 'Voltage', page: 'Results', value: { source: 'literal', value: 1 } },
+    { id: 'out-b', type: 'output', name: 'Current', page: 'Results', value: { source: 'literal', value: 2 } },
+  ]
+  const initialChart = chartPanelToSavedChart(addChartPanel([], 'Results', ['Voltage'])[0])
+  loaded.output_views = { charts: [
+    { ...initialChart, id: 'chart-a', title: 'Chart A' },
+    { ...initialChart, id: 'chart-b', title: 'Chart B' },
+  ] }
+  const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    { id: 'ref-a', content: { type: 'chart-reference', props: { chart_id: 'chart-a', fields: ['title'], note: 'Teaching chart A' } } },
+  ] })
+  let template = JSON.stringify(loaded)
+  let revision = 0
+  let session = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_window') return false
+    if (command === 'example_dependencies') return []
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; template?: string } }
+    if (change.action === 'open') session++
+    template = change.template ?? template
+    return { version: { session, revision: ++revision }, template, saved: true, warnings: [],
+      draft: { manifest: { id: 'demo', title: 'Demo' }, files: {}, document } }
+  })
+  await mount()
+  vi.mocked(open).mockResolvedValue('demo.example')
+  const click = async (name: string) => { await act(async () => fireEvent.click(screen.getByRole('button', { name }))) }
+  await click('Load Example')
+  await screen.findByRole('button', { name: 'Edit Example' })
+  tab('Output')
+  const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
+  const chart = (name: string) => within(settings().getByRole('heading', { name }).closest('section')!)
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Chart Settings' }))
+  const type = () => dialog().getByLabelText<HTMLSelectElement>('Chart type')
+  const title = () => dialog().getByLabelText<HTMLInputElement>('Chart title')
+  const apply = () => fireEvent.click(dialog().getByRole('button', { name: 'Apply' }))
+  const cancel = () => fireEvent.click(dialog().getByRole('button', { name: 'Cancel' }))
+  const locate = async (id: string, version = { session, revision }) => {
+    await act(async () => exampleEvents.get('example-locate')!({ payload: { version, target: { kind: 'chart', id } } }))
+  }
+
+  fireEvent.click(settings().getByRole('button', { name: '+ Add Chart' }))
+  fireEvent.click(chart('Chart 3').getByRole('button', { name: 'Settings' }))
+  expect(type().disabled).toBe(false)
+  fireEvent.change(type(), { target: { value: 'histogram' } })
+  fireEvent.change(title(), { target: { value: 'New Histogram' } })
+  apply()
+  fireEvent.click(chart('New Histogram').getByRole('radio', { name: 'Voltage' }))
+  fireEvent.click(chart('New Histogram').getByRole('radio', { name: 'Current' }))
+  expect(chart('New Histogram').getByRole<HTMLInputElement>('radio', { name: 'Current' }).checked).toBe(true)
+  expect(chart('New Histogram').getByRole<HTMLInputElement>('radio', { name: 'Voltage' }).checked).toBe(false)
+
+  await locate('chart-a')
+  expect(title().value).toBe('Chart A')
+  expect(dialog().getByRole<HTMLOptionElement>('option', { name: 'Combo' }).disabled).toBe(true)
+  cancel()
+  fireEvent.click(chart('Chart A').getByRole('checkbox', { name: 'Current' }))
+  await locate('chart-a')
+  fireEvent.change(type(), { target: { value: 'combo' } })
+  fireEvent.change(title(), { target: { value: 'Edited A' } })
+  await locate('chart-b')
+  expect(title().value).toBe('Edited A')
+  apply()
+  expect(title().value).toBe('Chart B')
+  expect(type().value).toBe('line')
+  cancel()
+  expect(chart('Edited A').getByRole<HTMLInputElement>('checkbox', { name: 'Voltage' }).disabled).toBe(true)
+  expect(chart('Edited A').getByRole<HTMLInputElement>('checkbox', { name: 'Current' }).disabled).toBe(true)
+  expect(within(screen.getByText('Teaching chart A').closest('section')!).getByText('Edited A')).toBeTruthy()
+  await locate('chart-a')
+  fireEvent.change(title(), { target: { value: 'Discard this draft' } })
+  await locate('chart-b')
+  cancel()
+  expect(title().value).toBe('Chart B')
+  cancel()
+  tab('Workflow')
+  tab('Output')
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  expect(runCalls()).toHaveLength(0)
+  await click('Save Example')
+  const charts = (JSON.parse(template) as WorkflowDraft).output_views!.charts
+  expect(charts[0]).toMatchObject({ id: 'chart-a', title: 'Edited A', type: 'combo', outputs: ['Voltage', 'Current'] })
+  expect(charts[1]).toMatchObject({ id: 'chart-b', title: 'Chart B', type: 'line', outputs: ['Voltage'] })
+  expect(charts[2]).toMatchObject({ title: 'New Histogram', type: 'histogram', outputs: ['Current'], x_axis: { title: 'Current' } })
+  expect(charts[2].id).toBeTruthy()
+  expect(new Set(charts.map(item => item.id)).size).toBe(3)
+  const previousVersion = { session, revision }
+  await locate('chart-a')
+  cancel()
+  await click('Load Example')
+  await waitFor(() => expect(session).toBe(previousVersion.session + 1))
+  tab('Output')
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  await locate('chart-b', previousVersion)
+  expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
+  expect(chart('Edited A').getByRole('button', { name: 'Settings' })).toBeTruthy()
+  expect(chart('New Histogram').getByRole<HTMLInputElement>('radio', { name: 'Current' }).checked).toBe(true)
+  expect(runCalls()).toHaveLength(0)
 })

@@ -6,9 +6,9 @@ import { addBackgroundChartPanel, addChartPanel, backgroundAxisTitle, ensureChar
 import type { WorkflowDraft } from '../templateDraft'
 import { outputPages } from '../workflow'
 
-export default function ExampleCharts({ workflow, panels, include, onInclude, onChange, disabled, isBusy, locate }: {
+export default function ExampleCharts({ workflow, panels, include, onInclude, onChange, disabled, isBusy, locate, onLocated }: {
   workflow: WorkflowDraft; panels: ChartPanel[]; include: boolean; onInclude: (value: boolean) => void
-  onChange: (panels: ChartPanel[]) => void; disabled: boolean; isBusy: () => boolean; locate?: { id: string; sequence: number } | null
+  onChange: (panels: ChartPanel[]) => void; disabled: boolean; isBusy: () => boolean; locate?: { id: string; sequence: number } | null; onLocated: (sequence: number) => void
 }) {
   const { t } = useI18n()
   const label = useText()
@@ -26,9 +26,16 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
   const patch = (id: number, next: Partial<ChartPanel>) => update(panels.map(item => item.id === id ? { ...item, ...next } : item))
   useLayoutEffect(() => {
     if (!locate) return
-    Array.from(document.querySelectorAll<HTMLElement>('[data-example-chart]')).find(node => node.dataset.exampleChart === locate.id)?.scrollIntoView?.({ block: 'nearest' })
-    if (!disabled && !isBusy()) setSettings(locate.id)
-  }, [locate])
+    // Do not replace an open dialog's unsaved settings. The latest Locate
+    // is handled after the current dialog is applied or cancelled.
+    if (panel && panel.persistentId !== locate.id) return
+    const target = panels.find(item => item.persistentId === locate.id)
+    if (target) {
+      Array.from(document.querySelectorAll<HTMLElement>('[data-example-chart]')).find(node => node.dataset.exampleChart === locate.id)?.scrollIntoView?.({ block: 'nearest' })
+      if (!disabled && !isBusy()) setSettings(locate.id)
+    }
+    onLocated(locate.sequence)
+  }, [locate, panel, panels, disabled, isBusy, onLocated])
   return <section className="result-chart" aria-label={label('templateChartSettings')}>
     <h3>{label('templateChartSettings')}</h3>
     <p>{label('templateChartsHelp')}</p>
@@ -58,7 +65,18 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
             patch(item.id, { source: { ...item.source, x_axis: axis }, xAxis: { ...item.xAxis, min: null, max: null, interval: null, title: item.xAxis.title === backgroundAxisTitle(item.source.x_axis) ? backgroundAxisTitle(axis) : item.xAxis.title } })
           }}><option value="elapsed">{t('backgroundChartPanel.elapsedTime')}</option><option value="timestamp">{t('backgroundChartPanel.timestamp')}</option><option value="index">{t('backgroundChartPanel.sampleIndex')}</option></select></label>
         </>}
-        {!item.source && numeric(item.page).length > 0 && <fieldset><legend>{label('source')}</legend>{numeric(item.page).map(name => <label key={name}><input type="checkbox" checked={item.outputs.includes(name)} disabled={item.outputs.length === 1 && item.outputs.includes(name)} onChange={e => patch(item.id, { outputs: e.target.checked ? [...item.outputs, name] : item.outputs.filter(value => value !== name) })} />{name}</label>)}</fieldset>}
+        {!item.source && numeric(item.page).length > 0 && <fieldset><legend>{label('source')}</legend>{numeric(item.page).map(name => <label key={name}><input type={item.type === 'histogram' ? 'radio' : 'checkbox'}
+          name={item.type === 'histogram' ? `template-histogram-output-${item.id}` : undefined}
+          checked={item.outputs.includes(name)}
+          disabled={item.type !== 'histogram' && item.outputs.includes(name) && item.outputs.length <= (item.type === 'combo' ? 2 : 1)}
+          onChange={e => {
+            if (item.type === 'histogram') {
+              patch(item.id, { outputs: [name], xAxis: item.xAxis.title === item.outputs[0] ? { ...item.xAxis, title: name } : item.xAxis })
+            } else if (e.target.checked !== item.outputs.includes(name)) {
+              const outputs = e.target.checked ? [...item.outputs, name] : item.outputs.filter(value => value !== name)
+              if (outputs.length >= (item.type === 'combo' ? 2 : 1) || e.target.checked) patch(item.id, { outputs })
+            }
+          }} />{name}</label>)}</fieldset>}
         <button type="button" onClick={() => setSettings(item.persistentId ?? null)}>{t('chartPanelView.settings')}</button>
         <button type="button" disabled={index === 0} onClick={() => { const next = [...panels]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; update(next) }}>{label('up')}</button>
         <button type="button" disabled={index + 1 === panels.length} onClick={() => { const next = [...panels]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; update(next) }}>{label('down')}</button>
@@ -66,7 +84,7 @@ export default function ExampleCharts({ workflow, panels, include, onInclude, on
         <button type="button" aria-label={t('chartPanelView.removeChart', { value1: index + 1 })} onClick={() => update(panels.filter(chart => chart.id !== item.id))}>{t('chartPanelView.remove')}</button>
       </section>)}
     </fieldset>
-    {panel && <ChartSettings panel={panel} outputs={pages.find(page => page.name === panel.page)?.outputs ?? []} numericNames={panel.source ? ['value'] : numeric(panel.page)} scatterXNames={panel.source ? ['value'] : [...numeric(panel.page), ...(pages.find(page => page.name === panel.page)?.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name) ?? [])]}
-      running={false} hasRows={false} onClose={() => setSettings(null)} onApply={value => { patch(panel.id, { ...value, outputs: value.type === 'histogram' ? panel.outputs.slice(0, 1) : panel.outputs }); setSettings(null) }} />}
+    {panel && <ChartSettings key={panel.persistentId} panel={panel} outputs={pages.find(page => page.name === panel.page)?.outputs ?? []} numericNames={panel.source ? ['value'] : numeric(panel.page)} scatterXNames={panel.source ? ['value'] : [...numeric(panel.page), ...(pages.find(page => page.name === panel.page)?.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name) ?? [])]}
+      running={false} hasRows={false} templateDefinition onClose={() => setSettings(null)} onApply={value => { patch(panel.id, { ...value, outputs: value.type === 'histogram' ? panel.outputs.slice(0, 1) : panel.outputs }); setSettings(null) }} />}
   </section>
 }

@@ -1745,7 +1745,10 @@ test('Auto Follow is opt-in and selects visible references without following sta
     block.content.props.identity = 'step-a'
   }
   hidden.common = { visible: false }
-  draft.document.components = [hidden, first, second]
+  const firstHeading = make('heading'), secondHeading = make('heading')
+  Object.assign(firstHeading.content.props, { text: 'First reference' })
+  Object.assign(secondHeading.content.props, { text: 'Second reference' })
+  draft.document.components = [hidden, firstHeading, first, secondHeading, second]
   const view = { draft, version: s.version }
   const request = (sequence: number, identity = 'step-a', version = s.version) => ({ version, identity, sequence })
   const mounted = render(<Viewer view={view} />)
@@ -1757,8 +1760,65 @@ test('Auto Follow is opt-in and selects visible references without following sta
   mounted.rerender(<Viewer view={view} follow={request(2)} />)
   const choices = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
   expect(Array.from(choices.options).map(option => option.value)).toEqual(['', first.id, second.id])
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  expect(chapter('First reference')).toBe('true')
+  fireEvent.change(choices, { target: { value: second.id } })
+  expect(chapter('Second reference')).toBe('true')
   mounted.rerender(<Viewer view={view} follow={request(3, 'unknown', { ...s.version, revision: 0 })} />)
   expect(screen.getByLabelText('Other references')).toBeTruthy()
   mounted.rerender(<Viewer view={view} follow={request(4, 'unknown')} />)
   expect(screen.queryByLabelText('Other references')).toBeNull()
+
+  const nextVersion = { ...s.version, revision: s.version.revision + 1 }
+  const pending = request(5, 'step-a', nextVersion)
+  mounted.rerender(<Viewer view={view} follow={pending} />)
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={pending} />)
+  expect(screen.getByLabelText('Other references')).toBeTruthy()
+  expect(chapter('First reference')).toBe('true')
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(6, 'unknown', nextVersion)} />)
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={pending} />)
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(7, 'step-a', { ...nextVersion, session: 0 })} />)
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+})
+
+test('Workflow Overview keeps selected sections in current Workflow order, including nested branches and unavailable roots', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const overview = make('workflow-overview')
+  if (overview.content.type !== 'workflow-overview') throw Error('Expected Workflow Overview')
+  overview.content.props.roots = ['step-b', 'step-a', 'step-deleted']
+  overview.content.props.note = 'Keep this teaching note'
+  draft.document.components = [overview]
+  const a: import('../src/workflow').WorkflowStep = {
+    id: 'a', type: 'if', left: { source: 'literal', value: 1 }, operator: 'equal', right: { source: 'literal', value: 1 },
+    then_steps: [{ id: 'loop', type: 'for', variable: 'i', range: { start: '0', stop: '1', step: '1' },
+      steps: [{ id: 'inside', type: 'wait', duration_ms: 10 }] }],
+    else_steps: [{ id: 'otherwise', type: 'while', left: { source: 'literal', value: 1 }, operator: 'equal',
+      right: { source: 'literal', value: 0 }, max_iterations: 1, steps: [{ id: 'else-wait', type: 'wait', duration_ms: 10 }] }],
+  }
+  const b: import('../src/workflow').WorkflowStep = { id: 'b', type: 'wait', duration_ms: 20 }
+  const references: import('../src/example/model').ReferenceView = {
+    template: { name: 'Example', tool_instances: [], workflow: {
+      interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+      steps: [a, b],
+    } },
+    identities: [
+      { id: 'step-a', kind: 'step', target: 'a' },
+      { id: 'step-b', kind: 'step', target: 'b' },
+      { id: 'step-deleted', kind: 'step', deleted_target: 'deleted' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const orderedSteps = () => screen.getAllByRole('listitem').map(item => item.querySelector(':scope > code')?.textContent)
+  expect(orderedSteps()).toEqual(['a', 'loop', 'inside', 'otherwise', 'else-wait', 'b'])
+  expect(screen.getByText('Reference unavailable: deleted')).toBeTruthy()
+  expect(screen.getByText('Keep this teaching note')).toBeTruthy()
+  mounted.rerender(<Viewer view={{ ...view, references: { ...references, template: {
+    ...references.template, workflow: { ...references.template.workflow, steps: [b, a] },
+  } } }} />)
+  expect(orderedSteps()).toEqual(['b', 'a', 'loop', 'inside', 'otherwise', 'else-wait'])
+  expect(screen.getByText('Keep this teaching note')).toBeTruthy()
 })

@@ -11,7 +11,7 @@ type NumericKey = 'min' | 'max' | 'interval'
 type MarkerDraft = ChartSettingsDraft['markerStyles'][string]
 const settingsTabs = ['General', 'Series', 'Axes', 'Analysis', 'Export'] as const
 
-export default function ChartSettings({ panel, numericNames, scatterXNames = numericNames, outputs, running, hasRows, onApply, onClose, rawLimit }: {
+export default function ChartSettings({ panel, numericNames, scatterXNames = numericNames, outputs, running, hasRows, onApply, onClose, rawLimit, templateDefinition = false }: {
   panel: ChartPanel
   numericNames: string[]
   scatterXNames?: string[]
@@ -19,6 +19,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
   running: boolean
   rawLimit?: number
   hasRows: boolean
+  templateDefinition?: boolean
   onApply: (settings: Pick<ChartPanel, 'title' | 'type' | 'scatterXOutput' | 'scatter' | 'line' | 'markerStyles' | 'seriesColors' | 'showLegend' | 'legendPosition' | 'imageBackground' | 'showAllRawData' | 'zoom' | 'xAxis' | 'yAxis' | 'combo' | 'histogram' | 'boxPlot'>) => void
   onClose: () => void
 }) {
@@ -47,7 +48,10 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
     setError(null)
   }
 
+  const insufficientComboOutputs = templateDefinition && panel.outputs.length < 2
+
   function apply() {
+    if (draft.type === 'combo' && insufficientComboOutputs) return
     if (running && draft.type !== panel.type && draft.type !== 'line') {
       setTypeError(true)
       return
@@ -181,7 +185,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
       <div role="tabpanel" id="chart-settings-panel-General" aria-labelledby="chart-settings-tab-General" hidden={tab !== 'General'}>
       <fieldset className="chart-settings-general">
         <legend>{t("chartSettings.general")}</legend>
-        <label className="chart-settings-field">{t("chartSettings.chartType")}<select value={draft.type} disabled={running ? panel.type === 'line' : !hasRows && !panel.source} onChange={event => {
+        <label className="chart-settings-field">{t("chartSettings.chartType")}<select value={draft.type} disabled={running ? panel.type === 'line' : !templateDefinition && !hasRows && !panel.source} onChange={event => {
             const type = event.target.value as ChartType
             setDraft(current => {
               const titles = chartTypeAxisTitles(current, type, panel.outputs[0] ?? '')
@@ -196,12 +200,12 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
             <option value="column" disabled={running && panel.type !== 'column'}>{t("chartSettings.column")}</option>
             <option value="area" disabled={running && panel.type !== 'area'}>{t("chartSettings.area")}</option>
             <option value="bar" disabled={running && panel.type !== 'bar'}>{t("chartSettings.bar")}</option>
-            {!panel.source && <option value="combo" disabled={running && panel.type !== 'combo'}>{t("chartSettings.combo")}</option>}
+            {!panel.source && <option value="combo" disabled={(running && panel.type !== 'combo') || insufficientComboOutputs}>{t("chartSettings.combo")}</option>}
             {!panel.source && <option value="histogram" disabled={running && panel.type !== 'histogram'}>{t("chartSettings.histogram")}</option>}
             {!panel.source && <option value="boxplot" disabled={running && panel.type !== 'boxplot'}>{t("chartSettings.boxAmpWhisker")}</option>}
           </select>
         </label>
-        {draft.type === 'combo' && <p className="chart-settings-help">
+        {(draft.type === 'combo' || (!panel.source && insufficientComboOutputs)) && <p className="chart-settings-help">
           {t("chartSettings.comboRequiresAtLeastTwoSelectedOutputs")}</p>}
         {draft.type === 'histogram' && <p className="chart-settings-help">
           {t("chartSettings.histogramUsesExactlyOneOutputIfMultipleOutputsAre")}</p>}
@@ -393,7 +397,7 @@ export default function ChartSettings({ panel, numericNames, scatterXNames = num
       {error && <p className="chart-settings-error" role="alert">{error}</p>}
       <div className="chart-settings-actions">
         <button className="action-button" type="button" onClick={onClose}>{t("chartSettings.cancel")}</button>
-        <button className="action-button action-button-primary" type="button" onClick={apply}>{t("chartSettings.apply")}</button>
+        <button className="action-button action-button-primary" type="button" disabled={draft.type === 'combo' && insufficientComboOutputs} onClick={apply}>{t("chartSettings.apply")}</button>
       </div>
     </div>
   </dialog>

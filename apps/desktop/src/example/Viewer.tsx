@@ -218,8 +218,11 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
     </>
   } else if (refs) {
     const entries = stepEntries(refs.template.workflow.steps)
-    body = c.props.roots.length ? c.props.roots.map(root => {
-      const entry = entries.find(item => item.step.id === resolveTarget(refs, 'step', root))
+    const roots = c.props.roots.map(root => ({
+      root, index: entries.findIndex(item => item.step.id === resolveTarget(refs, 'step', root)),
+    })).sort((a, b) => (a.index < 0 ? entries.length : a.index) - (b.index < 0 ? entries.length : b.index))
+    body = roots.length ? roots.map(({ root, index }) => {
+      const entry = entries[index]
       return <div key={root}>{entry ? <WorkflowTree steps={[entry.step]} view={view} rootPosition={entry.position} /> : unavailable(formerTarget(refs, 'step', root))}</div>
     }) : <WorkflowTree steps={refs.template.workflow.steps} view={view} />
   }
@@ -456,7 +459,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   const navigationTop = useRef<number | null>(null)
   const navigationTarget = useRef('')
   const blocks = view.draft.document.components
-  const seenFollow = useRef<number | undefined>(follow?.sequence)
+  const seenFollow = useRef<number | undefined>(undefined)
   const matches = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === reading.followIdentity)
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
@@ -637,6 +640,9 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   }, [])
   useEffect(() => {
     if (!follow || follow.sequence <= (seenFollow.current ?? -1)) return
+    // A detached reader can receive a selection before the matching
+    // snapshot. Keep only that latest selection until its revision arrives.
+    if (!preview && reading.autoFollow && follow.version.session === view.version.session && follow.version.revision > view.version.revision) return
     seenFollow.current = follow.sequence
     if (preview || !reading.autoFollow || follow.version.session !== view.version.session || follow.version.revision !== view.version.revision) return
     const matching = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === follow.identity)

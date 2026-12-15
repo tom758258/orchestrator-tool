@@ -13,8 +13,9 @@ import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate, onLocated }: {
   locate?: { id: string; sequence: number } | null
+  onLocated?: (sequence: number) => void
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
   configuredToolTypes: ToolInstance['tool'][]
   resourceIdentities: Record<string, { model: string | null; model_id?: string | null } | null>
@@ -75,9 +76,13 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   const located = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
     if (!locate || located.current === locate.sequence || collapsedIds.includes(locate.id)) return
-    located.current = locate.sequence
-    Array.from(document.querySelectorAll<HTMLElement>('[data-example-tool]')).find(node => node.dataset.exampleTool === locate.id)?.scrollIntoView?.({ block: 'nearest' })
-  }, [locate, collapsedIds])
+    const node = Array.from(document.querySelectorAll<HTMLElement>('[data-example-tool]')).find(item => item.dataset.exampleTool === locate.id)
+    if (node) {
+      located.current = locate.sequence
+      node.scrollIntoView?.({ block: 'nearest' })
+      onLocated?.(locate.sequence)
+    }
+  }, [locate, collapsedIds, onLocated])
   const [selectedTool, setTool] = useState<ToolInstance['tool'] | ''>('')
   const tool = configuredToolTypes.includes(selectedTool as ToolInstance['tool'])
     ? selectedTool : configuredToolTypes[0] ?? ''

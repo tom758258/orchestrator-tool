@@ -143,6 +143,9 @@ export function useExamples(
     void child(viewer, 'title').catch(fail)
   }, [editorTitle, viewerTitle, !!state.draft])
   function display(next: ViewerMode) {
+    // The reading position is restored on remount; do not replay the last
+    // selection when switching between docked, detached and hidden readers.
+    if (modeRef.current !== next) setFollow(null)
     modeRef.current = next
     setMode(next)
   }
@@ -237,6 +240,7 @@ export function useExamples(
       next = await recoverChange(request, action, previous, e)
     }
     if (action === 'extract') return
+    if (next.version.session !== previous.version.session) setFollow(null)
     recordIdentities(next.draft ? unpack(next.draft).document.identities : [])
     snapshot.current = next
     set(next)
