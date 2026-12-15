@@ -9,7 +9,8 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
         &json!({
             "name":"Powers Common v3 real SIM",
             "tool_instances":[
-                {"id":"powers-real","tool":"powers","setup":{}},
+                {"id":"powers-real","tool":"powers","setup":{"protection":{"channels":[
+                    {"channel":1,"ovp_voltage":5.5,"ocp":"on"}]}}},
                 {"id":"powers-peer","tool":"powers","setup":{}}
             ],
             "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,
@@ -68,6 +69,27 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
             .iter()
             .all(|step| matches!(step.outcome(), StepOutcome::Succeeded { .. }))
     );
+
+    // Exercise the same temporary Worker command sequence used by Desktop Clear.
+    let timeout = Duration::from_secs(10);
+    let spec = orchestrator_tool::adapters::powers::simulate_worker_launch_spec(&executable);
+    let session = start_worker(&spec, timeout).unwrap();
+    let operation = (|| {
+        safe_off_all(&session, ExecutionMode::Simulate, timeout)?;
+        clear_protection(&session, 1, ExecutionMode::Simulate, timeout)?;
+        normalized_protection_status_all(&session, ExecutionMode::Simulate, timeout)
+    })();
+    let shutdown = session.shutdown(timeout);
+    let status = operation.unwrap();
+    assert_eq!(status.channels.len(), 3);
+    assert!(!status.protection_tripped);
+    assert!(
+        status
+            .channels
+            .iter()
+            .all(|channel| !channel.output_enabled)
+    );
+    assert!(shutdown.unwrap().success());
 }
 
 pub(super) fn run_powers_worker_fixture() {
@@ -238,7 +260,8 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
             vec![("safe-off", json!({"channel":"all","confirm_output":true}))]
         }
         "manual-sim-status" => vec![("protection-status", json!({"channel":"all"}))],
-        "manual-sim-clear" => vec![
+        "manual-sim-incomplete-off" => vec![("safe-off", json!({"channel":"all"}))],
+        "manual-sim-clear" | "manual-sim-incomplete-status" => vec![
             ("safe-off", json!({"channel":"all"})),
             ("clear-protection", json!({"channel":2})),
             ("protection-status", json!({"channel":"all"})),
@@ -283,7 +306,16 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
             ("GET", "/status")
         );
         let failed = scenario == "manual-safe-off-failure";
-        let result = if command == "protection-status" {
+        let result = if command == "protection-status" && simulated {
+            fixture_simulated_protection_status(
+                false,
+                if scenario == "manual-sim-incomplete-status" {
+                    2
+                } else {
+                    3
+                },
+            )
+        } else if command == "protection-status" {
             json!({"data":{
                 "protection":{"over_voltage_tripped":unresolved,"over_current_tripped":false},
                 "protection_by_channel":[
@@ -293,7 +325,11 @@ pub(super) fn run_manual_powers_fixture(scenario: &str) {
                 "outputs":[{"channel":1,"enabled":false},{"channel":2,"enabled":false}]
             }})
         } else if command == "safe-off" && simulated {
-            fixture_simulated_safe_off()
+            let mut result = fixture_simulated_safe_off();
+            if scenario == "manual-sim-incomplete-off" {
+                result["data"]["outputs"].as_array_mut().unwrap().pop();
+            }
+            result
         } else if command == "safe-off" {
             json!({
                 "execution":{"mode":"live","dry_run":false,"hardware_touched":true},
@@ -484,9 +520,34 @@ pub(super) fn run_powers_runtime_fixture() {
 fn fixture_simulated_safe_off() -> serde_json::Value {
     let mut data = fixture_safe_off_readback(Some(true), json!([]));
     data["state_source"] = json!("simulate");
+    data["outputs"] = json!([
+        {"channel":1,"enabled":false},
+        {"channel":2,"enabled":false},
+        {"channel":3,"enabled":false}
+    ]);
     json!({
         "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
         "data":data
+    })
+}
+
+fn fixture_simulated_protection_status(tripped: bool, count: u32) -> serde_json::Value {
+    let protection_by_channel: Vec<_> = (1..=count)
+        .map(|channel| {
+            json!({"channel":channel,"protection":{
+                "over_voltage_tripped":tripped && channel == 1,"over_current_tripped":false}})
+        })
+        .collect();
+    let outputs: Vec<_> = (1..=count)
+        .map(|channel| json!({"channel":channel,"enabled":false}))
+        .collect();
+    json!({
+        "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+        "data":{
+            "protection":{"over_voltage_tripped":tripped,"over_current_tripped":false},
+            "protection_by_channel":protection_by_channel,
+            "outputs":outputs
+        }
     })
 }
 
@@ -507,6 +568,8 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
         scenario,
         "simulate-protection-success"
             | "simulate-protection-trip"
+            | "simulate-protection-incomplete-off"
+            | "simulate-protection-incomplete-status"
             | "simulate-protection-set-failure"
             | "live-protection-success"
             | "live-protection-trip"
@@ -571,7 +634,7 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
             "job-protection",
         )];
     }
-    if step_failed || scenario == "live-assert-failure" || scenario.starts_with("live-stop-") {
+    if step_failed || scenario == "live-assert-failure" || scenario.contains("-stop-") {
         commands.truncate(2);
     }
     if matches!(
@@ -593,7 +656,11 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                 "job-pre-status",
             ),
         ];
-        if !scenario.ends_with("protection-trip") {
+        if scenario == "simulate-protection-incomplete-off" {
+            setup_commands.truncate(1);
+        } else if !scenario.ends_with("protection-trip")
+            && scenario != "simulate-protection-incomplete-status"
+        {
             setup_commands.push((
                 "protection-set",
                 json!({"channel":1,"ovp_voltage":5.5,"ocp":"on"}),
@@ -627,7 +694,7 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
             })
         );
         record_event_if_requested(command);
-        if scenario.starts_with("live-stop-") && command == "output-on" {
+        if scenario.contains("-stop-") && command == "output-on" {
             thread::sleep(Duration::from_millis(100));
         }
         write_response(
@@ -678,9 +745,16 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                     "result": if command == "measure" {
                         json!({
                             "request": { "command": "measure", "arguments": { "channel": 2 } },
+                            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
                             "data": { "channel": 2, "measurements": { "voltage": 5.002, "current": 0.125 } },
                             "metadata": { "source": "fixture" }
                         })
+                    } else if command == "protection-status" && !live {
+                        let count = if scenario == "simulate-protection-incomplete-status" { 2 } else { 3 };
+                        let mut result = fixture_simulated_protection_status(scenario.ends_with("protection-trip"), count);
+                        result["request"] = json!({"command":"protection-status"});
+                        result["metadata"] = json!({"source":"fixture"});
+                        result
                     } else if command == "protection-status" {
                         json!({
                             "request": { "command": "protection-status" },
@@ -694,7 +768,13 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                                 "data":{"plan":[]}
                             })
                         } else {
-                            fixture_simulated_safe_off()
+                            let mut result = fixture_simulated_safe_off();
+                            if scenario == "simulate-stop-incomplete-off"
+                                || (scenario == "simulate-protection-incomplete-off" && worker_job_id == "job-pre-safe-off")
+                            {
+                                result["data"]["outputs"].as_array_mut().unwrap().pop();
+                            }
+                            result
                         }
                     } else if !live && command == "protection-set" {
                         json!({
@@ -1023,7 +1103,7 @@ pub(super) fn simulated_manual_powers_status_uses_simulation_context() {
         normalized_protection_status_all(&session, ExecutionMode::Simulate, Duration::from_secs(2))
             .unwrap();
     assert!(!status.protection_tripped);
-    assert_eq!(status.channels.len(), 2);
+    assert_eq!(status.channels.len(), 3);
     assert!(session.shutdown(Duration::from_secs(2)).unwrap().success());
 }
 
@@ -1038,8 +1118,34 @@ pub(super) fn simulated_manual_powers_clear_rereads_and_shuts_down() {
         normalized_protection_status_all(&session, ExecutionMode::Simulate, Duration::from_secs(2))
             .unwrap();
     assert!(!status.protection_tripped);
-    assert!(status.channels.iter().all(|channel| !channel.output_enabled));
+    assert_eq!(status.channels.len(), 3);
+    assert!(
+        status
+            .channels
+            .iter()
+            .all(|channel| !channel.output_enabled)
+    );
     assert!(session.shutdown(Duration::from_secs(2)).unwrap().success());
+
+    for scenario in ["manual-sim-incomplete-off", "manual-sim-incomplete-status"] {
+        let session = start_worker(&fixture_spec(scenario), Duration::from_secs(2)).unwrap();
+        let result = (|| {
+            safe_off_all(&session, ExecutionMode::Simulate, Duration::from_secs(2))?;
+            clear_protection(&session, 2, ExecutionMode::Simulate, Duration::from_secs(2))?;
+            normalized_protection_status_all(
+                &session,
+                ExecutionMode::Simulate,
+                Duration::from_secs(2),
+            )
+        })();
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("all-channel readback")
+        );
+        assert!(session.shutdown(Duration::from_secs(2)).unwrap().success());
+    }
 }
 
 pub(super) fn powers_protection_status_asserts_untripped_result() {
@@ -1164,6 +1270,16 @@ pub(super) fn powers_protection_setup_lifecycle() {
             ExecutionMode::Simulate,
             "safe-off\nprotection-status\nprotection-set\nsafe-off\nstop\n",
         ),
+        (
+            "simulate-protection-incomplete-off",
+            ExecutionMode::Simulate,
+            "safe-off\nsafe-off\nstop\n",
+        ),
+        (
+            "simulate-protection-incomplete-status",
+            ExecutionMode::Simulate,
+            "safe-off\nprotection-status\nsafe-off\nstop\n",
+        ),
     ] {
         let marker = env::temp_dir().join(format!(
             "orchestrator-protection-{}-{scenario}",
@@ -1203,6 +1319,10 @@ pub(super) fn powers_protection_setup_lifecycle() {
                     .to_string()
                     .contains("Protection Set failed")
             ),
+            "simulate-protection-incomplete-off" | "simulate-protection-incomplete-status" => {
+                let message = result.unwrap_err().to_string();
+                assert!(message.contains("all-channel readback"), "{message}");
+            }
             "live-protection-set-and-cleanup-failure" => {
                 let message = result.unwrap_err().to_string();
                 assert!(
@@ -1507,6 +1627,8 @@ pub(super) fn live_workflow_cleanup_lifecycle() {
     }
     // Stop during an in-flight action/startup must await its result and still perform safety cleanup.
     for scenario in [
+        "simulate-stop-success",
+        "simulate-stop-incomplete-off",
         "live-stop-success",
         "live-stop-step-failure",
         "live-stop-cleanup-failure",
@@ -1552,7 +1674,11 @@ pub(super) fn live_workflow_cleanup_lifecycle() {
         let mut steps = Vec::new();
         let result = run_workflow_streaming_controlled(
             &template,
-            ExecutionMode::Live,
+            if scenario.starts_with("simulate") {
+                ExecutionMode::Simulate
+            } else {
+                ExecutionMode::Live
+            },
             &HashMap::from([(
                 ToolInstanceId::new("powers-1").unwrap(),
                 fixture_spec(scenario),
@@ -1598,6 +1724,12 @@ pub(super) fn live_workflow_cleanup_lifecycle() {
                         .contains("fixture action failure")
                 );
             }
+            "simulate-stop-incomplete-off" => assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("all-channel readback")
+            ),
             "live-stop-cleanup-failure" => assert!(
                 result
                     .unwrap_err()

@@ -287,6 +287,7 @@ fn main() {
         manual_powers_clear_safe_offs_clears_rereads_and_shuts_down();
         manual_powers_clear_stops_after_safe_off_failure();
         manual_powers_clear_returns_unresolved_trip_without_retry();
+        simulated_manual_powers_status_uses_simulation_context();
         simulated_manual_powers_clear_rereads_and_shuts_down();
         partial_startup_failure_shuts_down_started_worker();
         println!("Powers cleanup and directly affected checks passed");
@@ -444,6 +445,8 @@ fn run_fixture(scenario: &OsStr) {
         | "manual-safe-off-failure"
         | "manual-clear-unresolved"
         | "manual-sim-status"
+        | "manual-sim-incomplete-off"
+        | "manual-sim-incomplete-status"
         | "manual-sim-clear" => run_manual_powers_fixture(scenario.to_str().unwrap()),
         "ready-no-events" => {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -501,7 +504,7 @@ fn run_fixture(scenario: &OsStr) {
             write_response(
                 request.stream,
                 200,
-                r#"{"schema_version":3,"service":"powers-tool","run_id":"partial-startup-cleanup-run","status":"ready","fatal_error":null,"last_job":{"worker_job_id":"partial-cleanup","status":"succeeded","result":{"execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},"data":{"state_source":"simulate","output_off_confirmed":true,"outputs":[{"channel":1,"enabled":false}],"instrument_errors":[]}}}}"#,
+                r#"{"schema_version":3,"service":"powers-tool","run_id":"partial-startup-cleanup-run","status":"ready","fatal_error":null,"last_job":{"worker_job_id":"partial-cleanup","status":"succeeded","result":{"execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},"data":{"state_source":"simulate","output_off_confirmed":true,"outputs":[{"channel":1,"enabled":false},{"channel":2,"enabled":false},{"channel":3,"enabled":false}],"instrument_errors":[]}}}}"#,
             );
             let request = accept_request(&listener);
             assert_eq!(
@@ -526,8 +529,12 @@ fn run_fixture(scenario: &OsStr) {
         }
         "simulate-step-failure"
         | "simulate-legacy-safe-off"
+        | "simulate-stop-success"
+        | "simulate-stop-incomplete-off"
         | "simulate-protection-success"
         | "simulate-protection-trip"
+        | "simulate-protection-incomplete-off"
+        | "simulate-protection-incomplete-status"
         | "simulate-protection-set-failure"
         | "live-success"
         | "live-stop-success"

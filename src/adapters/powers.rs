@@ -30,6 +30,8 @@ use crate::{
 const WORKER_SCHEMA_VERSION: u32 = 3;
 const READ_STATUS_COMMAND: &str = "read-status";
 const SIMULATION_MODEL_ID: &str = "keysight-e36312a";
+// The fixed SIM planning identity is E36312A; do not infer coverage from a reply.
+const SIMULATION_CHANNELS: [u32; 3] = [1, 2, 3];
 pub(crate) const SIMULATION_RESOURCE: &str = "USB0::SIM::E36312A::INSTR";
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -963,6 +965,7 @@ fn run_command(
     let result = command_result(&terminal)?;
     if execution_mode == ExecutionMode::Simulate {
         validate_simulated_write(worker_command, channel, result)?;
+        validate_simulated_read(worker_command, channel, result)?;
     }
     Ok(result.clone())
 }
@@ -1015,6 +1018,37 @@ fn validate_simulated_write(
     Ok(())
 }
 
+fn require_simulated_channels(
+    channels: impl Iterator<Item = u32>,
+) -> Result<(), PowersActionError> {
+    let channels = channels.collect::<BTreeSet<_>>();
+    if channels != BTreeSet::from(SIMULATION_CHANNELS) {
+        return Err(PowersActionError::InvalidResponse(
+            "Powers SIM all-channel readback does not cover the E36312A channels".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_simulated_read(
+    command: &str,
+    channel: Option<u64>,
+    result: &Value,
+) -> Result<(), PowersActionError> {
+    match command {
+        "measure" => require_simulated_execution(result),
+        "protection-status" => {
+            require_simulated_execution(result)?;
+            if channel.is_none() {
+                let status = parse_protection_status(result)?;
+                require_simulated_channels(status.channels.iter().map(|item| item.channel))?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
 fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> {
     require_simulated_execution(result)?;
     let data = &result["data"];
@@ -1025,6 +1059,7 @@ fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> 
         ));
     }
     let readback = parse_safe_off_readback(data).map_err(PowersActionError::InvalidResponse)?;
+    require_simulated_channels(readback.outputs.iter().map(|item| item.channel))?;
     if readback.output_off_confirmed != Some(true) || readback.instrument_errors.is_none() {
         return Err(PowersActionError::InvalidResponse(
             "simulated safe-off could not confirm all outputs OFF and complete diagnostics"
@@ -1264,7 +1299,8 @@ mod tests {
         let valid = json!({
             "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
             "data":{"state_source":"simulate","output_off_confirmed":true,
-                "outputs":[{"channel":1,"enabled":false}],"instrument_errors":[],"plan":[]}
+                "outputs":[{"channel":1,"enabled":false},{"channel":2,"enabled":false},
+                    {"channel":3,"enabled":false}],"instrument_errors":[],"plan":[]}
         });
         assert!(super::validate_simulated_safe_off(&valid).is_ok());
         for (pointer, value) in [
@@ -1274,11 +1310,50 @@ mod tests {
             ("/data/output_off_confirmed", json!(null)),
             ("/data/outputs/0/enabled", json!(true)),
             ("/data/outputs", json!([])),
+            ("/data/outputs", json!([{"channel":1,"enabled":false}])),
+            ("/data/outputs/2/channel", json!(4)),
             ("/data/instrument_errors", json!(null)),
         ] {
             let mut invalid = valid.clone();
             *invalid.pointer_mut(pointer).unwrap() = value;
             assert!(super::validate_simulated_safe_off(&invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn simulated_reads_require_mode_and_complete_all_channel_status() {
+        let protection_by_channel = [1, 2, 3].map(|channel| {
+            json!({"channel":channel,"protection":{
+                "over_voltage_tripped":false,"over_current_tripped":false}})
+        });
+        let outputs = [1, 2, 3].map(|channel| json!({"channel":channel,"enabled":false}));
+        let valid = json!({
+            "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+            "data":{
+                "protection":{"over_voltage_tripped":false,"over_current_tripped":false},
+                "protection_by_channel":protection_by_channel,
+                "outputs":outputs
+            }
+        });
+        assert!(super::validate_simulated_read("protection-status", None, &valid).is_ok());
+        assert!(super::validate_simulated_read("measure", Some(1), &valid).is_ok());
+        for mode in ["live", "dry_run"] {
+            let mut invalid = valid.clone();
+            invalid["execution"]["mode"] = json!(mode);
+            assert!(super::validate_simulated_read("protection-status", None, &invalid).is_err());
+            assert!(super::validate_simulated_read("measure", Some(1), &invalid).is_err());
+        }
+        for count in [0, 2] {
+            let mut incomplete = valid.clone();
+            for field in ["protection_by_channel", "outputs"] {
+                incomplete["data"][field]
+                    .as_array_mut()
+                    .unwrap()
+                    .truncate(count);
+            }
+            assert!(
+                super::validate_simulated_read("protection-status", None, &incomplete).is_err()
+            );
         }
     }
 
