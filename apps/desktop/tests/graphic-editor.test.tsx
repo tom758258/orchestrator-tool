@@ -578,7 +578,7 @@ test('a locked ancestor blocks nudge; an unlocked rotated group follows scene di
   fireEvent.change(screen.getByLabelText('Position X'), { target: { value: '20' } })
   expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('20')
   const childLayer = within(layersPanel()).getByRole('button', { name: 'Rectangle' }).closest('.ex-graphic-layer')!
-  fireEvent.click(within(childLayer as HTMLElement).getByRole('button', { name: 'Lock', exact: true }))
+  fireEvent.click(within(childLayer as HTMLElement).getByRole('button', { name: 'Lock' }))
   fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Group' }))
   expect(screen.getByLabelText<HTMLInputElement>('Position X').disabled).toBe(true)
 })
