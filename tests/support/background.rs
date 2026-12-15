@@ -1255,9 +1255,13 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
             wire["backgrounds"][0]["timer_interval_ms"] = json!(20);
         }
         let template = Template::from_json_str(&wire.to_string()).unwrap();
-        let mut specs =
-            prepare_worker_launch_specs(&template, ExecutionMode::Simulate, Path::new("."), &config)
-                .unwrap();
+        let mut specs = prepare_worker_launch_specs(
+            &template,
+            ExecutionMode::Simulate,
+            Path::new("."),
+            &config,
+        )
+        .unwrap();
         if external {
             for spec in specs.values_mut() {
                 let args: Vec<_> = spec
