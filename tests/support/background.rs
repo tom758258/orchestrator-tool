@@ -1343,7 +1343,20 @@ pub(super) fn real_meters_unlimited_simulation() {
         let target = if global_stop { 1_001 } else { 2 };
         let measured = std::cell::Cell::new(0);
         let stop = WorkflowStop::default();
-        let deadline = Instant::now() + Duration::from_secs(300);
+        // Request Stop even if no Workflow events arrive. Dropping the sender
+        // cancels the watchdog immediately when the run finishes.
+        let (finished, completion) = std::sync::mpsc::channel::<()>();
+        let timeout_stop = stop.clone();
+        let watchdog = thread::spawn(move || {
+            let timed_out = matches!(
+                completion.recv_timeout(Duration::from_secs(300)),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            );
+            if timed_out {
+                timeout_stop.request();
+            }
+            timed_out
+        });
         let run = run_workflow_streaming_controlled(
             &template,
             ExecutionMode::Simulate,
@@ -1363,11 +1376,16 @@ pub(super) fn real_meters_unlimited_simulation() {
                 {
                     measured.set(measured.get() + 1);
                 }
-                if (global_stop && measured.get() >= target) || Instant::now() >= deadline {
+                if global_stop && measured.get() >= target {
                     stop.request();
                 }
             },
             |_| !global_stop && measured.get() >= target,
+        );
+        drop(finished);
+        assert!(
+            !watchdog.join().expect("Meters SIM watchdog failed"),
+            "Unlimited Meters SIM timed out: {run:?}"
         );
         assert_eq!(measured.get(), target, "{run:?}");
         if global_stop {
