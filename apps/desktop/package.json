@@ -45,7 +45,7 @@
   },
   "overrides": {
     "fabric": {
-      "canvas": "-",
+      "canvas": "npm:empty-npm-package@1.0.0",
       "jsdom": "$jsdom"
     }
   }

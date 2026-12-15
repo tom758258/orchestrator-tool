@@ -29,9 +29,10 @@ dnd kit - MIT
     https://github.com/clauderic/dnd-kit
 Fabric.js 7.4.0 - MIT
     https://github.com/fabricjs/fabric.js
-    Its optional Node.js canvas and jsdom dependencies are excluded by the
-    npm overrides in apps/desktop/package.json (the locked jsdom is the
-    frontend test dependency) and are not distributed.
+    Its optional Node.js canvas dependency is replaced by an empty stub
+    (empty-npm-package 1.0.0, MIT) and its jsdom dependency by the frontend
+    test jsdom, via the npm overrides in apps/desktop/package.json; the
+    native canvas module is not installed or distributed.
 DOMPurify - MPL-2.0 OR Apache-2.0
     https://github.com/cure53/DOMPurify
 ZRender - BSD-3-Clause
