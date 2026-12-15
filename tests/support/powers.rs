@@ -38,7 +38,13 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
                 {"type":"assert","id":"assert-off",
                     "left":{"source":"step-output","step_id":"measure-off","pointer":"/data/measurements/voltage"},
                     "operator":"equal","right":{"source":"literal","value":0.0},
-                    "message":"Simulated output did not turn OFF"}
+                    "message":"Simulated output did not turn OFF"},
+                {"type":"tool-action","id":"protection-one","target":"powers-real",
+                    "action":"protection-status","arguments":{"channel":1}},
+                {"type":"assert","id":"assert-protection",
+                    "left":{"source":"step-output","step_id":"protection-one","pointer":"/protection_tripped"},
+                    "operator":"equal","right":{"source":"literal","value":false},
+                    "message":"Single-channel simulation protection status is not clear"}
             ]}
         })
         .to_string(),
@@ -63,7 +69,7 @@ pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
     )
     .unwrap();
     let executions = run.step_executions();
-    assert_eq!(executions.len(), 9);
+    assert_eq!(executions.len(), 11);
     assert!(
         executions
             .iter()
@@ -571,6 +577,7 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
             | "simulate-protection-incomplete-off"
             | "simulate-protection-incomplete-status"
             | "simulate-protection-set-failure"
+            | "simulate-protection-invalid-setting"
             | "live-protection-success"
             | "live-protection-trip"
             | "live-protection-set-failure"
@@ -777,9 +784,14 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                             result
                         }
                     } else if !live && command == "protection-set" {
+                        let protection = if scenario == "simulate-protection-invalid-setting" {
+                            json!({})
+                        } else {
+                            json!({"ovp_voltage":5.5,"ocp_enabled":true})
+                        };
                         json!({
                             "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
-                            "data":{"channels":[{"channel":1,"protection":{"ovp_voltage":5.5,"ocp_enabled":true}}]}
+                            "data":{"channels":[{"channel":1,"protection":protection}]}
                         })
                     } else if !live && matches!(command, "set" | "output-on" | "output-off") {
                         json!({
@@ -1271,6 +1283,11 @@ pub(super) fn powers_protection_setup_lifecycle() {
             "safe-off\nprotection-status\nprotection-set\nsafe-off\nstop\n",
         ),
         (
+            "simulate-protection-invalid-setting",
+            ExecutionMode::Simulate,
+            "safe-off\nprotection-status\nprotection-set\nsafe-off\nstop\n",
+        ),
+        (
             "simulate-protection-incomplete-off",
             ExecutionMode::Simulate,
             "safe-off\nsafe-off\nstop\n",
@@ -1319,6 +1336,14 @@ pub(super) fn powers_protection_setup_lifecycle() {
                     .to_string()
                     .contains("Protection Set failed")
             ),
+            "simulate-protection-invalid-setting" => {
+                let message = result.unwrap_err().to_string();
+                assert!(
+                    message.contains("Protection Set failed")
+                        && message.contains("Stateful SIM execution result"),
+                    "{message}"
+                );
+            }
             "simulate-protection-incomplete-off" | "simulate-protection-incomplete-status" => {
                 let message = result.unwrap_err().to_string();
                 assert!(message.contains("all-channel readback"), "{message}");

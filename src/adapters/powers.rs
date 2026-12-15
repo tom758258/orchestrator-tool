@@ -961,10 +961,16 @@ fn run_command(
     timeout: Duration,
 ) -> Result<Value, PowersActionError> {
     let channel = arguments["channel"].as_u64();
-    let terminal = submit_command(session, worker_command, arguments, execution_mode, timeout)?;
+    let terminal = submit_command(
+        session,
+        worker_command,
+        arguments.clone(),
+        execution_mode,
+        timeout,
+    )?;
     let result = command_result(&terminal)?;
     if execution_mode == ExecutionMode::Simulate {
-        validate_simulated_write(worker_command, channel, result)?;
+        validate_simulated_write(worker_command, &arguments, result)?;
         validate_simulated_read(worker_command, channel, result)?;
     }
     Ok(result.clone())
@@ -986,9 +992,10 @@ fn require_simulated_execution(result: &Value) -> Result<(), PowersActionError> 
 
 fn validate_simulated_write(
     command: &str,
-    channel: Option<u64>,
+    arguments: &Value,
     result: &Value,
 ) -> Result<(), PowersActionError> {
+    let channel = arguments["channel"].as_u64();
     let data = &result["data"];
     let executed = match command {
         "set" | "output-on" | "output-off" => {
@@ -1001,7 +1008,7 @@ fn validate_simulated_write(
                 channels.len() == 1
                     && channel.is_some()
                     && channels[0]["channel"].as_u64() == channel
-                    && channels[0]["protection"].is_object()
+                    && matches_simulated_protection_settings(arguments, &channels[0]["protection"])
             })
         }
         "clear-protection" => {
@@ -1016,6 +1023,28 @@ fn validate_simulated_write(
         )));
     }
     Ok(())
+}
+
+// Powers reports the applied request parameters, not a separate settings readback.
+fn matches_simulated_protection_settings(arguments: &Value, protection: &Value) -> bool {
+    protection.is_object()
+        && ["ovp_voltage", "ocp_delay"].iter().all(|&field| {
+            arguments.get(field).is_none_or(|expected| {
+                expected
+                    .as_f64()
+                    .is_some_and(|value| protection[field].as_f64() == Some(value))
+            })
+        })
+        && arguments.get("ocp").is_none_or(|expected| {
+            match expected.as_str() {
+                Some("on") => protection["ocp_enabled"] == true,
+                Some("off") => protection["ocp_enabled"] == false,
+                _ => false,
+            }
+        })
+        && arguments
+            .get("ocp_delay_trigger")
+            .is_none_or(|expected| protection["ocp_delay_trigger"] == *expected)
 }
 
 fn require_simulated_channels(
@@ -1039,8 +1068,15 @@ fn validate_simulated_read(
         "measure" => require_simulated_execution(result),
         "protection-status" => {
             require_simulated_execution(result)?;
-            if channel.is_none() {
-                let status = parse_protection_status(result)?;
+            let status = parse_protection_status(result)?;
+            if let Some(channel) = channel {
+                if status.channels.len() != 1 || u64::from(status.channels[0].channel) != channel {
+                    return Err(PowersActionError::InvalidResponse(
+                        "Powers SIM protection status does not match the requested channel"
+                            .to_owned(),
+                    ));
+                }
+            } else {
                 require_simulated_channels(status.channels.iter().map(|item| item.channel))?;
             }
             Ok(())
@@ -1280,18 +1316,41 @@ mod tests {
             "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
             "data":{"plan":[],"state_source":"simulate"}
         });
+        let channel = json!({"channel":1});
         for command in ["set", "output-on", "output-off"] {
-            assert!(super::validate_simulated_write(command, Some(1), &result).is_ok());
+            assert!(super::validate_simulated_write(command, &channel, &result).is_ok());
         }
         result["data"]["state_source"] = json!(null);
-        assert!(super::validate_simulated_write("set", Some(1), &result).is_err());
-        result["data"] = json!({"channels":[{"channel":1,"protection":{"ocp_enabled":true}}]});
-        assert!(super::validate_simulated_write("protection-set", Some(1), &result).is_ok());
-        assert!(super::validate_simulated_write("protection-set", Some(2), &result).is_err());
+        assert!(super::validate_simulated_write("set", &channel, &result).is_err());
+
+        let setup = json!({"channel":1,"ovp_voltage":5.5,"ocp":"on","ocp_delay":0.05,
+            "ocp_delay_trigger":"setting-change"});
+        result["data"] = json!({"channels":[{"channel":1,"protection":{
+            "ovp_voltage":5.5,"ocp_enabled":true,"ocp_delay":0.05,
+            "ocp_delay_trigger":"setting-change"}}]});
+        assert!(super::validate_simulated_write("protection-set", &setup, &result).is_ok());
+        for (pointer, value) in [
+            ("/data/channels/0/channel", json!(2)),
+            ("/data/channels/0/protection", json!({})),
+            ("/data/channels/0/protection/ovp_voltage", json!(null)),
+            ("/data/channels/0/protection/ovp_voltage", json!(6.0)),
+            ("/data/channels/0/protection/ocp_enabled", json!(false)),
+            ("/data/channels/0/protection/ocp_delay", json!("0.05")),
+            ("/data/channels/0/protection/ocp_delay_trigger", json!("cc-transition")),
+        ] {
+            let mut invalid = result.clone();
+            *invalid.pointer_mut(pointer).unwrap() = value;
+            assert!(super::validate_simulated_write("protection-set", &setup, &invalid).is_err());
+        }
+        let ocp_only = json!({"channel":1,"ocp":"off"});
+        result["data"] = json!({"channels":[{"channel":1,"protection":{
+            "ovp_voltage":null,"ocp_enabled":false,"ocp_delay":null,
+            "ocp_delay_trigger":null}}]});
+        assert!(super::validate_simulated_write("protection-set", &ocp_only, &result).is_ok());
         result["data"] = json!({"cleared_channels":[1]});
-        assert!(super::validate_simulated_write("clear-protection", Some(1), &result).is_ok());
+        assert!(super::validate_simulated_write("clear-protection", &channel, &result).is_ok());
         result["execution"]["dry_run"] = json!(true);
-        assert!(super::validate_simulated_write("clear-protection", Some(1), &result).is_err());
+        assert!(super::validate_simulated_write("clear-protection", &channel, &result).is_err());
     }
 
     #[test]
@@ -1343,6 +1402,16 @@ mod tests {
             assert!(super::validate_simulated_read("protection-status", None, &invalid).is_err());
             assert!(super::validate_simulated_read("measure", Some(1), &invalid).is_err());
         }
+        let mut single = valid.clone();
+        for field in ["protection_by_channel", "outputs"] {
+            single["data"][field].as_array_mut().unwrap().truncate(1);
+        }
+        assert!(super::validate_simulated_read("protection-status", Some(1), &single).is_ok());
+        assert!(super::validate_simulated_read("protection-status", Some(2), &single).is_err());
+        assert!(super::validate_simulated_read("protection-status", Some(1), &valid).is_err());
+        single["data"].as_object_mut().unwrap().remove("outputs");
+        assert!(super::validate_simulated_read("protection-status", Some(1), &single).is_err());
+
         for count in [0, 2] {
             let mut incomplete = valid.clone();
             for field in ["protection_by_channel", "outputs"] {

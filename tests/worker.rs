@@ -536,6 +536,7 @@ fn run_fixture(scenario: &OsStr) {
         | "simulate-protection-incomplete-off"
         | "simulate-protection-incomplete-status"
         | "simulate-protection-set-failure"
+        | "simulate-protection-invalid-setting"
         | "live-success"
         | "live-stop-success"
         | "live-stop-step-failure"
