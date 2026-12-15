@@ -193,10 +193,8 @@ impl Session {
             reference_sequence: self.reference_sequence,
             reference_view: self.reference_view.clone().or_else(|| {
                 current.and_then(|example| {
-                    let template: serde_json::Value = serde_json::from_str(
-                        &example.template().to_json_string().ok()?,
-                    )
-                    .ok()?;
+                    let template: serde_json::Value =
+                        serde_json::from_str(&example.template().to_json_string().ok()?).ok()?;
                     Some(serde_json::json!({
                         "template": template,
                         "identities": example.document.identities,
@@ -520,7 +518,8 @@ pub(super) async fn example_references(
     }
     for label in [EDITOR, VIEWER] {
         if app.get_webview_window(label).is_some() {
-            app.emit_to(label, "example-references", version).map_err(err)?;
+            app.emit_to(label, "example-references", version)
+                .map_err(err)?;
         }
     }
     Ok(())
@@ -1193,7 +1192,12 @@ mod tests {
                 .0
                 .lock()
                 .unwrap()
-                .change(version, Change::Clear, &run, &super::super::StoredRuns::default())
+                .change(
+                    version,
+                    Change::Clear,
+                    &run,
+                    &super::super::StoredRuns::default()
+                )
                 .is_err()
         );
         {
