@@ -120,14 +120,7 @@ be:</p>
 Unlimited While is allowed at root or inside If branches without For or
 While ancestors. Its body must be non-empty and may contain finite nested
 loops. It may not contain another Unlimited While.</p>
-<h3 id="simulation-sample-limit">Simulation sample limit</h3>
-<ul>
-<li>If Software Meters <strong>Measure</strong> is inside an Unlimited While and Simulation cannot determine the source size, <strong>Run Simulation</strong> shows a sample warning.</li>
-<li>Each affected instance starts at <strong>1,000 SIM Max Samples</strong>; enter a whole number from 1 to 1,000,000 or Cancel.</li>
-<li>These are source startup parameters for this run, not While iteration limits.</li>
-<li>They are not saved in Template, Setup or Steps and do not affect Live. Every new run starts with 1,000 again.</li>
-<li>If the source runs out while another Measure is requested, that Measure fails and cleanup runs; the Worker is not restarted. A Live Software Measure does not receive this SIM bound.</li>
-</ul>
+<p>When the Software Meters Measure count cannot be determined in an Unlimited While, neither Simulation nor Live sets a source sample limit.</p>
 <p>Foreground Meters uses Single in both Simulation and Live. To collect batches
 or use Immediate or External triggering, enable Background for that instance.</p>
 <h2 id="if-else-select-a-branch">If / Else: select a branch</h2>

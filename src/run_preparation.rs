@@ -6,7 +6,6 @@ use crate::{
     inspection::inspect_tool,
     manifest::WorkerCompatibility,
     manifest_probe::probe_manifest,
-    meters_setup::MetersTriggerMode,
     run::ExecutionMode,
     template::Template,
     tool::ToolId,
@@ -266,52 +265,6 @@ pub fn prepare_worker_launch_specs(
     application_dir: &Path,
     config: &Config,
 ) -> Result<HashMap<ToolInstanceId, WorkerLaunchSpec>, String> {
-    prepare_worker_launch_specs_with_simulation(
-        template,
-        execution_mode,
-        application_dir,
-        config,
-        &HashMap::new(),
-    )
-}
-
-/// Instances needing a finite Simple SIM source, independent of executable discovery.
-pub fn simulation_sample_requirements(template: &Template) -> Result<Vec<String>, String> {
-    template
-        .referenced_tool_instances()
-        .into_iter()
-        .filter(|i| !template.is_background_instance(&i.id))
-        .filter(|i| {
-            i.meters_setup()
-                .is_some_and(|s| s.trigger_mode == MetersTriggerMode::Software)
-        })
-        .filter_map(
-            |i| match measure_count(template.workflow().steps(), &i.id) {
-                Ok(None) => Some(Ok(i.id.as_str().into())),
-                Ok(Some(_)) => None,
-                Err(e) => Some(Err(e)),
-            },
-        )
-        .collect()
-}
-
-pub fn prepare_worker_launch_specs_with_simulation(
-    template: &Template,
-    execution_mode: ExecutionMode,
-    application_dir: &Path,
-    config: &Config,
-    simulation_samples: &HashMap<String, usize>,
-) -> Result<HashMap<ToolInstanceId, WorkerLaunchSpec>, String> {
-    let requirements = simulation_sample_requirements(template)?;
-    if execution_mode == ExecutionMode::Simulate {
-        for (id, count) in simulation_samples {
-            if !requirements.contains(id) || !(1..=1_000_000).contains(count) {
-                return Err(format!(
-                    "Invalid SIM Max Samples for {id}; expected 1..=1,000,000 for a required Simple Software instance"
-                ));
-            }
-        }
-    }
     let definitions = built_in_tool_definitions();
     let mut launch_specs = HashMap::new();
     let instances = template.referenced_tool_instances();
@@ -355,19 +308,6 @@ pub fn prepare_worker_launch_specs_with_simulation(
                 .transpose()?
         } else {
             None
-        };
-        let meters_limit = if execution_mode == ExecutionMode::Simulate
-            && tool.as_str() == "meters"
-            && meters_limit.is_none()
-            && background.is_none()
-        {
-            Some(
-                *simulation_samples
-                    .get(instance.id.as_str())
-                    .unwrap_or(&1_000),
-            )
-        } else {
-            meters_limit
         };
         let definition = definitions
             .iter()
@@ -1263,6 +1203,7 @@ mod tests {
     #[test]
     fn meters_workflow_launch_uses_setup_and_reserves_capacity_after_three_measurements() {
         use super::{Config, ExecutionMode, prepare_worker_launch_specs};
+        use crate::meters_setup::MetersTriggerMode;
         use std::{ffi::OsString, fs};
         let dir = unique_test_dir("orchestrator-meters-launch-test");
         let manifest = json!({
@@ -1488,63 +1429,19 @@ mod tests {
         unlimited_loop["max_iterations"] = json!(null);
         unlimited_wire["workflow"]["steps"][0] = unlimited_loop;
         let unlimited = Template::from_json_str(&unlimited_wire.to_string()).unwrap();
-        let specs = prepare_worker_launch_specs(
-            &unlimited,
-            ExecutionMode::Simulate,
-            Path::new("unused"),
-            &config,
-        )
-        .unwrap();
-        let target = ToolInstanceId::new("meters-1").unwrap();
-        assert_eq!(
-            simulation_sample_requirements(&unlimited).unwrap(),
-            vec!["meters-1"]
-        );
-        assert!(
-            specs[&target]
-                .arguments()
-                .windows(2)
-                .any(|pair| pair == ["--max-samples", "1000"])
-        );
         let before = unlimited.to_json_string().unwrap();
-        let overrides = HashMap::from([("meters-1".into(), 5000)]);
-        let specs = prepare_worker_launch_specs_with_simulation(
-            &unlimited,
-            ExecutionMode::Simulate,
-            &dir,
-            &config,
-            &overrides,
-        )
-        .unwrap();
-        assert!(
-            specs[&target]
-                .arguments()
-                .windows(2)
-                .any(|pair| pair == ["--max-samples", "5000"])
-        );
-        assert_eq!(unlimited.to_json_string().unwrap(), before);
-        for count in [0, 1_000_001] {
+        for mode in [ExecutionMode::Simulate, ExecutionMode::Live] {
+            let specs = prepare_worker_launch_specs(&unlimited, mode, &dir, &config).unwrap();
+            let unbounded = specs[&ToolInstanceId::new("meters-1").unwrap()].arguments();
+            assert!(!unbounded.iter().any(|arg| arg == "--max-samples"));
+            let bounded = specs[&ToolInstanceId::new("meters-2").unwrap()].arguments();
             assert!(
-                prepare_worker_launch_specs_with_simulation(
-                    &unlimited,
-                    ExecutionMode::Simulate,
-                    &dir,
-                    &config,
-                    &HashMap::from([("meters-1".into(), count)])
-                )
-                .is_err()
+                bounded
+                    .windows(2)
+                    .any(|pair| pair == ["--max-samples", "2"])
             );
         }
-        let specs =
-            prepare_worker_launch_specs(&unlimited, ExecutionMode::Live, &dir, &config).unwrap();
-        let unbounded = specs[&ToolInstanceId::new("meters-1").unwrap()].arguments();
-        assert!(!unbounded.iter().any(|arg| arg == "--max-samples"));
-        let bounded = specs[&ToolInstanceId::new("meters-2").unwrap()].arguments();
-        assert!(
-            bounded
-                .windows(2)
-                .any(|pair| pair == ["--max-samples", "2"])
-        );
+        assert_eq!(unlimited.to_json_string().unwrap(), before);
         fs::remove_dir_all(dir).unwrap();
     }
 

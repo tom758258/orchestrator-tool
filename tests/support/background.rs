@@ -1121,7 +1121,7 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
     use orchestrator_tool::{
         background::{BackgroundCsvOptions, BackgroundStore},
         run::{RunOptions, WorkflowStop, run_workflow_streaming_controlled},
-        run_preparation::prepare_worker_launch_specs_with_simulation,
+        run_preparation::prepare_worker_launch_specs,
     };
     use std::sync::Arc;
     let executable = std::path::PathBuf::from(
@@ -1172,12 +1172,11 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
             let csv_folder =
                 env::temp_dir().join(format!("orchestrator-real-capture-{}", process::id()));
             let template = Template::from_json_str(&wire.to_string()).unwrap();
-            let specs = prepare_worker_launch_specs_with_simulation(
+            let specs = prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,
                 Path::new("."),
                 &config,
-                &HashMap::new(),
             )
             .unwrap();
             let store = Arc::new(Mutex::new(BackgroundStore::default()));
@@ -1256,12 +1255,11 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
             wire["backgrounds"][0]["timer_interval_ms"] = json!(20);
         }
         let template = Template::from_json_str(&wire.to_string()).unwrap();
-        let mut specs = prepare_worker_launch_specs_with_simulation(
+        let mut specs = prepare_worker_launch_specs(
             &template,
             ExecutionMode::Simulate,
             Path::new("."),
             &config,
-            &HashMap::new(),
         )
         .unwrap();
         if external {
@@ -1319,22 +1317,46 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
         }
         println!("Real Meters {scenario}: rejection or partial-stop outcome verified");
     }
-    // A source bound is a launch parameter: it never turns the While into a finite loop.
+    real_meters_unlimited_simulation();
+}
+
+pub(super) fn real_meters_unlimited_simulation() {
+    use orchestrator_tool::{
+        run::{RunOptions, WorkflowStop, run_workflow_streaming_controlled},
+        run_preparation::prepare_worker_launch_specs,
+    };
+    let executable =
+        env::var_os("ORCHESTRATOR_TEST_METERS_EXECUTABLE").expect("Supply real Meters CLI");
+    let mut config = orchestrator_tool::config::Config::default();
+    config.set_executable_path(&ToolId::meters(), Path::new(&executable));
     let setup = MetersSetup::default();
     let template=Template::from_json_str(&json!({"name":"Unlimited SIM", "tool_instances":[{"id":"meters-1","tool":"meters","setup":setup}],
         "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[{"type":"while","id":"loop","left":{"source":"literal","value":true},"operator":"equal","right":{"source":"literal","value":true},"max_iterations":null,
             "steps":[{"type":"tool-action","id":"measure","target":"meters-1","action":"measure","arguments":{}}]}]}}).to_string()).unwrap();
-    let specs = prepare_worker_launch_specs_with_simulation(
-        &template,
-        ExecutionMode::Simulate,
-        Path::new("."),
-        &config,
-        &HashMap::from([("meters-1".into(), 3)]),
-    )
-    .unwrap();
-    for stop_early in [true, false] {
+    let before = template.to_json_string().unwrap();
+    let specs =
+        prepare_worker_launch_specs(&template, ExecutionMode::Simulate, Path::new("."), &config)
+            .unwrap();
+    let args = specs[&ToolInstanceId::new("meters-1").unwrap()].arguments();
+    assert!(!args.iter().any(|arg| arg == "--max-samples"));
+    for global_stop in [false, true] {
+        let target = if global_stop { 1_001 } else { 2 };
         let measured = std::cell::Cell::new(0);
-        let mut measure_failed = false;
+        let stop = WorkflowStop::default();
+        // Request Stop even if no Workflow events arrive. Dropping the sender
+        // cancels the watchdog immediately when the run finishes.
+        let (finished, completion) = std::sync::mpsc::channel::<()>();
+        let timeout_stop = stop.clone();
+        let watchdog = thread::spawn(move || {
+            let timed_out = matches!(
+                completion.recv_timeout(Duration::from_secs(300)),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            );
+            if timed_out {
+                timeout_stop.request();
+            }
+            timed_out
+        });
         let run = run_workflow_streaming_controlled(
             &template,
             ExecutionMode::Simulate,
@@ -1343,35 +1365,37 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
             Duration::from_secs(5),
             Duration::from_secs(5),
             None,
-            RunOptions::default(),
+            RunOptions {
+                workflow_stop: stop.clone(),
+                ..Default::default()
+            },
             |event| {
                 if let WorkflowRunEvent::StepCompleted(step) = event
                     && step.step_id().as_str() == "measure"
+                    && matches!(step.outcome(), StepOutcome::Succeeded { .. })
                 {
-                    match step.outcome() {
-                        StepOutcome::Succeeded { .. } => measured.set(measured.get() + 1),
-                        StepOutcome::Failed { .. } => measure_failed = true,
-                        _ => {}
-                    }
+                    measured.set(measured.get() + 1);
+                }
+                if global_stop && measured.get() >= target {
+                    stop.request();
                 }
             },
-            |_| stop_early && measured.get() >= 2,
+            |_| !global_stop && measured.get() >= target,
         );
-        assert_eq!(measured.get(), if stop_early { 2 } else { 3 });
-        if stop_early {
-            assert!(run.as_ref().is_ok_and(|r| r.succeeded()), "{run:?}");
+        drop(finished);
+        assert!(
+            !watchdog.join().expect("Meters SIM watchdog failed"),
+            "Unlimited Meters SIM timed out: {run:?}"
+        );
+        assert_eq!(measured.get(), target, "{run:?}");
+        if global_stop {
+            assert!(run.as_ref().is_ok_and(|r| r.stopped()), "{run:?}");
         } else {
-            assert!(measure_failed);
-            assert!(run.is_err() || run.as_ref().is_ok_and(|r| !r.succeeded()));
+            assert!(run.as_ref().is_ok_and(|r| r.succeeded()), "{run:?}");
         }
     }
-    assert!(
-        template
-            .to_json_string()
-            .unwrap()
-            .contains("\"max_iterations\": null")
-    );
+    assert_eq!(template.to_json_string().unwrap(), before);
     println!(
-        "Real Meters Software Unlimited SIM: stopped after 2 samples; exhausted after 3 samples and failed the next Measure"
+        "Real Meters Software Unlimited SIM: graceful loop Stop and global Stop after 1,001 samples verified"
     );
 }

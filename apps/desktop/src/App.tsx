@@ -38,7 +38,6 @@ import { type ErrorQueueResult, type ErrorQueueTool } from './ErrorQueueSetup'
 import LiveDeviceSetup from './LiveDeviceSetup'
 import PowersDeviceStatus, { type PowersClearResult, type PowersProtectionStatus, type PowersStatusState } from './PowersDeviceStatus'
 import BackgroundOutput from './BackgroundOutput'
-import { useSimulationSamples } from './useSimulationSamples'
 import type { ToolInstance } from './toolSetup/types'
 import { toolTypeLabel } from './toolInstanceLabel'
 import { protectionChannelNumbers } from './powersProtectionSetup'
@@ -191,7 +190,6 @@ function App() {
     return getStepLabel(step, instances, translate)
   }
 
-  const simulationSamples = useSimulationSamples()
   const [backgroundCsvEnabled, setBackgroundCsvEnabled] = useState(false)
   const [backgroundCsvMode, setBackgroundCsvMode] = useState<'values-only' | 'values-quality'>('values-only')
   const [serialCsvMode, setSerialCsvMode] = useState<'hex' | 'text'>('hex')
@@ -1884,7 +1882,6 @@ function App() {
 
     clearRunFeedback()
     const validationGeneration = validationGenerationRef.current + 1
-    const isPreparationCurrent = () => validationGeneration === validationGenerationRef.current
     let started = false
     let generation: number | null = null
     let onProgress: Channel<DesktopRunEvent> | undefined
@@ -1896,8 +1893,6 @@ function App() {
         // validateTemplate presents this error; finally still releases the run gate.
         return
       }
-      const sampleOverrides = await simulationSamples.request(JSON.stringify(workflowDraft), isPreparationCurrent)
-      if (sampleOverrides === null || !isPreparationCurrent()) return
       // Validate before any Last Run state is replaced, matching the Live path.
       const chartSampling = chartSamplingOptions.enabled
         ? chartSamplingSnapshot(chartSamplingOptions) : null
@@ -1934,7 +1929,6 @@ function App() {
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
-        simulationSamples: sampleOverrides,
         backgroundCsv: backgroundCsvEnabled && workflowDraft.backgrounds?.length ? { output_folder: backgroundCsvFolder ?? 'data', background_id: backgroundCsvTarget === 'all' ? null : backgroundCsvTarget, scopes_format: backgroundCsvMode, serial_format: serialCsvMode } : null,
       })
       if (isCurrentRunGeneration(generation, runGenerationRef.current)) {
@@ -1955,7 +1949,7 @@ function App() {
       }
       releaseRunGate(runInFlightRef)
     }
-  }, [examples.runVersion, examples.isBusy, resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, simulationSamples, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
+  }, [examples.runVersion, examples.isBusy, resetWorkflowStop, validateTemplate, clearRunFeedback, workflowDraft, chartSamplingOptions, chartFitData, receiveRunProgress, streamCsv, hasWorkflowOutputs, streamOutputFolder, streamingPage, streamAllPages, backgroundCsvEnabled, backgroundCsvTarget, backgroundCsvFolder, backgroundCsvMode, serialCsvMode, scopesOutputFolder])
 
   const loadRunConfigUnconfirmed = loadExecutableUnconfirmed && Boolean(workflowDraft?.tool_instances.some(instance =>
     instance.tool === 'electronicload' && allWorkflowSteps(workflowDraft?.workflow.steps ?? [])
@@ -1972,7 +1966,7 @@ function App() {
     Number.isNaN(parseChartThresholdPercent(chartSamplingOptions.threshold))
 
   const workflowBusy = examples.busy ||
-    simulationSamples.pending || choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
+    choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
   stepEditingBusyRef.current = workflowBusy
 
   const handleClearLastRun = useCallback(async () => {
@@ -3138,7 +3132,6 @@ function App() {
         </section>
         </ChartDialogsContext.Provider>
       )}
-      {simulationSamples.dialog}
     </main>
   )
 }

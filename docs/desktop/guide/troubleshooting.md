@@ -9,7 +9,6 @@
 | Tool not configured or EXE rejected | Correct CLI/Worker EXE, version and compatibility |
 | Missing / Not a file | Whether the executable moved |
 | Live Resource missing/unsaved/duplicate | Setup address and Save Resource |
-| Simulation asks for sample count | Meters SIM Max Samples |
 | Electronic Load ASRL not found | System VISA, authorized ports, updated EXE supporting combined discovery |
 | Electronic Load OFF unconfirmed | Independently verify the physical state or use a cutoff |
 | Export unavailable | Run ended and exportable data exists |
@@ -47,11 +46,6 @@ list or enter the resource again before saving.
 
 Different referenced Tool Instances cannot point to the same resource in one
 Live run. Assign distinct resources.
-
-### Simulation asks for Meters sample counts
-
-Enter the per-instance SIM Max Samples or Cancel. This does not change the
-Unlimited While. Custom modes are available only in Background.
 
 ### Manual export is unavailable
 

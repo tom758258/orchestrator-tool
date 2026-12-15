@@ -195,6 +195,13 @@ fn main() {
         real_meters_background_and_unlimited_simulation();
         return;
     }
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == "--meters-real-unlimited-sim-test")
+    {
+        real_meters_unlimited_simulation();
+        return;
+    }
 
     // Diagnostic Smoke probes the very same fake executable before starting it.
     if arguments == [OsString::from("manifest"), OsString::from("--json")] {

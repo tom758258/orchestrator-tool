@@ -294,11 +294,9 @@ Queue overflow fails the run explicitly. Dataset lifetime is the current run;
 Clear Last Run or a new run releases it. CSV is not an authoritative reader or
 recovery store.
 
-Simulation overrides are a run-only map keyed by instance ID. Only Simple
-Software sources with an indeterminate foreground Measure count require them;
-default 1,000, range 1–1,000,000. They do not change Template, Setup, Steps,
-While limits or Live launches. Source exhaustion fails the next Measure.
-Foreground Meters supports only Single; Background infinite acquisition does not use this SIM bound.
+Foreground Meters supports only Single. In both Simulation and Live, an
+indeterminate foreground Measure count omits the Worker max-samples argument.
+Finite foreground capacity planning and Background limit_count remain unchanged.
 
 Enabled foreground/background CSV creation, write and final-flush errors signal
 a fatal run error, stop further ordinary Steps and run bounded background and

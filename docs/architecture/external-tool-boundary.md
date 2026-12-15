@@ -157,8 +157,8 @@ defines when Core requests operations from the external tool.
 
 Meters capacity is calculated independently for each Tool Instance. Standard
 Software mode uses the existing finite measurement bound and reserves one
-extra max-samples slot until orchestrator shutdown; Live measurement inside an
-Unlimited While omits max-samples, while Simulation requires a finite limit.
+extra max-samples slot until orchestrator shutdown. Measurement inside an
+Unlimited While omits max-samples in both Simulation and Live.
 
 Software Custom is planned differently: the orchestrator derives an exact
 maximum Trigger Count from the Workflow, passes trigger-count and sample-count

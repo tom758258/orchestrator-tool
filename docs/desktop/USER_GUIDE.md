@@ -27,7 +27,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Configure External Tools](guide/external-tools.md)
 - [Tool Setup and Instances](guide/tool-setup.md), including manual Error Queue diagnostics
 - [Workflow Editor](guide/workflow-editor.md)
-- [Run Simulation and Live](guide/execution.md)
+- [Run Simulation and Live](guide/execution.md), including unlimited Meters Simulation
 
 ### Basic operations and step reference
 
