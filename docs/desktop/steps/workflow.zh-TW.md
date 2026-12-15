@@ -52,13 +52,7 @@ While condition 會在每次 iteration 前判斷。Iteration limit 可以是：
 root 或沒有 For／While 祖先的 If 分支內。Body 不可為空，可包含 finite nested
 loops，但不可再包含另一個 Unlimited While。
 
-### 模擬量測筆數限制
-
-- Software Meters **Measure** 位於 Unlimited While，且 Simulation 無法預先推導來源大小時，**執行模擬（Run Simulation）** 會顯示 Sample 警告。
-- 每個受影響 Instance 的 **SIM Max Samples** 預設 1,000，可輸入 1 到 1,000,000 的整數或按 Cancel。
-- 這是本次來源的啟動參數，不是 While 次數限制；不保存至 Template、Setup 或 Step，也不影響 Live。每次新 Run 重新預設 1,000。
-- 來源耗盡後若流程仍要求 Measure，該 Step 會失敗並執行 Cleanup，不會重啟 Worker。
-- Live Software Measure 不會套用這個 Simulation 上限。
+Software Meters Measure 位於 Unlimited While 且無法預先推導量測筆數時，Simulation 與 Live 都不設定來源筆數上限。
 
 前景 Meters 在 Simulation 與 Live 都只使用 Single。若要每次取得一批讀值，
 或使用 Immediate、External 觸發，請將該 Instance 設為 Background。

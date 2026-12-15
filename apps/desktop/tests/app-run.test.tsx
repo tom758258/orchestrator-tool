@@ -475,126 +475,30 @@ test.each([false, true])('overlapping chart PNG exports keep application actions
   }
 })
 
-test('Simulation sample warning supports cancellation, per-instance overrides and fresh defaults', async () => {
-  state.currentDraft = backgroundDraft(2)
-  state.simulationRequirements = ['meters-1', 'meters-2']
+test('Unlimited foreground Meters Simulation starts directly without a sample limit', async () => {
+  state.currentDraft = {
+    ...structuredClone(draft),
+    tool_instances: [{ id: 'meters-1', tool: 'meters', setup: {
+      measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
+      auto_zero: 'on', dcv_input_impedance: null, current_terminal: null, trigger_mode: 'software',
+    } }],
+    workflow: { ...structuredClone(draft.workflow), steps: [{
+      type: 'while', id: 'loop', max_iterations: null,
+      left: { source: 'literal', value: true }, operator: 'equal',
+      right: { source: 'literal', value: true },
+      steps: [{ type: 'tool-action', id: 'measure', target: 'meters-1', action: 'measure', arguments: {} }],
+    }] },
+  }
   await mount()
   fireEvent.click(runButton('Simulation'))
-  let dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
-  expect((within(dialog).getByLabelText('meters-1 SIM Max Samples') as HTMLInputElement).value).toBe('1000')
-  for (const name of ['New Template', 'Open Template', 'Validate', 'Live']) {
-    expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
-  }
-  await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })))
-  expect(runCalls()).toHaveLength(0)
-  fireEvent.click(runButton('Simulation'))
-  dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
-  fireEvent.change(within(dialog).getByLabelText('meters-1 SIM Max Samples'), { target: { value: '5000' } })
-  fireEvent.change(within(dialog).getByLabelText('meters-2 SIM Max Samples'), { target: { value: '0' } })
-  expect((within(dialog).getByRole('button', { name: 'Run Simulation' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(within(dialog).getByLabelText('meters-2 SIM Max Samples'), { target: { value: '2000' } })
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Run Simulation' }))
   await waitFor(() => expect(runCalls()).toHaveLength(1))
-  expect(runCalls()[0][1]).toMatchObject({ simulationSamples: { 'meters-1': 5000, 'meters-2': 2000 }, templateJson: JSON.stringify(state.currentDraft) })
-  const originalError = 'Original run failure'
-  await act(async () => state.run.resolve({ ...metadata(19, 'failed'), error: originalError }))
+  expect(runCalls()[0][0]).toBe('run_workflow_simulation')
+  expect(runCalls()[0][1]).not.toHaveProperty('simulationSamples')
+  expect(JSON.parse((runCalls()[0][1] as { templateJson: string }).templateJson)).toMatchObject(state.currentDraft)
+  expect(screen.queryByRole('dialog', { name: 'Meters Simulation samples' })).toBeNull()
+  await finish(20)
   await waitFor(() => expect(runButton('Simulation').disabled).toBe(false))
-  fireEvent.click(runButton('Simulation'))
-  dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
-  expect((within(dialog).getByLabelText('meters-1 SIM Max Samples') as HTMLInputElement).value).toBe('1000')
-  await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })))
 }, 15000)
-
-test.each(['edit', 'validate', 'validate-error', 'live', 'live-error', 'new', 'open'] as const)(
-  'Simulation sample warning discards stale preparation after %s and accepts a fresh run',
-  async action => {
-    state.currentDraft = backgroundDraft(2)
-    await mount()
-    const originalError = 'Original run failure'
-    const failedPreviousRun = action === 'edit'
-    fireEvent.click(runButton('Simulation'))
-    await act(async () => state.run.resolve(failedPreviousRun
-      ? { ...metadata(19, 'failed'), error: originalError }
-      : metadata(19)))
-    state.simulationRequirements = ['meters-1', 'meters-2']
-    const original = vi.mocked(invoke).getMockImplementation()!
-    const requests = () => vi.mocked(invoke).mock.calls.filter(([command]) => command === 'get_simulation_sample_requirements').length
-    const replacesTemplate = action === 'new' || action === 'open'
-    const requirements = deferred<string[]>()
-    const replacement = deferred<string>()
-    let rejectValidation = false
-    vi.mocked(invoke).mockImplementation((command, args) => {
-      if (command === 'get_simulation_sample_requirements') return requirements.promise
-      if ((action === 'new' && command === 'create_workflow_draft') || (action === 'open' && command === 'load_workflow_template')) return replacement.promise
-      if (rejectValidation && command === 'validate_workflow_draft') return Promise.reject({ message: 'Current validation error', step_id: 'out' })
-      return original(command, args)
-    })
-    const before = requests()
-    const runsBefore = runCalls().length
-    fireEvent.click(runButton('Simulation'))
-    await waitFor(() => expect(requests()).toBe(before + 1))
-    if (action === 'edit') {
-      fireEvent.click(screen.getByRole('button', { name: /Step .*?, out$/ }))
-      fireEvent.change(screen.getByLabelText('Value'), { target: { value: '12' } })
-    } else if (action.startsWith('validate')) {
-      rejectValidation = action === 'validate-error'
-      fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
-      await screen.findByText(rejectValidation ? 'Validation failed: Current validation error' : 'Valid')
-    } else if (replacesTemplate) {
-      state.currentDraft = { ...structuredClone(state.currentDraft), name: `${action} replacement` }
-      if (action === 'open') vi.mocked(open).mockResolvedValueOnce('replacement.json')
-      const command = action === 'new' ? 'create_workflow_draft' : 'load_workflow_template'
-      const previousCalls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command).length
-      await act(async () => fireEvent.click(screen.getByRole('button', { name: action === 'new' ? 'New Template' : 'Open Template' })))
-      const replacementCalls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command)
-      expect(replacementCalls).toHaveLength(previousCalls + 1)
-      if (action === 'open') expect(replacementCalls.at(-1)).toEqual([command, { path: 'replacement.json' }])
-    } else {
-      await selectLive()
-    }
-    if (action.endsWith('-error')) {
-      await act(async () => requirements.reject('Outdated preparation error'))
-    } else {
-      await act(async () => requirements.resolve(['meters-1']))
-    }
-    expect(screen.queryByRole('dialog', { name: 'Meters Simulation samples' })).toBeNull()
-    expect(runCalls()).toHaveLength(runsBefore)
-    expect(screen.queryByText('Run failed')).toBeNull()
-    expect(screen.queryByText('Outdated preparation error')).toBeNull()
-    if (rejectValidation) expect(screen.getByText('Validation failed: Current validation error')).toBeTruthy()
-    if (replacesTemplate) {
-      await act(async () => replacement.resolve(JSON.stringify(state.currentDraft)))
-      expect(invoke).toHaveBeenCalledWith('clear_last_run', { runId: 19 })
-      expect(runCalls()).toHaveLength(runsBefore)
-    }
-    tab('Output')
-    if (replacesTemplate) {
-      expect(screen.queryByTestId('chart-snapshot')).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Clear Last Run' })).toBeNull()
-    } else {
-      expect(snapshot().runId).toBe(19)
-      await screen.findByTitle('10.6')
-      await screen.findByText(/capture-1/)
-      expect((within(screen.getByRole('region', { name: 'Foreground Output' }))
-        .getByRole('button', { name: failedPreviousRun ? 'Export Partial XLSX' : 'Export XLSX' }) as HTMLButtonElement).disabled).toBe(false)
-      if (failedPreviousRun) expect(screen.getByText(originalError)).toBeTruthy()
-    }
-    tab('Workflow')
-    vi.mocked(invoke).mockImplementation(original)
-    if (action.startsWith('live')) fireEvent.click(screen.getByRole('button', { name: 'Simulation' }))
-    state.run = deferred<RunMetadataDto>()
-    fireEvent.click(runButton('Simulation'))
-    const dialog = await screen.findByRole('dialog', { name: 'Meters Simulation samples' })
-    expect((within(dialog).getByLabelText('meters-1 SIM Max Samples') as HTMLInputElement).value).toBe('1000')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Run Simulation' }))
-    await waitFor(() => expect(runCalls()).toHaveLength(runsBefore + 1))
-    if (replacesTemplate) {
-      expect(JSON.parse((runCalls().at(-1)![1] as { templateJson: string }).templateJson)).toEqual(state.currentDraft)
-    }
-    await finish(20)
-    await screen.findByText('Message from run 20')
-  }, 15000,
-)
 
 async function mountBackgroundOnlyOutput() {
   state.currentDraft = backgroundDraft(1)

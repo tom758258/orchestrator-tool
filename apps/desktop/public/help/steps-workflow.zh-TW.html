@@ -116,14 +116,7 @@ Range 依設定的 step 評估；若 Stop 無法由 step 到達，不會為了�
 <p>若 condition 一開始就是 false，body 執行 0 次。Unlimited While 可位於
 root 或沒有 For／While 祖先的 If 分支內。Body 不可為空，可包含 finite nested
 loops，但不可再包含另一個 Unlimited While。</p>
-<h3 id="模擬量測筆數限制">模擬量測筆數限制</h3>
-<ul>
-<li>Software Meters <strong>Measure</strong> 位於 Unlimited While，且 Simulation 無法預先推導來源大小時，<strong>執行模擬（Run Simulation）</strong> 會顯示 Sample 警告。</li>
-<li>每個受影響 Instance 的 <strong>SIM Max Samples</strong> 預設 1,000，可輸入 1 到 1,000,000 的整數或按 Cancel。</li>
-<li>這是本次來源的啟動參數，不是 While 次數限制；不保存至 Template、Setup 或 Step，也不影響 Live。每次新 Run 重新預設 1,000。</li>
-<li>來源耗盡後若流程仍要求 Measure，該 Step 會失敗並執行 Cleanup，不會重啟 Worker。</li>
-<li>Live Software Measure 不會套用這個 Simulation 上限。</li>
-</ul>
+<p>Software Meters Measure 位於 Unlimited While 且無法預先推導量測筆數時，Simulation 與 Live 都不設定來源筆數上限。</p>
 <p>前景 Meters 在 Simulation 與 Live 都只使用 Single。若要每次取得一批讀值，
 或使用 Immediate、External 觸發，請將該 Instance 設為 Background。</p>
 <h2 id="ifelse-分支if-else條件判斷">If／Else 分支（If / Else）：條件判斷</h2>

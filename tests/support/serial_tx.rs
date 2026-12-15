@@ -297,12 +297,11 @@ pub fn contract(real: bool) {
                 .expect("Supply the real Serial Tool CLI");
             let mut config = orchestrator_tool::config::Config::default();
             config.set_executable_path(&ToolId::serial(), Path::new(&exe));
-            orchestrator_tool::run_preparation::prepare_worker_launch_specs_with_simulation(
+            orchestrator_tool::run_preparation::prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,
                 Path::new("."),
                 &config,
-                &HashMap::new(),
             )
             .unwrap()
         } else {

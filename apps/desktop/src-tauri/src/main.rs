@@ -30,10 +30,7 @@ use orchestrator_tool::{
     discovery::current_application_dir,
     live_preflight::{validate_live_preflight, validate_live_preflight_draft},
     run::{ExecutionMode, RunOptions, WorkflowStop, run_workflow_streaming_controlled},
-    run_preparation::{
-        prepare_worker_launch_specs, prepare_worker_launch_specs_with_simulation,
-        simulation_sample_requirements, validate_confirmed_live_resources,
-    },
+    run_preparation::{prepare_worker_launch_specs, validate_confirmed_live_resources},
     template::Template,
     tool::ToolId,
     tool_instance::ToolInstanceId,
@@ -188,7 +185,6 @@ async fn run_workflow_simulation(
     on_progress: Channel<WorkflowRunEventDto>,
     stream_csv: Option<StreamCsvOptions>,
     scopes_output_folder: Option<String>,
-    simulation_samples: Option<HashMap<String, usize>>,
     background_csv: Option<orchestrator_tool::background::BackgroundCsvOptions>,
 ) -> Result<RunMetadataDto, String> {
     let (control, lease) = sessions.begin_run(&state, example_version)?;
@@ -218,12 +214,11 @@ async fn run_workflow_simulation(
             let application_dir = current_application_dir()
                 .map_err(|error| format!("could not determine application directory: {error}"))?;
             let config = load_desktop_config(&app)?;
-            let launch_specs = prepare_worker_launch_specs_with_simulation(
+            let launch_specs = prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,
                 &application_dir,
                 &config,
-                &simulation_samples.unwrap_or_default(),
             )?;
             run_streaming_with_stream(
                 &template,
@@ -615,13 +610,6 @@ fn get_last_run_page_rows(
     limit: usize,
 ) -> Result<PageRowsDto, String> {
     state.with_current(run_id, |run| run.page_rows(&page, offset, limit))?
-}
-
-#[tauri::command]
-fn get_simulation_sample_requirements(template_json: String) -> Result<Vec<String>, String> {
-    simulation_sample_requirements(
-        &Template::from_json_str(&template_json).map_err(|e| e.to_string())?,
-    )
 }
 
 #[derive(Serialize)]
@@ -1039,7 +1027,6 @@ fn main() {
         powers_commands::refresh_powers_status,
         powers_commands::clear_powers_protection,
         run_workflow_simulation,
-        get_simulation_sample_requirements,
         get_background_output,
         get_background_chart_series,
         export_background_datasets,

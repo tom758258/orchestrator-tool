@@ -52,7 +52,6 @@ export function createAppRunFixture() {
   const state = {
     run: deferred<RunMetadataDto>(),
     preflightErrors: [] as string[],
-    simulationRequirements: [] as string[],
     currentDraft: structuredClone(draft),
   }
 
@@ -63,7 +62,6 @@ export function createAppRunFixture() {
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
     state.run = deferred<RunMetadataDto>()
     state.preflightErrors = []
-    state.simulationRequirements = []
     state.currentDraft = structuredClone(draft)
     vi.mocked(confirm).mockReset().mockResolvedValue(true)
     vi.mocked(open).mockReset()
@@ -73,7 +71,6 @@ export function createAppRunFixture() {
       switch (command) {
         case 'create_workflow_draft': return JSON.stringify(state.currentDraft)
         case 'get_tool_status': return []
-        case 'get_simulation_sample_requirements': return state.simulationRequirements
         case 'get_background_output': return { workers: [{ id: 'background-1', state: 'off', stream_state: 'ended', live_monitor: true, error: null }],
           datasets: [{ id: 'capture-1', background_id: 'background-1', worker_run_id: 'worker', status: 'completed', quality: 'no_loss_detected', row_count: 300001, min: 1, max: 1, avg: 1, csv_path: null, error: null }],
           rows: [], monitor: [] }

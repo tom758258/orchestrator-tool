@@ -9,7 +9,6 @@
 | 工具未設定或 EXE 被拒絕 | 正確的 CLI／Worker EXE、工具版本及相容性 |
 | Missing / Not a file | 執行檔是否已搬移 |
 | 真實硬體資源（Live Resource）遺失／未儲存／重複 | Setup 的連線位址及儲存資源（Save Resource） |
-| Simulation 要求筆數 | Meters SIM Max Samples |
 | Electronic Load 找不到 ASRL | 系統 VISA（System VISA）、授權的連接埠、支援合併搜尋的新版 EXE |
 | Electronic Load 無法確認 OFF | 獨立確認實體狀態或使用切斷措施 |
 | 無法匯出 | 是否已結束執行且有可匯出的資料 |
@@ -39,10 +38,6 @@
 ### 實體連線重複
 
 同一次 Live 執行中，工作流程引用的不同工具實例不可指向同一個連線資源。請分別指定不同資源。
-
-### 模擬要求 Meters 量測筆數
-
-填寫各實例的 SIM Max Samples，或按 Cancel 取消。這不會改變無限 While 迴圈的條件；Custom 模式僅供背景擷取使用。
 
 ### 無法手動匯出
 

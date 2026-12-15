@@ -27,7 +27,7 @@ Windows 發行包提供兩個使用者操作入口：
 - [設定外部工具](guide/external-tools.zh-TW.md)
 - [工具設定與實例](guide/tool-setup.zh-TW.md)，含手動讀取錯誤佇列
 - [工作流程編輯器](guide/workflow-editor.zh-TW.md)
-- [模擬與真實硬體執行](guide/execution.zh-TW.md)
+- [模擬與真實硬體執行](guide/execution.zh-TW.md)，含 Meters 無限模擬
 
 ### 基本操作與步驟參考
 
