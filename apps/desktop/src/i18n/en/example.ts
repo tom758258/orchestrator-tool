@@ -224,6 +224,8 @@ export default {
   'example.graphicShape-group': 'Group',
   'example.graphicText': 'Text',
   'example.graphicLimit': 'A canvas can contain at most 1,000 objects.',
+  'example.graphicGroupTransform': 'This group transform cannot be inverted safely, so nothing was added.',
+  'example.graphicBackgroundLockedError': 'The background is locked. Unlock it before replacing the background image.',
   'example.graphicMode': 'Canvas mode',
   'example.diagram': 'Diagram',
   'example.annotation': 'Annotation',

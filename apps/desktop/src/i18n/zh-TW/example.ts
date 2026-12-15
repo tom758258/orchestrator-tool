@@ -223,6 +223,8 @@ export default {
   'example.graphicShape-group': '群組',
   'example.graphicText': '文字',
   'example.graphicLimit': '單一畫布最多 1,000 個物件。',
+  'example.graphicGroupTransform': '此群組變換無法安全反轉，未加入任何物件。',
+  'example.graphicBackgroundLockedError': '底圖已鎖定，請先解除鎖定再更換底圖。',
   'example.graphicMode': '畫布模式',
   'example.diagram': '示意圖',
   'example.annotation': '圖片標註',

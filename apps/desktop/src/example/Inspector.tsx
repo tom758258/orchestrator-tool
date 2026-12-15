@@ -4,7 +4,7 @@ import { configurationText, formerTarget, referenceTargets, referenceDetails, ov
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
-import { clampGraphicNumber, findGraphic, type GraphicCanvasProps } from './graphic'
+import { clampGraphicNumber, clampGraphicRadius, findGraphic, type GraphicCanvasProps } from './graphic'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
 
@@ -364,19 +364,36 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           </div>
         )
         return <>
-          {input('graphicMode', canvas.mode, (v) => patchCanvas((props) => {
-            if (v === 'diagram') { props.mode = 'diagram'; props.background = undefined }
-            else if (props.background) props.mode = 'annotation'
-          }, 'mode'), ['diagram', 'annotation'])}
+          {/* A locked background cannot be replaced, removed or refitted
+              until it is unlocked; switching to Diagram would remove it. */}
+          <label>{t('graphicMode')}
+            <select data-example-history value={canvas.mode} disabled={canvas.background?.locked}
+              onChange={(e) => patchCanvas((props) => {
+                if (props.background?.locked) return
+                if (e.target.value === 'diagram') { props.mode = 'diagram'; props.background = undefined }
+                else if (props.background) props.mode = 'annotation'
+              }, 'mode')}>
+              <option value="diagram">{t('diagram')}</option>
+              <option value="annotation">{t('annotation')}</option>
+            </select>
+          </label>
           {bounded('graphicWidth', canvas.width, 10, 100000, (v) => patchCanvas((props) => { props.width = v }, 'width'))}
           {bounded('graphicHeight', canvas.height, 10, 100000, (v) => patchCanvas((props) => { props.height = v }, 'height'))}
-          {input('graphicBackground', canvas.background?.asset ?? '', (v) => patchCanvas((props) => {
-            if (!v) { props.background = undefined; props.mode = 'diagram' }
-            else {
-              props.background = { asset: v, fit: props.background?.fit ?? 'contain', locked: props.background?.locked ?? true }
-              props.mode = 'annotation'
-            }
-          }, 'background'), ['', ...images])}
+          <label>{t('graphicBackground')}
+            <select data-example-history value={canvas.background?.asset ?? ''} disabled={canvas.background?.locked}
+              onChange={(e) => patchCanvas((props) => {
+                if (props.background?.locked) return
+                const v = e.target.value
+                if (!v) { props.background = undefined; props.mode = 'diagram' }
+                else {
+                  props.background = { asset: v, fit: props.background?.fit ?? 'contain', locked: props.background?.locked ?? true }
+                  props.mode = 'annotation'
+                }
+              }, 'background')}>
+              <option value="">{t('auto')}</option>
+              {images.map((key) => <option key={key} value={key}>{key}</option>)}
+            </select>
+          </label>
           {canvas.background && <>
             <label>{t('graphicFit')}
               <select data-example-history value={canvas.background.fit} disabled={canvas.background.locked}
@@ -411,12 +428,25 @@ export function Inspector({ draft, block, change, references, graphicSelection =
             {bounded('graphicX', selected.transform[4], -1000000, 1000000, (v) => patchObject((o) => { o.transform[4] = v }, 'x'))}
             {bounded('graphicY', selected.transform[5], -1000000, 1000000, (v) => patchObject((o) => { o.transform[5] = v }, 'y'))}
             {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse' || selected.shape.type === 'image') && <>
-              {bounded('width', selected.shape.props.width, 0.01, 100000, (v) => patchObject((o) => { if ('width' in o.shape.props) o.shape.props.width = v }, 'width'))}
-              {bounded('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => { if ('height' in o.shape.props) o.shape.props.height = v }, 'height'))}
+              {/* Shrinking a rectangle also clamps its corner radius to
+                  half the smaller side, as the contract requires. */}
+              {bounded('width', selected.shape.props.width, 0.01, 100000, (v) => patchObject((o) => {
+                if ('width' in o.shape.props) o.shape.props.width = v
+                if (o.shape.type === 'rectangle')
+                  o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
+              }, 'width'))}
+              {bounded('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => {
+                if ('height' in o.shape.props) o.shape.props.height = v
+                if (o.shape.type === 'rectangle')
+                  o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
+              }, 'height'))}
             </>}
             {selected.shape.type === 'rectangle' && bounded('radius', selected.shape.props.radius, 0,
               Math.min(selected.shape.props.width, selected.shape.props.height) / 2,
-              (v) => patchObject((o) => { if (o.shape.type === 'rectangle') o.shape.props.radius = v }, 'radius'))}
+              (v) => patchObject((o) => {
+                if (o.shape.type === 'rectangle')
+                  o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, v)
+              }, 'radius'))}
             {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse') && <>
               {paintColor('graphicFill', selected.shape.props.paint.fill, (v) => patchObject((o) => {
                 if (o.shape.type === 'rectangle' || o.shape.type === 'ellipse') o.shape.props.paint.fill = v

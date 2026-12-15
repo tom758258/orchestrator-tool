@@ -48,7 +48,17 @@ import { clipboardMarker, isClipboardMarker, pasteIntent, type PasteScope } from
 import { hasPasteText } from './RichEditor'
 import { isReference, referenceTargets } from './referenceModel'
 import { GraphicEditor } from './GraphicEditor'
-import { graphicAssets, makeGraphicObject, remapGraphicAssets, translateMatrix } from './graphic'
+import {
+  canAddGraphicObjects,
+  findGraphic,
+  graphicAssets,
+  graphicCount,
+  invertMatrix,
+  makeGraphicObject,
+  multiplyMatrix,
+  remapGraphicAssets,
+  translateMatrix,
+} from './graphic'
 
 function Drag({ id, children, onClick }: { id: string; children: ReactNode; onClick?: () => void }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id })
@@ -482,11 +492,41 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       working(false)
     }
   }
-  async function importGraphicFile(file: File, blockId: string, target: 'object' | 'background') {
+  // enteredId is the group the user has entered in the graphic editor, when
+  // it reports one; imported objects then land in that group at the same
+  // world position as a root import. Without it they land at the root.
+  async function importGraphicFile(
+    file: File,
+    blockId: string,
+    target: 'object' | 'background',
+    enteredId?: string,
+  ) {
     if (busyRef.current || !isImage(file.name)) return
+    // Reject oversize files before any decode. The controlled Core upload
+    // then enforces the 16-million-pixel limit from the image header, so
+    // the bitmap decode below only runs on an accepted, bounded image.
+    if (file.size > 20 * 1024 * 1024) {
+      fail(Error('File size limit'))
+      return
+    }
+    const canvasBlock = flatten(draft.document.components).find(({ block: b }) => b.id === blockId)?.block
+    if (canvasBlock?.content.type === 'graphic-canvas') {
+      if (target === 'background' && canvasBlock.content.props.background?.locked) {
+        fail(Error(t('graphicBackgroundLockedError')))
+        return
+      }
+      if (target === 'object' && graphicCount(canvasBlock.content.props.objects) >= 1000) {
+        fail(Error(t('graphicLimit')))
+        return
+      }
+    }
     preserveFocus()
     working(true, true)
     try {
+      const key = fileKey(file.name, draft)
+      const asset = await upload(file, key, true, version)
+      observeTokens(asset.token)
+      if (!same(version, current.current.version)) return
       let width = 320
       let height = 240
       try {
@@ -494,31 +534,45 @@ export default function Editor({ initial }: { initial: Snapshot }) {
         width = bitmap.width
         height = bitmap.height
         bitmap.close()
-      } catch { /* Core validation still decides whether the image is usable. */ }
-      const key = fileKey(file.name, draft)
-      const asset = await upload(file, key, true, version)
-      observeTokens(asset.token)
-      if (!same(version, current.current.version)) return
+      } catch { /* Keep the default size; Core already accepted the image. */ }
       const scale = Math.min(1, 320 / width, 320 / height)
+      const object = makeGraphicObject(
+        {
+          type: 'image',
+          props: {
+            asset: key,
+            width: Math.max(0.01, width * scale),
+            height: Math.max(0.01, height * scale),
+          },
+        },
+        translateMatrix(24, 24),
+      )
       change((d) => {
-        d.files[key] = asset
         const targetBlock = find(d, blockId)
         if (targetBlock.content.type !== 'graphic-canvas') return
+        const props = targetBlock.content.props
         if (target === 'background') {
-          targetBlock.content.props.mode = 'annotation'
-          targetBlock.content.props.background = {
+          if (props.background?.locked)
+            throw Error(t('graphicBackgroundLockedError'))
+          props.mode = 'annotation'
+          props.background = {
             asset: key,
-            fit: targetBlock.content.props.background?.fit ?? 'contain',
+            fit: props.background?.fit ?? 'contain',
             locked: true,
           }
         } else {
-          targetBlock.content.props.objects.push(
-            makeGraphicObject(
-              { type: 'image', props: { asset: key, width: width * scale, height: height * scale } },
-              translateMatrix(24, 24),
-            ),
-          )
+          if (!canAddGraphicObjects(props, [object])) throw Error(t('graphicLimit'))
+          const entered = enteredId ? findGraphic(props, enteredId) : undefined
+          if (entered && entered.object.shape.type === 'group') {
+            // Place at the same world position as a root import, expressed
+            // in the entered group's local coordinates.
+            object.transform = multiplyMatrix(invertMatrix(entered.world), translateMatrix(24, 24))
+            entered.object.shape.props.children.push(object)
+          } else {
+            props.objects.push(object)
+          }
         }
+        d.files[key] = asset
       })
     } catch (e) {
       fail(e)
@@ -526,12 +580,22 @@ export default function Editor({ initial }: { initial: Snapshot }) {
       working(false)
     }
   }
-  function pickGraphicFile(blockId: string, target: 'object' | 'background') {
+  function pickGraphicFile(blockId: string, target: 'object' | 'background', enteredId?: string) {
     if (busyRef.current || !same(version, current.current.version)) return
+    const canvasBlock = flatten(draft.document.components).find(({ block: b }) => b.id === blockId)?.block
+    if (
+      target === 'background' &&
+      canvasBlock?.content.type === 'graphic-canvas' &&
+      canvasBlock.content.props.background?.locked
+    ) {
+      fail(Error(t('graphicBackgroundLockedError')))
+      return
+    }
     try {
       chooseFile('.jpg,.jpeg,.png,.bmp,.gif,.webp', (file) => {
-        if (!same(version, current.current.version)) return
-        void importGraphicFile(file, blockId, target)
+        // The import target belongs to the draft that opened the picker.
+        if (!same(version, current.current.version) || draft !== historyRef.current.current) return
+        void importGraphicFile(file, blockId, target, enteredId)
       })
     } catch (e) {
       fail(e)
@@ -614,13 +678,27 @@ export default function Editor({ initial }: { initial: Snapshot }) {
   async function copy(b: Block) {
     if (busyRef.current) return
     const files: Record<string, Asset> = {}
-    for (const {
-      block: { content: c },
-    } of flatten([b])) {
-      const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : c.type === 'chart-reference' ? c.props.expected_image : null
-      if (key) files[key] = draft.files[key]
-      if (c.type === 'graphic-canvas')
-        for (const graphicKey of graphicAssets(c.props)) if (draft.files[graphicKey]) files[graphicKey] = draft.files[graphicKey]
+    try {
+      for (const {
+        block: { content: c },
+      } of flatten([b])) {
+        const key = c.type === 'image' ? c.props.asset : c.type === 'file-attachment' ? c.props.file : c.type === 'chart-reference' ? c.props.expected_image : null
+        if (key) {
+          if (!draft.files[key]) throw Error('Missing asset: ' + key)
+          files[key] = draft.files[key]
+        }
+        // Graphic image and background assets fail the copy explicitly,
+        // like other image types, instead of keeping a dangling reference.
+        if (c.type === 'graphic-canvas')
+          for (const graphicKey of graphicAssets(c.props)) {
+            if (!draft.files[graphicKey]) throw Error('Missing graphic asset: ' + graphicKey)
+            files[graphicKey] = draft.files[graphicKey]
+          }
+      }
+    } catch (e) {
+      copied = undefined
+      failClipboard(e)
+      return
     }
     const request = crypto.randomUUID()
     // An uncertain copy must not leave the old frontend block paired with
@@ -814,9 +892,11 @@ export default function Editor({ initial }: { initial: Snapshot }) {
                     change={change}
                     selectedIds={graphicSelection.blockId === b.id ? graphicSelection.ids : []}
                     onSelect={(ids) => setGraphicSelection({ blockId: b.id, ids })}
-                    onPickImage={() => pickGraphicFile(b.id, 'object')}
+                    onPickImage={(enteredId?: string) => pickGraphicFile(b.id, 'object', enteredId)}
                     onPickBackground={() => pickGraphicFile(b.id, 'background')}
-                    onImportFile={(file) => void importGraphicFile(file, b.id, 'object')}
+                    onImportFile={(file, enteredId?: string) =>
+                      void importGraphicFile(file, b.id, 'object', enteredId)
+                    }
                   />
                 ) : (
                   <BlockView

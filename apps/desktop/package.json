@@ -42,5 +42,11 @@
     "typescript": "~7.0.2",
     "vite": "^8.2.2",
     "vitest": "^5.0.4"
+  },
+  "overrides": {
+    "fabric": {
+      "canvas": "-",
+      "jsdom": "$jsdom"
+    }
   }
 }

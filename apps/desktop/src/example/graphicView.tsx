@@ -5,13 +5,16 @@ import {
   arrowHead,
   backgroundRect,
   matrixText,
+  wrapGraphicText,
   type GraphicCanvasProps,
   type GraphicObject,
 } from './graphic'
 
 // Controlled PNG preview bytes for one package asset. The same asset can be
 // referenced by the background and several image objects, so URLs are shared
-// per token/key/version and revoked when the last user unmounts.
+// per token/key/version and revoked as soon as the last user leaves or the
+// token/version is superseded, never accumulated until the editor unmounts.
+// A reply that arrives after the last user left is revoked on arrival.
 const cache = new Map<string, { promise: Promise<string>; users: number; url?: string }>()
 export function useAssetUrl(token: number | undefined, version: Version, key: string | undefined) {
   const [url, setUrl] = useState('')
@@ -23,19 +26,20 @@ export function useAssetUrl(token: number | undefined, version: Version, key: st
     const id = `${version.session}:${version.revision}:${token}:${key}`
     let entry = cache.get(id)
     if (!entry) {
-      entry = {
+      const created: { promise: Promise<string>; users: number; url?: string } = {
         users: 0,
-        promise: invoke<ArrayBuffer>('example_image', { token, version, key }).then((bytes) =>
-          URL.createObjectURL(new Blob([bytes], { type: 'image/png' })),
-        ),
+        promise: invoke<ArrayBuffer>('example_image', { token, version, key }).then((bytes) => {
+          created.url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+          return created.url
+        }),
       }
+      entry = created
       cache.set(id, entry)
     }
     entry.users++
     let closed = false
     entry.promise
       .then((value) => {
-        entry!.url = value
         if (!closed) setUrl(value)
       })
       .catch((e) => {
@@ -45,7 +49,7 @@ export function useAssetUrl(token: number | undefined, version: Version, key: st
       closed = true
       entry!.users--
       if (entry!.users <= 0) {
-        cache.delete(id)
+        if (cache.get(id) === entry) cache.delete(id)
         if (entry!.url) URL.revokeObjectURL(entry!.url)
         else void entry!.promise.then((value) => URL.revokeObjectURL(value)).catch(() => {})
       }
@@ -85,9 +89,16 @@ function Background({ props, draft, version }: { props: GraphicCanvasProps; draf
   useEffect(() => {
     setNatural(undefined)
     if (!url) return
+    let closed = false
     const image = new Image()
-    image.onload = () => setNatural({ width: image.naturalWidth, height: image.naturalHeight })
+    image.onload = () => {
+      if (!closed) setNatural({ width: image.naturalWidth, height: image.naturalHeight })
+    }
     image.src = url
+    return () => {
+      closed = true
+      image.onload = null
+    }
   }, [url])
   if (!background || !url) return null
   const rect = backgroundRect(props.width, props.height, natural?.width ?? 0, natural?.height ?? 0, background.fit)
@@ -102,6 +113,8 @@ function ShapeView({ object, draft, version }: { object: GraphicObject; draft: D
   const common = { transform: matrixText(object.transform), opacity: object.opacity }
   switch (shape.type) {
     case 'group':
+      // Group opacity composites the whole group, matching the editor;
+      // it is not multiplied into each child.
       return (
         <g {...common}>
           {shape.props.children.map((child) => (
@@ -194,6 +207,17 @@ function ShapeView({ object, draft, version }: { object: GraphicObject; draft: D
       const { text, width, font_size, color, alignment, bold, italic } = shape.props
       const anchor = alignment === 'center' ? 'middle' : alignment === 'right' ? 'end' : 'start'
       const x = alignment === 'center' ? width / 2 : alignment === 'right' ? width : 0
+      // Wrap to the stored width like the editor's text box. Justify
+      // stretches every wrapped line except the last line of a paragraph
+      // to the full width by distributing the extra space between glyphs.
+      const lines = text
+        .split('\n')
+        .flatMap((paragraph) =>
+          wrapGraphicText(paragraph, width, font_size).map((line, i, wrapped) => ({
+            line,
+            justify: alignment === 'justify' && i < wrapped.length - 1 && line.trim().length > 1,
+          })),
+        )
       return (
         <text
           {...common}
@@ -206,8 +230,14 @@ function ShapeView({ object, draft, version }: { object: GraphicObject; draft: D
           fontStyle={italic ? 'italic' : undefined}
           style={{ whiteSpace: 'pre-wrap' }}
         >
-          {text.split('\n').map((line, i) => (
-            <tspan key={i} x={x} dy={i ? font_size * 1.2 : 0}>
+          {lines.map(({ line, justify }, i) => (
+            <tspan
+              key={i}
+              x={justify ? 0 : x}
+              dy={i ? font_size * 1.2 : 0}
+              textLength={justify ? width : undefined}
+              lengthAdjust={justify ? 'spacing' : undefined}
+            >
               {line}
             </tspan>
           ))}

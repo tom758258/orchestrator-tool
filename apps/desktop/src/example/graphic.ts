@@ -61,6 +61,14 @@ export const applyMatrix = (m: Matrix, p: Point): Point => ({
   y: m[1] * p.x + m[3] * p.y + m[5],
 })
 export const matrixText = (m: Matrix) => `matrix(${m.join(' ')})`
+// Persisted transforms must stay inside the Core contract: every element
+// finite and within +/-1,000,000, with a determinant safely above zero so
+// the transform remains invertible.
+export function isValidGraphicMatrix(m: Matrix): boolean {
+  if (!Array.isArray(m) || m.length !== 6) return false
+  if (!m.every((value) => Number.isFinite(value) && Math.abs(value) <= 1_000_000)) return false
+  return Math.abs(m[0] * m[3] - m[1] * m[2]) > 1e-12
+}
 
 export const newGraphicId = () => 'g-' + crypto.randomUUID()
 export function makeGraphicObject(shape: GraphicShape, transform: Matrix = identityMatrix()): GraphicObject {
@@ -93,6 +101,17 @@ export const findGraphic = (props: GraphicCanvasProps, id: string) =>
   graphicEntries(props.objects).find((entry) => entry.object.id === id)
 export const graphicCount = (objects: GraphicObject[]): number =>
   objects.reduce((sum, o) => sum + 1 + (o.shape.type === 'group' ? graphicCount(o.shape.props.children) : 0), 0)
+// Deepest group nesting in a list: 0 without groups, 1 for a root group.
+export function graphicGroupDepth(objects: GraphicObject[]): number {
+  let depth = 0
+  for (const object of objects)
+    if (object.shape.type === 'group') depth = Math.max(depth, 1 + graphicGroupDepth(object.shape.props.children))
+  return depth
+}
+// The contract caps a canvas at 1,000 objects counting nested children.
+export function canAddGraphicObjects(props: GraphicCanvasProps, additional: GraphicObject[]): boolean {
+  return graphicCount(props.objects) + graphicCount(additional) <= 1000
+}
 
 // Arrow head endpoints in local coordinates, head at end.
 export function arrowHead(start: Point, end: Point, headSize: number): [Point, Point] {
@@ -111,13 +130,104 @@ function pointsBounds(points: Point[]): Bounds {
   const y = Math.min(...ys)
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y }
 }
+// Estimated advance width of one character, in em. CJK and other wide
+// characters take a full em, ASCII about 0.55em and a space 0.3em. This is
+// an approximation shared by the renderer and localBounds so both agree on
+// the wrapped line count; it never affects persisted data.
+function graphicCharWidthEm(char: string): number {
+  if (char === ' ' || char === '\t') return 0.3
+  const code = char.codePointAt(0) ?? 0
+  const wide =
+    code >= 0x1100 &&
+    (code <= 0x115f || // Hangul Jamo
+      (code >= 0x2e80 && code <= 0xa4cf && code !== 0x303f) || // CJK radicals, kana, Han
+      (code >= 0xac00 && code <= 0xd7a3) || // Hangul syllables
+      (code >= 0xf900 && code <= 0xfaff) || // CJK compatibility ideographs
+      (code >= 0xfe30 && code <= 0xfe6f) || // CJK compatibility forms
+      (code >= 0xff00 && code <= 0xff60) || // fullwidth forms
+      (code >= 0xffe0 && code <= 0xffe6) ||
+      code >= 0x20000) // supplementary Han planes
+  return wide ? 1 : 0.55
+}
+const isWideGraphicChar = (char: string) => graphicCharWidthEm(char) === 1
+// Wrap text to a box width: manual newlines and empty lines are preserved,
+// CJK text may break between any characters, other text breaks at spaces,
+// and a single word wider than the box is broken by force. Spaces at a wrap
+// point are dropped. Shared by the Viewer and localBounds.
+export function wrapGraphicText(text: string, width: number, fontSize: number): string[] {
+  const paragraphs = text.split('\n')
+  if (!(width > 0) || !(fontSize > 0) || !Number.isFinite(width) || !Number.isFinite(fontSize)) return paragraphs
+  const charWidth = (char: string) => graphicCharWidthEm(char) * fontSize
+  const fits = (used: number, added: number) => used + added <= width + 1e-9
+  const lines: string[] = []
+  for (const paragraph of paragraphs) {
+    // Units are break opportunities: each wide character stands alone,
+    // runs of other non-space characters form a word, spaces separate.
+    const units: { text: string; space: boolean }[] = []
+    for (const char of paragraph) {
+      const space = char === ' ' || char === '\t'
+      const last = units[units.length - 1]
+      if (!space && !isWideGraphicChar(char) && last && !last.space && !isWideGraphicChar([...last.text][0]))
+        last.text += char
+      else if (space && last?.space) last.text += char
+      else units.push({ text: char, space })
+    }
+    let line = ''
+    let lineWidth = 0
+    let pendingSpace = ''
+    let pendingWidth = 0
+    const flush = () => {
+      lines.push(line)
+      line = ''
+      lineWidth = 0
+      pendingSpace = ''
+      pendingWidth = 0
+    }
+    for (const unit of units) {
+      if (unit.space) {
+        if (line) {
+          pendingSpace = unit.text
+          pendingWidth = [...unit.text].reduce((sum, char) => sum + charWidth(char), 0)
+        }
+        continue
+      }
+      const unitWidth = [...unit.text].reduce((sum, char) => sum + charWidth(char), 0)
+      if (!fits(0, unitWidth)) {
+        // A word wider than the box: finish the current line, then break
+        // the word character by character, keeping the tail as the line.
+        if (line) flush()
+        else {
+          pendingSpace = ''
+          pendingWidth = 0
+        }
+        for (const char of unit.text) {
+          if (line && !fits(lineWidth, charWidth(char))) flush()
+          line += char
+          lineWidth += charWidth(char)
+        }
+      } else if (fits(lineWidth, pendingWidth + unitWidth)) {
+        line += pendingSpace + unit.text
+        lineWidth += pendingWidth + unitWidth
+      } else {
+        flush()
+        line = unit.text
+        lineWidth = unitWidth
+      }
+      pendingSpace = ''
+      pendingWidth = 0
+    }
+    lines.push(line)
+  }
+  return lines
+}
 // Local bounds before the object transform. Text height is an estimate from
-// the font size; it only guides selection/alignment, never persisted data.
+// the font size and the wrapped line count; it only guides
+// selection/alignment, never persisted data.
 export function localBounds(object: GraphicObject): Bounds {
   const shape = object.shape
   switch (shape.type) {
     case 'text': {
-      const lines = Math.max(1, shape.props.text.split('\n').length)
+      const lines = wrapGraphicText(shape.props.text, shape.props.width, shape.props.font_size).length
       return { x: 0, y: 0, width: shape.props.width, height: shape.props.font_size * 1.2 * lines }
     }
     case 'rectangle':
@@ -178,7 +288,10 @@ export function reidentifyGraphics(objects: GraphicObject[]) {
 export function duplicateGraphic(object: GraphicObject, offset = 16): GraphicObject {
   const copy = structuredClone(object)
   reidentifyGraphics([copy])
-  copy.transform = multiplyMatrix(translateMatrix(offset, offset), copy.transform)
+  // Keep the original transform when the offset would leave the contract
+  // range, rather than producing a copy that cannot be saved.
+  const shifted = multiplyMatrix(translateMatrix(offset, offset), copy.transform)
+  if (isValidGraphicMatrix(shifted)) copy.transform = shifted
   return copy
 }
 
@@ -219,6 +332,9 @@ export function removeGraphics(props: GraphicCanvasProps, ids: string[]) {
 export function groupGraphics(props: GraphicCanvasProps, ids: string[], groupId = newGraphicId()): string | undefined {
   const selected = props.objects.filter((o) => ids.includes(o.id))
   if (selected.length < 2 || graphicCount(props.objects) >= 1000) return undefined
+  // The new group adds one nesting level above the deepest selected group;
+  // the contract allows at most 20.
+  if (1 + graphicGroupDepth(selected) > 20) return undefined
   const index = Math.min(...selected.map((o) => props.objects.indexOf(o)))
   props.objects = props.objects.filter((o) => !ids.includes(o.id))
   const group = { ...makeGraphicObject({ type: 'group', props: { children: selected } }), id: groupId }
@@ -242,14 +358,19 @@ export function ungroupGraphic(props: GraphicCanvasProps, id: string): string[] 
     locked: group.locked || child.locked,
     opacity: group.opacity * child.opacity,
   }))
+  // Folding the group transform can push a child outside the contract
+  // range; refuse the whole operation instead of creating unsavable data.
+  if (index < 0 || children.some((child) => !isValidGraphicMatrix(child.transform))) return []
   list.splice(index, 1, ...children)
   return children.map((c) => c.id)
 }
 export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
-// Align top-level objects by their world bounds.
+// Align top-level objects by their world bounds. The target is computed
+// from every selected object, but locked objects never move; with fewer
+// than two movable objects nothing changes.
 export function alignGraphics(props: GraphicCanvasProps, ids: string[], mode: AlignMode) {
   const entries = graphicEntries(props.objects).filter((e) => !e.parent && ids.includes(e.object.id))
-  if (entries.length < 2) return
+  if (entries.filter((e) => !e.object.locked).length < 2) return
   const boxes = entries.map((e) => worldBounds(e.object, e.world))
   const target =
     mode === 'left'
@@ -264,6 +385,7 @@ export function alignGraphics(props: GraphicCanvasProps, ids: string[], mode: Al
               ? Math.max(...boxes.map((b) => b.y + b.height))
               : (Math.min(...boxes.map((b) => b.y)) + Math.max(...boxes.map((b) => b.y + b.height))) / 2
   entries.forEach((entry, i) => {
+    if (entry.object.locked) return
     const box = boxes[i]
     const dx =
       mode === 'left' ? target - box.x : mode === 'right' ? target - (box.x + box.width) : mode === 'center' ? target - (box.x + box.width / 2) : 0
@@ -292,3 +414,9 @@ export function backgroundRect(
 }
 export const clampGraphicNumber = (value: number, min: number, max: number, fallback: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
+// A rectangle corner radius may not exceed half the smaller side.
+export function clampGraphicRadius(width: number, height: number, radius: number): number {
+  const limit = Math.min(width, height) / 2
+  if (!(limit > 0) || Number.isNaN(radius)) return 0
+  return Math.min(limit, Math.max(0, radius))
+}

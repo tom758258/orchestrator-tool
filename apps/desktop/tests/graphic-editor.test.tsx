@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { test, vi, expect } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, test, vi, expect } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import Editor from '../src/example/Editor'
 import { Viewer } from '../src/example/Viewer'
@@ -11,18 +11,49 @@ import { unpack, type Snapshot } from '../src/example/model'
 vi.mock('fabric', () => {
   class FakeObject {
     data: unknown
-    constructor(public options: Record<string, unknown> = {}) {}
-    set(values: Record<string, unknown>) {
-      Object.assign(this, values)
-      if ('data' in values) this.data = values.data
+    text?: string
+    isEditing = false
+    visible = true
+    evented = true
+    selectable = true
+    opacity = 1
+    children?: FakeObject[]
+    transformMatrix = [1, 0, 0, 1, 0, 0]
+    constructor(public options: Record<string, unknown> = {}) {
+      Object.assign(this, options)
+    }
+    set(values: Record<string, unknown> | string, value?: unknown) {
+      if (typeof values === 'string') Object.assign(this, { [values]: value })
+      else Object.assign(this, values)
       return this
     }
     get(key: string) {
       return key === 'data' ? this.data : undefined
     }
     setCoords() {}
+    enterEditing() {
+      this.isEditing = true
+    }
+    exitEditing() {
+      this.isEditing = false
+    }
+    selectAll() {}
     calcTransformMatrix() {
-      return [1, 0, 0, 1, 0, 0]
+      return this.transformMatrix
+    }
+  }
+  class FakeRect extends FakeObject {}
+  class FakeEllipse extends FakeObject {}
+  class FakeTextbox extends FakeObject {
+    constructor(text: string, options: Record<string, unknown> = {}) {
+      super(options)
+      this.text = text
+    }
+  }
+  class FakeGroup extends FakeObject {
+    constructor(children: FakeObject[], options: Record<string, unknown> = {}) {
+      super(options)
+      this.children = children
     }
   }
   class FakeCanvas {
@@ -32,7 +63,18 @@ vi.mock('fabric', () => {
     freeDrawingBrush: unknown
     objects: FakeObject[] = []
     active: FakeObject[] = []
-    on() {}
+    handlers = new Map<string, ((event: never) => void)[]>()
+    scenePoint = { x: 0, y: 0 }
+    constructor() {
+      const registry = ((globalThis as Record<string, unknown>).__fakeGraphicCanvases ??= []) as unknown[]
+      registry.push(this)
+    }
+    on(name: string, handler: (event: never) => void) {
+      this.handlers.set(name, [...(this.handlers.get(name) ?? []), handler])
+    }
+    emit(name: string, event: unknown = {}) {
+      for (const handler of this.handlers.get(name) ?? []) handler(event as never)
+    }
     add(object: FakeObject) {
       this.objects.push(object)
     }
@@ -57,20 +99,36 @@ vi.mock('fabric', () => {
       this.active = [object]
     }
     getScenePoint() {
-      return { x: 0, y: 0 }
+      return this.scenePoint
     }
   }
   return {
     Canvas: FakeCanvas,
-    Rect: FakeObject,
-    Ellipse: FakeObject,
-    Line: FakeObject,
-    Path: FakeObject,
-    Textbox: FakeObject,
+    Rect: FakeRect,
+    Ellipse: FakeEllipse,
+    Line: class extends FakeObject {
+      constructor(points: number[], options: Record<string, unknown> = {}) {
+        super(options)
+        Object.assign(this, { x1: points[0], y1: points[1], x2: points[2], y2: points[3] })
+      }
+    },
+    Path: class extends FakeObject {
+      constructor(path: string, options: Record<string, unknown> = {}) {
+        super(options)
+        Object.assign(this, { pathData: path })
+      }
+    },
+    Textbox: FakeTextbox,
     FabricImage: FakeObject,
+    Group: FakeGroup,
+    LayoutManager: class {
+      constructor(public strategy: unknown) {}
+    },
+    FixedLayout: class {},
     ActiveSelection: class extends FakeObject {
-      constructor(public objects: FakeObject[]) {
-        super()
+      constructor(objects: FakeObject[], options: Record<string, unknown> = {}) {
+        super(options)
+        this.children = objects
       }
     },
     PencilBrush: class {
@@ -200,6 +258,16 @@ test('editor opens the graphic tools and layers, edits object properties and und
   expect(within(layers).getByRole('button', { name: 'Show' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   expect(within(layers).queryByRole('button', { name: 'Show' })).toBeNull()
+  // Repeating the same operation after Undo must commit again, not be
+  // swallowed as a duplicate gesture.
+  const hideAgain = within(layers).getAllByRole('button', { name: 'Hide' })
+  fireEvent.click(hideAgain[hideAgain.length - 1])
+  expect(within(layers).getByRole('button', { name: 'Show' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(within(layers).queryByRole('button', { name: 'Show' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+  expect(within(layers).getByRole('button', { name: 'Show' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   // Preview renders the same content read-only.
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
   expect(await screen.findByRole('img', { name: 'Graphic canvas' })).toBeTruthy()
@@ -266,4 +334,359 @@ test('copy and paste a graphic canvas keeps background and nested image assets w
   const ids = pasted.content.props.objects.map((o) => o.id)
   expect(ids).not.toContain('g-rect')
   expect(ids).not.toContain('g-group')
+})
+
+// --- Focused interaction tests -------------------------------------------
+// The fake Fabric scene records objects and event handlers, so tool-mode
+// event disabling, group rendering, drawing coordinates, text editing and
+// transform commits can be driven without a real 2D canvas.
+
+type FakeSceneObject = {
+  data?: { graphicId?: string }
+  text?: string
+  isEditing: boolean
+  visible: boolean
+  evented: boolean
+  selectable: boolean
+  opacity: number
+  children?: FakeSceneObject[]
+  transformMatrix: number[]
+}
+type FakeScene = {
+  objects: FakeSceneObject[]
+  active: FakeSceneObject[]
+  scenePoint: { x: number; y: number }
+  emit: (name: string, event?: unknown) => void
+}
+const fakeCanvas = () =>
+  ((globalThis as Record<string, unknown>).__fakeGraphicCanvases as FakeScene[]).at(-1)!
+const allSceneObjects = (objects: FakeSceneObject[]): FakeSceneObject[] =>
+  objects.flatMap((o) => [o, ...allSceneObjects(o.children ?? [])])
+const sceneLeaf = (id: string) =>
+  allSceneObjects(fakeCanvas().objects).find((o) => o.data?.graphicId === id)!
+const graphicRoot = () => document.querySelector('[data-graphic-editor]')!
+const layersPanel = () => screen.getByText('Layers').closest('div')!
+const layerCount = () => layersPanel().querySelectorAll('.ex-graphic-layer').length
+
+beforeEach(() => {
+  ;(globalThis as Record<string, unknown>).__fakeGraphicCanvases = []
+})
+
+function rectObject(id: string, x: number, y: number, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    transform: [1, 0, 0, 1, x, y],
+    visible: true,
+    locked: false,
+    opacity: 1,
+    shape: {
+      type: 'rectangle',
+      props: { width: 120, height: 80, radius: 4, paint: { fill: '#93c5fd', stroke: { color: '#1d4ed8', width: 2 } } },
+    },
+    ...extra,
+  }
+}
+function snapshotWith(objects: unknown[], files: Record<string, unknown> = {}): Snapshot {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const block = draft.document.components[0]
+  if (block.content.type !== 'graphic-canvas') throw Error('fixture')
+  block.content.props.objects = objects as never
+  draft.files = files as never
+  initial.draft = { ...initial.draft!, document: JSON.stringify(draft.document), files: draft.files }
+  return initial
+}
+async function openGraphicEditor(
+  initial: Snapshot,
+  impl?: (command: string, args?: unknown) => unknown,
+) {
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 100
+      naturalHeight = 80
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_value: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    },
+  )
+  let urlCount = 0
+  ;(URL as unknown as Record<string, unknown>).createObjectURL = vi.fn(() => `blob:fake-${++urlCount}`)
+  ;(URL as unknown as Record<string, unknown>).revokeObjectURL = vi.fn()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    const custom = impl?.(command, args)
+    if (custom !== undefined) return custom
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command === 'example_clipboard_marker') return true
+    if (command === 'example_image') return new Uint8Array([137, 80, 78, 71]).buffer
+    if (command === 'example_import') return { token: 99, size: 1, binding: null }
+    return undefined
+  })
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  fireEvent.click(screen.getAllByRole('button', { name: /Graphic canvas/ }).at(-1)!)
+  await screen.findAllByRole('button', { name: 'Rectangle' })
+  await waitFor(() => expect(fakeCanvas().objects.length).toBeGreaterThan(0), { timeout: 5000 })
+}
+
+test('drawing tools disable existing object events and group opacity composites as a whole', async () => {
+  const initial = snapshotWith([
+    {
+      id: 'g-group',
+      transform: [1, 0, 0, 1, 0, 0],
+      visible: true,
+      locked: false,
+      opacity: 0.5,
+      shape: { type: 'group', props: { children: [rectObject('g-a', 10, 10), rectObject('g-b', 60, 40)] } },
+    },
+  ])
+  await openGraphicEditor(initial)
+  // The render group carries the group opacity; leaves keep their own, so
+  // overlapping children are composited once like in the viewer.
+  const group = fakeCanvas().objects.find((o) => o.data?.graphicId === 'g-group')!
+  expect(group.opacity).toBe(0.5)
+  expect(group.children?.map((o) => o.opacity)).toEqual([1, 1])
+  expect(allSceneObjects(fakeCanvas().objects).every((o) => o.evented)).toBe(true)
+  // A drawing tool takes events away from existing objects; Select restores.
+  fireEvent.click(screen.getAllByRole('button', { name: 'Rectangle' })[0])
+  expect(allSceneObjects(fakeCanvas().objects).every((o) => !o.evented && !o.selectable)).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+  expect(allSceneObjects(fakeCanvas().objects).every((o) => o.evented)).toBe(true)
+})
+
+test('drawing inside a transformed group stores group-local coordinates and clamps size', async () => {
+  const initial = snapshotWith([
+    {
+      id: 'g-group',
+      transform: [1, 0, 0, 1, 200, 100],
+      visible: true,
+      locked: false,
+      opacity: 1,
+      shape: { type: 'group', props: { children: [rectObject('g-a', 0, 0)] } },
+    },
+  ])
+  await openGraphicEditor(initial)
+  fireEvent.doubleClick(within(layersPanel()).getByRole('button', { name: 'Group' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Rectangle' })[0])
+  const canvas = fakeCanvas()
+  canvas.scenePoint = { x: 50, y: 60 }
+  act(() => canvas.emit('mouse:down', { e: {} }))
+  // A purely vertical drag: width must clamp to 1, not 0.
+  canvas.scenePoint = { x: 50, y: 140 }
+  act(() => canvas.emit('mouse:up', { e: {} }))
+  // World (50, 60) inside a group translated by (200, 100) is local (-150, -40).
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('-150'),
+  )
+  expect(screen.getByLabelText<HTMLInputElement>('Position Y').value).toBe('-40')
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  expect([...svg.querySelectorAll('rect')].map((r) => r.getAttribute('width'))).toContain('1')
+})
+
+test('duplicate and paste refuse to exceed the object limit', async () => {
+  const objects = Array.from({ length: 1000 }, (_, i) => rectObject('g-' + i, i % 700, Math.floor(i / 700) * 90))
+  await openGraphicEditor(snapshotWith(objects))
+  fireEvent.click(layersPanel().querySelector('.ex-graphic-layer button')!)
+  fireEvent.click([...graphicRoot().querySelectorAll('button')].find((b) => b.textContent === 'Duplicate')!)
+  await waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy())
+  expect(layerCount()).toBe(1000)
+  let marker = ''
+  fireEvent.copy(graphicRoot(), {
+    clipboardData: { setData: (_type: string, value: string) => (marker = value) },
+  })
+  expect(marker).toContain('orchestrator-graphic-objects:')
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: {
+      getData: (type: string) => (type === 'text/plain' ? marker : ''),
+      files: [],
+      types: ['text/plain'],
+    },
+  })
+  expect(layerCount()).toBe(1000)
+}, 30000)
+
+test('a locked ancestor group blocks nudge and canvas dragging of its child', async () => {
+  const initial = snapshotWith([
+    {
+      id: 'g-group',
+      transform: [1, 0, 0, 1, 0, 0],
+      visible: true,
+      locked: true,
+      opacity: 1,
+      shape: { type: 'group', props: { children: [rectObject('g-a', 10, 10)] } },
+    },
+  ])
+  await openGraphicEditor(initial)
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('10')
+  // The locked child is selected in the model but never becomes the Fabric
+  // active object, so it cannot be dragged directly or in a multi-selection.
+  await waitFor(() => expect(fakeCanvas().active).toHaveLength(0))
+  fireEvent.keyDown(graphicRoot(), { key: 'ArrowRight' })
+  expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('10')
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Unlock' }))
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  fireEvent.keyDown(graphicRoot(), { key: 'ArrowRight' })
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('11'))
+})
+
+test('text edits update the draft while typing and flush before Preview', async () => {
+  await openGraphicEditor(snapshot())
+  const textLeaf = sceneLeaf('g-text')
+  act(() => fakeCanvas().emit('text:editing:entered', { target: textLeaf }))
+  textLeaf.text = 'Draft wiring'
+  act(() => fakeCanvas().emit('text:changed', { target: textLeaf }))
+  // Dirty state follows the first change, without waiting for blur.
+  expect(await screen.findByText(/Demo \*/)).toBeTruthy()
+  // A further change that Fabric has not reported yet is flushed by the
+  // pointer press on Preview, before the click switches views.
+  textLeaf.text = 'Final wiring'
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Preview' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  expect(svg.textContent).toContain('Final wiring')
+})
+
+test('a delayed existing-image reply does not write after the selection changes', async () => {
+  let resolveImage: (value: ArrayBuffer) => void = () => {}
+  const initial = snapshotWith(
+    [rectObject('g-rect', 40, 30)],
+    { 'assets/pic.png': { token: 5, size: 10, binding: null } },
+  )
+  await openGraphicEditor(initial, (command) =>
+    command === 'example_image'
+      ? new Promise<ArrayBuffer>((resolve) => (resolveImage = resolve))
+      : undefined,
+  )
+  fireEvent.change(screen.getByLabelText('Add existing image'), {
+    target: { value: 'assets/pic.png' },
+  })
+  // The user moves on before the preview bytes arrive.
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  await act(async () => {
+    resolveImage(new Uint8Array([137, 80, 78, 71]).buffer)
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  await waitFor(() =>
+    expect((URL as unknown as Record<string, ReturnType<typeof vi.fn>>).revokeObjectURL).toHaveBeenCalled(),
+  )
+  expect(within(layersPanel()).queryByRole('button', { name: 'Image' })).toBeNull()
+  expect(layerCount()).toBe(1)
+})
+
+test('object copy pastes only on its marker; external content still pastes as an image', async () => {
+  await openGraphicEditor(snapshot())
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  let marker = ''
+  fireEvent.copy(graphicRoot(), {
+    clipboardData: { setData: (_type: string, value: string) => (marker = value) },
+  })
+  const pasteText = (plain: string) =>
+    fireEvent.paste(graphicRoot(), {
+      clipboardData: {
+        getData: (type: string) => (type === 'text/plain' ? plain : ''),
+        files: [],
+        types: ['text/plain'],
+      },
+    })
+  // Something copied outside the editor replaced the marker: no object paste.
+  pasteText('copied elsewhere')
+  expect(within(layersPanel()).getAllByRole('button', { name: 'Rectangle' })).toHaveLength(1)
+  pasteText(marker)
+  await waitFor(() =>
+    expect(within(layersPanel()).getAllByRole('button', { name: 'Rectangle' })).toHaveLength(2),
+  )
+  // A copied screenshot goes through the editor image import instead.
+  const file = new File(['x'], 'shot.png', { type: 'image/png' })
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: { getData: () => '', files: [file], types: ['Files'] },
+  })
+  await waitFor(() =>
+    expect(within(layersPanel()).getByRole('button', { name: 'Image' })).toBeTruthy(),
+  )
+  expect(within(layersPanel()).getAllByRole('button', { name: 'Rectangle' })).toHaveLength(2)
+})
+
+test('freehand sampling keeps the quadratic control point shape', async () => {
+  await openGraphicEditor(snapshot())
+  fireEvent.click(screen.getByRole('button', { name: 'Freehand' }))
+  act(() =>
+    fakeCanvas().emit('path:created', {
+      path: { path: [['M', 0, 0], ['Q', 50, 100, 100, 0]] },
+    }),
+  )
+  await waitFor(() =>
+    expect(within(layersPanel()).getByRole('button', { name: 'Freehand' })).toBeTruthy(),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+  const svg = await screen.findByRole('img', { name: 'Graphic canvas' })
+  const points = svg.querySelector('polyline')!.getAttribute('points')!.split(' ')
+  expect(points.length).toBeGreaterThan(10)
+  // The curve midpoint (50, 50) proves the control point was sampled, not
+  // dropped in favour of the straight segment between endpoints.
+  expect(points).toContain('50,50')
+})
+
+test('one gesture reported twice makes one history entry; invalid transforms are refused', async () => {
+  await openGraphicEditor(snapshot())
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  const canvas = fakeCanvas()
+  await waitFor(() => expect(canvas.active).toHaveLength(1))
+  // Fabric reports a gesture through both object:modified and mouse:up.
+  act(() => {
+    canvas.emit('object:modified', {})
+    canvas.emit('mouse:up', { e: {} })
+  })
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('-60'),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('40'),
+  )
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+  // A singular transform is refused and leaves no history behind.
+  await waitFor(() => expect(fakeCanvas().active).toHaveLength(1))
+  fakeCanvas().active[0].transformMatrix = [0, 0, 0, 0, 0, 0]
+  act(() => fakeCanvas().emit('object:modified', {}))
+  expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('40')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Undo' }).disabled).toBe(true)
+})
+
+test('pasting a copied group child at the root keeps its world geometry', async () => {
+  const initial = snapshotWith([
+    {
+      id: 'g-group',
+      transform: [1, 0, 0, 1, 200, 100],
+      visible: true,
+      locked: false,
+      opacity: 1,
+      shape: { type: 'group', props: { children: [rectObject('g-a', 10, 20)] } },
+    },
+  ])
+  await openGraphicEditor(initial)
+  fireEvent.click(within(layersPanel()).getByRole('button', { name: 'Rectangle' }))
+  let marker = ''
+  fireEvent.copy(graphicRoot(), {
+    clipboardData: { setData: (_type: string, value: string) => (marker = value) },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Exit group' }))
+  fireEvent.paste(graphicRoot(), {
+    clipboardData: {
+      getData: (type: string) => (type === 'text/plain' ? marker : ''),
+      files: [],
+      types: ['text/plain'],
+    },
+  })
+  // World position was (210, 120); paste offsets by (16, 16) in world space.
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>('Position X').value).toBe('226'),
+  )
+  expect(screen.getByLabelText<HTMLInputElement>('Position Y').value).toBe('136')
 })

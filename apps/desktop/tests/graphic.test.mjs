@@ -4,11 +4,16 @@ import {
   alignGraphics,
   applyMatrix,
   backgroundRect,
+  canAddGraphicObjects,
+  clampGraphicRadius,
   duplicateGraphic,
   graphicAssets,
   graphicEntries,
+  graphicGroupDepth,
   groupGraphics,
   invertMatrix,
+  isValidGraphicMatrix,
+  localBounds,
   makeGraphicObject,
   multiplyMatrix,
   remapGraphicAssets,
@@ -16,6 +21,7 @@ import {
   reorderGraphic,
   translateMatrix,
   ungroupGraphic,
+  wrapGraphicText,
 } from '../src/example/graphic.ts'
 import { duplicate, make, references, renameAsset } from '../src/example/model.ts'
 
@@ -133,4 +139,128 @@ test('background fit centers contain and cover, stretch fills the viewBox', () =
 test('a new graphic canvas is an empty diagram with a fixed logical size', () => {
   const block = make('graphic-canvas')
   assert.deepEqual(block.content.props, { mode: 'diagram', width: 800, height: 600, objects: [] })
+})
+
+test('graphic matrix validity enforces finiteness, range and determinant', () => {
+  assert.equal(isValidGraphicMatrix([1, 0, 0, 1, 0, 0]), true)
+  assert.equal(isValidGraphicMatrix([1_000_000, 0, 0, 1, -1_000_000, 1_000_000]), true)
+  assert.equal(isValidGraphicMatrix([1_000_001, 0, 0, 1, 0, 0]), false)
+  assert.equal(isValidGraphicMatrix([1, 0, 0, 1, 0, -1_000_001]), false)
+  assert.equal(isValidGraphicMatrix([Number.NaN, 0, 0, 1, 0, 0]), false)
+  assert.equal(isValidGraphicMatrix([1, 0, 0, 1, Number.POSITIVE_INFINITY, 0]), false)
+  assert.equal(isValidGraphicMatrix([1, 2, 2, 4, 0, 0]), false)
+  assert.equal(isValidGraphicMatrix([1e-12, 0, 0, 1, 0, 0]), false)
+  assert.equal(isValidGraphicMatrix([1.1e-12, 0, 0, 1, 0, 0]), true)
+  assert.equal(isValidGraphicMatrix([-2, 0, 0, 3, 0, 0]), true)
+})
+
+test('text wrapping breaks English at spaces, CJK per character and long words by force', () => {
+  // At font size 10 an ASCII character is about 5.5 wide and a space 3.
+  assert.deepEqual(wrapGraphicText('hello world hello', 60, 10), ['hello world', 'hello'])
+  assert.deepEqual(wrapGraphicText('hello world', 200, 10), ['hello world'])
+  // At font size 16 each Traditional Chinese character is 16 wide.
+  assert.deepEqual(wrapGraphicText('繁體中文測試換行', 64, 16), ['繁體中文', '測試換行'])
+  assert.deepEqual(wrapGraphicText('中文 hello 中文', 64, 16), ['中文', 'hello', '中文'])
+  // Manual newlines and empty lines are preserved.
+  assert.deepEqual(wrapGraphicText('第一行\n\n第三行', 200, 16), ['第一行', '', '第三行'])
+  assert.deepEqual(wrapGraphicText('', 200, 16), [''])
+  assert.deepEqual(wrapGraphicText('one\ntwo three four', 60, 10), ['one', 'two three', 'four'])
+  // A single word wider than the box is broken character by character.
+  assert.deepEqual(wrapGraphicText('abcdefghij', 33, 10), ['abcdef', 'ghij'])
+  assert.deepEqual(wrapGraphicText('hi abcdefghij', 33, 10), ['hi', 'abcdef', 'ghij'])
+})
+
+test('text local bounds height follows the wrapped line count', () => {
+  const text = makeGraphicObject({
+    type: 'text',
+    props: { text: '繁體中文測試換行', width: 64, font_size: 16, color: '#000000', alignment: 'start', bold: false, italic: false },
+  })
+  assert.deepEqual(localBounds(text), { x: 0, y: 0, width: 64, height: 16 * 1.2 * 2 })
+})
+
+const nestedGroup = (depth) => {
+  let object = rect(0, 0)
+  for (let i = 0; i < depth; i++) object = makeGraphicObject({ type: 'group', props: { children: [object] } })
+  return object
+}
+
+test('group depth is measured and grouping beyond 20 levels is refused', () => {
+  assert.equal(graphicGroupDepth([]), 0)
+  assert.equal(graphicGroupDepth([rect(0, 0)]), 0)
+  assert.equal(graphicGroupDepth([nestedGroup(1)]), 1)
+  assert.equal(graphicGroupDepth([nestedGroup(3), rect(0, 0)]), 3)
+
+  const deep19 = nestedGroup(19)
+  const partner = rect(200, 0)
+  const allowed = canvas([deep19, partner])
+  assert.ok(groupGraphics(allowed, [deep19.id, partner.id]))
+  assert.equal(graphicGroupDepth(allowed.objects), 20)
+
+  const deep20 = nestedGroup(20)
+  const other = rect(200, 0)
+  const refused = canvas([deep20, other])
+  const before = JSON.stringify(refused)
+  assert.equal(groupGraphics(refused, [deep20.id, other.id]), undefined)
+  assert.equal(JSON.stringify(refused), before)
+})
+
+test('ungroup is refused without changes when a folded transform leaves the contract range', () => {
+  const child = rect(0, 0)
+  child.transform = [10_000, 0, 0, 10_000, 0, 0]
+  const group = makeGraphicObject({ type: 'group', props: { children: [child] } }, [10_000, 0, 0, 10_000, 0, 0])
+  const props = canvas([group])
+  const before = JSON.stringify(props)
+  assert.deepEqual(ungroupGraphic(props, group.id), [])
+  assert.equal(JSON.stringify(props), before)
+
+  const tiny = rect(0, 0)
+  const flat = makeGraphicObject({ type: 'group', props: { children: [tiny] } }, [1e-7, 0, 0, 1e-7, 0, 0])
+  const flatProps = canvas([flat])
+  assert.deepEqual(ungroupGraphic(flatProps, flat.id), [])
+  assert.equal(flatProps.objects[0], flat)
+})
+
+test('align moves only unlocked objects toward a target from all selected', () => {
+  const locked = rect(10, 0)
+  locked.locked = true
+  const a = rect(200, 0)
+  const b = rect(300, 0)
+  const props = canvas([locked, a, b])
+  alignGraphics(props, [locked.id, a.id, b.id], 'left')
+  assert.equal(locked.transform[4], 10)
+  assert.equal(a.transform[4], 10)
+  assert.equal(b.transform[4], 10)
+
+  const only = rect(200, 0)
+  const pair = canvas([locked, only])
+  alignGraphics(pair, [locked.id, only.id], 'left')
+  assert.equal(only.transform[4], 200)
+})
+
+test('adding objects respects the recursive 1000 object cap', () => {
+  const almostFull = canvas(Array.from({ length: 998 }, () => rect(0, 0)))
+  assert.equal(canAddGraphicObjects(almostFull, [rect(0, 0), rect(0, 0)]), true)
+  assert.equal(canAddGraphicObjects(almostFull, [rect(0, 0), rect(0, 0), rect(0, 0)]), false)
+  const groupOfTwo = makeGraphicObject({ type: 'group', props: { children: [rect(0, 0)] } })
+  assert.equal(canAddGraphicObjects(almostFull, [groupOfTwo]), true)
+  assert.equal(canAddGraphicObjects(almostFull, [groupOfTwo, rect(0, 0)]), false)
+  assert.equal(canAddGraphicObjects(canvas([]), []), true)
+})
+
+test('rectangle radius is clamped to half the smaller side', () => {
+  assert.equal(clampGraphicRadius(100, 50, 80), 25)
+  assert.equal(clampGraphicRadius(20, 100, 50), 10)
+  assert.equal(clampGraphicRadius(100, 50, 12), 12)
+  assert.equal(clampGraphicRadius(100, 50, -5), 0)
+  assert.equal(clampGraphicRadius(0, 50, 10), 0)
+})
+
+test('duplicating near the transform limit keeps the original transform', () => {
+  const edge = rect(0, 0)
+  edge.transform = [1, 0, 0, 1, 999_999, 0]
+  const copy = duplicateGraphic(edge)
+  assert.notEqual(copy.id, edge.id)
+  assert.deepEqual(copy.transform, edge.transform)
+  const shifted = duplicateGraphic(rect(0, 0))
+  assert.deepEqual([shifted.transform[4], shifted.transform[5]], [16, 16])
 })
