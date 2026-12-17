@@ -85,3 +85,13 @@ The Desktop editor converts between this model and its drawing surface
 without storing a second representation; the reader renders the same model
 read-only. HTML export of Graphic Canvas is not part of the current
 integration and must preserve the same visible geometry when added.
+
+## HTML rendering
+
+Export supports all component types listed above. Row ratios and Grid columns
+apply at wide viewports. Both collapse to one column on narrow screens.
+Graphic Canvas uses a static SVG with the stored logical viewport, ordered
+layers, combined transforms and opacity. The browser lays out text using the
+stored width, font size, emphasis and alignment. Exact text measurements can
+vary between a browser and the editor. Code Blocks remain preformatted text.
+Attachments expose their labels, names and sizes.

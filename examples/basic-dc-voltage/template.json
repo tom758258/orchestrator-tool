@@ -1,0 +1,153 @@
+{
+  "name": "Basic DC Voltage Measurement",
+  "tool_instances": [
+    {
+      "id": "supply",
+      "tool": "powers",
+      "setup": {}
+    },
+    {
+      "id": "meter",
+      "tool": "meters",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "set-voltage",
+        "target": "supply",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 2.5,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "enable-output",
+        "target": "supply",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "measure-dc",
+        "target": "meter",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "disable-output",
+        "target": "supply",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "publish-voltage",
+        "name": "Voltage (V)",
+        "page": "DC Voltage",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure-dc",
+          "pointer": "/value"
+        }
+      }
+    ]
+  },
+  "output_views": {
+    "charts": [
+      {
+        "id": "dc-reading",
+        "page": "DC Voltage",
+        "title": "DC Voltage",
+        "outputs": [
+          "Voltage (V)"
+        ],
+        "type": "line",
+        "scatter_x_output": null,
+        "scatter": {
+          "display": "markers",
+          "marker_size": 4.0,
+          "line_width": 2.0
+        },
+        "line": {
+          "series": {}
+        },
+        "marker_styles": {},
+        "series_colors": {},
+        "show_legend": true,
+        "legend_position": "top",
+        "image_background": "light",
+        "show_all_raw_data": false,
+        "zoom": {
+          "enabled": false,
+          "show_slider": true
+        },
+        "x_axis": {
+          "title": "",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "y_axis": {
+          "title": "",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "combo": {
+          "series": {},
+          "right_axis": {
+            "title": "",
+            "min": null,
+            "max": null,
+            "interval": null,
+            "show_labels": true,
+            "show_ticks": true,
+            "show_major_grid": false
+          }
+        },
+        "histogram": {
+          "mode": "auto",
+          "value": null,
+          "show_normal_curve": false,
+          "mean": null,
+          "std_dev": null
+        },
+        "box_plot": {
+          "show_outliers": true
+        }
+      }
+    ]
+  }
+}

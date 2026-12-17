@@ -75,7 +75,20 @@ fn check_jpeg(bytes: &[u8]) -> Result<()> {
     Err(invalid("Incomplete JPEG"))
 }
 
-fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
+pub(super) fn preview_png(image: DynamicImage) -> Result<Vec<u8>> {
+    let mut out = Cursor::new(Vec::new());
+    let image = if image.width() > 2048 || image.height() > 2048 {
+        image.thumbnail(2048, 2048)
+    } else {
+        image
+    };
+    image
+        .write_to(&mut out, ImageFormat::Png)
+        .map_err(invalid)?;
+    Ok(out.into_inner())
+}
+
+pub(super) fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     let format = image::guess_format(bytes).map_err(invalid)?;
     if ImageFormat::from_path(key).ok() != Some(format)
         || !matches!(
@@ -372,16 +385,7 @@ impl Editor {
         check_key(key)?;
         let source = self.source(token)?;
         let image = decode(&source.read(MAX_IMAGE)?, key)?;
-        let mut out = Cursor::new(Vec::new());
-        let image = if image.width() > 2048 || image.height() > 2048 {
-            image.thumbnail(2048, 2048)
-        } else {
-            image
-        };
-        image
-            .write_to(&mut out, ImageFormat::Png)
-            .map_err(invalid)?;
-        Ok(out.into_inner())
+        preview_png(image)
     }
     pub fn save_file(&self, token: u64, destination: &Path) -> Result<()> {
         let source = self.source(token)?;

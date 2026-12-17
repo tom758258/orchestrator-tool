@@ -122,14 +122,14 @@ fn identifier(value: &str, location: &str) -> Result<()> {
     )
 }
 
+pub(super) fn is_color(value: &str) -> bool {
+    matches!(value.len(), 7 | 9)
+        && value.starts_with('#')
+        && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)
+}
+
 fn color(value: &str, location: &str) -> Result<()> {
-    check(
-        matches!(value.len(), 7 | 9)
-            && value.starts_with('#')
-            && value.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit),
-        location,
-        "expected #RRGGBB or #RRGGBBAA",
-    )
+    check(is_color(value), location, "expected #RRGGBB or #RRGGBBAA")
 }
 
 fn number(value: f64, min: f64, max: f64, location: &str) -> Result<()> {
@@ -624,6 +624,19 @@ fn validate_common(value: &Common, location: &str) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn is_http_link(link: &str) -> bool {
+    link.strip_prefix("https://")
+        .or_else(|| link.strip_prefix("http://"))
+        .is_some_and(|target| {
+            !target.is_empty()
+                && !target.starts_with(['/', '?', '#'])
+                && url::Url::parse(link).is_ok()
+                && !target
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+        })
+}
+
 fn rich_text(value: &RichText, location: &str) -> Result<()> {
     for block in &value.blocks {
         let paragraphs = match block {
@@ -637,18 +650,8 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
                     optional_color(style.color.as_deref(), location)?;
                     optional_color(style.highlight.as_deref(), location)?;
                     if let Some(link) = &style.link {
-                        let target = link
-                            .strip_prefix("https://")
-                            .or_else(|| link.strip_prefix("http://"));
                         check(
-                            target.is_some_and(|target| {
-                                !target.is_empty()
-                                    && !target.starts_with(['/', '?', '#'])
-                                    && url::Url::parse(link).is_ok()
-                                    && !target
-                                        .chars()
-                                        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
-                            }),
+                            is_http_link(link),
                             location,
                             "only explicit HTTP(S) links are allowed",
                         )?;
@@ -660,19 +663,10 @@ fn rich_text(value: &RichText, location: &str) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, Template, Report)> {
-    let files = package::files(root)?;
-    let manifest = package::read_manifest(&root.join("manifest.json"))?;
-    let document = package::read_document(&root.join("document.json"))?;
-    let wire = resources::read_template_wire(root)?;
+pub(super) fn validate_manifest(manifest: &Manifest) -> Result<()> {
     check(
         manifest.version == 1,
         "manifest.json/version",
-        "unsupported version",
-    )?;
-    check(
-        document.version == 1,
-        "document.json/version",
         "unsupported version",
     )?;
     identifier(&manifest.id, "manifest.json/id")?;
@@ -698,6 +692,20 @@ pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, T
         modified >= created,
         "manifest.json/modified_at",
         "modification precedes creation",
+    )?;
+    Ok(())
+}
+
+pub(super) fn validate(root: &Path, mode: Mode) -> Result<(Manifest, Document, Template, Report)> {
+    let files = package::files(root)?;
+    let manifest = package::read_manifest(&root.join("manifest.json"))?;
+    let document = package::read_document(&root.join("document.json"))?;
+    let wire = resources::read_template_wire(root)?;
+    validate_manifest(&manifest)?;
+    check(
+        document.version == 1,
+        "document.json/version",
+        "unsupported version",
     )?;
     let expected = required_tools(&wire);
     let actual: BTreeSet<_> = manifest.required_tools.iter().cloned().collect();

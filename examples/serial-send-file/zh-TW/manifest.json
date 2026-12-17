@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "serial-send-file",
+  "title": "Serial 傳送檔案",
+  "description": "在 Serial 模擬中傳送封裝資源內的四個已知位元組。",
+  "category": "通訊",
+  "tags": [
+    "序列通訊",
+    "傳送檔案",
+    "模擬"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-17T00:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

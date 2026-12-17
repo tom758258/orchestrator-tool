@@ -445,11 +445,49 @@ pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<()> {
     let scratch = destination
         .parent()
         .ok_or_else(|| path_error(destination, "missing workspace parent"))?;
+    snapshot_archive(safe_io::open_regular(source)?, destination, scratch)
+}
+
+pub(super) fn snapshot_archive(input: impl Read, destination: &Path, scratch: &Path) -> Result<()> {
     let mut archive = tempfile::tempfile_in(scratch)?;
-    let input = safe_io::open_regular(source)?;
     copy_bounded(input, &mut archive, MAX_ARCHIVE, "archive")?;
     archive.seek(SeekFrom::Start(0))?;
     extract(&mut archive, destination)
+}
+
+/// Reads only the manifest payload. The full loader still validates the package.
+pub(super) fn archive_manifest(mut file: File) -> Result<(super::Manifest, u64)> {
+    if file.metadata()?.len() > MAX_ARCHIVE {
+        return Err(zip_error("archive exceeds size limit"));
+    }
+    let entries = preflight(&mut file)?;
+    let (index, expected) = entries
+        .iter()
+        .enumerate()
+        .find(|(_, entry)| entry.name == "manifest.json" && !entry.directory)
+        .ok_or_else(|| zip_error("missing manifest.json"))?;
+    if expected.method == CompressionMethod::DEFLATE {
+        check_deflate_stream(&mut file, expected)?;
+    }
+    file.seek(SeekFrom::Start(0))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(zip_error)?;
+    let mut entry = archive.by_index(index).map_err(zip_error)?;
+    if entry.name_raw() != b"manifest.json"
+        || entry.size() != expected.size
+        || entry.crc32() != expected.crc
+        || entry.compressed_size() != expected.compressed_size
+        || entry.compression() != compression(expected.method)
+    {
+        return Err(zip_error("ZIP parser manifest mismatch"));
+    }
+    let mut bytes = Vec::new();
+    let size = copy_bounded(&mut entry, &mut bytes, MAX_MANIFEST, "manifest.json")?;
+    if size != expected.size {
+        return Err(zip_error("actual manifest size mismatch"));
+    }
+    let manifest = decode_example_json(&bytes, "manifest.json", false)?;
+    super::validate::validate_manifest(&manifest)?;
+    Ok((manifest, size))
 }
 
 fn zip_error(error: impl std::fmt::Display) -> Diagnostic {

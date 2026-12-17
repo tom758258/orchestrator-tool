@@ -50,6 +50,14 @@ vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { ty
 
 const { state, draft, backgroundDraft, metadata, deferred, tab, runButton, snapshot, runCalls, progressChannel, mount, selectLive, finish, previousRun, savedDraft } = createAppRunFixture()
 
+async function chooseExampleFile() {
+  for (const name of ['Load Example', 'Open Example File…']) {
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    await act(async () => fireEvent.click(button))
+  }
+}
+
 test.each(['Simulation', 'Live'] as const)('Error Queue stays disabled for every instance through %s workflow cleanup', async mode => {
   state.currentDraft.tool_instances = [
     { id: 'powers-1', tool: 'powers', setup: {} },
@@ -398,7 +406,7 @@ test.each([false, true])('overlapping chart PNG exports keep application actions
   if (withExample) {
     vi.mocked(open).mockResolvedValue('demo.example')
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(false))
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Load Example' })))
+    await chooseExampleFile()
     await screen.findByRole('button', { name: 'Edit Example' })
   }
   fireEvent.click(runButton('Simulation'))
@@ -1171,7 +1179,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
   await action('Create Example')
   expect(screen.getByText(/Training \*/)).toBeTruthy()
   vi.mocked(open).mockResolvedValue('invalid.example')
-  await action('Load Example')
+  await chooseExampleFile()
   expect(screen.getByText(/Invalid Example/)).toBeTruthy()
   expect(screen.getByText(/Training \*/)).toBeTruthy()
   await action('Save Example')
@@ -1357,9 +1365,9 @@ test('Example file selection excludes concurrent Apply and exports the confirmed
   }
   const load = deferred<string | null>()
   vi.mocked(open).mockReturnValueOnce(load.promise)
-  await app.clickAction('Load Example')
+  await chooseExampleFile()
   await whileChoosing('during-load')
-  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  vi.mocked(confirm).mockResolvedValueOnce(false)
   await act(async () => load.resolve('other.example'))
   expect(app.current).toBe(saved)
   expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
@@ -1526,7 +1534,7 @@ test('committed Example replies recover without replaying writes, including a te
   expect(screen.queryByText('Template *')).toBeNull()
   lost = 'open'
   vi.mocked(open).mockResolvedValue('other.example')
-  await app.clickAction('Load Example')
+  await chooseExampleFile()
   expect(screen.getByText('Example Recovered Example')).toBeTruthy()
   expect(screen.queryByText(/Committed reply lost/)).toBeNull()
   expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'save', 'extract', 'open'])
@@ -1646,7 +1654,7 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   const click = async (name: string) => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
-  await click('Load Example')
+  await chooseExampleFile()
   await screen.findByRole('button', { name: 'Edit Example' })
   await click('Edit Example')
   const queries = () => vi.mocked(invoke).mock.calls.map(([name]) => name)
@@ -1755,7 +1763,7 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
-  await click('Load Example')
+  await chooseExampleFile()
   await screen.findByRole('button', { name: 'Edit Example' })
   tab('Output')
   const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
@@ -1833,7 +1841,7 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   const previousVersion = { session, revision }
   await locate('chart-a')
   cancel()
-  await click('Load Example')
+  await chooseExampleFile()
   await waitFor(() => expect(session).toBe(previousVersion.session + 1))
   tab('Output')
   expect(screen.queryByRole('dialog', { name: 'Chart Settings' })).toBeNull()
@@ -1905,7 +1913,7 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   fireEvent.change(chart('Moved Chart').getByLabelText('Reassign source'), { target: { value: 'MovedAgain' } })
   await click('Save Example')
   expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[3]).toMatchObject({ id: repaired[3].id, page: 'MovedAgain', outputs: ['NewCurrent'] })
-  await click('Load Example')
+  await chooseExampleFile()
   tab('Output')
   expect(chart('Moved Chart').getByRole('checkbox', { name: 'NewCurrent' })).toBeTruthy()
   expect(within(screen.getByText('Teaching chart A').closest('section')!).getByText('Edited A')).toBeTruthy()
@@ -1965,7 +1973,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
-  await action('Load Example')
+  await chooseExampleFile()
   await screen.findByRole('button', { name: 'Edit Example' })
   tab('Workflow')
   fireEvent.click(runButton('Simulation'))
@@ -2086,7 +2094,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1' }))
   await action('Save Example')
   expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[0]).toMatchObject({ id: 'chart-a', source: { background_id: 'background-2', x_axis: 'index' } })
-  await action('Load Example')
+  await chooseExampleFile()
   tab('Output')
   expect((definition().getByLabelText('Source') as HTMLSelectElement).value).toBe('background-2')
   expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
@@ -2102,4 +2110,65 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   tab('Output')
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { field: 'ch1_frequency_2' } }))
   await chart().findByRole('region', { name: 'Data summary' })
+})
+
+test('Example Library restores local sources and loads the selected path as a standalone Template', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const folder = '/examples'
+  const entryPath = folder + '/nested/serial.example'
+  const manifest = { id: 'shared', title: 'Serial exercise', description: 'Bundled command',
+    category: 'Communication', difficulty: 'beginner', language: 'en', tags: ['transfer'], required_tools: ['serial'] }
+  const source = { kind: 'file', path: entryPath }
+  let installed: unknown
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [{ ...manifest, title: 'Built-in exercise' }]
+    if (command === 'example_library_folder') return folder
+    if (command === 'example_library_scan') return { entries: [
+      { path: entryPath, manifest },
+      { path: folder + '/other.example', manifest: { ...manifest, title: 'Another exercise', tags: [], description: '' } },
+    ], warnings: [], warning_count: 0, cancelled: false, limited: false }
+    if (command === 'example_library_template') return { id: manifest.id, needs_destination: true }
+    if (command === 'example_change') {
+      installed = args
+      return { version: { session: 1, revision: 1 }, draft: null, saved: true, warnings: [],
+        template: JSON.stringify({ ...state.currentDraft, name: 'Standalone serial exercise' }) }
+    }
+    if (command === 'example_window') return false
+    return original(command, args)
+  })
+  const click = async (name: string | RegExp) => {
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    await act(async () => fireEvent.click(button))
+  }
+  const key = 'orchestrator.example-library.folders'
+  localStorage.removeItem(key)
+  try {
+    await mount()
+    await click('Load Example')
+    expect(await screen.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
+    vi.mocked(open).mockResolvedValueOnce(folder)
+    await click('Add Folder…')
+    await screen.findByRole('button', { name: /Serial exercise/ })
+    await click('Rename Library')
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Training' } })
+    await click('Apply')
+    await click('Close')
+    await click('Load Example')
+    await click('Training')
+    await screen.findByRole('button', { name: /Serial exercise/ })
+    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
+    expect(screen.queryByRole('button', { name: /Another exercise/ })).toBeNull()
+    await click(/Serial exercise/)
+    vi.mocked(save).mockResolvedValueOnce('permanent.json')
+    await click('Load as Template')
+    expect(installed).toMatchObject({
+      version: { session: 0, revision: 0 },
+      change: { action: 'load-template', source, destination: 'permanent.json' },
+    })
+    expect(runCalls()).toHaveLength(0)
+    expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
+  } finally {
+    localStorage.removeItem(key)
+  }
 })

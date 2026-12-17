@@ -1,6 +1,6 @@
 //! Only the main window commits a revision. The editor owns its pending
 //! transaction and the viewer can read only applied files.
-use super::{ActiveRun, WorkflowControl};
+use super::{ActiveRun, WorkflowControl, example_library::Source};
 use orchestrator_tool::example::{
     Example, Mode, Workspace,
     editing::{Clipboard, Draft, Editor, FileRef},
@@ -98,6 +98,7 @@ struct Session {
     version: Version,
     reading_id: Option<String>,
     editor: Option<Editor>,
+    replacement_template: Option<String>,
     clipboard: Option<(String, Clipboard)>,
     saved: bool,
     pending_execution_references: Option<ExecutionReferences>,
@@ -176,6 +177,7 @@ impl Session {
                     .map(|c| c.template().to_json_string())
                     .transpose()
                     .map_err(err)?
+                    .or_else(|| self.replacement_template.clone())
             } else {
                 None
             },
@@ -248,6 +250,23 @@ pub(super) enum Change {
     Open {
         path: PathBuf,
     },
+    #[serde(rename = "open-library")]
+    OpenLibrary {
+        source: Source,
+    },
+    #[serde(rename = "load-template")]
+    LoadTemplate {
+        source: Source,
+        destination: Option<PathBuf>,
+    },
+    #[serde(rename = "export-html")]
+    ExportHtml {
+        path: PathBuf,
+        overwrite: bool,
+        template: String,
+        approved: Vec<String>,
+        identities: Vec<Identity>,
+    },
     Create {
         id: String,
         title: String,
@@ -319,6 +338,9 @@ impl Session {
         }
         let action = match &change {
             Change::Open { .. } => "open",
+            Change::OpenLibrary { .. } => "open-library",
+            Change::LoadTemplate { .. } => "load-template",
+            Change::ExportHtml { .. } => "export-html",
             Change::Create { .. } => "create",
             Change::Apply { .. } => "apply",
             Change::Save { .. } => "save",
@@ -335,6 +357,8 @@ impl Session {
         let saved = matches!(
             change,
             Change::Open { .. }
+                | Change::OpenLibrary { .. }
+                | Change::LoadTemplate { .. }
                 | Change::Save { .. }
                 | Change::Clear
                 | Change::ReplaceTemplate { .. }
@@ -342,6 +366,8 @@ impl Session {
         let replace = matches!(
             change,
             Change::Open { .. }
+                | Change::OpenLibrary { .. }
+                | Change::LoadTemplate { .. }
                 | Change::Create { .. }
                 | Change::Clear
                 | Change::ReplaceTemplate { .. }
@@ -352,6 +378,47 @@ impl Session {
                     Editor::new(Example::open(&path, Mode::Normal).map_err(err)?).map_err(err)?,
                 );
                 runs.clear_current();
+            }
+            Change::OpenLibrary { source } => {
+                self.editor = Some(Editor::new(source.open()?).map_err(err)?);
+                runs.clear_current();
+            }
+            Change::LoadTemplate {
+                source,
+                destination,
+            } => {
+                let standalone = source
+                    .open()?
+                    .standalone_template(destination.as_deref())
+                    .map_err(err)?;
+                self.editor = None;
+                self.clipboard = None;
+                self.replacement_template = Some(standalone);
+                runs.clear_current();
+            }
+            Change::ExportHtml {
+                path,
+                overwrite,
+                template,
+                approved,
+                identities,
+            } => {
+                if !overwrite && path.try_exists().map_err(err)? {
+                    return Err("destination-exists".into());
+                }
+                let editor = self.editor()?;
+                editor
+                    .revise_with_identities(
+                        &template,
+                        editor.draft().map_err(err)?,
+                        &approved,
+                        &identities,
+                    )
+                    .map_err(err)?
+                    .current()
+                    .export_html(&path, overwrite)
+                    .map_err(err)?;
+                return self.record_change(request, action, v);
             }
             Change::Create {
                 id,
@@ -418,6 +485,9 @@ impl Session {
                 self.clipboard = None;
             }
         }
+        if action != "load-template" {
+            self.replacement_template = None;
+        }
         self.saved = saved;
         self.pending_execution_references = None;
         self.reference_sequence = 0;
@@ -434,22 +504,27 @@ impl Session {
 #[tauri::command]
 pub(super) async fn example_change(
     app: AppHandle,
-    runs: State<'_, super::StoredRuns>,
-    state: State<'_, Sessions>,
-    run: State<'_, ActiveRun>,
     version: Version,
     change: Change,
     request: String,
 ) -> Result<Snapshot, String> {
-    let apply = matches!(change, Change::Apply { .. });
-    let mut session = state.0.lock().map_err(err)?;
-    let next = session.change_recorded(version, change, &run, &runs, &request)?;
-    // Main-window publication without an editor has no draft history to keep.
-    if apply && app.get_webview_window(EDITOR).is_none() {
-        session.editor_closed();
-    }
-    Ok(next)
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Sessions>();
+        let run = app.state::<ActiveRun>();
+        let runs = app.state::<super::StoredRuns>();
+        let apply = matches!(change, Change::Apply { .. });
+        let mut session = state.0.lock().map_err(err)?;
+        let next = session.change_recorded(version, change, &run, &runs, &request)?;
+        // Main-window publication without an editor has no draft history to keep.
+        if apply && app.get_webview_window(EDITOR).is_none() {
+            session.editor_closed();
+        }
+        Ok(next)
+    })
+    .await
+    .map_err(err)?
 }
+
 #[tauri::command]
 pub(super) async fn example_dependencies(
     state: State<'_, Sessions>,
@@ -1032,6 +1107,12 @@ mod tests {
                 "run_workflow_live",
                 "get_tool_status",
                 "example_change",
+                "example_built_ins",
+                "example_library_scan",
+                "example_library_cancel",
+                "example_library_folder",
+                "example_library_open_folder",
+                "example_library_template",
                 "example_references",
                 "save_workflow_template",
             ] {
@@ -1282,6 +1363,53 @@ mod tests {
         assert!(next.draft.is_none());
         assert_ne!(next.version.session, v.session);
         assert!(runs.get(1).is_err());
+    }
+
+    #[test]
+    fn library_template_load_preserves_the_session_until_resources_are_published() {
+        let mut session = Session::default();
+        let run = ActiveRun::default();
+        let runs = super::super::StoredRuns::default();
+        let source = || Source::BuiltIn {
+            id: "serial-send-file".into(),
+            language: "en".into(),
+        };
+        let opened = session
+            .change(
+                session.version,
+                Change::OpenLibrary { source: source() },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        let directory = super::super::unique_test_dir("example-library");
+        let path = directory.join("template.json");
+        let load = || Change::LoadTemplate {
+            source: source(),
+            destination: Some(path.clone()),
+        };
+        run.register().unwrap();
+        assert!(session.change(opened.version, load(), &run, &runs).is_err());
+        assert!(!path.exists());
+        run.clear();
+        std::fs::write(&path, b"existing").unwrap();
+        assert!(session.change(opened.version, load(), &run, &runs).is_err());
+        assert_eq!(session.version, opened.version);
+        assert_eq!(std::fs::read(&path).unwrap(), b"existing");
+        std::fs::remove_file(&path).unwrap();
+
+        let workspace = session.editor().unwrap().current().lease().path();
+        let installed = session.change(opened.version, load(), &run, &runs).unwrap();
+        assert!(installed.draft.is_none());
+        assert!(session.snapshot(false).unwrap().template.is_none());
+        assert!(!workspace.exists());
+        let text = installed.template.unwrap();
+        assert_eq!(
+            session.snapshot(true).unwrap().template.as_deref(),
+            Some(text.as_str())
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim_end(), text);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

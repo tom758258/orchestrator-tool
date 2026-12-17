@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "step-set-voltage",
+      "kind": "step",
+      "target": "set-voltage"
+    },
+    {
+      "id": "step-enable-output",
+      "kind": "step",
+      "target": "enable-output"
+    },
+    {
+      "id": "step-measure-dc",
+      "kind": "step",
+      "target": "measure-dc"
+    },
+    {
+      "id": "step-disable-output",
+      "kind": "step",
+      "target": "disable-output"
+    },
+    {
+      "id": "step-publish-voltage",
+      "kind": "step",
+      "target": "publish-voltage"
+    },
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    }
+  ],
+  "components": [
+    {
+      "id": "setup",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Set up the simulated instruments",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "purpose",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Select Simulation and configure the Powers and Meters executables. The drawing illustrates voltage measurement across a supply. The two simulated Tools have independent state."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "connection-diagram",
+      "content": {
+        "type": "graphic-canvas",
+        "props": {
+          "mode": "diagram",
+          "width": 520,
+          "height": 172,
+          "objects": [
+            {
+              "id": "supply",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                12,
+                29
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "rectangle",
+                "props": {
+                  "width": 156,
+                  "height": 112,
+                  "radius": 8,
+                  "paint": {
+                    "fill": "#EAF4FB",
+                    "stroke": {
+                      "color": "#163047",
+                      "width": 2
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "meter",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                352,
+                29
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "rectangle",
+                "props": {
+                  "width": 156,
+                  "height": 112,
+                  "radius": 8,
+                  "paint": {
+                    "fill": "#EAF4FB",
+                    "stroke": {
+                      "color": "#163047",
+                      "width": 2
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "supply-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                20,
+                70
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "Powers SIM",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "meter-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                360,
+                70
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "Meters SIM",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "high",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "line",
+                "props": {
+                  "start": {
+                    "x": 168,
+                    "y": 56
+                  },
+                  "end": {
+                    "x": 352,
+                    "y": 56
+                  },
+                  "stroke": {
+                    "color": "#BC3737",
+                    "width": 3
+                  }
+                }
+              }
+            },
+            {
+              "id": "low",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "line",
+                "props": {
+                  "start": {
+                    "x": 168,
+                    "y": 114
+                  },
+                  "end": {
+                    "x": 352,
+                    "y": 114
+                  },
+                  "stroke": {
+                    "color": "#223F5D",
+                    "width": 3
+                  }
+                }
+              }
+            },
+            {
+              "id": "high-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                190,
+                27
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "+ / HI",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "low-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                190,
+                120
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "− / LO",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-safety",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Keep this walkthrough in Simulation. The diagram and example setpoints are illustrative. Follow the actual equipment manuals and lab procedures for physical connections."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "supply-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Powers changes channel 1 setpoints and output state in its simulation."
+        }
+      }
+    },
+    {
+      "id": "meter-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Meters uses DC voltage, automatic range and a single software-triggered reading."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and check the result",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "note": "Set the supply, enable output, measure, turn output off, and publish the reading."
+        }
+      }
+    },
+    {
+      "id": "meter-step",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-measure-dc",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "The output takes its value from this step."
+        }
+      }
+    },
+    {
+      "id": "voltage-chart",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "dc-reading",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "After Run, open DC Voltage in the Output and Chart views.",
+          "expected_text": "Expect one numeric meter reading. Its simulated value comes from Meters and may differ from the 2.5 V Powers setpoint. Verify that the output-off step succeeded."
+        }
+      }
+    }
+  ]
+}

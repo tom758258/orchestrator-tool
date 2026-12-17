@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "basic-dc-voltage",
+  "title": "Basic DC Voltage Measurement",
+  "description": "Program a simulated supply and read a DC voltage using a simulated meter.",
+  "category": "Measurement",
+  "tags": [
+    "DC voltage",
+    "Simulation"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-17T00:00:00Z",
+  "required_tools": [
+    "meters",
+    "powers"
+  ]
+}

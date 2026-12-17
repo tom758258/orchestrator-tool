@@ -1,0 +1,46 @@
+{
+  "name": "Serial Send File",
+  "tool_instances": [
+    {
+      "id": "serial",
+      "tool": "serial",
+      "setup": {
+        "transport": "serial",
+        "baud": 115200
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "send-command",
+        "target": "serial",
+        "action": "send-file",
+        "arguments": {
+          "path": "resources/command.bin"
+        }
+      },
+      {
+        "type": "output",
+        "id": "publish-count",
+        "name": "Sent bytes",
+        "page": "Serial TX",
+        "value": {
+          "source": "step-output",
+          "step_id": "send-command",
+          "pointer": "/bytes_written"
+        }
+      }
+    ]
+  }
+}

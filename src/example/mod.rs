@@ -1,6 +1,8 @@
 //! Example packages, validation and owned resource snapshots.
 
 pub mod editing;
+mod html;
+pub mod library;
 mod package;
 mod resources;
 mod safe_io;
@@ -298,6 +300,27 @@ impl Example {
         Self::from_workspace(workspace, mode)
     }
 
+    /// Open embedded package bytes through the same validator as a file.
+    pub fn open_archive(bytes: &[u8], mode: Mode) -> Result<Self> {
+        let workspace = Workspace::new()?;
+        let path = workspace.path();
+        package::snapshot_archive(bytes, &path, path.parent().expect("workspace parent"))?;
+        Self::from_workspace(workspace, mode)
+    }
+
+    pub fn export_html(&self, destination: &Path, overwrite: bool) -> Result<()> {
+        self.require_valid()?;
+        html::export(self, destination, overwrite)
+    }
+
+    pub fn has_execution_resources(&self) -> Result<bool> {
+        self.require_valid()?;
+        let root = self.workspace.path();
+        let wire = resources::read_template_wire(&root)?;
+        let (_, used) = resources::resolve(&root, &wire)?;
+        Ok(!used.is_empty())
+    }
+
     fn from_workspace(workspace: Workspace, mode: Mode) -> Result<Self> {
         let (manifest, document, template, report) = validate::validate(&workspace.path(), mode)?;
         Ok(Self {
@@ -340,9 +363,28 @@ impl Example {
         package::publish_directory(&self.workspace.path(), destination)
     }
 
+    /// Load only the Template. A caller must choose a permanent destination
+    /// before installing a Template that refers to packaged execution files.
+    pub fn standalone_template(&self, destination: Option<&Path>) -> Result<String> {
+        self.require_valid()?;
+        if let Some(destination) = destination {
+            return resources::extract_template(&self.workspace.path(), destination);
+        }
+        if self.has_execution_resources()? {
+            return Err(Diagnostic::error(
+                "destination-required",
+                "template.json",
+                "choose a permanent location for the Template and its execution resources",
+            ));
+        }
+        self.template
+            .to_json_string()
+            .map_err(|e| Diagnostic::error("template", "template.json", e))
+    }
+
     pub fn extract_template(&self, destination: &Path) -> Result<()> {
         self.require_valid()?;
-        resources::extract_template(&self.workspace.path(), destination)
+        resources::extract_template(&self.workspace.path(), destination).map(drop)
     }
 }
 

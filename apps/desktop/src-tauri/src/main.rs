@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop_config;
+mod example_library;
 mod examples;
 mod powers_commands;
 mod stored_run;
@@ -994,6 +995,12 @@ fn main() {
     }
 
     let dispatch: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        example_library::example_built_ins,
+        example_library::example_library_scan,
+        example_library::example_library_cancel,
+        example_library::example_library_folder,
+        example_library::example_library_open_folder,
+        example_library::example_library_template,
         examples::example_snapshot,
         examples::example_change,
         examples::example_dependencies,
@@ -1085,6 +1092,7 @@ fn main() {
             Ok(())
         })
         .manage(examples::Sessions::default())
+        .manage(example_library::LibraryScan::default())
         .invoke_handler(move |invoke| {
             if !examples::allowed(
                 invoke.message.webview_ref().label(),

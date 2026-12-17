@@ -1001,7 +1001,9 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let permanent = dir.path().join("輸出 with space");
     fs::create_dir(&permanent).unwrap();
     let exported = permanent.join("standalone.json");
-    loaded.extract_template(&exported).unwrap();
+    assert!(loaded.standalone_template(None).is_err());
+    let installed = loaded.standalone_template(Some(&exported)).unwrap();
+    assert_eq!(fs::read_to_string(&exported).unwrap().trim_end(), installed);
     let before = fs::read(&exported).unwrap();
     let entries = fs::read_dir(&permanent).unwrap().count();
     assert!(loaded.extract_template(&exported).is_err());
@@ -2004,4 +2006,128 @@ fn editor_retains_tombstones_and_cross_document_files() {
     let path = dir.path().join("copy.bin");
     dest.save_file(copy[&source.token].token, &path).unwrap();
     assert_eq!(fs::read(path).unwrap(), b"original");
+}
+
+#[test]
+fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let path = source.join("document.json");
+    let mut document = read(&path);
+    document["components"][0]["content"]["props"]["text"] = json!("Guide <tag> & \"quotes\"");
+    let mut hidden = component(
+        "hidden-heading",
+        "heading",
+        json!({"level":2,"text":"Hidden example text","alignment":"left"}),
+    );
+    hidden["common"] = json!({"visible":false});
+    document["components"].as_array_mut().unwrap().push(hidden);
+    write(&path, &document);
+
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let archive = dir.path().join("complete.example");
+    let core = dir.path().join("core.html");
+    let cli = dir.path().join("cli.html");
+    example.pack(&archive, false).unwrap();
+    example.export_html(&core, false).unwrap();
+    let output = fs::read_to_string(&core).unwrap();
+    for expected in [
+        "href=\"#component-heading\"",
+        "Guide &lt;tag&gt; &amp; &quot;quotes&quot;",
+        "id=\"component-rich\"",
+        "<sup>",
+        "<thead>",
+        "class=\"warning\"",
+        "text only",
+        "data:image/png;base64,",
+        "alpha.bin",
+        "grid-template-columns",
+        "minmax(0,0.5fr) minmax(0,1fr)",
+        "repeat(2,",
+        "<section class=\"panel\">",
+        "<hr",
+        "height:12px",
+        "Step reference",
+        "Workflow overview",
+        "Tool reference",
+        "Chart reference",
+        "Expected result",
+        "3.3 V",
+        "viewBox=\"0 0 400 300\"",
+        "matrix(1 0.25 0.1 1 20 30)",
+        "<ellipse",
+        "<polyline",
+        "<foreignObject",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
+    assert!(!output.contains("Hidden example text"));
+    assert!(!output.contains("Guide <tag>"));
+    assert!(!output.contains("data:application/"));
+    assert!(!output.contains("orchestrator-example-workspaces"));
+    assert!(example.export_html(&core, false).is_err());
+    assert_eq!(fs::read_to_string(&core).unwrap(), output);
+    let run = |source: &Path, args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(source)
+            .arg(&cli)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(run(&archive, &[]).status.success());
+    assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+    assert_eq!(run(&source, &[]).status.code(), Some(1));
+    assert!(run(&source, &["--overwrite"]).status.success());
+    assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+}
+
+#[test]
+fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let nested = dir.path().join("nested");
+    fs::create_dir(&nested).unwrap();
+    let first = dir.path().join("first.example");
+    let second = nested.join("second.EXAMPLE");
+    example.pack(&first, false).unwrap();
+    example.pack(&second, false).unwrap();
+    fs::write(dir.path().join("broken.example"), "not a package").unwrap();
+    // Valid ZIP directory and manifest with an invalid document. Listing the
+    // metadata must succeed without implying that the package can be opened.
+    let partial = nested.join("metadata-only.example");
+    {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(&partial).unwrap());
+        for name in ["manifest.json", "template.json", "document.json"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            if name == "document.json" {
+                zip.write_all(b"").unwrap();
+            } else {
+                zip.write_all(&fs::read(source.join(name)).unwrap())
+                    .unwrap();
+            }
+        }
+        zip.finish().unwrap();
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.path(), nested.join("loop")).unwrap();
+    let scan = example::library::scan(dir.path(), || false);
+    assert_eq!(scan.warning_count, 1, "{:?}", scan.warnings);
+    assert_eq!(scan.entries.len(), 3);
+    assert!(
+        scan.entries
+            .iter()
+            .all(|item| item.manifest.id == example.manifest.id)
+    );
+    for path in [first, second, partial.clone()] {
+        assert!(scan.entries.iter().any(|entry| entry.path == path));
+    }
+    assert!(!example::validate(&partial, Mode::Normal).valid());
+    let cancelled = example::library::scan(dir.path(), || true);
+    assert!(cancelled.cancelled);
+    assert!(cancelled.entries.is_empty());
 }
