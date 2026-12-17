@@ -2112,21 +2112,28 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await chart().findByRole('region', { name: 'Data summary' })
 })
 
-test('Example Library restores local sources and loads the selected path as a standalone Template', async () => {
+test('Example Library searches overlapping sources and loads the selected standalone Template', async () => {
   const original = vi.mocked(invoke).getMockImplementation()!
   const folder = '/examples'
-  const entryPath = folder + '/nested/serial.example'
+  const nested = folder + '/nested'
+  const entryPath = nested + '/serial.example'
   const manifest = { id: 'shared', title: 'Serial exercise', description: 'Bundled command',
     category: 'Communication', difficulty: 'beginner', language: 'en', tags: ['transfer'], required_tools: ['serial'] }
   const source = { kind: 'file', path: entryPath }
   let installed: unknown
   vi.mocked(invoke).mockImplementation(async (command, args) => {
-    if (command === 'example_built_ins') return [{ ...manifest, title: 'Built-in exercise' }]
-    if (command === 'example_library_folder') return folder
-    if (command === 'example_library_scan') return { entries: [
-      { path: entryPath, manifest },
-      { path: folder + '/other.example', manifest: { ...manifest, title: 'Another exercise', tags: [], description: '' } },
-    ], warnings: [], warning_count: 0, cancelled: false, limited: false }
+    if (command === 'example_built_ins') return [{
+      ...manifest, title: 'Built-in exercise', tags: ['transfer'], required_tools: ['meters'],
+    }]
+    if (command === 'example_library_folder') return (args as { path: string }).path
+    if (command === 'example_library_scan') {
+      const entries = [{ path: entryPath, manifest }]
+      const isParent = (args as { path: string }).path === folder
+      if (isParent) entries.push({
+        path: folder + '/other.example', manifest: { ...manifest, title: 'Another exercise', tags: [], description: '' },
+      })
+      return { entries, warnings: [], warning_count: 0, skipped_links: isParent ? 2 : 0, cancelled: false, limited: false }
+    }
     if (command === 'example_library_template') return { id: manifest.id, needs_destination: true }
     if (command === 'example_change') {
       installed = args
@@ -2159,7 +2166,18 @@ test('Example Library restores local sources and loads the selected path as a st
     await screen.findByRole('button', { name: /Serial exercise/ })
     fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
     expect(screen.queryByRole('button', { name: /Another exercise/ })).toBeNull()
-    await click(/Serial exercise/)
+    vi.mocked(open).mockResolvedValueOnce(nested)
+    await click('Add Folder…')
+    await click('All Sources')
+    expect(await screen.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
+    expect(await screen.findByText('Skipped links or junctions: 2')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /Serial exercise/ })).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('Tool'), { target: { value: 'serial' } })
+    expect(screen.queryByRole('button', { name: /Built-in exercise/ })).toBeNull()
+    const fromNested = screen.getAllByRole('button', { name: /Serial exercise/ })
+      .find(button => within(button).queryByText('nested'))
+    expect(fromNested).toBeTruthy()
+    fireEvent.click(fromNested!)
     vi.mocked(save).mockResolvedValueOnce('permanent.json')
     await click('Load as Template')
     expect(installed).toMatchObject({
@@ -2168,6 +2186,62 @@ test('Example Library restores local sources and loads the selected path as a st
     })
     expect(runCalls()).toHaveLength(0)
     expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+test('Example Library cancels an aggregate scan and ignores a superseded folder result', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const response = deferred<unknown>()
+  const stale = deferred<unknown>()
+  const manifest = { id: 'late', title: 'Late exercise', description: '', category: '', difficulty: 'beginner',
+    language: 'en', tags: [], required_tools: [] }
+  const folders = [{ name: 'First folder', path: '/first' }, { name: 'Second folder', path: '/second' }]
+  const requests: string[] = []
+  const scanned: string[] = []
+  const cancelled: string[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [{ ...manifest, title: 'Built-in exercise' }]
+    if (command === 'example_library_scan') {
+      const { path, request } = args as { path: string; request: string }
+      scanned.push(path)
+      requests.push(request)
+      return scanned.length === 1 ? response.promise : stale.promise
+    }
+    if (command === 'example_library_cancel') {
+      cancelled.push((args as { request: string }).request)
+      return
+    }
+    return original(command, args)
+  })
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+  const key = 'orchestrator.example-library.folders'
+  localStorage.setItem(key, JSON.stringify(folders))
+  try {
+    await mount()
+    click('Load Example')
+    await screen.findByRole('button', { name: 'All Sources' })
+    click('All Sources')
+    await waitFor(() => expect(scanned).toEqual(['/first']))
+    click('Cancel Scan')
+    expect(cancelled).toEqual([requests[0]])
+    const result = { entries: [{ path: '/first/late.example', manifest }], warnings: [],
+      warning_count: 0, skipped_links: 0, cancelled: false, limited: false }
+    // Even when the native reply wins the race with cancellation, a second
+    // folder must not start and the completed entries remain available.
+    await act(async () => response.resolve(result))
+    expect(await screen.findByText('Scan cancelled. Partial results are shown.')).toBeTruthy()
+    expect(scanned).toEqual(['/first'])
+    expect(screen.getByRole('button', { name: /Late exercise/ })).toBeTruthy()
+
+    click('First folder')
+    await waitFor(() => expect(scanned).toEqual(['/first', '/first']))
+    click('Built-in')
+    await screen.findByRole('button', { name: /Built-in exercise/ })
+    await act(async () => stale.resolve(result))
+    expect(cancelled).toEqual(requests)
+    expect(screen.queryByRole('button', { name: /Late exercise/ })).toBeNull()
   } finally {
     localStorage.removeItem(key)
   }

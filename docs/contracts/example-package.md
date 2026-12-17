@@ -97,12 +97,15 @@ pack, inspect, unpack or extract a standalone Template.
 ## Library and built-in editions
 
 The Desktop Library recursively reads the root manifest of each `.example`
-archive in the selected source. Listing an entry does not open its document,
-extract its files or attest to full validation. Entry selection uses the
-selected source and actual file path, so matching manifest IDs do not redirect
-a load. Desktop keeps folder names and paths as local preferences. Rescans
-have bounded depth, entries, archive count and metadata size, and can be
-cancelled. The scan does not follow symbolic links or reparse points.
+archive in the selected source. All Sources includes built-in entries and
+all saved folders, scanned one at a time. Listing an entry does not open its
+document, extract its files or attest to full validation. Entry selection uses
+its source and actual file path, so matching manifest IDs or overlapping sources
+do not redirect a load. Desktop keeps folder names and paths as local
+preferences. Each folder scan has bounded depth, entries, archive count and
+metadata size. Cancellation can take effect between packages. Symbolic links
+and reparse points cannot be used as sources, and the scan counts those it
+skips within a source.
 
 [Official Example sources](../../examples/README.md) contain separate
 `en` and `zh-TW` manifests and documents sharing the same Template and

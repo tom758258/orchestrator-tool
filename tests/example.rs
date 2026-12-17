@@ -2113,9 +2113,17 @@ fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
         }
         zip.finish().unwrap();
     }
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(dir.path(), nested.join("loop")).unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        let link = nested.join("loop");
+        std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+        for source in [link.clone(), link.join("nested")] {
+            let error = example::library::source_path(&source).unwrap_err();
+            assert!(error.to_string().contains("symbolic link"), "{error}");
+        }
+    }
     let scan = example::library::scan(dir.path(), || false);
+    assert_eq!(scan.skipped_links, usize::from(cfg!(target_os = "linux")));
     assert_eq!(scan.warning_count, 1, "{:?}", scan.warnings);
     assert_eq!(scan.entries.len(), 3);
     assert!(
@@ -2123,11 +2131,20 @@ fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
             .iter()
             .all(|item| item.manifest.id == example.manifest.id)
     );
-    for path in [first, second, partial.clone()] {
-        assert!(scan.entries.iter().any(|entry| entry.path == path));
+    for path in [&first, &second, &partial] {
+        assert!(scan.entries.iter().any(|entry| &entry.path == path));
     }
     assert!(!example::validate(&partial, Mode::Normal).valid());
-    let cancelled = example::library::scan(dir.path(), || true);
+    let cancel_source = dir.path().join("cancel-source");
+    fs::create_dir(&cancel_source).unwrap();
+    fs::copy(first, cancel_source.join("first.example")).unwrap();
+    fs::copy(second, cancel_source.join("second.example")).unwrap();
+    let checks = std::cell::Cell::new(0);
+    let cancelled = example::library::scan(&cancel_source, || {
+        let count = checks.get();
+        checks.set(count + 1);
+        count > 0
+    });
     assert!(cancelled.cancelled);
-    assert!(cancelled.entries.is_empty());
+    assert_eq!(cancelled.entries.len(), 1);
 }

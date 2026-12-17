@@ -25,6 +25,7 @@ pub struct Scan {
     pub entries: Vec<Entry>,
     pub warnings: Vec<String>,
     pub warning_count: usize,
+    pub skipped_links: usize,
     pub limited: bool,
     pub cancelled: bool,
 }
@@ -94,14 +95,25 @@ impl<F: Fn() -> bool> Scanner<F> {
                 return;
             }
             self.visited += 1;
-            let result = item.and_then(|entry| Ok((entry.file_name(), entry.file_type()?)));
-            let (name, kind) = match result {
+            let result = item.and_then(|entry| {
+                let kind = entry.file_type()?;
+                #[cfg(windows)]
+                let linked = safe_io::is_reparse_point(&entry.metadata()?);
+                #[cfg(not(windows))]
+                let linked = kind.is_symlink();
+                Ok((entry.file_name(), kind, linked))
+            });
+            let (name, kind, linked) = match result {
                 Ok(value) => value,
                 Err(error) => {
                     self.result.warn(error);
                     continue;
                 }
             };
+            if linked {
+                self.result.skipped_links += 1;
+                continue;
+            }
             if kind.is_dir() {
                 if depth >= MAX_DEPTH {
                     self.result.limited = true;

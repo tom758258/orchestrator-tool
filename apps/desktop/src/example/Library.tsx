@@ -11,14 +11,16 @@ export type ExampleSource =
 
 type Folder = { path: string; name: string }
 type LibraryManifest = Manifest & { required_tools: string[] }
-type Entry = { key: string; source: ExampleSource; manifest: LibraryManifest }
-type Scan = {
-  entries: { path: string; manifest: LibraryManifest }[]
+type Entry = { key: string; source: ExampleSource; manifest: LibraryManifest; folder?: string }
+type ScanSummary = {
   warnings: string[]
   warning_count: number
+  skipped_links: number
   limited: boolean
   cancelled: boolean
 }
+type Scan = ScanSummary & { entries: { path: string; manifest: LibraryManifest }[] }
+type ScanTask = { request: string | null; cancelled: boolean }
 
 const folderKey = 'orchestrator.example-library.folders'
 const sourceName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
@@ -51,17 +53,17 @@ function filterLibrary(entries: readonly Entry[], search: string, tool: string, 
 type Props = { close: () => void; openFile: () => void; useSource: (source: ExampleSource, templateOnly: boolean) => void }
 export function Library({ close, openFile, useSource }: Props) {
   const t = useText()
-  const { locale } = useI18n()
+  const { locale, t: translate } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
-  const pending = useRef<string | null>(null)
+  const pending = useRef<ScanTask | null>(null)
   const [folders, setFolders] = useState(storedFolders)
-  const [source, setSource] = useState('')
+  const [source, setSource] = useState<string | null>('')
   const [edition, setEdition] = useState<string>(locale)
   const [entries, setEntries] = useState<Entry[]>([])
   const [selected, setSelected] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [scanning, setScanning] = useState(false)
-  const [scan, setScan] = useState<Scan | null>(null)
+  const [scan, setScan] = useState<ScanSummary | null>(null)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [tool, setTool] = useState('')
@@ -69,6 +71,8 @@ export function Library({ close, openFile, useSource }: Props) {
   const [level, setLevel] = useState('')
   const [rename, setRename] = useState<string | null>(null)
   const folder = folders.find(item => item.path === source)
+  const allSources = source === null
+  const scannedFolders = allSources ? folders : null
 
   useEffect(() => {
     const element = dialog.current!
@@ -77,42 +81,72 @@ export function Library({ close, openFile, useSource }: Props) {
   }, [])
 
   useEffect(() => {
-    let ignore = false
+    const task: ScanTask = { request: null, cancelled: false }
+    pending.current = task
     setEntries([])
     setScan(null)
     setError('')
     setScanning(true)
-    const request = source ? crypto.randomUUID() : null
-    pending.current = request
+    const foundEntries: Entry[] = []
+    const summary: ScanSummary = { warnings: [], warning_count: 0, skipped_links: 0, limited: false, cancelled: false }
+    const warn = (count: number, warnings: string[], name?: string) => {
+      summary.warning_count += count
+      summary.warnings.push(...warnings.slice(0, Math.max(0, 50 - summary.warnings.length))
+        .map(warning => name ? `${name}: ${warning}` : warning))
+    }
     const load = async () => {
-      try {
-        if (request) {
-          const found = await invoke<Scan>('example_library_scan', { path: source, request })
-          if (ignore) return
-          setScan(found)
-          setEntries(found.entries.map(({ path, manifest }) => ({ key: path, source: { kind: 'file', path }, manifest })))
-        } else {
+      if (!source) {
+        try {
           const found = await invoke<LibraryManifest[]>('example_built_ins')
-          if (ignore) return
-          setEntries(found.filter(m => m.language === edition).map(manifest => ({
-            key: manifest.id, source: { kind: 'built-in', id: manifest.id, language: manifest.language }, manifest,
+          if (pending.current !== task) return
+          foundEntries.push(...found.filter(m => m.language === edition).map((manifest): Entry => ({
+            key: JSON.stringify(['built-in', manifest.id, manifest.language]),
+            source: { kind: 'built-in', id: manifest.id, language: manifest.language }, manifest,
           })))
-        }
-      } catch (problem) {
-        if (!ignore) setError(String(problem))
-      } finally {
-        if (!ignore) {
-          pending.current = null
-          setScanning(false)
+        } catch (problem) {
+          if (pending.current !== task) return
+          if (allSources) warn(1, [String(problem)])
+          else setError(String(problem))
         }
       }
+      // Use the existing single-folder scanner in sequence so the backend has
+      // one active cancellable scan and each folder keeps its own limits.
+      for (const { path, name } of scannedFolders ?? (source ? [{ path: source, name: sourceName(source) }] : [])) {
+        if (pending.current !== task || task.cancelled) break
+        task.request = crypto.randomUUID()
+        try {
+          const found = await invoke<Scan>('example_library_scan', { path, request: task.request })
+          if (pending.current !== task) return
+          warn(found.warning_count, found.warnings, scannedFolders ? name : undefined)
+          summary.limited ||= found.limited
+          summary.skipped_links += found.skipped_links
+          task.cancelled ||= found.cancelled
+          for (const entry of found.entries) {
+            foundEntries.push({
+              key: JSON.stringify(['file', path, entry.path]), folder: name,
+              source: { kind: 'file', path: entry.path }, manifest: entry.manifest,
+            })
+          }
+        } catch (problem) {
+          if (pending.current !== task) return
+          if (allSources) warn(1, [String(problem)], name)
+          else setError(String(problem))
+        }
+      }
+      if (pending.current !== task) return
+      summary.cancelled = task.cancelled
+      pending.current = null
+      setScan(summary)
+      setEntries(foundEntries)
+      setScanning(false)
     }
     void load()
     return () => {
-      ignore = true
-      if (request && pending.current === request) void cancelScan(request).catch(() => {})
+      if (pending.current !== task) return
+      pending.current = null
+      if (task.request && !task.cancelled) void cancelScan(task.request).catch(() => {})
     }
-  }, [source, edition, refresh])
+  }, [source, edition, refresh, allSources, scannedFolders])
 
   function saveFolders(next: Folder[]) {
     setFolders(next)
@@ -123,7 +157,7 @@ export function Library({ close, openFile, useSource }: Props) {
     }
   }
 
-  function selectSource(path: string) {
+  function selectSource(path: string | null) {
     setSource(path)
     setSelected('')
     setTool('')
@@ -145,6 +179,13 @@ export function Library({ close, openFile, useSource }: Props) {
     void task.catch(problem => setError(String(problem)))
   }
 
+  function stopScan() {
+    const task = pending.current
+    if (!task || task.cancelled) return
+    task.cancelled = true
+    if (task.request) report(cancelScan(task.request))
+  }
+
   const displayed = filterLibrary(entries, query, tool, category, level)
   const selectedEntry = displayed.find(entry => entry.key === selected)
   const filters = [
@@ -163,7 +204,8 @@ export function Library({ close, openFile, useSource }: Props) {
       <div className="ex-library-body">
         <aside>
           <h3>{t('librarySources')}</h3>
-          <button aria-pressed={!source} onClick={() => selectSource('')}>{t('libraryBuiltIn')}</button>
+          <button aria-pressed={allSources} onClick={() => selectSource(null)}>{t('libraryAllSources')}</button>
+          <button aria-pressed={source === ''} onClick={() => selectSource('')}>{t('libraryBuiltIn')}</button>
           {folders.map(item => <button key={item.path} aria-pressed={source === item.path} title={item.path}
             onClick={() => selectSource(item.path)}>{item.name}</button>)}
           <button onClick={() => report(addFolder())}>{t('libraryAddFolder')}</button>
@@ -190,7 +232,7 @@ export function Library({ close, openFile, useSource }: Props) {
               <option value="en">English</option><option value="zh-TW">繁體中文</option>
             </select></label>}
             <button disabled={scanning} onClick={() => setRefresh(value => value + 1)}>{t('libraryRefresh')}</button>
-            {scanning && source && <button onClick={() => { if (pending.current) report(cancelScan(pending.current)) }}>{t('libraryCancelScan')}</button>}
+            {scanning && (source || scannedFolders?.length) ? <button onClick={stopScan}>{t('libraryCancelScan')}</button> : null}
           </div>
           <div className="ex-library-bar">
             {filters.map(filter => <label key={filter.label}>{t(filter.label)} <select value={filter.value}
@@ -202,6 +244,7 @@ export function Library({ close, openFile, useSource }: Props) {
           {scanning && <p role="status">{t('libraryScanning')}</p>}
           {scan?.cancelled && <p role="status">{t('libraryScanCancelled')}</p>}
           {scan?.limited && <p role="status">{t('libraryLimited')}</p>}
+          {!!scan?.skipped_links && <p role="status">{translate('example.librarySkippedLinks', { count: scan.skipped_links })}</p>}
           {!!scan?.warning_count && <details><summary>{t('warnings')} ({scan.warning_count})</summary>
             <ul>{scan.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
           </details>}
@@ -213,10 +256,12 @@ export function Library({ close, openFile, useSource }: Props) {
               <strong>{entry.manifest.title}</strong>
               <span>{[...entry.manifest.required_tools, entry.manifest.category, t(entry.manifest.difficulty)].filter(Boolean).join(' · ')}</span>
               {entry.manifest.description && <span>{entry.manifest.description}</span>}
+              {allSources && <small>{entry.folder ?? t('libraryBuiltIn')}</small>}
               {entry.source.kind === 'file' && <small>{entry.source.path}</small>}
             </button>)}
           </div>
-          <p className="ex-library-note">{t(source ? 'libraryMetadataOnly' : 'libraryReadOnly')}</p>
+          {(source || allSources) && <p className="ex-library-note">{t('libraryMetadataOnly')}</p>}
+          {!source && <p className="ex-library-note">{t('libraryReadOnly')}</p>}
         </section>
       </div>
       <footer className="ex-library-bar">
