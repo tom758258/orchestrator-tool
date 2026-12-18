@@ -8,7 +8,9 @@ Use the existing pinned Python Help requirements, then from the repository root:
 
 ```powershell
 python -m pip install -r scripts/requirements-help.txt
-# Preview only: generate into .tmp_tests/generated_help (desktop/ and cli/).
+# Preview only: generate into .tmp_tests/generated_help (desktop/ and cli/),
+# replaced only after a successful generation. A user-specified --output-dir
+# keeps its other files; only same-named Help files are overwritten.
 # Use --output-dir PATH for another location; a relative PATH is resolved
 # from the current working directory.
 python scripts/generate_help.py

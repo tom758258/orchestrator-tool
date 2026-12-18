@@ -330,6 +330,23 @@ def check():
     print("CLI and Desktop offline Help bundles are synchronized.")
 
 
+def publish_preview(output_dir):
+    """Generate into staging first, then publish, so a failed run keeps the
+    previous output. Only the default preview directory is generator-owned
+    and replaced wholesale (renamed chapters leave no stale pages); a
+    user-specified directory keeps its other files."""
+    with TemporaryDirectory(prefix="orchestrator-help-") as tmp:
+        staging = Path(tmp)
+        generate(staging / "desktop", staging / "cli")
+        owned = output_dir.resolve() == PREVIEW.resolve()
+        for name in ("desktop", "cli"):
+            if owned:
+                shutil.rmtree(output_dir / name, ignore_errors=True)
+                shutil.copytree(staging / name, output_dir / name)
+            else:
+                shutil.copytree(staging / name, output_dir / name, dirs_exist_ok=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
@@ -350,11 +367,7 @@ def main(argv=None):
         elif args.write:
             generate(DESKTOP, CLI)
         else:
-            # Start from a clean slate so renamed chapters cannot leave
-            # stale pages behind in the preview output.
-            for name in ("desktop", "cli"):
-                shutil.rmtree(args.output_dir / name, ignore_errors=True)
-            generate(args.output_dir / "desktop", args.output_dir / "cli")
+            publish_preview(args.output_dir)
     except (ValueError, OSError) as error:
         parser.exit(1, "Error: " + str(error) + "\n")
 

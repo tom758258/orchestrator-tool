@@ -117,6 +117,41 @@ class CommandLineTests(unittest.TestCase):
             generate_help.main(["--output-dir", str(spaced)])
             self.assertEqual(self.count_files(spaced), 44)
 
+    def test_output_dir_preserves_existing_files(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            base = Path(tmp)
+            note = base / "desktop" / "src" / "important.txt"
+            note.parent.mkdir(parents=True)
+            note.write_text("keep", encoding="utf-8")
+            keep = base / "cli" / "keep.txt"
+            keep.parent.mkdir(parents=True)
+            keep.write_text("keep", encoding="utf-8")
+            generate_help.main(["--output-dir", str(base)])
+            self.assertEqual(note.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(keep.read_text(encoding="utf-8"), "keep")
+            self.assertEqual(len(list((base / "desktop").glob("*.html"))), 40)
+
+    def test_failed_preview_keeps_previous_output(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            preview = Path(tmp) / ".tmp_tests/generated_help"
+            with mock.patch.object(generate_help, "PREVIEW", preview):
+                generate_help.main([])
+                before = {
+                    path.relative_to(preview): path.read_bytes()
+                    for path in preview.rglob("*") if path.is_file()
+                }
+                with mock.patch.object(
+                    generate_help, "generate", side_effect=ValueError("boom")
+                ):
+                    with self.assertRaises(SystemExit) as caught:
+                        generate_help.main([])
+                self.assertEqual(caught.exception.code, 1)
+                after = {
+                    path.relative_to(preview): path.read_bytes()
+                    for path in preview.rglob("*") if path.is_file()
+                }
+            self.assertEqual(after, before)
+
     def test_write_updates_tracked_locations(self):
         with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
             base = Path(tmp)
