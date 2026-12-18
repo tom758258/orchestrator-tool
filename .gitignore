@@ -42,3 +42,6 @@ data/
 
 # Local / private project notes
 Local/
+
+# Help generator preview output
+.tmp_tests/
