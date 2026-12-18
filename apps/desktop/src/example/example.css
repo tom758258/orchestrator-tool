@@ -488,3 +488,20 @@
 .ex-graphic-layers { display: grid; gap: 2px; max-height: 220px; overflow: auto; }
 .ex-graphic-layer { display: flex; gap: 4px; align-items: center; }
 .ex-graphic-layer.active { outline: 1px solid var(--accent, #2563eb); }
+
+.ex-library { width: min(960px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
+.ex-library-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-block: .6rem; }
+.ex-library-bar h2 { margin: 0 auto 0 0; }
+.ex-library-body { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr); gap: 1rem; }
+.ex-library-body aside { display: flex; flex-direction: column; gap: .4rem; align-items: stretch; min-width: 0; }
+.ex-library-body h3 { margin-block: .5rem; }
+.ex-library-body button, .ex-library-body label { overflow-wrap: anywhere; }
+.ex-library-results { display: grid; gap: .35rem; max-height: 42vh; overflow: auto; }
+.ex-library-results button { display: grid; text-align: start; gap: .2rem; padding: .55rem; }
+.ex-library button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: -3px; }
+.ex-library-note { font-size: .9em; }
+.ex-library footer { justify-content: flex-end; }
+@media (max-width: 560px) {
+  .ex-library-body { grid-template-columns: minmax(0, 1fr); }
+  .ex-library-body aside { flex-direction: row; flex-wrap: wrap; align-items: center; }
+}

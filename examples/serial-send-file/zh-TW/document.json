@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "step-send-command",
+      "kind": "step",
+      "target": "send-command"
+    },
+    {
+      "id": "step-publish-count",
+      "kind": "step",
+      "target": "publish-count"
+    },
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    }
+  ],
+  "components": [
+    {
+      "id": "payload",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "查看內含檔案",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "purpose",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "選擇 Simulation（模擬），並設定 Serial 執行檔。範例內含四個位元組。你可以另存附件以檢查其內容。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "command-file",
+      "content": {
+        "type": "file-attachment",
+        "props": {
+          "file": "resources/command.bin",
+          "label": "command.bin"
+        }
+      }
+    },
+    {
+      "id": "known-bytes",
+      "content": {
+        "type": "code-block",
+        "props": {
+          "language": "hex",
+          "text": "41 42 0D 0A"
+        }
+      }
+    },
+    {
+      "id": "serial-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Template 使用前景序列傳輸。請在模擬模式執行。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "傳送與驗證",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "send-step",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send-command",
+          "fields": [
+            "name",
+            "target",
+            "arguments"
+          ],
+          "note": "即使原始編輯檔案已不存在，傳送檔案仍會讀取封裝內的位元組。"
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "note": "在 Serial TX 輸出中確認傳送四個位元組。使用載入為 Template 並指定永久位置，即可在關閉範例後繼續執行。"
+        }
+      }
+    }
+  ]
+}

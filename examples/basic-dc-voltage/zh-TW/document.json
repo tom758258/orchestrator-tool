@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "step-set-voltage",
+      "kind": "step",
+      "target": "set-voltage"
+    },
+    {
+      "id": "step-enable-output",
+      "kind": "step",
+      "target": "enable-output"
+    },
+    {
+      "id": "step-measure-dc",
+      "kind": "step",
+      "target": "measure-dc"
+    },
+    {
+      "id": "step-disable-output",
+      "kind": "step",
+      "target": "disable-output"
+    },
+    {
+      "id": "step-publish-voltage",
+      "kind": "step",
+      "target": "publish-voltage"
+    },
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    }
+  ],
+  "components": [
+    {
+      "id": "setup",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "設定模擬儀器",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "purpose",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "選擇 Simulation（模擬），並設定 Powers 與 Meters 執行檔。下圖表示跨接電源兩端量測電壓。兩項模擬工具各有獨立狀態。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "connection-diagram",
+      "content": {
+        "type": "graphic-canvas",
+        "props": {
+          "mode": "diagram",
+          "width": 520,
+          "height": 172,
+          "objects": [
+            {
+              "id": "supply",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                12,
+                29
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "rectangle",
+                "props": {
+                  "width": 156,
+                  "height": 112,
+                  "radius": 8,
+                  "paint": {
+                    "fill": "#EAF4FB",
+                    "stroke": {
+                      "color": "#163047",
+                      "width": 2
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "meter",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                352,
+                29
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "rectangle",
+                "props": {
+                  "width": 156,
+                  "height": 112,
+                  "radius": 8,
+                  "paint": {
+                    "fill": "#EAF4FB",
+                    "stroke": {
+                      "color": "#163047",
+                      "width": 2
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "supply-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                20,
+                70
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "模擬電源",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "meter-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                360,
+                70
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "模擬電表",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "high",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "line",
+                "props": {
+                  "start": {
+                    "x": 168,
+                    "y": 56
+                  },
+                  "end": {
+                    "x": 352,
+                    "y": 56
+                  },
+                  "stroke": {
+                    "color": "#BC3737",
+                    "width": 3
+                  }
+                }
+              }
+            },
+            {
+              "id": "low",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                0,
+                0
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "line",
+                "props": {
+                  "start": {
+                    "x": 168,
+                    "y": 114
+                  },
+                  "end": {
+                    "x": 352,
+                    "y": 114
+                  },
+                  "stroke": {
+                    "color": "#223F5D",
+                    "width": 3
+                  }
+                }
+              }
+            },
+            {
+              "id": "high-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                190,
+                27
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "+ / HI",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            },
+            {
+              "id": "low-label",
+              "transform": [
+                1,
+                0,
+                0,
+                1,
+                190,
+                120
+              ],
+              "visible": true,
+              "locked": false,
+              "opacity": 1,
+              "shape": {
+                "type": "text",
+                "props": {
+                  "text": "− / LO",
+                  "width": 140,
+                  "font_size": 21,
+                  "color": "#163047",
+                  "alignment": "center",
+                  "bold": true,
+                  "italic": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-safety",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅供模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "請在模擬模式完成此教學。接線圖與設定值僅作示意。實體接線請依設備手冊及實驗室程序處理。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "supply-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Powers 在模擬中變更通道 1 的設定值與輸出狀態。"
+        }
+      }
+    },
+    {
+      "id": "meter-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Meters 使用直流電壓、自動量程和軟體觸發單次讀值。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查結果",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "note": "設定電源、開啟輸出、量測、關閉輸出，再將讀值寫入結果。"
+        }
+      }
+    },
+    {
+      "id": "meter-step",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-measure-dc",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "輸出取用此步驟的讀值。"
+        }
+      }
+    },
+    {
+      "id": "voltage-chart",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "dc-reading",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "執行後，在輸出與圖表檢視中開啟 DC Voltage。",
+          "expected_text": "預期有一筆電表數值。模擬值由 Meters 提供，可能與 Powers 的 2.5 V 設定值不同。請確認關閉輸出步驟成功。"
+        }
+      }
+    }
+  ]
+}

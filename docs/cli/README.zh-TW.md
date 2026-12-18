@@ -32,6 +32,7 @@
 | `example unpack <SOURCE> <DESTINATION>` | 驗證並解包至新資料夾 |
 | `example inspect <SOURCE>` | 顯示 Manifest 與 Normal 驗證診斷 |
 | `example extract-template <SOURCE> <DESTINATION>` | 寫入新的獨立 Template 及其永久資源 |
+| `example export-html <SOURCE> <DESTINATION> [--overwrite]` | 匯出單一離線 HTML 文件 |
 
 成功時退出碼為 0（Normal 允許警告），驗證或 I/O 失敗時為 1，無效參數則使用 Clap 的指令用法錯誤退出碼。
 CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool EXE 可用、Simulation 成功或實體硬體通訊成功。

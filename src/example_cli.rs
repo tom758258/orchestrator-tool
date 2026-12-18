@@ -55,6 +55,14 @@ enum ExampleCommand {
         source: PathBuf,
         destination: PathBuf,
     },
+    /// Export a self-contained, offline HTML document.
+    ExportHtml {
+        source: PathBuf,
+        destination: PathBuf,
+        /// Explicitly replace an existing HTML file.
+        #[arg(long)]
+        overwrite: bool,
+    },
 }
 
 fn mode(strict: bool) -> Mode {
@@ -165,6 +173,14 @@ impl ExampleArgs {
             } => Example::open(&source, Mode::Normal).and_then(|example| {
                 print_diagnostics(&example.report);
                 example.extract_template(&destination)
+            }),
+            ExampleCommand::ExportHtml {
+                source,
+                destination,
+                overwrite,
+            } => Example::open(&source, Mode::Normal).and_then(|example| {
+                print_diagnostics(&example.report);
+                example.export_html(&destination, overwrite)
             }),
         };
         match result {

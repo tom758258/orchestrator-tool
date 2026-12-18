@@ -70,7 +70,7 @@ export function createAppRunFixture() {
       const params = args as Record<string, unknown>
       switch (command) {
         case 'create_workflow_draft': return JSON.stringify(state.currentDraft)
-        case 'get_tool_status': return []
+        case 'example_built_ins': case 'get_tool_status': return []
         case 'get_background_output': return { workers: [{ id: 'background-1', state: 'off', stream_state: 'ended', live_monitor: true, error: null }],
           datasets: [{ id: 'capture-1', background_id: 'background-1', worker_run_id: 'worker', status: 'completed', quality: 'no_loss_detected', row_count: 300001, min: 1, max: 1, avg: 1, csv_path: null, error: null }],
           rows: [], monitor: [] }

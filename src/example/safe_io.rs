@@ -12,14 +12,17 @@ fn unsafe_path(path: &Path, message: &str) -> Diagnostic {
     Diagnostic::error("unsafe-path", path.display().to_string(), message)
 }
 
+#[cfg(windows)]
+pub(super) fn is_reparse_point(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    metadata.file_attributes() & 0x400 != 0
+}
+
 fn regular(file: &File, path: &Path) -> Result<()> {
     let metadata = file.metadata()?;
     #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if metadata.file_attributes() & 0x400 != 0 {
-            return Err(unsafe_path(path, "reparse point"));
-        }
+    if is_reparse_point(&metadata) {
+        return Err(unsafe_path(path, "reparse point"));
     }
     if !metadata.is_file() {
         return Err(unsafe_path(path, "not a regular file"));
@@ -59,7 +62,7 @@ fn windows_directory(path: &Path) -> Result<File> {
 
 #[cfg(windows)]
 fn windows_directory_with_access(path: &Path, access: u32) -> Result<File> {
-    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    use std::os::windows::fs::OpenOptionsExt;
 
     // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
     // FILE_SHARE_READ | FILE_SHARE_WRITE, deliberately not DELETE.
@@ -71,8 +74,14 @@ fn windows_directory_with_access(path: &Path, access: u32) -> Result<File> {
         .custom_flags(0x02200000)
         .open(path)?;
     let metadata = file.metadata()?;
-    if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
-        return Err(unsafe_path(path, "not a non-reparse directory"));
+    if is_reparse_point(&metadata) {
+        return Err(unsafe_path(
+            path,
+            "directory path cannot contain a symbolic link or junction (reparse point)",
+        ));
+    }
+    if !metadata.is_dir() {
+        return Err(unsafe_path(path, "not a directory"));
     }
     Ok(file)
 }
@@ -127,7 +136,8 @@ impl Directory {
         let original = std::path::absolute(path)?;
         #[cfg(target_os = "linux")]
         {
-            use rustix::fs::{Mode, open, openat};
+            use rustix::fs::{AtFlags, FileType, Mode, open, openat, statat};
+            use rustix::io::Errno;
 
             let mut handle =
                 File::from(open("/", directory_flags(), Mode::empty()).map_err(io::Error::from)?);
@@ -140,10 +150,20 @@ impl Directory {
                         return Err(unsafe_path(path, "unexpected path prefix"));
                     }
                 };
-                handle = File::from(
-                    openat(&handle, name, directory_flags(), Mode::empty())
-                        .map_err(io::Error::from)?,
-                );
+                handle = match openat(&handle, name, directory_flags(), Mode::empty()) {
+                    Ok(next) => File::from(next),
+                    Err(Errno::NOTDIR | Errno::LOOP)
+                        if statat(&handle, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(
+                            |entry| FileType::from_raw_mode(entry.st_mode) == FileType::Symlink,
+                        ) =>
+                    {
+                        return Err(unsafe_path(
+                            path,
+                            "directory path cannot contain a symbolic link",
+                        ));
+                    }
+                    Err(error) => return Err(io::Error::from(error).into()),
+                };
             }
             let anchored = descriptor_path(&handle);
             if !anchored.is_dir() {

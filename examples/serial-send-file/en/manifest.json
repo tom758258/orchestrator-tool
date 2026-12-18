@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "serial-send-file",
+  "title": "Serial Send File",
+  "description": "Send four known bytes from a bundled resource in Serial Simulation.",
+  "category": "Communications",
+  "tags": [
+    "Serial",
+    "Send File",
+    "Simulation"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-17T00:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

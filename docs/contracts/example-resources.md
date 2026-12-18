@@ -132,3 +132,15 @@ point. Failed staging removes the new resource folder; existing JSON and
 resources are not replaced. The successful JSON does not depend on a temporary
 workspace. Standalone JSON is local to the destination computer; only the
 Example package is portable.
+
+## Standalone load and reading export
+
+**Load as Template** validates the package and installs the Workflow without
+its teaching document. When the Workflow uses packaged execution resources,
+the user chooses a new Template path and Core publishes permanent resources
+beside it through the same extraction mechanism used by the CLI.
+
+HTML export uses the existing limited image decoder and PNG preview path.
+It does not modify source resources. File attachments and Send File resources
+are not embedded as downloadable content. Send File Reference settings
+use portable package keys in place of resolved workspace paths.

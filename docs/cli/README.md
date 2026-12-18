@@ -33,6 +33,7 @@ for the wire contract.
 | `example unpack <SOURCE> <DESTINATION>` | Validate and extract into a new directory |
 | `example inspect <SOURCE>` | Display manifest and Normal diagnostics |
 | `example extract-template <SOURCE> <DESTINATION>` | Write new standalone Template with permanent resources |
+| `example export-html <SOURCE> <DESTINATION> [--overwrite]` | Export one offline HTML document |
 
 Exit status is 0 on success (Normal warnings are allowed), 1 for validation or
 I/O failure, and Clap's usage error status for invalid arguments. There is no

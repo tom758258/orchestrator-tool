@@ -2,3 +2,5 @@
 
 *.bat text eol=crlf
 *.cmd text eol=crlf
+# Preserve the exact sample payload used by Serial Send File.
+examples/serial-send-file/resources/command.bin binary

@@ -110,7 +110,7 @@ The CLI has no `run` or visual workflow editor. For complete command syntax and 
 
 ## 6. Prepare an Example package
 
-The engineering commands below create and validate Example source directories and portable `.example` archives. They do not run a Workflow or start a Tool. Desktop Example editing and viewing are not yet available.
+The engineering commands below create and validate Example source directories and portable `.example` archives. They do not run a Workflow or start a Tool.
 
 ```powershell
 orchestrator-tool example init .\demo --id demo --title "Demo"
@@ -119,8 +119,11 @@ orchestrator-tool example pack .\demo .\demo.example --strict
 orchestrator-tool example inspect .\demo.example
 orchestrator-tool example unpack .\demo.example .\unpacked
 orchestrator-tool example extract-template .\demo.example .\template.json
+orchestrator-tool example export-html .\demo.example .\demo.html
 ```
 
 Edit the source JSON according to the Example contracts. Add `--template <PATH>` to `init` to start from an existing standalone Template. If Serial Send File dependencies are found, the command lists them and requires `--import-resources` before copying. The resulting Example owns its copied files; changes to the originals do not update them.
 
 Normal validation warns about deleted teaching references; `--strict` rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Only `example validate` supports `--json`. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless `--overwrite` is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.
+
+HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachment paths relative to the package without embedding execution files. Choose a destination outside the source directory and separate from the input package. Use `--overwrite` only to replace an existing HTML file; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact.

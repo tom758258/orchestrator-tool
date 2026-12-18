@@ -75,7 +75,20 @@ fn check_jpeg(bytes: &[u8]) -> Result<()> {
     Err(invalid("Incomplete JPEG"))
 }
 
-fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
+pub(super) fn preview_png(image: DynamicImage) -> Result<Vec<u8>> {
+    let mut out = Cursor::new(Vec::new());
+    let image = if image.width() > 2048 || image.height() > 2048 {
+        image.thumbnail(2048, 2048)
+    } else {
+        image
+    };
+    image
+        .write_to(&mut out, ImageFormat::Png)
+        .map_err(invalid)?;
+    Ok(out.into_inner())
+}
+
+pub(super) fn decode(bytes: &[u8], key: &str) -> Result<DynamicImage> {
     let format = image::guess_format(bytes).map_err(invalid)?;
     if ImageFormat::from_path(key).ok() != Some(format)
         || !matches!(
@@ -279,6 +292,14 @@ impl Editor {
     pub fn current(&self) -> &Example {
         &self.current
     }
+
+    pub fn save(&mut self, path: &Path, overwrite: bool) -> Result<()> {
+        let path = std::path::absolute(path)?;
+        self.current.pack(&path, overwrite)?;
+        self.current.saved_archive = Some(path);
+        Ok(())
+    }
+
     pub fn draft(&self) -> Result<Draft> {
         Ok(Draft {
             manifest: self.current.manifest.clone(),
@@ -372,16 +393,7 @@ impl Editor {
         check_key(key)?;
         let source = self.source(token)?;
         let image = decode(&source.read(MAX_IMAGE)?, key)?;
-        let mut out = Cursor::new(Vec::new());
-        let image = if image.width() > 2048 || image.height() > 2048 {
-            image.thumbnail(2048, 2048)
-        } else {
-            image
-        };
-        image
-            .write_to(&mut out, ImageFormat::Png)
-            .map_err(invalid)?;
-        Ok(out.into_inner())
+        preview_png(image)
     }
     pub fn save_file(&self, token: u64, destination: &Path) -> Result<()> {
         let source = self.source(token)?;
@@ -619,8 +631,12 @@ impl Editor {
         }
         fs::write(&path, serde_json::to_vec(&document).map_err(invalid)?)?;
         package::write_json(&root.join("template.json"), &wire)?;
-        let current = Example::from_workspace(workspace, Mode::Normal)?;
+        let mut current = Example::from_workspace(workspace, Mode::Normal)?;
         current.require_valid()?;
+        current.source.clone_from(&self.current.source);
+        current
+            .saved_archive
+            .clone_from(&self.current.saved_archive);
         let mut result = Self {
             current,
             files: BTreeMap::new(),

@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "step-send-command",
+      "kind": "step",
+      "target": "send-command"
+    },
+    {
+      "id": "step-publish-count",
+      "kind": "step",
+      "target": "publish-count"
+    },
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    }
+  ],
+  "components": [
+    {
+      "id": "payload",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Inspect the bundled file",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "purpose",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Select Simulation and configure the Serial executable. The example contains a four-byte file. Save the attachment if you want to inspect it."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "command-file",
+      "content": {
+        "type": "file-attachment",
+        "props": {
+          "file": "resources/command.bin",
+          "label": "command.bin"
+        }
+      }
+    },
+    {
+      "id": "known-bytes",
+      "content": {
+        "type": "code-block",
+        "props": {
+          "language": "hex",
+          "text": "41 42 0D 0A"
+        }
+      }
+    },
+    {
+      "id": "serial-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "The Template uses the foreground serial transport. Run in Simulation."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Send and verify",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "send-step",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send-command",
+          "fields": [
+            "name",
+            "target",
+            "arguments"
+          ],
+          "note": "Send File reads the bundled bytes even when the original authoring file is absent."
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "note": "Check the Serial TX output for four sent bytes. Use Load as Template and choose a permanent destination to keep running it after the Example is closed."
+        }
+      }
+    }
+  ]
+}

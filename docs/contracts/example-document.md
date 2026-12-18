@@ -59,3 +59,23 @@ main window owns identity continuity; teaching Undo/Redo does not roll it back.
 Reference fields select current derived configuration. Author notes and static
 expected text/image are persisted separately; never interpret a binding as a
 measured value or store live Run data automatically.
+
+## Offline HTML
+
+Desktop **Export HTML** and `example export-html` use the same Core renderer.
+Export reads the selected document and its Template settings in one snapshot.
+It follows visible reading order, includes a contents list for visible
+Headings, and retains warnings for unavailable References in the document.
+Reference settings come from the portable Template and remain distinct from
+author notes and expected results. Live Resource settings and Run results
+are outside the export.
+
+The result is a bounded single HTML file with escaped content, inline styles,
+embedded image previews and no scripts. Explicit HTTP(S) links open when
+selected. The document does not automatically fetch external resources.
+Export rejects a destination inside its Example source directory or one that
+would replace the opened or most recently saved Example archive, even when
+overwrite is requested. Overwrite may replace an existing HTML document (or
+an empty placeholder), identified by content rather than filename; an
+existing Example archive or other non-HTML file (including XML, SVG and
+comment-only files) is rejected and left intact.

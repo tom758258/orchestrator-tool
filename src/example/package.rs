@@ -388,7 +388,7 @@ fn copy_open_file(input: File, source: &Path, destination: &Path, limit: u64) ->
     Ok(())
 }
 
-fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
+fn copy_directory(source: &safe_io::Directory, destination: &Path) -> Result<()> {
     fn walk(
         source: &safe_io::Directory,
         destination: &Path,
@@ -428,28 +428,71 @@ fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
         Ok(())
     }
 
-    let source = safe_io::Directory::open(source)?;
     let mut namespace = Namespace::default();
     let mut total = 0;
-    walk(&source, destination, "", &mut namespace, &mut total)?;
+    walk(source, destination, "", &mut namespace, &mut total)?;
     namespace.complete()?;
     files(destination)?;
     Ok(())
 }
 
-pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<()> {
+pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<super::SourcePath> {
     if fs::symlink_metadata(source)?.is_dir() {
-        return copy_directory(source, destination);
+        let source = safe_io::Directory::open(source)?;
+        let path = fs::canonicalize(source.path())?;
+        copy_directory(&source, destination)?;
+        return Ok(super::SourcePath::Directory(path));
     }
     // Both parsers see the same private snapshot, never a reopened user file.
     let scratch = destination
         .parent()
         .ok_or_else(|| path_error(destination, "missing workspace parent"))?;
+    let archive = safe_io::open_regular(source)?;
+    let path = fs::canonicalize(source)?;
+    snapshot_archive(archive, destination, scratch)?;
+    Ok(super::SourcePath::Archive(path))
+}
+
+pub(super) fn snapshot_archive(input: impl Read, destination: &Path, scratch: &Path) -> Result<()> {
     let mut archive = tempfile::tempfile_in(scratch)?;
-    let input = safe_io::open_regular(source)?;
     copy_bounded(input, &mut archive, MAX_ARCHIVE, "archive")?;
     archive.seek(SeekFrom::Start(0))?;
     extract(&mut archive, destination)
+}
+
+/// Reads only the manifest payload. The full loader still validates the package.
+pub(super) fn archive_manifest(mut file: File) -> Result<(super::Manifest, u64)> {
+    if file.metadata()?.len() > MAX_ARCHIVE {
+        return Err(zip_error("archive exceeds size limit"));
+    }
+    let entries = preflight(&mut file)?;
+    let (index, expected) = entries
+        .iter()
+        .enumerate()
+        .find(|(_, entry)| entry.name == "manifest.json" && !entry.directory)
+        .ok_or_else(|| zip_error("missing manifest.json"))?;
+    if expected.method == CompressionMethod::DEFLATE {
+        check_deflate_stream(&mut file, expected)?;
+    }
+    file.seek(SeekFrom::Start(0))?;
+    let mut archive = zip::ZipArchive::new(file).map_err(zip_error)?;
+    let mut entry = archive.by_index(index).map_err(zip_error)?;
+    if entry.name_raw() != b"manifest.json"
+        || entry.size() != expected.size
+        || entry.crc32() != expected.crc
+        || entry.compressed_size() != expected.compressed_size
+        || entry.compression() != compression(expected.method)
+    {
+        return Err(zip_error("ZIP parser manifest mismatch"));
+    }
+    let mut bytes = Vec::new();
+    let size = copy_bounded(&mut entry, &mut bytes, MAX_MANIFEST, "manifest.json")?;
+    if size != expected.size {
+        return Err(zip_error("actual manifest size mismatch"));
+    }
+    let manifest = decode_example_json(&bytes, "manifest.json", false)?;
+    super::validate::validate_manifest(&manifest)?;
+    Ok((manifest, size))
 }
 
 fn zip_error(error: impl std::fmt::Display) -> Diagnostic {

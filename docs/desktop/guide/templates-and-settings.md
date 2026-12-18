@@ -6,11 +6,21 @@
 
 The application starts with a blank Untitled template. Use **New Template** to create a new one, **Open Template** to load an existing one, and **Save Template** to save the current template.
 
+## Find and open examples
+
+Select **Load Example** to open the **Example Library**. **Built-in** includes **Basic DC Voltage Measurement** and **Serial Send File** in English and Traditional Chinese. Choose the teaching language in the library. The built-in originals are available offline. Open one, then use **Edit Example** and **Save Example** to keep your own copy.
+
+Use **Add Folder** for local or shared folders. The library searches their subfolders for `.example` archives. Use **Rename Library** to change the display name, **Open Folder** to view the source in the file manager, and **Remove Folder** to remove it from the library. Removing a source leaves its files in place. Desktop remembers the folder list. Use **Refresh** to rescan or **Cancel Scan** to stop after the current package.
+
+Select **All Sources** to search and filter built-in Examples and all saved folders together, or select one source to search it alone. Search by title, description or tags, and narrow the results using Tool, category and difficulty. Results in **All Sources** show their source. Choose a folder path without symbolic links or junctions. The library skips links and junctions found during a scan and reports how many it skipped.
+
+Choose **Open Example** for the Workflow and its teaching document, or **Open Example File…** to browse directly to an archive. Choose **Load as Template** for the Workflow alone. When it needs execution files, choose a new Template filename and keep the exported resource folder alongside the JSON. You can reopen the Template independently after closing the Example or restarting Desktop. Cancel a replacement at the save or confirmation dialog to keep your current work.
+
 ## Create and read an Example
 
 An `.example` file combines a Template with instructions, pictures, attachments and the files needed by Serial Send File. Loading or previewing it does not start external tools, run the Workflow or connect to instruments. If Setup is open when you load an Example, the main window switches to Workflow. Open Setup or select a step that needs tool information to query tool capabilities.
 
-1. Select **Create Example** beside the Template controls to use the current Workflow, including unsaved edits. Review the listed Send File paths before allowing copies. To open an existing package, choose **Load Example**.
+1. Select **Create Example** beside the Template controls to use the current Workflow, including unsaved edits. Review the listed Send File paths before allowing copies. To open an existing package, choose **Load Example** from the main window.
 2. In **Edit Example**, select **Document settings** in the structure tree to change the title, description, cover and other details. Select a component or drag it into the document. Edit text and tables directly, then adjust layout and appearance in **Properties**. A selected container receives new items.
 3. Use the move buttons, right-click menu or Alt with the arrow keys to reorder or nest items. With focus outside text fields, use Ctrl+C and Ctrl+V to copy and paste, Ctrl+D to duplicate, or Delete to remove. Use **Undo** and **Redo**, or Ctrl+Z and Ctrl+Y in document editing fields, for recent changes. The history is limited and resets when switching packages, starting or ending a run, or applying a changed set of Workflow execution dependencies.
 4. **Preview** shows the draft. **Apply** updates the current Example and reader in memory. **Cancel** returns to the last applied version. **Save Example** applies the changes and writes the package. An asterisk indicates unsaved changes. If writing fails, retry saving the applied version. Saving a Template and saving an Example are separate actions. Changing an execution resource leaves the standalone Template unsaved until **Save Template** succeeds.
@@ -18,6 +28,10 @@ An `.example` file combines a Template with instructions, pictures, attachments 
 If Example controls are unavailable and an error appears, select **Retry** in that window. Finish choosing a file in the main window before applying edits in the editor. If the editor cannot close, your draft and undo history remain available.
 
 Use **Show Example** to open or hide the reader. Navigate by visible headings, switch numbering on or off, or search with Enter and Shift+Enter. Adjust the width, select **Undock** for a separate window, or **Dock** to return. Closing the detached reader hides it; use **Dock** to return to the main window. Switching reader windows preserves the current search result and reading position. Links copy their addresses. Code and attachments never run.
+
+### Export a teaching document to HTML
+
+With an Example open, choose **Export HTML…** and select a separate file from the opened or last saved Example package. Only an existing HTML file can be replaced after confirmation; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact. HTML includes visible teaching content, inline images and drawings, and Workflow and Chart settings. The document lists attachment paths relative to the package and their sizes. Share the single HTML file for offline reading in a browser. It does not include execution files or run results. External links open only when selected. Use **Save Example** when you need to edit the package later.
 
 ### Workflow references
 

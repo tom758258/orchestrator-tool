@@ -12,6 +12,7 @@ import { reconcileIdentities } from './referenceModel'
 import type { WorkflowStep } from '../workflow'
 import type { ToolInstance } from '../toolSetup/types'
 import { Viewer } from './Viewer'
+import { Library, type ExampleSource } from './Library'
 import './example.css'
 
 const editor = 'example-editor',
@@ -41,6 +42,7 @@ export function useExamples(
   const [attempt, retry] = useState(0)
   const [connectionError, setConnectionError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [library, setLibrary] = useState(false)
   const [error, show] = useState('')
   const [recoveryError, setRecoveryError] = useState('')
   const recovery = useRef<(() => void) | null>(null)
@@ -241,14 +243,16 @@ export function useExamples(
     } catch (e) {
       next = await recoverChange(request, action, previous, e)
     }
-    if (action === 'extract') return
+    if (action === 'extract' || action === 'export-html') return
+    const openExample = action === 'open' || action === 'open-library'
+    const loadTemplate = action === 'load-template'
     if (next.version.session !== previous.version.session) setFollow(null)
     recordIdentities(next.draft ? unpack(next.draft).document.identities : [])
     snapshot.current = next
     set(next)
     if (next.template && action !== 'save') {
       const value = JSON.parse(next.template) as WorkflowDraft
-      install(value, action === 'open')
+      install(value, openExample || loadTemplate)
       const updated = canonical(value)
       markExample(updated)
       const executionChanged =
@@ -258,10 +262,10 @@ export function useExamples(
         executionFingerprint(previous.draft) !== executionFingerprint(next.draft)
       // Rebase a clean Template only for internal workspace path changes.
       // Applying new execution bytes/keys is not a standalone Template save.
-      if (action === 'open' || (!templateDirty && !executionChanged)) markTemplate(updated)
+      if (openExample || loadTemplate || (!templateDirty && !executionChanged)) markTemplate(updated)
     }
-    if (action === 'open') await transitionViewer('dock').catch(fail)
-    if (action === 'clear' || action === 'replace-template') await transitionViewer('hidden').catch(fail)
+    if (openExample) await transitionViewer('dock').catch(fail)
+    if (loadTemplate || action === 'clear' || action === 'replace-template') await transitionViewer('hidden').catch(fail)
   }
   async function flush(id: string) {
     if (!snapshot.current.draft || !(await child(editor, 'exists'))) return null
@@ -289,7 +293,7 @@ export function useExamples(
   // replacement releases the editor with its exact pending draft intact.
   async function transaction(
     task: (draft: Wire | null, path: string) => Promise<void>,
-    { submission, choose }: { submission?: Submission; choose?: () => Promise<string | null> } = {},
+    { submission, choose, replacing }: { submission?: Submission; choose?: () => Promise<string | null>; replacing?: boolean } = {},
   ) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
@@ -317,7 +321,8 @@ export function useExamples(
       const s = submission ?? (await flush(request))
       if (s && !same(s.version, snapshot.current.version)) throw Error(t('stale'))
       let draft = s?.draft ?? null
-      if (!submission && draft) {
+      if (replacing && (dirty || draft || templateDirty) && !(await confirm(t('discardAll')))) throw cancelled
+      if (!submission && !replacing && draft) {
         const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
         const result = await message(t('pending'), { buttons })
         if (result === buttons.no || result === 'No') {
@@ -440,11 +445,42 @@ export function useExamples(
       await child(editor, 'open')
     })
   }
-  async function load() {
+  async function loadFile() {
+    setLibrary(false)
+    await transaction(async (_, path) => change('open', { path }),
+      { choose: () => open({ ...filter, multiple: false }), replacing: true })
+  }
+  async function useLibrarySource(source: ExampleSource, templateOnly: boolean) {
+    setLibrary(false)
+    let destination: string | null = null
+    await transaction(async () => {
+      if (templateOnly) await change('load-template', { source, destination })
+      else await change('open-library', { source })
+    }, { replacing: true, choose: async () => {
+      if (!templateOnly) return ''
+      const info = await invoke<{ needs_destination: boolean; id: string }>('example_library_template', { source })
+      if (!info.needs_destination) return ''
+      await message(t('libraryPermanentResources'))
+      destination = await save({ defaultPath: info.id + '.json', filters: [{ name: 'Template', extensions: ['json'] }] })
+      return destination
+    } })
+  }
+  async function exportHtml() {
     await transaction(async (draft, path) => {
-      await discard(draft)
-      await change('open', { path })
-    }, { choose: () => open({ ...filter, multiple: false }) })
+      if (draft) await commit(draft, false)
+      const template = draft ? snapshot.current.template! : current()
+      const identities = workflow ? reconcileIdentities(identityRef.current, workflow) : identityRef.current
+      const fields = { path, template, approved: await approved(template), identities }
+      try {
+        await change('export-html', { ...fields, overwrite: false })
+      } catch (problem) {
+        if (String(problem) !== 'destination-exists' || !(await confirm(t('overwriteHtml') + '\n' + path))) throw problem
+        await change('export-html', { ...fields, overwrite: true })
+      }
+    }, { choose: () => save({
+      filters: [{ name: 'HTML', extensions: ['html'] }],
+      defaultPath: snapshot.current.draft!.manifest.id + '.html',
+    }) })
   }
   async function toggle() {
     await transitionViewer(modeRef.current === 'hidden' ? 'dock' : 'hidden')
@@ -544,7 +580,7 @@ export function useExamples(
             install(value, true)
             markExample(canonical(value))
             markTemplate(canonical(value))
-            display('dock')
+            display(s.draft ? 'dock' : 'hidden')
           }
         }
         if (!done) setReady(true)
@@ -601,7 +637,7 @@ export function useExamples(
           >
             {t(active ? 'edit' : 'create')}
           </button>
-          <button className="action-button" disabled={!ready || busy || disabled || !workflow} onClick={() => load().catch(fail)}>
+          <button className="action-button" disabled={!ready || busy || disabled || !workflow} onClick={() => setLibrary(true)}>
             {t('load')}
           </button>
           <button
@@ -619,6 +655,8 @@ export function useExamples(
           >
             {t('show')}
           </button>
+          {active && <button className="action-button" disabled={!ready || busy || disabled}
+            onClick={() => exportHtml().catch(fail)}>{t('exportHtml')}</button>}
         </div>
       </div>
     )
@@ -640,6 +678,8 @@ export function useExamples(
     templateDirty,
     status: (
       <>
+        {library && <Library close={() => setLibrary(false)} openFile={() => void loadFile().catch(fail)}
+          useSource={(source, templateOnly) => void useLibrarySource(source, templateOnly).catch(fail)} />}
         {connectionError && <p role="alert">
           {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
         </p>}

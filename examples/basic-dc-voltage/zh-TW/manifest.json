@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "id": "basic-dc-voltage",
+  "title": "基本直流電壓量測",
+  "description": "設定模擬電源，並用模擬電表讀取直流電壓。",
+  "category": "量測",
+  "tags": [
+    "直流電壓",
+    "模擬"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-17T00:00:00Z",
+  "required_tools": [
+    "meters",
+    "powers"
+  ]
+}

@@ -1001,7 +1001,9 @@ fn serial_snapshot_lease_and_permanent_export_preserve_bytes() {
     let permanent = dir.path().join("輸出 with space");
     fs::create_dir(&permanent).unwrap();
     let exported = permanent.join("standalone.json");
-    loaded.extract_template(&exported).unwrap();
+    assert!(loaded.standalone_template(None).is_err());
+    let installed = loaded.standalone_template(Some(&exported)).unwrap();
+    assert_eq!(fs::read_to_string(&exported).unwrap().trim_end(), installed);
     let before = fs::read(&exported).unwrap();
     let entries = fs::read_dir(&permanent).unwrap().count();
     assert!(loaded.extract_template(&exported).is_err());
@@ -2004,4 +2006,562 @@ fn editor_retains_tombstones_and_cross_document_files() {
     let path = dir.path().join("copy.bin");
     dest.save_file(copy[&source.token].token, &path).unwrap();
     assert_eq!(fs::read(path).unwrap(), b"original");
+}
+
+#[test]
+fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let path = source.join("document.json");
+    let mut document = read(&path);
+    document["components"][0]["content"]["props"]["text"] = json!("Guide <tag> & \"quotes\"");
+    let mut hidden = component(
+        "hidden-heading",
+        "heading",
+        json!({"level":2,"text":"Hidden example text","alignment":"left"}),
+    );
+    hidden["common"] = json!({"visible":false});
+    fs::create_dir(source.join("assets/setup")).unwrap();
+    fs::write(source.join("assets/setup/alpha.bin"), [5, 4, 3, 2, 1]).unwrap();
+    document["components"].as_array_mut().unwrap().extend([
+        hidden,
+        component(
+            "setup-attachment",
+            "file-attachment",
+            json!({"file":"assets/setup/alpha.bin"}),
+        ),
+    ]);
+    write(&path, &document);
+
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let archive = dir.path().join("complete.example");
+    let core = dir.path().join("core.html");
+    let cli = dir.path().join("cli.html");
+    example.pack(&archive, false).unwrap();
+    example.export_html(&core, false).unwrap();
+    let output = fs::read_to_string(&core).unwrap();
+    for expected in [
+        "href=\"#component-heading\"",
+        "Guide &lt;tag&gt; &amp; &quot;quotes&quot;",
+        "id=\"component-rich\"",
+        "<sup>",
+        "<thead>",
+        "class=\"warning\"",
+        "text only",
+        "data:image/png;base64,",
+        "assets/alpha.bin · 5 bytes",
+        "assets/setup/alpha.bin · 5 bytes",
+        "grid-template-columns",
+        "minmax(0,0.5fr) minmax(0,1fr)",
+        "repeat(2,",
+        "<section class=\"panel\">",
+        "<hr",
+        "height:12px",
+        "Step reference",
+        "Workflow overview",
+        "Tool reference",
+        "Chart reference",
+        "Expected result",
+        "3.3 V",
+        "viewBox=\"0 0 400 300\"",
+        "matrix(1 0.25 0.1 1 20 30)",
+        "<ellipse",
+        "<polyline",
+        "<foreignObject",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
+    assert!(!output.contains("Hidden example text"));
+    assert!(!output.contains("Guide <tag>"));
+    assert!(!output.contains("data:application/"));
+    assert!(!output.contains("orchestrator-example-workspaces"));
+    assert!(example.export_html(&core, false).is_err());
+    assert_eq!(fs::read_to_string(&core).unwrap(), output);
+    let run = |source: &Path, args: &[&str]| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(source)
+            .arg(&cli)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    assert!(run(&archive, &[]).status.success());
+    assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+    assert_eq!(run(&source, &[]).status.code(), Some(1));
+    assert!(run(&source, &["--overwrite"]).status.success());
+    assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+}
+
+#[test]
+fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite() {
+    use example::editing::Editor;
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let archive = dir.path().join("complete.example");
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    example.pack(&archive, false).unwrap();
+    let archive_contents = fs::read(&archive).unwrap();
+    let manifest = source.join("assets/../manifest.json");
+    let manifest_contents = fs::read(&manifest).unwrap();
+
+    for (input, output) in [
+        (archive.as_path(), archive.as_path()),
+        (source.as_path(), manifest.as_path()),
+    ] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(input)
+            .arg(output)
+            .arg("--overwrite")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("destination-overlaps-source"));
+    }
+    assert_eq!(fs::read(&archive).unwrap(), archive_contents);
+    assert_eq!(fs::read(&manifest).unwrap(), manifest_contents);
+
+    // Overwrite replaces an existing HTML document, not any regular file.
+    // In particular, another valid package remains protected when it is
+    // renamed to look like HTML.
+    let other = dir.path().join("other.example");
+    example.pack(&other, false).unwrap();
+    let other_contents = fs::read(&other).unwrap();
+    let renamed = dir.path().join("renamed.html");
+    fs::write(&renamed, &other_contents).unwrap();
+    for output in [&other, &renamed] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(&archive)
+            .arg(output)
+            .arg("--overwrite")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("destination-not-html"));
+        assert_eq!(fs::read(output).unwrap(), other_contents);
+    }
+    let notes = dir.path().join("notes.html");
+    fs::write(&notes, b"previous notes").unwrap();
+    let error = example.export_html(&notes, false).unwrap_err();
+    assert_eq!(error.code, "destination-not-html");
+    assert_eq!(fs::read(&notes).unwrap(), b"previous notes");
+
+    // An XML prolog or leading comment does not make a file HTML: XML, SVG
+    // and comment-only content survive even with overwrite, renamed or not.
+    for (name, contents) in [
+        (
+            "calibration.xml",
+            &b"<?xml version=\"1.0\"?>\n<calibration><value>1.23</value></calibration>\n"[..],
+        ),
+        (
+            "renamed-calibration.html",
+            &b"<?xml version=\"1.0\"?>\n<calibration/>\n"[..],
+        ),
+        (
+            "drawing.svg",
+            &b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n"[..],
+        ),
+        (
+            "maintenance-note.md",
+            &b"<!-- recalibrate monthly -->\n"[..],
+        ),
+        ("comment-only.txt", &b"<!-- unfinished note\n"[..]),
+        // XML roots sharing HTML tag names are data unless XHTML.
+        (
+            "docbook-title.xml",
+            &b"<?xml version=\"1.0\"?>\n<title xmlns=\"http://docbook.org/ns/docbook\">Calibration</title>\n"[..],
+        ),
+        (
+            "calibration-body.html",
+            &b"<?xml version=\"1.0\"?>\n<body xmlns=\"urn:calibration:v1\">data</body>\n"[..],
+        ),
+        (
+            "docbook-html.html",
+            &b"<?xml version=\"1.0\"?>\n<html xmlns=\"http://docbook.org/ns/docbook\"></html>\n"[..],
+        ),
+        (
+            "namespaced-title.html",
+            &b"<title xmlns=\"http://docbook.org/ns/docbook\">Calibration</title>\n"[..],
+        ),
+        (
+            "xml-html.html",
+            &b"<?xml version=\"1.0\"?>\n<html></html>\n"[..],
+        ),
+        // A doctype does not launder a non-XHTML root, with or without an
+        // XML prolog, stylesheet instruction, comment or internal subset.
+        (
+            "doctype-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html [ <!ELEMENT html ANY> ]>\n<html xmlns=\"urn:calibration:v1\"><offset>0.012</offset></html>"[..],
+        ),
+        (
+            "doctype-urn.html",
+            &b"<!DOCTYPE html>\n<html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "stylesheet-doctype-urn.xml",
+            &b"<?xml-stylesheet type=\"text/xsl\" href=\"a.xsl\"?>\n<!DOCTYPE html>\n<html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-comment-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html><!-- c --><html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-subset-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html [ <!ENTITY x \"a>b\"> ]><html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-svg.html",
+            &b"<!DOCTYPE html><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"[..],
+        ),
+        (
+            "prolog-doctype-only.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html>"[..],
+        ),
+        (
+            "duplicate-xmlns.xml",
+            &b"<?xml version=\"1.0\"?>\n<html xmlns=\"urn:calibration:v1\" xmlns=\"http://www.w3.org/1999/xhtml\"></html>"[..],
+        ),
+        // A DTD can supply the root namespace by default attribute, so an
+        // internal subset or custom external DTD without an explicit XHTML
+        // root is not proven HTML, with or without a prolog.
+        (
+            "dtd-attlist-urn.html",
+            &b"<!DOCTYPE html [\n<!ELEMENT html (offset)>\n<!ATTLIST html xmlns CDATA #FIXED \"urn:calibration:v1\">\n<!ELEMENT offset (#PCDATA)>\n]>\n<html><offset>0.012</offset></html>"[..],
+        ),
+        (
+            "dtd-element-only.html",
+            &b"<!DOCTYPE html [<!ELEMENT html ANY>]>\n<html></html>"[..],
+        ),
+        (
+            "dtd-entity.html",
+            &b"<!DOCTYPE html [<!ENTITY greeting \"hi\">]>\n<html><body>&greeting;</body></html>"[..],
+        ),
+        (
+            "dtd-subset-text.html",
+            &b"<!DOCTYPE html [<!ENTITY x \"y\">]>hello"[..],
+        ),
+        (
+            "ext-custom-system.html",
+            &b"<!DOCTYPE html SYSTEM \"calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "ext-custom-public.html",
+            &b"<!DOCTYPE html PUBLIC \"-//CAL//DTD DATA//EN\" \"calibration.dtd\">\n<html></html>"[..],
+        ),
+        // A standard-looking public identifier paired with a local system
+        // literal still names a custom DTD, as does a local path that
+        // merely contains a W3C-looking substring.
+        (
+            "pub-std-local.html",
+            &b"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-local-w3path.html",
+            &b"<!DOCTYPE html SYSTEM \"schemas/w3.org/TR/html4/calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-userinfo.html",
+            &b"<!DOCTYPE html SYSTEM \"http://www.w3.org@example.com/TR/html4/strict.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-query.html",
+            &b"<!DOCTYPE html SYSTEM \"http://www.w3.org/TR/html4/strict.dtd?x=1\">\n<html></html>"[..],
+        ),
+    ] {
+        let output = dir.path().join(name);
+        fs::write(&output, contents).unwrap();
+        for overwrite in [false, true] {
+            let error = example.export_html(&output, overwrite).unwrap_err();
+            assert_eq!(error.code, "destination-not-html", "{name}");
+            assert_eq!(fs::read(&output).unwrap(), contents, "{name}");
+        }
+    }
+
+    let inside = source.join("assets/new.html");
+    let error = example.export_html(&inside, false).unwrap_err();
+    assert_eq!(error.code, "destination-overlaps-source");
+    assert!(!inside.exists());
+
+    // Desktop exports a revised snapshot and can save a copy in the same session.
+    let mut editor = Editor::new(Example::open(&archive, Mode::Strict).unwrap()).unwrap();
+    let first_saved = dir.path().join("first-saved.example");
+    editor.save(&first_saved, false).unwrap();
+    let first_saved_contents = fs::read(&first_saved).unwrap();
+    let saved = dir.path().join("saved.example");
+    editor.save(&saved, false).unwrap();
+    let saved_contents = fs::read(&saved).unwrap();
+    let template = editor.current().template().to_json_string().unwrap();
+    let revised = editor
+        .revise(&template, editor.draft().unwrap(), &[])
+        .unwrap();
+    for path in [&archive, &saved] {
+        let error = revised.current().export_html(path, true).unwrap_err();
+        assert_eq!(error.code, "destination-overlaps-source");
+    }
+    // An earlier save in the same session is no longer the tracked latest
+    // archive, but its package contents still make it non-HTML.
+    let error = revised
+        .current()
+        .export_html(&first_saved, true)
+        .unwrap_err();
+    assert_eq!(error.code, "destination-not-html");
+    assert_eq!(fs::read(&first_saved).unwrap(), first_saved_contents);
+    #[cfg(windows)]
+    {
+        let alias = dir.path().join("COMPLETE.EXAMPLE");
+        if alias.is_file() {
+            let error = revised.current().export_html(&alias, true).unwrap_err();
+            assert_eq!(error.code, "destination-overlaps-source");
+        }
+    }
+    assert_eq!(fs::read(&archive).unwrap(), archive_contents);
+    assert_eq!(fs::read(&saved).unwrap(), saved_contents);
+
+    #[cfg(target_os = "linux")]
+    {
+        let link = dir.path().join("linked.html");
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let error = revised.current().export_html(&link, true).unwrap_err();
+        assert_eq!(error.code, "unsafe-path");
+        assert_eq!(fs::read(&other).unwrap(), other_contents);
+    }
+
+    let previous = dir.path().join("previous.html");
+    fs::write(
+        &previous,
+        b"\xef\xbb\xbf\n<!-- previous -->\n<!DOCTYPE HTML><html></html>",
+    )
+    .unwrap();
+    let error = revised.current().export_html(&previous, false).unwrap_err();
+    assert_eq!(error.code, "destination-exists");
+    revised.current().export_html(&previous, true).unwrap();
+    assert!(
+        fs::read_to_string(&previous)
+            .unwrap()
+            .starts_with("<!doctype html>")
+    );
+
+    // A long leading comment or an XML prolog before the HTML document
+    // element still counts as an existing HTML file (XHTML included).
+    let long_comment = dir.path().join("long-comment.html");
+    fs::write(
+        &long_comment,
+        format!(
+            "<!--{}-->\n<!DOCTYPE html><html><head><title>T</title></head></html>",
+            "x".repeat(1100)
+        ),
+    )
+    .unwrap();
+    let error = revised
+        .current()
+        .export_html(&long_comment, false)
+        .unwrap_err();
+    assert_eq!(error.code, "destination-exists");
+    revised.current().export_html(&long_comment, true).unwrap();
+    let xhtml = dir.path().join("previous.xhtml");
+    fs::write(
+        &xhtml,
+        b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>",
+    )
+    .unwrap();
+    revised.current().export_html(&xhtml, true).unwrap();
+
+    // Doctype whitespace beyond a single space and UTF-16 HTML with a byte
+    // order mark are existing HTML files too.
+    for (name, contents) in [
+        (
+            "doctype-tab.html",
+            b"<!DOCTYPE\thtml>\n<html><head><title>T</title></head></html>".to_vec(),
+        ),
+        (
+            "doctype-newline.html",
+            b"<!DOCTYPE\nhtml>\n<html><head><title>T</title></head></html>".to_vec(),
+        ),
+        (
+            "prefixed.xhtml",
+            b"<?xml version=\"1.0\"?>\n<x:html xmlns:x=\"http://www.w3.org/1999/xhtml\"></x:html>"
+                .to_vec(),
+        ),
+        (
+            "doctype-pi-xhtml.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html><?pi data?><html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "doctype-system-xhtml.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html SYSTEM \"a>b\"><html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "abrupt-comment.html",
+            b"<!--><!DOCTYPE html><html></html>".to_vec(),
+        ),
+        (
+            "bang-comment.html",
+            b"<!-- c --!><!DOCTYPE html><html></html>".to_vec(),
+        ),
+        ("doctype-only.html", b"<!DOCTYPE html>".to_vec()),
+        (
+            "dtd-explicit-xhtml.xhtml",
+            b"<!DOCTYPE html [<!ELEMENT html ANY>]>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "legacy-compat.html",
+            b"<!DOCTYPE html SYSTEM \"about:legacy-compat\">\n<html></html>".to_vec(),
+        ),
+        (
+            "html4-public.html",
+            b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html></html>"
+                .to_vec(),
+        ),
+        (
+            "html4-https.html",
+            b"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"https://www.w3.org/TR/html4/strict.dtd\">\n<html></html>"
+                .to_vec(),
+        ),
+        (
+            "html32.html",
+            b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">\n<html></html>".to_vec(),
+        ),
+        (
+            "xhtml1-public.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+    ] {
+        let output = dir.path().join(name);
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
+    for (name, bom, little_endian) in [
+        ("utf16le.html", [0xff, 0xfe], true),
+        ("utf16be.html", [0xfe, 0xff], false),
+    ] {
+        let output = dir.path().join(name);
+        let mut contents = bom.to_vec();
+        for unit in "<!DOCTYPE html><html><head><title>T</title></head></html>".encode_utf16() {
+            contents.extend(if little_endian {
+                unit.to_le_bytes()
+            } else {
+                unit.to_be_bytes()
+            });
+        }
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
+
+    // A supplementary character split by the 64 KiB inspection boundary,
+    // and UTF-16 without a byte order mark, are still existing HTML.
+    for (name, bom, little_endian) in [
+        ("utf16le-boundary.html", Some([0xff, 0xfe]), true),
+        ("utf16be-boundary.html", Some([0xfe, 0xff]), false),
+        ("utf16le-nobom.html", None, true),
+        ("utf16be-nobom.html", None, false),
+    ] {
+        let output = dir.path().join(name);
+        let head = "<!DOCTYPE html><html><head><title>T</title></head><body>";
+        let text = if bom.is_some() {
+            let chars = (65_534 - 2) / 2;
+            format!(
+                "{head}{}\u{1f600}</body></html>",
+                "x".repeat(chars - head.len())
+            )
+        } else {
+            format!("{head}hi</body></html>")
+        };
+        let mut contents = bom.map(|bom| bom.to_vec()).unwrap_or_default();
+        for unit in text.encode_utf16() {
+            contents.extend(if little_endian {
+                unit.to_le_bytes()
+            } else {
+                unit.to_be_bytes()
+            });
+        }
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
+
+    let placeholder = dir.path().join("placeholder.html");
+    fs::write(&placeholder, b"").unwrap();
+    revised.current().export_html(&placeholder, true).unwrap();
+    revised
+        .current()
+        .export_html(&dir.path().join("complete.html"), false)
+        .unwrap();
+}
+
+#[test]
+fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let nested = dir.path().join("nested");
+    fs::create_dir(&nested).unwrap();
+    let first = dir.path().join("first.example");
+    let second = nested.join("second.EXAMPLE");
+    example.pack(&first, false).unwrap();
+    example.pack(&second, false).unwrap();
+    fs::write(dir.path().join("broken.example"), "not a package").unwrap();
+    // Valid ZIP directory and manifest with an invalid document. Listing the
+    // metadata must succeed without implying that the package can be opened.
+    let partial = nested.join("metadata-only.example");
+    {
+        use std::io::Write;
+        let mut zip = zip::ZipWriter::new(fs::File::create(&partial).unwrap());
+        for name in ["manifest.json", "template.json", "document.json"] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            if name == "document.json" {
+                zip.write_all(b"").unwrap();
+            } else {
+                zip.write_all(&fs::read(source.join(name)).unwrap())
+                    .unwrap();
+            }
+        }
+        zip.finish().unwrap();
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let link = nested.join("loop");
+        std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+        for source in [link.clone(), link.join("nested")] {
+            let error = example::library::source_path(&source).unwrap_err();
+            assert!(error.to_string().contains("symbolic link"), "{error}");
+        }
+    }
+    let scan = example::library::scan(dir.path(), || false);
+    assert_eq!(scan.skipped_links, usize::from(cfg!(target_os = "linux")));
+    assert_eq!(scan.warning_count, 1, "{:?}", scan.warnings);
+    assert_eq!(scan.entries.len(), 3);
+    assert!(
+        scan.entries
+            .iter()
+            .all(|item| item.manifest.id == example.manifest.id)
+    );
+    for path in [&first, &second, &partial] {
+        assert!(scan.entries.iter().any(|entry| &entry.path == path));
+    }
+    assert!(!example::validate(&partial, Mode::Normal).valid());
+    let cancel_source = dir.path().join("cancel-source");
+    fs::create_dir(&cancel_source).unwrap();
+    fs::copy(first, cancel_source.join("first.example")).unwrap();
+    fs::copy(second, cancel_source.join("second.example")).unwrap();
+    let checks = std::cell::Cell::new(0);
+    let cancelled = example::library::scan(&cancel_source, || {
+        let count = checks.get();
+        checks.set(count + 1);
+        count > 0
+    });
+    assert!(cancelled.cancelled);
+    assert_eq!(cancelled.entries.len(), 1);
 }

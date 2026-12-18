@@ -395,7 +395,7 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     result
 }
 
-pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
+pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<String> {
     let wire = read_template_wire(root)?;
     let (_, used) = resolve(root, &wire)?;
     #[cfg(windows)]
@@ -428,7 +428,7 @@ pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<()> {
     if !used.is_empty() {
         resource_dir.keep();
     }
-    Ok(())
+    Ok(json)
 }
 
 #[cfg(all(test, windows))]
