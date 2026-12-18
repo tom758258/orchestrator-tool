@@ -2224,6 +2224,33 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             "duplicate-xmlns.xml",
             &b"<?xml version=\"1.0\"?>\n<html xmlns=\"urn:calibration:v1\" xmlns=\"http://www.w3.org/1999/xhtml\"></html>"[..],
         ),
+        // A DTD can supply the root namespace by default attribute, so an
+        // internal subset or custom external DTD without an explicit XHTML
+        // root is not proven HTML, with or without a prolog.
+        (
+            "dtd-attlist-urn.html",
+            &b"<!DOCTYPE html [\n<!ELEMENT html (offset)>\n<!ATTLIST html xmlns CDATA #FIXED \"urn:calibration:v1\">\n<!ELEMENT offset (#PCDATA)>\n]>\n<html><offset>0.012</offset></html>"[..],
+        ),
+        (
+            "dtd-element-only.html",
+            &b"<!DOCTYPE html [<!ELEMENT html ANY>]>\n<html></html>"[..],
+        ),
+        (
+            "dtd-entity.html",
+            &b"<!DOCTYPE html [<!ENTITY greeting \"hi\">]>\n<html><body>&greeting;</body></html>"[..],
+        ),
+        (
+            "dtd-subset-text.html",
+            &b"<!DOCTYPE html [<!ENTITY x \"y\">]>hello"[..],
+        ),
+        (
+            "ext-custom-system.html",
+            &b"<!DOCTYPE html SYSTEM \"calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "ext-custom-public.html",
+            &b"<!DOCTYPE html PUBLIC \"-//CAL//DTD DATA//EN\" \"calibration.dtd\">\n<html></html>"[..],
+        ),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, contents).unwrap();
@@ -2358,6 +2385,25 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             b"<!-- c --!><!DOCTYPE html><html></html>".to_vec(),
         ),
         ("doctype-only.html", b"<!DOCTYPE html>".to_vec()),
+        (
+            "dtd-explicit-xhtml.xhtml",
+            b"<!DOCTYPE html [<!ELEMENT html ANY>]>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "legacy-compat.html",
+            b"<!DOCTYPE html SYSTEM \"about:legacy-compat\">\n<html></html>".to_vec(),
+        ),
+        (
+            "html4-public.html",
+            b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html></html>"
+                .to_vec(),
+        ),
+        (
+            "xhtml1-public.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, &contents).unwrap();

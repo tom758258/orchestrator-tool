@@ -143,7 +143,10 @@ fn check_destination(
 ///   namespace is XHTML and whose root element is `html`.
 /// - Without a prolog, an HTML doctype qualifies unless the root element
 ///   that follows declares a non-XHTML namespace (an XML document need not
-///   carry a prolog, and an SVG root stays protected).
+///   carry a prolog, and an SVG root stays protected). A doctype with an
+///   internal subset or a custom external DTD can supply the namespace by
+///   default attribute, so then the root must declare XHTML explicitly;
+///   known HTML/XHTML DTD identifiers and `about:legacy-compat` do not.
 /// - Without a doctype, only an `html`/`head`/`body`/`title` root qualifies,
 ///   again with no non-XHTML namespace.
 /// - Empty or whitespace-only files are placeholders. Everything else, and
@@ -175,23 +178,27 @@ fn is_html_document(prefix: &[u8], length: u64) -> bool {
         return !saw_markup && length <= inspected;
     }
     if is_html_doctype(bytes) {
-        let Some(after) = skip_doctype(bytes) else {
+        let Some((after, dtd_can_supply_namespace)) = skip_doctype(bytes) else {
             return false;
         };
         let Some((rest, _, xml_after)) = skip_misc(after) else {
             return false;
         };
         saw_xml_prolog |= xml_after;
+        // An internal subset or custom external DTD can give the root its
+        // namespace through a default attribute, so only an explicit XHTML
+        // root proves the file is HTML then.
+        let needs_explicit_xhtml = saw_xml_prolog || dtd_can_supply_namespace;
         if rest.is_empty() {
             // A doctype alone is an HTML skeleton; if the file continues
             // beyond the inspected prefix the root is unproven.
-            return !saw_xml_prolog && length <= inspected;
+            return !needs_explicit_xhtml && length <= inspected;
         }
         if rest.first() == Some(&b'<') && rest.get(1).is_some_and(u8::is_ascii_alphabetic) {
             let Some(root) = parse_root(rest) else {
                 return false;
             };
-            if saw_xml_prolog {
+            if needs_explicit_xhtml {
                 return root.local.eq_ignore_ascii_case(b"html")
                     && root.namespace == Some(Some(XHTML));
             }
@@ -203,7 +210,7 @@ fn is_html_document(prefix: &[u8], length: u64) -> bool {
         }
         // Text or bogus markup after the doctype is HTML content; an XML
         // document cannot have either before its root.
-        return !saw_xml_prolog;
+        return !needs_explicit_xhtml;
     }
     let Some(root) = parse_root(bytes) else {
         return false;
@@ -342,24 +349,99 @@ fn is_html_doctype(bytes: &[u8]) -> bool {
 }
 
 /// Skip a doctype declaration, respecting quoted literals and an internal
-/// subset, so the root element after it can be inspected.
-fn skip_doctype(bytes: &[u8]) -> Option<&[u8]> {
+/// subset, so the root element after it can be inspected. Also reports
+/// whether the declaration could supply the root namespace through a DTD
+/// default attribute: an internal subset, or an external DTD other than a
+/// known HTML/XHTML one.
+fn skip_doctype(bytes: &[u8]) -> Option<(&[u8], bool)> {
     let mut quote = None;
     let mut subset_depth = 0usize;
+    let mut has_subset = false;
     for (index, byte) in bytes.iter().enumerate() {
         match quote {
             Some(open) if *byte == open => quote = None,
             Some(_) => {}
             None => match byte {
                 b'"' | b'\'' => quote = Some(*byte),
-                b'[' => subset_depth += 1,
+                b'[' => {
+                    subset_depth += 1;
+                    has_subset = true;
+                }
                 b']' => subset_depth = subset_depth.saturating_sub(1),
-                b'>' if subset_depth == 0 => return Some(&bytes[index + 1..]),
+                b'>' if subset_depth == 0 => {
+                    let declaration = &bytes[..index];
+                    return Some((
+                        &bytes[index + 1..],
+                        has_subset || has_custom_external_dtd(declaration),
+                    ));
+                }
                 _ => {}
             },
         }
     }
     None
+}
+
+fn has_custom_external_dtd(declaration: &[u8]) -> bool {
+    // After "<!DOCTYPE" and the html name, PUBLIC takes a public identifier
+    // and a system literal; SYSTEM takes only the system literal.
+    let rest = trim_html_space(&declaration[9..]);
+    let rest = trim_html_space(&rest[4.min(rest.len())..]);
+    let (keyword, rest) = match rest.iter().position(|byte| is_html_space(*byte)) {
+        Some(end) => (&rest[..end], trim_html_space(&rest[end..])),
+        None => (rest, &[][..]),
+    };
+    let literals = quoted_literals(rest);
+    if keyword.eq_ignore_ascii_case(b"public") {
+        match literals.first() {
+            Some(public_id) => {
+                !starts_with_ignore_ascii_case(public_id, b"-//w3c//dtd html")
+                    && !starts_with_ignore_ascii_case(public_id, b"-//w3c//dtd xhtml")
+            }
+            None => true,
+        }
+    } else if keyword.eq_ignore_ascii_case(b"system") {
+        match literals.first() {
+            Some(system_id) => {
+                !system_id.eq_ignore_ascii_case(b"about:legacy-compat")
+                    && !contains_ignore_ascii_case(system_id, b"w3.org/tr/html4/")
+                    && !contains_ignore_ascii_case(system_id, b"w3.org/tr/xhtml1/dtd/")
+            }
+            None => true,
+        }
+    } else {
+        false
+    }
+}
+
+fn quoted_literals(mut bytes: &[u8]) -> Vec<&[u8]> {
+    let mut literals = Vec::new();
+    loop {
+        bytes = trim_html_space(bytes);
+        match bytes.first() {
+            Some(quote @ (b'"' | b'\'')) => {
+                let Some(end) = bytes[1..].iter().position(|byte| byte == quote) else {
+                    break;
+                };
+                literals.push(&bytes[1..1 + end]);
+                bytes = &bytes[end + 2..];
+            }
+            _ => break,
+        }
+    }
+    literals
+}
+
+fn starts_with_ignore_ascii_case(bytes: &[u8], prefix: &[u8]) -> bool {
+    bytes
+        .get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
+fn contains_ignore_ascii_case(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
 struct Root<'a> {
