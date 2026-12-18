@@ -75,4 +75,6 @@ embedded image previews and no scripts. Explicit HTTP(S) links open when
 selected. The document does not automatically fetch external resources.
 Export rejects a destination inside its Example source directory or one that
 would replace the opened or most recently saved Example archive, even when
-overwrite is requested.
+overwrite is requested. Overwrite may replace an existing HTML document (or
+an empty placeholder), identified by content rather than filename; an
+existing Example archive or other non-HTML file is rejected and left intact.

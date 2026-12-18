@@ -2,7 +2,7 @@ use std::{
     collections::BTreeMap,
     ffi::OsStr,
     fs,
-    io::{self, BufWriter, Write},
+    io::{self, BufWriter, Read, Write},
     path::Path,
 };
 
@@ -59,13 +59,7 @@ impl<W: Write> Write for Limited<W> {
 pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<()> {
     let (parent, name) = safe_io::destination(path)?;
     check_source(example, &parent, &name)?;
-    if !overwrite && parent.original().join(&name).try_exists()? {
-        return Err(Diagnostic::error(
-            "destination-exists",
-            path.display().to_string(),
-            "HTML file already exists",
-        ));
-    }
+    check_destination(&parent, &name, path, overwrite)?;
     let stage = safe_io::Staging::new(&parent, ".example-html-")?;
     let mut output = tempfile::NamedTempFile::new_in(stage.directory().path())?;
     let root = example.workspace.path();
@@ -90,7 +84,85 @@ pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<
     renderer.out.flush()?;
     drop(renderer);
     output.as_file().sync_all()?;
+    // Rendering can take long enough for the destination to be replaced.
+    // Recheck immediately before publication so a newly created Example
+    // package or other non-HTML file is not destroyed by an earlier check.
+    check_source(example, &parent, &name)?;
+    check_destination(&parent, &name, path, overwrite)?;
     stage.publish_file(&parent, &name, output, overwrite)
+}
+
+fn check_destination(
+    parent: &safe_io::Directory,
+    name: &OsStr,
+    path: &Path,
+    overwrite: bool,
+) -> Result<()> {
+    match fs::symlink_metadata(parent.path().join(name)) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error.into()),
+    }
+    // open_file rejects links, reparse points and non-regular files without
+    // following them. Content, rather than the filename extension, decides
+    // whether an existing file may be replaced: a package renamed to .html
+    // must survive, while a previous HTML export may be overwritten.
+    let mut file = parent.open_file(name)?;
+    let length = file.metadata()?.len();
+    let mut prefix = Vec::new();
+    Read::by_ref(&mut file)
+        .take(1024)
+        .read_to_end(&mut prefix)?;
+    if !is_html_document(&prefix, length) {
+        return Err(Diagnostic::error(
+            "destination-not-html",
+            path.display().to_string(),
+            "choose a new HTML destination; overwrite only replaces an existing HTML file",
+        ));
+    }
+    if !overwrite {
+        return Err(Diagnostic::error(
+            "destination-exists",
+            path.display().to_string(),
+            "HTML file already exists",
+        ));
+    }
+    Ok(())
+}
+
+fn is_html_document(prefix: &[u8], length: u64) -> bool {
+    let mut bytes = prefix
+        .strip_prefix(&[0xef, 0xbb, 0xbf])
+        .unwrap_or(prefix)
+        .trim_ascii_start();
+    // Allow leading HTML comments before the document element.
+    while let Some(rest) = bytes.strip_prefix(b"<!--") {
+        let Some(end) = rest.windows(3).position(|window| window == b"-->") else {
+            return length <= prefix.len() as u64;
+        };
+        bytes = rest[end + 3..].trim_ascii_start();
+    }
+    if bytes.is_empty() {
+        // An empty or whitespace-only placeholder contains nothing to lose.
+        // If the file continues beyond the inspected prefix, fail closed.
+        return length <= prefix.len() as u64;
+    }
+    [
+        "<!doctype html",
+        "<?xml",
+        "<html",
+        "<head",
+        "<body",
+        "<title",
+    ]
+    .iter()
+    .any(|token| {
+        bytes.len() >= token.len()
+            && bytes[..token.len()].eq_ignore_ascii_case(token.as_bytes())
+            && bytes
+                .get(token.len())
+                .is_none_or(|byte| byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/'))
+    })
 }
 
 fn check_source(example: &Example, parent: &safe_io::Directory, name: &OsStr) -> Result<()> {

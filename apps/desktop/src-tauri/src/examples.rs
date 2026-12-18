@@ -1497,7 +1497,7 @@ mod tests {
             .unwrap();
         assert_eq!(saved.reading_id, snapshot.reading_id);
         let html = destination.with_extension("html");
-        std::fs::write(&html, b"previous export").unwrap();
+        std::fs::write(&html, b"<!doctype html><title>previous export</title>").unwrap();
         let export = |path, overwrite| Change::ExportHtml {
             path,
             overwrite,
@@ -1517,9 +1517,18 @@ mod tests {
                 .unwrap()
                 .starts_with("destination-overlaps-source")
         );
+        let notes = destination.with_file_name("notes.html");
+        std::fs::write(&notes, b"previous notes").unwrap();
+        let non_html = s.change(saved.version, export(notes.clone(), false), &run, &runs);
+        assert!(non_html.err().unwrap().starts_with("destination-not-html"));
+        assert_eq!(s.version, saved.version);
+        assert_eq!(std::fs::read(&notes).unwrap(), b"previous notes");
         let existing = s.change(saved.version, export(html.clone(), false), &run, &runs);
         assert_eq!(existing.err().as_deref(), Some("destination-exists"));
-        assert_eq!(std::fs::read(&html).unwrap(), b"previous export");
+        assert_eq!(
+            std::fs::read(&html).unwrap(),
+            b"<!doctype html><title>previous export</title>"
+        );
         let exported = s
             .change(saved.version, export(html.clone(), true), &run, &runs)
             .unwrap();

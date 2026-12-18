@@ -179,6 +179,7 @@ export default {
   'example.executionChange': 'Update the Send File dependencies in the main window?',
   'example.import': 'Copy these Send File sources into the Example?',
   'example.overwrite': 'Replace this existing Example?',
+  'example.overwriteHtml': 'Replace this existing HTML file?',
   'example.crossFile': 'The referenced files or identities cannot be matched safely. Import the files first.',
   'example.warnings': 'Example warnings',
   'example.graphic': 'Graphic',

@@ -126,4 +126,4 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 
 Normal 驗證會警告已刪除的教學引用；`--strict` 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。僅 `example validate` 支援 `--json`。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 `--overwrite` 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。
 
-HTML 匯出可將原始資料夾或封裝轉成單一離線閱讀文件，包含可見內容、內嵌繪圖與圖片。文件會列出附件在封裝內的相對路徑，不會內嵌執行檔案。請將 HTML 存在來源資料夾外，並選擇與來源封裝不同的路徑。需要取代既有 HTML 檔案時，請加上 `--overwrite`。
+HTML 匯出可將原始資料夾或封裝轉成單一離線閱讀文件，包含可見內容、內嵌繪圖與圖片。文件會列出附件在封裝內的相對路徑，不會內嵌執行檔案。請將 HTML 存在來源資料夾外，並選擇與來源封裝不同的路徑。`--overwrite` 僅用於取代既有 HTML 檔案；若目的地是範例封裝或其他非 HTML 檔案，匯出會拒絕並保留原檔。

@@ -474,7 +474,7 @@ export function useExamples(
       try {
         await change('export-html', { ...fields, overwrite: false })
       } catch (problem) {
-        if (String(problem) !== 'destination-exists' || !(await confirm(t('overwrite') + '\n' + path))) throw problem
+        if (String(problem) !== 'destination-exists' || !(await confirm(t('overwriteHtml') + '\n' + path))) throw problem
         await change('export-html', { ...fields, overwrite: true })
       }
     }, { choose: () => save({

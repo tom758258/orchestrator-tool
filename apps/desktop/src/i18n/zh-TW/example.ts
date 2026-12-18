@@ -178,6 +178,7 @@ export default {
   'example.executionChange': '要同步更新主視窗的傳送檔案依賴嗎？',
   'example.import': '將以下傳送檔案來源複製到範例嗎？',
   'example.overwrite': '要覆寫現有的範例嗎？',
+  'example.overwriteHtml': '要覆寫現有的 HTML 檔案嗎？',
   'example.crossFile': '無法安全確認對應的檔案或識別碼，請先匯入檔案。',
   'example.warnings': '範例警告',
   'example.graphic': '圖形',

@@ -2094,7 +2094,7 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
 }
 
 #[test]
-fn html_export_preserves_example_sources_even_with_overwrite() {
+fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite() {
     use example::editing::Editor;
 
     let dir = tempfile::tempdir().unwrap();
@@ -2123,6 +2123,32 @@ fn html_export_preserves_example_sources_even_with_overwrite() {
     assert_eq!(fs::read(&archive).unwrap(), archive_contents);
     assert_eq!(fs::read(&manifest).unwrap(), manifest_contents);
 
+    // Overwrite replaces an existing HTML document, not any regular file.
+    // In particular, another valid package remains protected when it is
+    // renamed to look like HTML.
+    let other = dir.path().join("other.example");
+    example.pack(&other, false).unwrap();
+    let other_contents = fs::read(&other).unwrap();
+    let renamed = dir.path().join("renamed.html");
+    fs::write(&renamed, &other_contents).unwrap();
+    for output in [&other, &renamed] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(&archive)
+            .arg(output)
+            .arg("--overwrite")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("destination-not-html"));
+        assert_eq!(fs::read(output).unwrap(), other_contents);
+    }
+    let notes = dir.path().join("notes.html");
+    fs::write(&notes, b"previous notes").unwrap();
+    let error = example.export_html(&notes, false).unwrap_err();
+    assert_eq!(error.code, "destination-not-html");
+    assert_eq!(fs::read(&notes).unwrap(), b"previous notes");
+
     let inside = source.join("assets/new.html");
     let error = example.export_html(&inside, false).unwrap_err();
     assert_eq!(error.code, "destination-overlaps-source");
@@ -2130,6 +2156,9 @@ fn html_export_preserves_example_sources_even_with_overwrite() {
 
     // Desktop exports a revised snapshot and can save a copy in the same session.
     let mut editor = Editor::new(Example::open(&archive, Mode::Strict).unwrap()).unwrap();
+    let first_saved = dir.path().join("first-saved.example");
+    editor.save(&first_saved, false).unwrap();
+    let first_saved_contents = fs::read(&first_saved).unwrap();
     let saved = dir.path().join("saved.example");
     editor.save(&saved, false).unwrap();
     let saved_contents = fs::read(&saved).unwrap();
@@ -2141,6 +2170,14 @@ fn html_export_preserves_example_sources_even_with_overwrite() {
         let error = revised.current().export_html(path, true).unwrap_err();
         assert_eq!(error.code, "destination-overlaps-source");
     }
+    // An earlier save in the same session is no longer the tracked latest
+    // archive, but its package contents still make it non-HTML.
+    let error = revised
+        .current()
+        .export_html(&first_saved, true)
+        .unwrap_err();
+    assert_eq!(error.code, "destination-not-html");
+    assert_eq!(fs::read(&first_saved).unwrap(), first_saved_contents);
     #[cfg(windows)]
     {
         let alias = dir.path().join("COMPLETE.EXAMPLE");
@@ -2151,6 +2188,34 @@ fn html_export_preserves_example_sources_even_with_overwrite() {
     }
     assert_eq!(fs::read(&archive).unwrap(), archive_contents);
     assert_eq!(fs::read(&saved).unwrap(), saved_contents);
+
+    #[cfg(target_os = "linux")]
+    {
+        let link = dir.path().join("linked.html");
+        std::os::unix::fs::symlink(&other, &link).unwrap();
+        let error = revised.current().export_html(&link, true).unwrap_err();
+        assert_eq!(error.code, "unsafe-path");
+        assert_eq!(fs::read(&other).unwrap(), other_contents);
+    }
+
+    let previous = dir.path().join("previous.html");
+    fs::write(
+        &previous,
+        b"\xef\xbb\xbf\n<!-- previous -->\n<!DOCTYPE HTML><html></html>",
+    )
+    .unwrap();
+    let error = revised.current().export_html(&previous, false).unwrap_err();
+    assert_eq!(error.code, "destination-exists");
+    revised.current().export_html(&previous, true).unwrap();
+    assert!(
+        fs::read_to_string(&previous)
+            .unwrap()
+            .starts_with("<!doctype html>")
+    );
+
+    let placeholder = dir.path().join("placeholder.html");
+    fs::write(&placeholder, b"").unwrap();
+    revised.current().export_html(&placeholder, true).unwrap();
     revised
         .current()
         .export_html(&dir.path().join("complete.html"), false)
