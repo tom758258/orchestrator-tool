@@ -2190,6 +2190,40 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             "xml-html.html",
             &b"<?xml version=\"1.0\"?>\n<html></html>\n"[..],
         ),
+        // A doctype does not launder a non-XHTML root, with or without an
+        // XML prolog, stylesheet instruction, comment or internal subset.
+        (
+            "doctype-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html [ <!ELEMENT html ANY> ]>\n<html xmlns=\"urn:calibration:v1\"><offset>0.012</offset></html>"[..],
+        ),
+        (
+            "doctype-urn.html",
+            &b"<!DOCTYPE html>\n<html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "stylesheet-doctype-urn.xml",
+            &b"<?xml-stylesheet type=\"text/xsl\" href=\"a.xsl\"?>\n<!DOCTYPE html>\n<html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-comment-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html><!-- c --><html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-subset-urn.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html [ <!ENTITY x \"a>b\"> ]><html xmlns=\"urn:calibration:v1\"></html>"[..],
+        ),
+        (
+            "doctype-svg.html",
+            &b"<!DOCTYPE html><svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"[..],
+        ),
+        (
+            "prolog-doctype-only.xml",
+            &b"<?xml version=\"1.0\"?>\n<!DOCTYPE html>"[..],
+        ),
+        (
+            "duplicate-xmlns.xml",
+            &b"<?xml version=\"1.0\"?>\n<html xmlns=\"urn:calibration:v1\" xmlns=\"http://www.w3.org/1999/xhtml\"></html>"[..],
+        ),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, contents).unwrap();
@@ -2305,6 +2339,25 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             b"<?xml version=\"1.0\"?>\n<x:html xmlns:x=\"http://www.w3.org/1999/xhtml\"></x:html>"
                 .to_vec(),
         ),
+        (
+            "doctype-pi-xhtml.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html><?pi data?><html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "doctype-system-xhtml.xhtml",
+            b"<?xml version=\"1.0\"?>\n<!DOCTYPE html SYSTEM \"a>b\"><html xmlns=\"http://www.w3.org/1999/xhtml\"></html>"
+                .to_vec(),
+        ),
+        (
+            "abrupt-comment.html",
+            b"<!--><!DOCTYPE html><html></html>".to_vec(),
+        ),
+        (
+            "bang-comment.html",
+            b"<!-- c --!><!DOCTYPE html><html></html>".to_vec(),
+        ),
+        ("doctype-only.html", b"<!DOCTYPE html>".to_vec()),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, &contents).unwrap();
@@ -2319,6 +2372,39 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
         let output = dir.path().join(name);
         let mut contents = bom.to_vec();
         for unit in "<!DOCTYPE html><html><head><title>T</title></head></html>".encode_utf16() {
+            contents.extend(if little_endian {
+                unit.to_le_bytes()
+            } else {
+                unit.to_be_bytes()
+            });
+        }
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
+
+    // A supplementary character split by the 64 KiB inspection boundary,
+    // and UTF-16 without a byte order mark, are still existing HTML.
+    for (name, bom, little_endian) in [
+        ("utf16le-boundary.html", Some([0xff, 0xfe]), true),
+        ("utf16be-boundary.html", Some([0xfe, 0xff]), false),
+        ("utf16le-nobom.html", None, true),
+        ("utf16be-nobom.html", None, false),
+    ] {
+        let output = dir.path().join(name);
+        let head = "<!DOCTYPE html><html><head><title>T</title></head><body>";
+        let text = if bom.is_some() {
+            let chars = (65_534 - 2) / 2;
+            format!(
+                "{head}{}\u{1f600}</body></html>",
+                "x".repeat(chars - head.len())
+            )
+        } else {
+            format!("{head}hi</body></html>")
+        };
+        let mut contents = bom.map(|bom| bom.to_vec()).unwrap_or_default();
+        for unit in text.encode_utf16() {
             contents.extend(if little_endian {
                 unit.to_le_bytes()
             } else {

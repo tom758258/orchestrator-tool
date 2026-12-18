@@ -132,78 +132,134 @@ fn check_destination(
     Ok(())
 }
 
+/// Whether an existing destination is proven to be an HTML document (or an
+/// empty placeholder) that overwrite may replace. The rules, in order:
+///
+/// - UTF-16 with a byte order mark, or with the unmistakable ASCII markup
+///   pattern, is decoded first; a UTF-8 byte order mark is skipped.
+/// - Leading whitespace, comments and processing instructions are skipped.
+///   An XML prolog among them makes the file an XML document, which then
+///   qualifies only as XHTML: an HTML doctype or root whose effective
+///   namespace is XHTML and whose root element is `html`.
+/// - Without a prolog, an HTML doctype qualifies unless the root element
+///   that follows declares a non-XHTML namespace (an XML document need not
+///   carry a prolog, and an SVG root stays protected).
+/// - Without a doctype, only an `html`/`head`/`body`/`title` root qualifies,
+///   again with no non-XHTML namespace.
+/// - Empty or whitespace-only files are placeholders. Everything else, and
+///   anything whose proof does not complete inside the inspected prefix,
+///   fails closed.
 fn is_html_document(prefix: &[u8], length: u64) -> bool {
-    // Browsers also read UTF-16 HTML identified by its byte order mark.
+    const XHTML: &[u8] = b"http://www.w3.org/1999/xhtml";
     let inspected = prefix.len() as u64;
     let decoded;
     let prefix = if let Some(rest) = prefix.strip_prefix(&[0xff, 0xfe]) {
-        let Some(text) = decode_utf16(rest, u16::from_le_bytes) else {
-            return false;
-        };
-        decoded = text.into_bytes();
+        decoded = decode_utf16(rest, u16::from_le_bytes).into_bytes();
         &decoded
     } else if let Some(rest) = prefix.strip_prefix(&[0xfe, 0xff]) {
-        let Some(text) = decode_utf16(rest, u16::from_be_bytes) else {
-            return false;
-        };
-        decoded = text.into_bytes();
+        decoded = decode_utf16(rest, u16::from_be_bytes).into_bytes();
+        &decoded
+    } else if utf16_pattern(prefix, true) {
+        decoded = decode_utf16(prefix, u16::from_le_bytes).into_bytes();
+        &decoded
+    } else if utf16_pattern(prefix, false) {
+        decoded = decode_utf16(prefix, u16::from_be_bytes).into_bytes();
         &decoded
     } else {
         prefix.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(prefix)
     };
-    let mut bytes = trim_html_space(prefix);
-    // Skip leading comments and processing instructions, including an XML
-    // prolog. They prove nothing by themselves: an XML or SVG document and
-    // a comment-only note must survive, while XHTML still qualifies through
-    // the HTML doctype or root element that follows.
-    let mut saw_markup = false;
-    let mut saw_xml_prolog = false;
-    loop {
-        if let Some(rest) = bytes.strip_prefix(b"<!--") {
-            let Some(end) = rest.windows(3).position(|window| window == b"-->") else {
-                return false;
-            };
-            bytes = trim_html_space(&rest[end + 3..]);
-        } else if let Some(rest) = bytes.strip_prefix(b"<?") {
-            let Some(end) = rest.windows(2).position(|window| window == b"?>") else {
-                return false;
-            };
-            // An XML prolog makes this an XML document unless the root is
-            // XHTML; other processing instructions prove nothing either way.
-            let target = &rest[..end];
-            let target_end = target
-                .iter()
-                .position(|byte| is_html_space(*byte))
-                .unwrap_or(target.len());
-            saw_xml_prolog |= &target[..target_end] == b"xml";
-            bytes = trim_html_space(&rest[end + 2..]);
-        } else {
-            break;
-        }
-        saw_markup = true;
-    }
+    let Some((bytes, saw_markup, mut saw_xml_prolog)) = skip_misc(prefix) else {
+        return false;
+    };
     if bytes.is_empty() {
-        // An empty or whitespace-only placeholder contains nothing to lose.
-        // Comment or prolog content is real content, and a file continuing
-        // beyond the inspected prefix fails closed.
         return !saw_markup && length <= inspected;
     }
     if is_html_doctype(bytes) {
-        return true;
+        let Some(after) = skip_doctype(bytes) else {
+            return false;
+        };
+        let Some((rest, _, xml_after)) = skip_misc(after) else {
+            return false;
+        };
+        saw_xml_prolog |= xml_after;
+        if rest.is_empty() {
+            // A doctype alone is an HTML skeleton; if the file continues
+            // beyond the inspected prefix the root is unproven.
+            return !saw_xml_prolog && length <= inspected;
+        }
+        if rest.first() == Some(&b'<') && rest.get(1).is_some_and(u8::is_ascii_alphabetic) {
+            let Some(root) = parse_root(rest) else {
+                return false;
+            };
+            if saw_xml_prolog {
+                return root.local.eq_ignore_ascii_case(b"html")
+                    && root.namespace == Some(Some(XHTML));
+            }
+            return match root.namespace {
+                Some(Some(value)) => value == XHTML,
+                Some(None) => true,
+                None => false,
+            };
+        }
+        // Text or bogus markup after the doctype is HTML content; an XML
+        // document cannot have either before its root.
+        return !saw_xml_prolog;
     }
-    is_html_root(bytes, saw_xml_prolog)
+    let Some(root) = parse_root(bytes) else {
+        return false;
+    };
+    let local_html = root.local.eq_ignore_ascii_case(b"html");
+    if !local_html
+        && !root.local.eq_ignore_ascii_case(b"head")
+        && !root.local.eq_ignore_ascii_case(b"body")
+        && !root.local.eq_ignore_ascii_case(b"title")
+    {
+        return false;
+    }
+    if saw_xml_prolog && !local_html {
+        return false;
+    }
+    match root.namespace {
+        Some(Some(value)) => value == XHTML,
+        // A prefixed root without its declaration in the tag, and an XML
+        // html root without the XHTML namespace, are not proven HTML.
+        Some(None) => root.prefix.is_none() && !saw_xml_prolog,
+        None => false,
+    }
 }
 
-fn decode_utf16(bytes: &[u8], convert: fn([u8; 2]) -> u16) -> Option<String> {
-    // A trailing odd byte is a truncated final unit in the inspected
-    // prefix; the document element sits well before it.
+fn decode_utf16(bytes: &[u8], convert: fn([u8; 2]) -> u16) -> String {
+    // Lossy on purpose: the inspected prefix can split a surrogate pair at
+    // its boundary, and browsers replace lone surrogates the same way. A
+    // replacement character can never forge an ASCII markup token. A
+    // trailing odd byte is a truncated final unit and is dropped.
     let units: Vec<u16> = bytes
         .as_chunks::<2>()
         .0
         .iter()
         .map(|pair| convert(*pair))
         .collect();
-    String::from_utf16(&units).ok()
+    String::from_utf16_lossy(&units)
+}
+
+/// UTF-16 without a byte order mark, recognised only when the first units
+/// are plain ASCII markup or whitespace in the expected byte order.
+fn utf16_pattern(bytes: &[u8], little_endian: bool) -> bool {
+    if bytes.len() < 8 {
+        return false;
+    }
+    let unit = |index: usize| {
+        let pair = [bytes[index * 2], bytes[index * 2 + 1]];
+        if little_endian {
+            u16::from_le_bytes(pair)
+        } else {
+            u16::from_be_bytes(pair)
+        }
+    };
+    (0..4).all(|index| {
+        let unit = unit(index);
+        unit < 0x80 && (index > 0 || unit == u16::from(b'<') || is_html_space(unit as u8))
+    })
 }
 
 fn is_html_space(byte: u8) -> bool {
@@ -216,6 +272,52 @@ fn trim_html_space(bytes: &[u8]) -> &[u8] {
         .position(|byte| !is_html_space(*byte))
         .unwrap_or(bytes.len());
     &bytes[start..]
+}
+
+/// Skip whitespace, comments and processing instructions. Returns the rest,
+/// whether any comment or instruction was present, and whether an XML
+/// prolog was among them; `None` when a comment or instruction does not end
+/// inside the inspected prefix.
+fn skip_misc(bytes: &[u8]) -> Option<(&[u8], bool, bool)> {
+    let mut bytes = trim_html_space(bytes);
+    let mut saw_markup = false;
+    let mut saw_xml_prolog = false;
+    loop {
+        if let Some(rest) = bytes.strip_prefix(b"<!--") {
+            // HTML also ends comments abruptly (<!-->, <!--->) or with --!>.
+            let consumed = if rest.starts_with(b">") {
+                1
+            } else if rest.starts_with(b"->") {
+                2
+            } else {
+                let end = rest
+                    .windows(3)
+                    .position(|window| window == b"-->" || window == b"--!")?;
+                if &rest[end..end + 3] == b"--!" {
+                    if rest.get(end + 3) != Some(&b'>') {
+                        return None;
+                    }
+                    end + 4
+                } else {
+                    end + 3
+                }
+            };
+            bytes = trim_html_space(&rest[consumed..]);
+        } else if let Some(rest) = bytes.strip_prefix(b"<?") {
+            let end = rest.windows(2).position(|window| window == b"?>")?;
+            let target = &rest[..end];
+            let target_end = target
+                .iter()
+                .position(|byte| is_html_space(*byte))
+                .unwrap_or(target.len());
+            saw_xml_prolog |= &target[..target_end] == b"xml";
+            bytes = trim_html_space(&rest[end + 2..]);
+        } else {
+            break;
+        }
+        saw_markup = true;
+    }
+    Some((bytes, saw_markup, saw_xml_prolog))
 }
 
 fn is_html_doctype(bytes: &[u8]) -> bool {
@@ -239,11 +341,42 @@ fn is_html_doctype(bytes: &[u8]) -> bool {
             .is_none_or(|byte| is_html_space(*byte) || matches!(byte, b'>' | b'['))
 }
 
-fn is_html_root(bytes: &[u8], saw_xml_prolog: bool) -> bool {
-    const XHTML: &[u8] = b"http://www.w3.org/1999/xhtml";
-    let Some(rest) = bytes.strip_prefix(b"<") else {
-        return false;
-    };
+/// Skip a doctype declaration, respecting quoted literals and an internal
+/// subset, so the root element after it can be inspected.
+fn skip_doctype(bytes: &[u8]) -> Option<&[u8]> {
+    let mut quote = None;
+    let mut subset_depth = 0usize;
+    for (index, byte) in bytes.iter().enumerate() {
+        match quote {
+            Some(open) if *byte == open => quote = None,
+            Some(_) => {}
+            None => match byte {
+                b'"' | b'\'' => quote = Some(*byte),
+                b'[' => subset_depth += 1,
+                b']' => subset_depth = subset_depth.saturating_sub(1),
+                b'>' if subset_depth == 0 => return Some(&bytes[index + 1..]),
+                _ => {}
+            },
+        }
+    }
+    None
+}
+
+struct Root<'a> {
+    prefix: Option<&'a [u8]>,
+    local: &'a [u8],
+    /// Effective namespace: `Some(Some(value))` when declared, `Some(None)`
+    /// when the tag ends without one, `None` when the tag is malformed,
+    /// repeats its namespace declaration, or does not end inside the
+    /// inspected prefix.
+    namespace: Option<Option<&'a [u8]>>,
+}
+
+fn parse_root(bytes: &[u8]) -> Option<Root<'_>> {
+    let rest = bytes.strip_prefix(b"<")?;
+    if !rest.first().is_some_and(u8::is_ascii_alphabetic) {
+        return None;
+    }
     let name_end = rest
         .iter()
         .position(|byte| is_html_space(*byte) || matches!(byte, b'>' | b'/'))
@@ -252,34 +385,13 @@ fn is_html_root(bytes: &[u8], saw_xml_prolog: bool) -> bool {
         Some(colon) => (Some(&rest[..colon]), &rest[colon + 1..name_end]),
         None => (None, &rest[..name_end]),
     };
-    let local_html = local.eq_ignore_ascii_case(b"html");
-    if !local_html
-        && !local.eq_ignore_ascii_case(b"head")
-        && !local.eq_ignore_ascii_case(b"body")
-        && !local.eq_ignore_ascii_case(b"title")
-    {
-        return false;
-    }
-    // In an XML document only the XHTML html root qualifies: a DocBook
-    // title or a calibration body is data, not a previous HTML export.
-    if saw_xml_prolog && !local_html {
-        return false;
-    }
-    // The effective namespace, when declared, must be XHTML. This also
-    // rejects namespaced XML roots without a prolog.
-    let namespace = root_namespace(&rest[name_end..], prefix);
-    match namespace {
-        Some(Some(value)) => value == XHTML,
-        // A prefixed root without its declaration in the tag, and an XML
-        // html root without the XHTML namespace, are not proven HTML.
-        Some(None) => prefix.is_none() && !saw_xml_prolog,
-        None => false,
-    }
+    Some(Root {
+        prefix,
+        local,
+        namespace: root_namespace(&rest[name_end..], prefix),
+    })
 }
 
-/// The root tag's effective namespace: `Some(Some(value))` when declared,
-/// `Some(None)` when the tag ends without one, `None` when the tag does not
-/// end inside the inspected prefix.
 fn root_namespace<'a>(mut rest: &'a [u8], prefix: Option<&[u8]>) -> Option<Option<&'a [u8]>> {
     let mut declared = None;
     loop {
@@ -325,6 +437,11 @@ fn root_namespace<'a>(mut rest: &'a [u8], prefix: Option<&[u8]>) -> Option<Optio
             None => name == b"xmlns",
         };
         if wanted {
+            if declared.is_some() {
+                // A repeated namespace declaration is malformed; which one
+                // a parser would honour is not worth guessing.
+                return None;
+            }
             declared = value;
         }
     }
