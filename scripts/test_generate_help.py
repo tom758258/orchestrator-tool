@@ -152,6 +152,34 @@ class CommandLineTests(unittest.TestCase):
                 }
             self.assertEqual(after, before)
 
+    def test_symlinked_preview_target_is_preserved(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            root = Path(tmp)
+            for link_parent in (False, True):
+                with self.subTest(link_parent=link_parent):
+                    target = root / ("target-parent" if link_parent else "target")
+                    note = target / "generated_help" / "desktop" / "src" / "important.txt" \
+                        if link_parent else target / "desktop" / "src" / "important.txt"
+                    note.parent.mkdir(parents=True)
+                    note.write_text("keep", encoding="utf-8")
+                    keep = note.parents[2] / "cli" / "keep.txt"
+                    keep.parent.mkdir(parents=True)
+                    keep.write_text("keep", encoding="utf-8")
+                    preview_parent = root / ("linked-parent" if link_parent else "plain")
+                    preview_parent.mkdir()
+                    if link_parent:
+                        (preview_parent / ".tmp_tests").symlink_to(
+                            target, target_is_directory=True)
+                    else:
+                        (preview_parent / ".tmp_tests").mkdir()
+                        (preview_parent / ".tmp_tests" / "generated_help").symlink_to(
+                            target, target_is_directory=True)
+                    preview = preview_parent / ".tmp_tests" / "generated_help"
+                    with mock.patch.object(generate_help, "PREVIEW", preview):
+                        generate_help.main([])
+                    self.assertEqual(note.read_text(encoding="utf-8"), "keep")
+                    self.assertEqual(keep.read_text(encoding="utf-8"), "keep")
+
     def test_write_updates_tracked_locations(self):
         with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
             base = Path(tmp)

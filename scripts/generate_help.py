@@ -334,11 +334,15 @@ def publish_preview(output_dir):
     """Generate into staging first, then publish, so a failed run keeps the
     previous output. Only the default preview directory is generator-owned
     and replaced wholesale (renamed chapters leave no stale pages); a
-    user-specified directory keeps its other files."""
+    user-specified directory keeps its other files. A symlinked preview
+    path is not generator-owned, so its target is never deleted."""
     with TemporaryDirectory(prefix="orchestrator-help-") as tmp:
         staging = Path(tmp)
         generate(staging / "desktop", staging / "cli")
-        owned = output_dir.resolve() == PREVIEW.resolve()
+        owned = output_dir.resolve() == PREVIEW.resolve() and not any(
+            path.is_symlink()
+            for path in (PREVIEW.parent, PREVIEW, PREVIEW / "desktop", PREVIEW / "cli")
+        )
         for name in ("desktop", "cli"):
             if owned:
                 shutil.rmtree(output_dir / name, ignore_errors=True)
