@@ -131,7 +131,7 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 </code></pre>
 <p>Edit the source JSON according to the Example contracts. Add <code>--template &lt;PATH&gt;</code> to <code>init</code> to start from an existing standalone Template. If Serial Send File dependencies are found, the command lists them and requires <code>--import-resources</code> before copying. The resulting Example owns its copied files; changes to the originals do not update them.</p>
 <p>Normal validation warns about deleted teaching references; <code>--strict</code> rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Only <code>example validate</code> supports <code>--json</code>. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless <code>--overwrite</code> is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.</p>
-<p>HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachments without embedding execution files. Use <code>--overwrite</code> to replace an existing HTML file.</p>
+<p>HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachment paths relative to the package without embedding execution files. Choose a destination outside the source directory and separate from the input package. Use <code>--overwrite</code> to replace an existing HTML file.</p>
   </main>
   <script>
     (() => {

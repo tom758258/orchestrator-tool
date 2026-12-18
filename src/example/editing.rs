@@ -292,6 +292,14 @@ impl Editor {
     pub fn current(&self) -> &Example {
         &self.current
     }
+
+    pub fn save(&mut self, path: &Path, overwrite: bool) -> Result<()> {
+        let path = std::path::absolute(path)?;
+        self.current.pack(&path, overwrite)?;
+        self.current.saved_archive = Some(path);
+        Ok(())
+    }
+
     pub fn draft(&self) -> Result<Draft> {
         Ok(Draft {
             manifest: self.current.manifest.clone(),
@@ -623,8 +631,12 @@ impl Editor {
         }
         fs::write(&path, serde_json::to_vec(&document).map_err(invalid)?)?;
         package::write_json(&root.join("template.json"), &wire)?;
-        let current = Example::from_workspace(workspace, Mode::Normal)?;
+        let mut current = Example::from_workspace(workspace, Mode::Normal)?;
         current.require_valid()?;
+        current.source.clone_from(&self.current.source);
+        current
+            .saved_archive
+            .clone_from(&self.current.saved_archive);
         let mut result = Self {
             current,
             files: BTreeMap::new(),

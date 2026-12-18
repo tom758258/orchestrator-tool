@@ -403,9 +403,6 @@ impl Session {
                 approved,
                 identities,
             } => {
-                if !overwrite && path.try_exists().map_err(err)? {
-                    return Err("destination-exists".into());
-                }
                 let editor = self.editor()?;
                 editor
                     .revise_with_identities(
@@ -417,7 +414,10 @@ impl Session {
                     .map_err(err)?
                     .current()
                     .export_html(&path, overwrite)
-                    .map_err(err)?;
+                    .map_err(|error| match error.code {
+                        "destination-exists" => error.code.into(),
+                        _ => err(error),
+                    })?;
                 return self.record_change(request, action, v);
             }
             Change::Create {
@@ -451,9 +451,10 @@ impl Session {
                 overwrite: false,
             } if path.try_exists().map_err(err)? => return Err("destination-exists".into()),
             Change::Save { path, overwrite } => self
-                .editor()?
-                .current()
-                .pack(&path, overwrite)
+                .editor
+                .as_mut()
+                .ok_or("No Example")?
+                .save(&path, overwrite)
                 .map_err(err)?,
             Change::Extract {
                 path,
@@ -1413,7 +1414,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_open_or_save_preserves_the_applied_revision_and_destination() {
+    fn file_operations_preserve_the_applied_revision_on_failure_and_html_export() {
         let mut s = Session::default();
         let run = ActiveRun::default();
         let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}});
@@ -1495,6 +1496,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(saved.reading_id, snapshot.reading_id);
+        let html = destination.with_extension("html");
+        std::fs::write(&html, b"previous export").unwrap();
+        let export = |path, overwrite| Change::ExportHtml {
+            path,
+            overwrite,
+            template: template.to_string(),
+            approved: vec![],
+            identities: vec![],
+        };
+        let collision = s.change(
+            saved.version,
+            export(destination.clone(), false),
+            &run,
+            &runs,
+        );
+        assert!(
+            collision
+                .err()
+                .unwrap()
+                .starts_with("destination-overlaps-source")
+        );
+        let existing = s.change(saved.version, export(html.clone(), false), &run, &runs);
+        assert_eq!(existing.err().as_deref(), Some("destination-exists"));
+        assert_eq!(std::fs::read(&html).unwrap(), b"previous export");
+        let exported = s
+            .change(saved.version, export(html.clone(), true), &run, &runs)
+            .unwrap();
+        assert_eq!(exported.version, saved.version);
+        assert_eq!(exported.saved, saved.saved);
+        assert_eq!(exported.last_change.unwrap().action, "export-html");
+        assert!(
+            std::fs::read_to_string(&html)
+                .unwrap()
+                .starts_with("<!doctype html>")
+        );
         let reopened = s
             .change_recorded(
                 saved.version,

@@ -286,6 +286,8 @@ fn cleanup_abandoned(base: &Path) -> Result<()> {
 #[derive(Debug)]
 pub struct Example {
     workspace: Workspace,
+    source: Option<SourcePath>,
+    saved_archive: Option<PathBuf>,
     mode: Mode,
     pub manifest: Manifest,
     pub document: Document,
@@ -293,11 +295,19 @@ pub struct Example {
     template: crate::template::Template,
 }
 
+#[derive(Clone, Debug)]
+enum SourcePath {
+    Directory(PathBuf),
+    Archive(PathBuf),
+}
+
 impl Example {
     pub fn open(source: &Path, mode: Mode) -> Result<Self> {
         let workspace = Workspace::new()?;
-        package::snapshot(source, &workspace.path())?;
-        Self::from_workspace(workspace, mode)
+        let source = package::snapshot(source, &workspace.path())?;
+        let mut example = Self::from_workspace(workspace, mode)?;
+        example.source = Some(source);
+        Ok(example)
     }
 
     /// Open embedded package bytes through the same validator as a file.
@@ -325,6 +335,8 @@ impl Example {
         let (manifest, document, template, report) = validate::validate(&workspace.path(), mode)?;
         Ok(Self {
             workspace,
+            source: None,
+            saved_archive: None,
             mode,
             manifest,
             document,

@@ -88,10 +88,12 @@ read-only.
 ## HTML rendering
 
 Export supports all component types listed above. Row ratios and Grid columns
-apply at wide viewports. Both collapse to one column on narrow screens.
+apply at wide viewports. Both collapse to one column on narrow screens,
+preserving authored component widths where they fit.
 Graphic Canvas uses a static SVG with the stored logical viewport, ordered
-layers, combined transforms and opacity. Its display height is bounded as in
-the Desktop Viewer. The browser lays out text using the
-stored width, font size, emphasis and alignment. Exact text measurements can
-vary between a browser and the editor. Code Blocks remain preformatted text.
-Attachments expose their labels, names and sizes.
+layers, combined transforms and opacity. As in the Desktop Viewer, the display
+height is bounded and the scene is clipped to the logical viewport. The browser
+lays out text using the stored width, font size, emphasis and alignment. Exact
+text measurements can vary between a browser and the editor. Code Blocks
+remain preformatted text.
+Attachments expose their labels, package-relative paths and sizes.

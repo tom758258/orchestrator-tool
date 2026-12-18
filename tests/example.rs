@@ -2021,7 +2021,16 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         json!({"level":2,"text":"Hidden example text","alignment":"left"}),
     );
     hidden["common"] = json!({"visible":false});
-    document["components"].as_array_mut().unwrap().push(hidden);
+    fs::create_dir(source.join("assets/setup")).unwrap();
+    fs::write(source.join("assets/setup/alpha.bin"), [5, 4, 3, 2, 1]).unwrap();
+    document["components"].as_array_mut().unwrap().extend([
+        hidden,
+        component(
+            "setup-attachment",
+            "file-attachment",
+            json!({"file":"assets/setup/alpha.bin"}),
+        ),
+    ]);
     write(&path, &document);
 
     let example = Example::open(&source, Mode::Strict).unwrap();
@@ -2040,7 +2049,8 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "class=\"warning\"",
         "text only",
         "data:image/png;base64,",
-        "alpha.bin",
+        "assets/alpha.bin · 5 bytes",
+        "assets/setup/alpha.bin · 5 bytes",
         "grid-template-columns",
         "minmax(0,0.5fr) minmax(0,1fr)",
         "repeat(2,",
@@ -2081,6 +2091,70 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert_eq!(run(&source, &[]).status.code(), Some(1));
     assert!(run(&source, &["--overwrite"]).status.success());
     assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+}
+
+#[test]
+fn html_export_preserves_example_sources_even_with_overwrite() {
+    use example::editing::Editor;
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let archive = dir.path().join("complete.example");
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    example.pack(&archive, false).unwrap();
+    let archive_contents = fs::read(&archive).unwrap();
+    let manifest = source.join("assets/../manifest.json");
+    let manifest_contents = fs::read(&manifest).unwrap();
+
+    for (input, output) in [
+        (archive.as_path(), archive.as_path()),
+        (source.as_path(), manifest.as_path()),
+    ] {
+        let result = std::process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .args(["example", "export-html"])
+            .arg(input)
+            .arg(output)
+            .arg("--overwrite")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&result.stderr).contains("destination-overlaps-source"));
+    }
+    assert_eq!(fs::read(&archive).unwrap(), archive_contents);
+    assert_eq!(fs::read(&manifest).unwrap(), manifest_contents);
+
+    let inside = source.join("assets/new.html");
+    let error = example.export_html(&inside, false).unwrap_err();
+    assert_eq!(error.code, "destination-overlaps-source");
+    assert!(!inside.exists());
+
+    // Desktop exports a revised snapshot and can save a copy in the same session.
+    let mut editor = Editor::new(Example::open(&archive, Mode::Strict).unwrap()).unwrap();
+    let saved = dir.path().join("saved.example");
+    editor.save(&saved, false).unwrap();
+    let saved_contents = fs::read(&saved).unwrap();
+    let template = editor.current().template().to_json_string().unwrap();
+    let revised = editor
+        .revise(&template, editor.draft().unwrap(), &[])
+        .unwrap();
+    for path in [&archive, &saved] {
+        let error = revised.current().export_html(path, true).unwrap_err();
+        assert_eq!(error.code, "destination-overlaps-source");
+    }
+    #[cfg(windows)]
+    {
+        let alias = dir.path().join("COMPLETE.EXAMPLE");
+        if alias.is_file() {
+            let error = revised.current().export_html(&alias, true).unwrap_err();
+            assert_eq!(error.code, "destination-overlaps-source");
+        }
+    }
+    assert_eq!(fs::read(&archive).unwrap(), archive_contents);
+    assert_eq!(fs::read(&saved).unwrap(), saved_contents);
+    revised
+        .current()
+        .export_html(&dir.path().join("complete.html"), false)
+        .unwrap();
 }
 
 #[test]

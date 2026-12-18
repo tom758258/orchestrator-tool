@@ -22,9 +22,11 @@ impl<W: Write> Renderer<'_, W> {
         let label = self.text("Graphic canvas", "圖形畫布");
         let (width, height) = (p.width, p.height);
         let max_width = (4096.0 * width / height).max(1.0);
+        // The outer viewport can be letterboxed when its height is clamped.
+        // Clip the scene to its logical bounds inside that viewport.
         write!(
             self.out,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" style=\"aspect-ratio:{width}/{height};max-width:{max_width}px\" role=\"img\" aria-label=\"{label}\">"
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"graphic-canvas\" viewBox=\"0 0 {width} {height}\" style=\"aspect-ratio:{width}/{height};max-width:{max_width}px\" role=\"img\" aria-label=\"{label}\"><svg width=\"{width}\" height=\"{height}\" overflow=\"hidden\">"
         )?;
         if let Some(background) = &p.background {
             let fit = match background.fit {
@@ -37,7 +39,7 @@ impl<W: Write> Renderer<'_, W> {
         for object in &p.objects {
             self.graphic(object)?;
         }
-        write!(self.out, "</svg>")?;
+        write!(self.out, "</svg></svg>")?;
         Ok(())
     }
 

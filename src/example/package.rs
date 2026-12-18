@@ -388,7 +388,7 @@ fn copy_open_file(input: File, source: &Path, destination: &Path, limit: u64) ->
     Ok(())
 }
 
-fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
+fn copy_directory(source: &safe_io::Directory, destination: &Path) -> Result<()> {
     fn walk(
         source: &safe_io::Directory,
         destination: &Path,
@@ -428,24 +428,29 @@ fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
         Ok(())
     }
 
-    let source = safe_io::Directory::open(source)?;
     let mut namespace = Namespace::default();
     let mut total = 0;
-    walk(&source, destination, "", &mut namespace, &mut total)?;
+    walk(source, destination, "", &mut namespace, &mut total)?;
     namespace.complete()?;
     files(destination)?;
     Ok(())
 }
 
-pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<()> {
+pub(super) fn snapshot(source: &Path, destination: &Path) -> Result<super::SourcePath> {
     if fs::symlink_metadata(source)?.is_dir() {
-        return copy_directory(source, destination);
+        let source = safe_io::Directory::open(source)?;
+        let path = fs::canonicalize(source.path())?;
+        copy_directory(&source, destination)?;
+        return Ok(super::SourcePath::Directory(path));
     }
     // Both parsers see the same private snapshot, never a reopened user file.
     let scratch = destination
         .parent()
         .ok_or_else(|| path_error(destination, "missing workspace parent"))?;
-    snapshot_archive(safe_io::open_regular(source)?, destination, scratch)
+    let archive = safe_io::open_regular(source)?;
+    let path = fs::canonicalize(source)?;
+    snapshot_archive(archive, destination, scratch)?;
+    Ok(super::SourcePath::Archive(path))
 }
 
 pub(super) fn snapshot_archive(input: impl Read, destination: &Path, scratch: &Path) -> Result<()> {

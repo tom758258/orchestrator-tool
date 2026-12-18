@@ -1,5 +1,7 @@
 use std::{
     collections::BTreeMap,
+    ffi::OsStr,
+    fs,
     io::{self, BufWriter, Write},
     path::Path,
 };
@@ -7,7 +9,8 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 
 use super::{
-    Diagnostic, Example, MAX_IMAGE, Result, editing, model::*, package, resources, safe_io,
+    Diagnostic, Example, MAX_IMAGE, Result, SourcePath, editing, model::*, package, resources,
+    safe_io,
 };
 
 mod graphic;
@@ -25,13 +28,13 @@ a{color:#1558a0}nav,header{margin-bottom:1.5rem}nav ul{padding-inline-start:1.25
 article,.layout,.panel{display:grid;gap:.75rem;min-width:0}.component{max-width:100%;min-width:0;overflow-wrap:anywhere}
 p{margin:.25em 0;white-space:pre-wrap}li{margin:.2em 0}li p{margin:0}
 figure{margin:0}img{max-width:100%;vertical-align:middle}figcaption,.muted{color:#43546b}
-svg{display:block;width:100%;height:auto;min-height:3px;max-height:4098px;overflow:hidden}
+.graphic-canvas{display:block;width:100%;height:auto;min-height:3px;max-height:4098px;overflow:hidden}
 .table{overflow:auto}table{border-collapse:collapse;width:100%}th,td{border:1px solid #acb9c9;padding:.35em .65em;text-align:start;white-space:pre-wrap}
 aside,.panel,.reference,pre,.attachment{border:1px solid #acb9c9;border-radius:.4rem;padding:.7em}
 aside.information{border-inline-start:.35em solid #2671b5}aside.tip{border-inline-start:.35em solid #269265}
 aside.warning{border-inline-start:.35em solid #a75e16}aside.danger{border-inline-start:.35em solid #a82828}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3em 0;background:#f4f7fa}dt{font-weight:600}dd{margin-inline-start:1rem}hr{border:0;margin:.25em 0}
-@media(max-width:660px){.layout{grid-template-columns:minmax(0,1fr)!important}.component{width:100%!important}}
+@media(max-width:660px){.layout{grid-template-columns:minmax(0,1fr)!important}}
 ";
 
 struct Limited<W> {
@@ -55,6 +58,7 @@ impl<W: Write> Write for Limited<W> {
 
 pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<()> {
     let (parent, name) = safe_io::destination(path)?;
+    check_source(example, &parent, &name)?;
     if !overwrite && parent.original().join(&name).try_exists()? {
         return Err(Diagnostic::error(
             "destination-exists",
@@ -87,6 +91,44 @@ pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<
     drop(renderer);
     output.as_file().sync_all()?;
     stage.publish_file(&parent, &name, output, overwrite)
+}
+
+fn check_source(example: &Example, parent: &safe_io::Directory, name: &OsStr) -> Result<()> {
+    if example.source.is_none() && example.saved_archive.is_none() {
+        return Ok(());
+    }
+    let directory = fs::canonicalize(parent.path())?;
+    let destination = directory.join(name);
+    let inside_source = matches!(&example.source,
+        Some(SourcePath::Directory(source)) if directory.starts_with(source));
+    let source_archive = match &example.source {
+        Some(SourcePath::Archive(source)) => Some(source.as_path()),
+        _ => None,
+    };
+    // Resolve aliases of an existing output, including Windows filename case.
+    let existing = match fs::canonicalize(&destination) {
+        Ok(path) => Some(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let replaces_saved = example.saved_archive.as_ref().is_some_and(|saved| {
+        saved == &destination
+            || existing
+                .as_ref()
+                .is_some_and(|path| fs::canonicalize(saved).is_ok_and(|archive| archive == *path))
+    });
+    if inside_source
+        || source_archive
+            .is_some_and(|path| path == destination || Some(path) == existing.as_deref())
+        || replaces_saved
+    {
+        return Err(Diagnostic::error(
+            "destination-overlaps-source",
+            destination.display().to_string(),
+            "choose an HTML destination outside the Example source that does not replace an Example archive",
+        ));
+    }
+    Ok(())
 }
 
 struct Renderer<'a, W> {
@@ -469,10 +511,6 @@ impl<W: Write> Renderer<'_, W> {
                 escape(&p.text)
             )?,
             FileAttachment(p) => {
-                let name = Path::new(&p.file)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or(&p.file);
                 let size = safe_io::open_regular(&resources::package_path(self.root, &p.file)?)?
                     .metadata()?
                     .len();
@@ -484,7 +522,7 @@ impl<W: Write> Renderer<'_, W> {
                             .as_deref()
                             .unwrap_or(self.text("Attachment", "附件"))
                     ),
-                    escape(name),
+                    escape(&p.file),
                     self.text("bytes", "位元組")
                 )?;
             }

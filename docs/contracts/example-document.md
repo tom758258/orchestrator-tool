@@ -73,3 +73,6 @@ are outside the export.
 The result is a bounded single HTML file with escaped content, inline styles,
 embedded image previews and no scripts. Explicit HTTP(S) links open when
 selected. The document does not automatically fetch external resources.
+Export rejects a destination inside its Example source directory or one that
+would replace the opened or most recently saved Example archive, even when
+overwrite is requested.
