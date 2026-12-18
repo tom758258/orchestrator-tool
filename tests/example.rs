@@ -2169,6 +2169,27 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             &b"<!-- recalibrate monthly -->\n"[..],
         ),
         ("comment-only.txt", &b"<!-- unfinished note\n"[..]),
+        // XML roots sharing HTML tag names are data unless XHTML.
+        (
+            "docbook-title.xml",
+            &b"<?xml version=\"1.0\"?>\n<title xmlns=\"http://docbook.org/ns/docbook\">Calibration</title>\n"[..],
+        ),
+        (
+            "calibration-body.html",
+            &b"<?xml version=\"1.0\"?>\n<body xmlns=\"urn:calibration:v1\">data</body>\n"[..],
+        ),
+        (
+            "docbook-html.html",
+            &b"<?xml version=\"1.0\"?>\n<html xmlns=\"http://docbook.org/ns/docbook\"></html>\n"[..],
+        ),
+        (
+            "namespaced-title.html",
+            &b"<title xmlns=\"http://docbook.org/ns/docbook\">Calibration</title>\n"[..],
+        ),
+        (
+            "xml-html.html",
+            &b"<?xml version=\"1.0\"?>\n<html></html>\n"[..],
+        ),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, contents).unwrap();
@@ -2267,6 +2288,48 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
     )
     .unwrap();
     revised.current().export_html(&xhtml, true).unwrap();
+
+    // Doctype whitespace beyond a single space and UTF-16 HTML with a byte
+    // order mark are existing HTML files too.
+    for (name, contents) in [
+        (
+            "doctype-tab.html",
+            b"<!DOCTYPE\thtml>\n<html><head><title>T</title></head></html>".to_vec(),
+        ),
+        (
+            "doctype-newline.html",
+            b"<!DOCTYPE\nhtml>\n<html><head><title>T</title></head></html>".to_vec(),
+        ),
+        (
+            "prefixed.xhtml",
+            b"<?xml version=\"1.0\"?>\n<x:html xmlns:x=\"http://www.w3.org/1999/xhtml\"></x:html>"
+                .to_vec(),
+        ),
+    ] {
+        let output = dir.path().join(name);
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
+    for (name, bom, little_endian) in [
+        ("utf16le.html", [0xff, 0xfe], true),
+        ("utf16be.html", [0xfe, 0xff], false),
+    ] {
+        let output = dir.path().join(name);
+        let mut contents = bom.to_vec();
+        for unit in "<!DOCTYPE html><html><head><title>T</title></head></html>".encode_utf16() {
+            contents.extend(if little_endian {
+                unit.to_le_bytes()
+            } else {
+                unit.to_be_bytes()
+            });
+        }
+        fs::write(&output, &contents).unwrap();
+        let error = revised.current().export_html(&output, false).unwrap_err();
+        assert_eq!(error.code, "destination-exists", "{name}");
+        revised.current().export_html(&output, true).unwrap();
+    }
 
     let placeholder = dir.path().join("placeholder.html");
     fs::write(&placeholder, b"").unwrap();
