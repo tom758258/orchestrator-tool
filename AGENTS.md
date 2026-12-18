@@ -66,6 +66,7 @@ These instructions define long-term, repository-specific boundaries for agents w
   - `cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings`
   - `cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml`
 - Report failed, skipped, blocked, or unexecuted verification steps rather than implying they passed.
+- Reserve `scripts/release-acceptance.ps1` for Windows release candidates and packaging/distribution validation, not routine documentation or code changes. It must be hardware-free and separate from live external Tool verification. Do not publish a release because ordinary CI or build smoke passed.
 
 ## 6. Scope Control
 

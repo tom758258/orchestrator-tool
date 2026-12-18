@@ -183,6 +183,24 @@ demand and uploads the distribution with the short Git commit SHA in the
 artifact name. It does not create a release or tag. A successful build is not
 a GUI or hardware test.
 
+### Release acceptance (Windows release candidates only)
+
+Daily CI runs the product tests; the workflow's default **build** mode only
+produces the EXEs. For a formal release candidate, select
+**release-acceptance** in the same manual workflow, or on a Windows x64 host
+from a clean, committed HEAD install the locked Help dependency
+(`python -m pip install -r scripts/requirements-help.txt`) and run
+`.\scripts\release-acceptance.ps1`. It validates source and locked versions,
+runs the frontend, Help, package, Rust and Tauri tests once without hardware,
+builds through `build-all.ps1 -SkipNpmCi`, stages
+`orchestrator-tool-<version>-windows-x64.zip` with `checksums.txt`, verifies
+the ZIP contents and SHA-256, and smoke-tests the extracted CLI and Example
+contract. The report (`report.json`, `summary.md`) is kept under
+`reports/release-acceptance/<run>/` and uploaded as separate evidence; the
+accepted candidate is uploaded only after the report and artifact hashes are
+re-verified. Acceptance does not test the GUI, external Tools or real
+hardware, and does not create a tag or GitHub Release.
+
 ## Test
 
 From the repository root, the Core/CLI baseline is:

@@ -171,6 +171,20 @@ dist/windows-x64/
 發行套件，Artifact 名稱包含 Git Commit 短 SHA。不會建立 Release 或 Tag。
 建置成功不代表 GUI 或硬體測試通過。
 
+### Release Acceptance（僅限 Windows 正式候選版）
+
+日常 CI 執行產品測試；Workflow 預設 **build** 模式只產生 EXE。正式候選版請在
+同一手動 Workflow 選擇 **release-acceptance**，或在 Windows x64 主機、乾淨且已
+提交的 HEAD 上安裝鎖定 Help 依賴
+（`python -m pip install -r scripts/requirements-help.txt`）後執行
+`.\scripts\release-acceptance.ps1`。它驗證來源與鎖定版本，無硬體執行前端、
+Help、封裝、Rust 與 Tauri 測試一次，經 `build-all.ps1 -SkipNpmCi` 建置，產生
+`orchestrator-tool-<version>-windows-x64.zip` 與 `checksums.txt`，驗證 ZIP 內容
+與 SHA-256，並對解壓縮後 CLI 與 Example 契約做 Smoke Test。報告
+（`report.json`、`summary.md`）存於 `reports/release-acceptance/<run>/` 並以
+獨立 Evidence 上傳；Candidate 經報告與產物雜湊再次驗證後才上傳。Acceptance
+不測試 GUI、外部 Tool 或實體硬體，也不建立 Tag 或 GitHub Release。
+
 ## 測試
 
 Core／CLI 基準檢查從 Repository 根目錄執行：
