@@ -110,8 +110,10 @@ fn check_destination(
     let mut file = parent.open_file(name)?;
     let length = file.metadata()?.len();
     let mut prefix = Vec::new();
+    // Scan far enough to skip long leading comments or an XML prolog before
+    // the document element; anything still unproven fails closed.
     Read::by_ref(&mut file)
-        .take(1024)
+        .take(64 * 1024)
         .read_to_end(&mut prefix)?;
     if !is_html_document(&prefix, length) {
         return Err(Diagnostic::error(
@@ -135,34 +137,42 @@ fn is_html_document(prefix: &[u8], length: u64) -> bool {
         .strip_prefix(&[0xef, 0xbb, 0xbf])
         .unwrap_or(prefix)
         .trim_ascii_start();
-    // Allow leading HTML comments before the document element.
-    while let Some(rest) = bytes.strip_prefix(b"<!--") {
-        let Some(end) = rest.windows(3).position(|window| window == b"-->") else {
-            return length <= prefix.len() as u64;
-        };
-        bytes = rest[end + 3..].trim_ascii_start();
+    // Skip leading comments and processing instructions, including an XML
+    // prolog. They prove nothing by themselves: an XML or SVG document and
+    // a comment-only note must survive, while XHTML still qualifies through
+    // the HTML doctype or root element that follows.
+    let mut saw_markup = false;
+    loop {
+        if let Some(rest) = bytes.strip_prefix(b"<!--") {
+            let Some(end) = rest.windows(3).position(|window| window == b"-->") else {
+                return false;
+            };
+            bytes = rest[end + 3..].trim_ascii_start();
+        } else if let Some(rest) = bytes.strip_prefix(b"<?") {
+            let Some(end) = rest.windows(2).position(|window| window == b"?>") else {
+                return false;
+            };
+            bytes = rest[end + 2..].trim_ascii_start();
+        } else {
+            break;
+        }
+        saw_markup = true;
     }
     if bytes.is_empty() {
         // An empty or whitespace-only placeholder contains nothing to lose.
-        // If the file continues beyond the inspected prefix, fail closed.
-        return length <= prefix.len() as u64;
+        // Comment or prolog content is real content, and a file continuing
+        // beyond the inspected prefix fails closed.
+        return !saw_markup && length <= prefix.len() as u64;
     }
-    [
-        "<!doctype html",
-        "<?xml",
-        "<html",
-        "<head",
-        "<body",
-        "<title",
-    ]
-    .iter()
-    .any(|token| {
-        bytes.len() >= token.len()
-            && bytes[..token.len()].eq_ignore_ascii_case(token.as_bytes())
-            && bytes
-                .get(token.len())
-                .is_none_or(|byte| byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/'))
-    })
+    ["<!doctype html", "<html", "<head", "<body", "<title"]
+        .iter()
+        .any(|token| {
+            bytes.len() >= token.len()
+                && bytes[..token.len()].eq_ignore_ascii_case(token.as_bytes())
+                && bytes
+                    .get(token.len())
+                    .is_none_or(|byte| byte.is_ascii_whitespace() || matches!(byte, b'>' | b'/'))
+        })
 }
 
 fn check_source(example: &Example, parent: &safe_io::Directory, name: &OsStr) -> Result<()> {

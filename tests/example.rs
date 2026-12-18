@@ -2149,6 +2149,36 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
     assert_eq!(error.code, "destination-not-html");
     assert_eq!(fs::read(&notes).unwrap(), b"previous notes");
 
+    // An XML prolog or leading comment does not make a file HTML: XML, SVG
+    // and comment-only content survive even with overwrite, renamed or not.
+    for (name, contents) in [
+        (
+            "calibration.xml",
+            &b"<?xml version=\"1.0\"?>\n<calibration><value>1.23</value></calibration>\n"[..],
+        ),
+        (
+            "renamed-calibration.html",
+            &b"<?xml version=\"1.0\"?>\n<calibration/>\n"[..],
+        ),
+        (
+            "drawing.svg",
+            &b"<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n"[..],
+        ),
+        (
+            "maintenance-note.md",
+            &b"<!-- recalibrate monthly -->\n"[..],
+        ),
+        ("comment-only.txt", &b"<!-- unfinished note\n"[..]),
+    ] {
+        let output = dir.path().join(name);
+        fs::write(&output, contents).unwrap();
+        for overwrite in [false, true] {
+            let error = example.export_html(&output, overwrite).unwrap_err();
+            assert_eq!(error.code, "destination-not-html", "{name}");
+            assert_eq!(fs::read(&output).unwrap(), contents, "{name}");
+        }
+    }
+
     let inside = source.join("assets/new.html");
     let error = example.export_html(&inside, false).unwrap_err();
     assert_eq!(error.code, "destination-overlaps-source");
@@ -2212,6 +2242,31 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             .unwrap()
             .starts_with("<!doctype html>")
     );
+
+    // A long leading comment or an XML prolog before the HTML document
+    // element still counts as an existing HTML file (XHTML included).
+    let long_comment = dir.path().join("long-comment.html");
+    fs::write(
+        &long_comment,
+        format!(
+            "<!--{}-->\n<!DOCTYPE html><html><head><title>T</title></head></html>",
+            "x".repeat(1100)
+        ),
+    )
+    .unwrap();
+    let error = revised
+        .current()
+        .export_html(&long_comment, false)
+        .unwrap_err();
+    assert_eq!(error.code, "destination-exists");
+    revised.current().export_html(&long_comment, true).unwrap();
+    let xhtml = dir.path().join("previous.xhtml");
+    fs::write(
+        &xhtml,
+        b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\"></html>",
+    )
+    .unwrap();
+    revised.current().export_html(&xhtml, true).unwrap();
 
     let placeholder = dir.path().join("placeholder.html");
     fs::write(&placeholder, b"").unwrap();

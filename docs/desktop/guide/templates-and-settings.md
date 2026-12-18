@@ -31,7 +31,7 @@ Use **Show Example** to open or hide the reader. Navigate by visible headings, s
 
 ### Export a teaching document to HTML
 
-With an Example open, choose **Export HTML…** and select a separate file from the opened or last saved Example package. Only an existing HTML file can be replaced after confirmation; an Example package or other non-HTML file is rejected and left intact. HTML includes visible teaching content, inline images and drawings, and Workflow and Chart settings. The document lists attachment paths relative to the package and their sizes. Share the single HTML file for offline reading in a browser. It does not include execution files or run results. External links open only when selected. Use **Save Example** when you need to edit the package later.
+With an Example open, choose **Export HTML…** and select a separate file from the opened or last saved Example package. Only an existing HTML file can be replaced after confirmation; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact. HTML includes visible teaching content, inline images and drawings, and Workflow and Chart settings. The document lists attachment paths relative to the package and their sizes. Share the single HTML file for offline reading in a browser. It does not include execution files or run results. External links open only when selected. Use **Save Example** when you need to edit the package later.
 
 ### Workflow references
 
