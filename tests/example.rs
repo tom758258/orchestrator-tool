@@ -2251,6 +2251,25 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             "ext-custom-public.html",
             &b"<!DOCTYPE html PUBLIC \"-//CAL//DTD DATA//EN\" \"calibration.dtd\">\n<html></html>"[..],
         ),
+        // A standard-looking public identifier paired with a local system
+        // literal still names a custom DTD, as does a local path that
+        // merely contains a W3C-looking substring.
+        (
+            "pub-std-local.html",
+            &b"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-local-w3path.html",
+            &b"<!DOCTYPE html SYSTEM \"schemas/w3.org/TR/html4/calibration.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-userinfo.html",
+            &b"<!DOCTYPE html SYSTEM \"http://www.w3.org@example.com/TR/html4/strict.dtd\">\n<html></html>"[..],
+        ),
+        (
+            "sys-query.html",
+            &b"<!DOCTYPE html SYSTEM \"http://www.w3.org/TR/html4/strict.dtd?x=1\">\n<html></html>"[..],
+        ),
     ] {
         let output = dir.path().join(name);
         fs::write(&output, contents).unwrap();
@@ -2398,6 +2417,15 @@ fn html_export_preserves_example_sources_and_non_html_files_even_with_overwrite(
             "html4-public.html",
             b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n<html></html>"
                 .to_vec(),
+        ),
+        (
+            "html4-https.html",
+            b"<!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"https://www.w3.org/TR/html4/strict.dtd\">\n<html></html>"
+                .to_vec(),
+        ),
+        (
+            "html32.html",
+            b"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">\n<html></html>".to_vec(),
         ),
         (
             "xhtml1-public.xhtml",

@@ -145,8 +145,11 @@ fn check_destination(
 ///   that follows declares a non-XHTML namespace (an XML document need not
 ///   carry a prolog, and an SVG root stays protected). A doctype with an
 ///   internal subset or a custom external DTD can supply the namespace by
-///   default attribute, so then the root must declare XHTML explicitly;
-///   known HTML/XHTML DTD identifiers and `about:legacy-compat` do not.
+///   default attribute, so then the root must declare XHTML explicitly.
+///   The only external DTDs exempt are exact known HTML/XHTML system
+///   identifiers (and a known public identifier with no system literal);
+///   a standard-looking public identifier paired with a local system
+///   literal still names a custom DTD.
 /// - Without a doctype, only an `html`/`head`/`body`/`title` root qualifies,
 ///   again with no non-XHTML namespace.
 /// - Empty or whitespace-only files are placeholders. Everything else, and
@@ -384,34 +387,95 @@ fn skip_doctype(bytes: &[u8]) -> Option<(&[u8], bool)> {
 
 fn has_custom_external_dtd(declaration: &[u8]) -> bool {
     // After "<!DOCTYPE" and the html name, PUBLIC takes a public identifier
-    // and a system literal; SYSTEM takes only the system literal.
+    // and a system literal; SYSTEM takes only the system literal. The
+    // system literal decides which DTD a parser would read, so it must
+    // name an exact known HTML/XHTML DTD; a standard public identifier
+    // paired with a local system literal is still a custom DTD. A known
+    // public identifier without a system literal cannot supply defaults.
     let rest = trim_html_space(&declaration[9..]);
     let rest = trim_html_space(&rest[4.min(rest.len())..]);
+    if rest.is_empty() || rest.first() == Some(&b'[') {
+        return false;
+    }
     let (keyword, rest) = match rest.iter().position(|byte| is_html_space(*byte)) {
         Some(end) => (&rest[..end], trim_html_space(&rest[end..])),
         None => (rest, &[][..]),
     };
     let literals = quoted_literals(rest);
     if keyword.eq_ignore_ascii_case(b"public") {
-        match literals.first() {
-            Some(public_id) => {
-                !starts_with_ignore_ascii_case(public_id, b"-//w3c//dtd html")
-                    && !starts_with_ignore_ascii_case(public_id, b"-//w3c//dtd xhtml")
-            }
-            None => true,
+        match literals.as_slice() {
+            [public_id] => !is_known_public_id(public_id),
+            [_, system_id, ..] => !is_known_system_id(system_id),
+            [] => true,
         }
     } else if keyword.eq_ignore_ascii_case(b"system") {
         match literals.first() {
-            Some(system_id) => {
-                !system_id.eq_ignore_ascii_case(b"about:legacy-compat")
-                    && !contains_ignore_ascii_case(system_id, b"w3.org/tr/html4/")
-                    && !contains_ignore_ascii_case(system_id, b"w3.org/tr/xhtml1/dtd/")
-            }
+            Some(system_id) => !is_known_system_id(system_id),
             None => true,
         }
     } else {
-        false
+        true
     }
+}
+
+fn is_known_public_id(public_id: &[u8]) -> bool {
+    const KNOWN: &[&[u8]] = &[
+        b"-//W3C//DTD HTML 4.01//EN",
+        b"-//W3C//DTD HTML 4.01 Transitional//EN",
+        b"-//W3C//DTD HTML 4.01 Frameset//EN",
+        b"-//W3C//DTD HTML 4.0//EN",
+        b"-//W3C//DTD HTML 4.0 Transitional//EN",
+        b"-//W3C//DTD HTML 4.0 Frameset//EN",
+        b"-//W3C//DTD XHTML 1.0 Strict//EN",
+        b"-//W3C//DTD XHTML 1.0 Transitional//EN",
+        b"-//W3C//DTD XHTML 1.0 Frameset//EN",
+        b"-//W3C//DTD XHTML 1.1//EN",
+        b"-//W3C//DTD XHTML Basic 1.0//EN",
+        b"-//W3C//DTD XHTML Basic 1.1//EN",
+        b"-//W3C//DTD HTML 3.2 Final//EN",
+        b"-//W3C//DTD HTML 3.2//EN",
+        b"-//W3O//DTD W3 HTML 3.0//EN",
+        b"-//IETF//DTD HTML//EN",
+        b"-//IETF//DTD HTML 2.0//EN",
+    ];
+    KNOWN.contains(&public_id)
+}
+
+fn is_known_system_id(system_id: &[u8]) -> bool {
+    if system_id.eq_ignore_ascii_case(b"about:legacy-compat") {
+        return true;
+    }
+    // Exact W3C DTD URLs only: scheme and host are case-insensitive, the
+    // path must match exactly, so local paths containing a W3C-looking
+    // substring, userinfo, ports, queries, and fragments do not qualify.
+    const PATHS: &[&[u8]] = &[
+        b"/TR/html4/strict.dtd",
+        b"/TR/html4/loose.dtd",
+        b"/TR/html4/frameset.dtd",
+        b"/TR/REC-html40/strict.dtd",
+        b"/TR/REC-html40/loose.dtd",
+        b"/TR/REC-html40/frameset.dtd",
+        b"/TR/xhtml1/DTD/xhtml1-strict.dtd",
+        b"/TR/xhtml1/DTD/xhtml1-transitional.dtd",
+        b"/TR/xhtml1/DTD/xhtml1-frameset.dtd",
+        b"/TR/xhtml11/DTD/xhtml11.dtd",
+        b"/TR/xhtml-basic/xhtml-basic10.dtd",
+        b"/TR/xhtml-basic/xhtml-basic11.dtd",
+    ];
+    let Some(scheme_end) = system_id.windows(3).position(|window| window == b"://") else {
+        return false;
+    };
+    let scheme = &system_id[..scheme_end];
+    if !scheme.eq_ignore_ascii_case(b"http") && !scheme.eq_ignore_ascii_case(b"https") {
+        return false;
+    }
+    let rest = &system_id[scheme_end + 3..];
+    let Some(path_start) = rest.iter().position(|byte| *byte == b'/') else {
+        return false;
+    };
+    let host = &rest[..path_start];
+    (host.eq_ignore_ascii_case(b"www.w3.org") || host.eq_ignore_ascii_case(b"w3.org"))
+        && PATHS.contains(&&rest[path_start..])
 }
 
 fn quoted_literals(mut bytes: &[u8]) -> Vec<&[u8]> {
@@ -430,18 +494,6 @@ fn quoted_literals(mut bytes: &[u8]) -> Vec<&[u8]> {
         }
     }
     literals
-}
-
-fn starts_with_ignore_ascii_case(bytes: &[u8], prefix: &[u8]) -> bool {
-    bytes
-        .get(..prefix.len())
-        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
-}
-
-fn contains_ignore_ascii_case(bytes: &[u8], needle: &[u8]) -> bool {
-    bytes
-        .windows(needle.len())
-        .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
 struct Root<'a> {
