@@ -2,6 +2,7 @@
 
 import argparse
 import html
+import shutil
 import posixpath
 import re
 from html.parser import HTMLParser
@@ -14,6 +15,7 @@ from markdown.extensions.toc import TocExtension, slugify_unicode
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "apps/desktop/public/help"
 CLI = ROOT / "src/cli_help"
+PREVIEW = ROOT / ".tmp_tests/generated_help"
 TOPICS = (
     ("guide/getting-started", "Getting Started", "快速開始"),
     ("guide/external-tools", "Configure External Tools", "設定外部工具"),
@@ -328,15 +330,31 @@ def check():
     print("CLI and Desktop offline Help bundles are synchronized.")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--output-dir", type=Path, default=PREVIEW,
+        help="Generate into PATH/desktop and PATH/cli instead of the tracked Help "
+             "(default: .tmp_tests/generated_help; a relative PATH is resolved "
+             "from the current working directory).",
+    )
+    group.add_argument("--write", action="store_true",
+                       help="Refresh the tracked Desktop and CLI Help.")
+    group.add_argument("--check", action="store_true",
+                       help="Verify the tracked Help matches its sources.")
+    args = parser.parse_args(argv)
     try:
         if args.check:
             check()
-        else:
+        elif args.write:
             generate(DESKTOP, CLI)
+        else:
+            # Start from a clean slate so renamed chapters cannot leave
+            # stale pages behind in the preview output.
+            for name in ("desktop", "cli"):
+                shutil.rmtree(args.output_dir / name, ignore_errors=True)
+            generate(args.output_dir / "desktop", args.output_dir / "cli")
     except (ValueError, OSError) as error:
         parser.exit(1, "Error: " + str(error) + "\n")
 

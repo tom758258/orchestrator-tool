@@ -3,6 +3,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
+
+import generate_help
 
 from generate_help import (
     LOCALES, TOPICS, Links, filename, generate,
@@ -87,6 +90,65 @@ class HelpGenerationTests(unittest.TestCase):
                 self.assertNotIn("help-languages", page)
                 self.assertIn("help-page", page)
                 self.assertIn("theme", page)
+
+
+class CommandLineTests(unittest.TestCase):
+    def count_files(self, base):
+        return sum(1 for path in base.rglob("*") if path.is_file())
+
+    def test_default_and_output_dir_generate_preview_only(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            root = Path(tmp)
+            with mock.patch.object(generate_help, "PREVIEW", root / ".tmp_tests/generated_help"):
+                generate_help.main([])
+            preview = root / ".tmp_tests/generated_help"
+            self.assertEqual(self.count_files(preview), 44)
+            self.assertEqual(len(list((preview / "desktop").glob("*.html"))), 40)
+            self.assertEqual(len(list((preview / "cli").glob("*.html"))), 2)
+            # A stale page from an earlier run must not survive regeneration.
+            stale = preview / "desktop" / "stale.html"
+            stale.write_text("stale", encoding="utf-8")
+            with mock.patch.object(generate_help, "PREVIEW", root / ".tmp_tests/generated_help"):
+                generate_help.main([])
+            self.assertFalse(stale.exists())
+            self.assertEqual(self.count_files(preview), 44)
+
+            spaced = root / "output dir"
+            generate_help.main(["--output-dir", str(spaced)])
+            self.assertEqual(self.count_files(spaced), 44)
+
+    def test_write_updates_tracked_locations(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            base = Path(tmp)
+            desktop, cli = base / "desktop", base / "cli"
+            with mock.patch.object(generate_help, "DESKTOP", desktop), \
+                    mock.patch.object(generate_help, "CLI", cli):
+                generate_help.main(["--write"])
+                generate_help.main(["--check"])
+            self.assertEqual(len(list(desktop.glob("*.html"))), 40)
+            self.assertEqual(len(list(cli.glob("*.html"))), 2)
+
+    def test_check_rejects_out_of_sync_help(self):
+        with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
+            base = Path(tmp)
+            desktop, cli = base / "desktop", base / "cli"
+            desktop.mkdir()
+            cli.mkdir()
+            with mock.patch.object(generate_help, "DESKTOP", desktop), \
+                    mock.patch.object(generate_help, "CLI", cli):
+                with self.assertRaises(SystemExit) as caught:
+                    generate_help.main(["--check"])
+            self.assertEqual(caught.exception.code, 1)
+
+    def test_operations_are_mutually_exclusive(self):
+        for argv in (
+            ["--write", "--check"],
+            ["--write", "--output-dir", "somewhere"],
+            ["--check", "--output-dir", "somewhere"],
+        ):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit) as caught:
+                generate_help.main(argv)
+            self.assertEqual(caught.exception.code, 2)
 
 
 if __name__ == "__main__":
