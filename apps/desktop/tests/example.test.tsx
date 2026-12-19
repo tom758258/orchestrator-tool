@@ -2438,7 +2438,7 @@ test('reader Workflow Overview lists every parameter, all message fields and ide
       workflow: {
         interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
         steps: [
-          { type: 'tool-action', id: 'send', target: 'serial-1', action: 'send', arguments: {
+          { type: 'tool-action', id: 'send', target: 'serial-1', action: 'query', arguments: {
             tx_format: 'text', tx_value: 'AT', delimiter_format: 'text', delimiter_value: 'END',
             receive_mode: 'delimiter', max_bytes: 64, fail_on_read_timeout: true, enable_rx_text: true,
           } },
@@ -2477,7 +2477,7 @@ test('reader Workflow Overview lists every parameter, all message fields and ide
   expect(text).toContain('Background bg-b · Serial')
   expect(text).toContain('Simultaneous Capture: On')
   // Every message field is listed, keeping the leading empty string.
-  expect(text).toContain('Message 1 · (empty string) · Second field · TX Length (Bytes) from step 1')
+  expect(text).toContain('Message 1 · (empty string) · Newline after this field: Off · Second field · Newline after this field: On · TX Length (Bytes) from step 1 · Newline after this field: Off')
   expect(text).toContain('Failure message: Values must match')
   expect(text).toContain('Voltage: (no value)')
   expect(text).toContain('Page name: Results')
@@ -2665,4 +2665,131 @@ test('reader Reference filters setup and chart settings by effective mode and la
   expect(zhText).toContain('Peek（保留資料）')
   expect(zhText).toContain('未命名圖表')
   expect(zhText).toContain('取第 6 步的資料')
+})
+
+test('reader Reference scopes fields, deduplicates derived sources and filters ineffective parameters', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const ref = (identity: string, fields: string[]) =>
+    block('step-reference', { identity, fields, note: '' })
+  const bufferBoth = ref('step-buffer', ['arguments', 'bindings'])
+  const bufferArgs = ref('step-buffer', ['arguments'])
+  const bufferBindings = ref('step-buffer', ['bindings'])
+  const outputArgs = ref('step-output', ['arguments'])
+  const outputBoth = ref('step-output', ['name', 'arguments', 'bindings'])
+  const messageArgs = ref('step-message', ['arguments'])
+  const messageBoth = ref('step-message', ['target', 'arguments', 'bindings'])
+  const display = ref('step-display', ['arguments'])
+  const receive = ref('step-receive', ['arguments'])
+  const load = ref('step-load', ['arguments'])
+  const serialTool = block('tool-reference', { identity: 'tool-serial', fields: ['setup'], note: '' })
+  const overview = block('workflow-overview', { roots: [], note: '' })
+  const combo = block('chart-reference', { chart_id: 'combo-defaults', fields: ['settings'], note: '' })
+  const column = block('chart-reference', { chart_id: 'column-marker', fields: ['settings'], note: '' })
+  draft.document.components = [bufferBoth, bufferArgs, bufferBindings, outputArgs, outputBoth,
+    messageArgs, messageBoth, display, receive, load, serialTool, overview, combo, column]
+  const panel = (id: string, type: 'combo' | 'column') => ({
+    ...addChartPanel([], 'Main', ['Voltage', 'Current'])[0], persistentId: id, title: id, type,
+    outputs: ['Voltage', 'Current'],
+    markerStyles: { Voltage: { shape: 'square' as const, size: 7, fillColor: '#111111', borderColor: null } },
+  })
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'scope', tool: 'scopes', setup: {} },
+        { id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 9600 } as never },
+        { id: 'load', tool: 'electronicload', setup: {} },
+      ],
+      backgrounds: [{ id: 'bg-a', tool_instance_id: 'serial', live_monitor: false, limit_count: null }],
+      output_views: { charts: [panel('combo-defaults', 'combo'), panel('column-marker', 'column')]
+        .map(chartPanelToSavedChart) },
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'bg-interaction', id: 'buffer', background_id: 'bg-a', timeout_ms: null,
+            operation: { kind: 'get-buffer-data', read_mode: 'pop',
+              selection: { kind: 'count', count: { source: 'variable', variable: 'sample-count' } } } },
+          { type: 'output', id: 'output', name: 'Voltage', page: 'Main',
+            value: { source: 'variable', variable: 'reading' } },
+          { type: 'show-message', id: 'message', target: 'message-2', fields: [
+            { kind: 'text', text: 'Hello', newline: true },
+            { kind: 'output', step_id: 'output', pointer: '', newline: false },
+          ] },
+          { type: 'show-message', id: 'message-flat', target: 'message-2', fields: [
+            { kind: 'text', text: 'Hello', newline: false },
+            { kind: 'output', step_id: 'output', pointer: '', newline: false },
+          ] },
+          { type: 'tool-action', id: 'display', target: 'scope', action: 'channel-display',
+            arguments: { channel: 2, off: true } },
+          { type: 'tool-action', id: 'receive', target: 'serial', action: 'receive',
+            arguments: { delimiter_value: 'END', expected_bytes: 8 } },
+          { type: 'tool-action', id: 'load', target: 'load', action: 'set-load',
+            arguments: { mode: 'CW', range: 'low', power: 30, current: 1 } },
+        ],
+      },
+    },
+    identities: [
+      { id: 'step-buffer', kind: 'step', target: 'buffer' },
+      { id: 'step-output', kind: 'step', target: 'output' },
+      { id: 'step-message', kind: 'step', target: 'message' },
+      { id: 'step-display', kind: 'step', target: 'display' },
+      { id: 'step-receive', kind: 'step', target: 'receive' },
+      { id: 'step-load', kind: 'step', target: 'load' },
+      { id: 'tool-serial', kind: 'tool', target: 'serial' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Derived Count appears once when both fields are selected, and in
+  // each single-field selection on its own.
+  expect(textOf(bufferBoth).match(/sample-count/g)).toHaveLength(1)
+  expect(textOf(bufferArgs)).toContain('Count: Variable sample-count')
+  expect(textOf(bufferBindings)).toContain('Count: Variable sample-count')
+  // Arguments alone carries neither the output name nor the message
+  // target; adding Name/Target shows each exactly once.
+  expect(textOf(outputArgs)).not.toContain('Output name')
+  expect(textOf(outputArgs)).toContain('Page name: Main')
+  expect(textOf(outputBoth).match(/Voltage/g)).toHaveLength(1)
+  expect(textOf(outputBoth).match(/reading/g)).toHaveLength(1)
+  expect(textOf(messageArgs)).not.toContain('Message 2')
+  expect(textOf(messageBoth).match(/Message 2/g)).toHaveLength(1)
+  expect(textOf(messageBoth).match(/Hello/g)).toHaveLength(1)
+  // Channel display off:true, Serial mode filtering with restored
+  // defaults, and load mode filtering with a readable mode name.
+  expect(textOf(display)).toContain('Display: Off')
+  expect(textOf(display)).not.toContain('off:')
+  expect(textOf(receive)).toContain('Receive Mode: Single Read')
+  expect(textOf(receive)).toContain('Max RX Bytes (1–1048576): 1024')
+  expect(textOf(receive)).not.toContain('END')
+  expect(textOf(receive)).not.toContain('Expected RX Bytes')
+  expect(textOf(load)).toContain('Mode: Constant Power (CW)')
+  expect(textOf(load)).not.toContain('Range:')
+  expect(textOf(load)).not.toContain('Current:')
+  // Omitted UART wire defaults are restored in setup.
+  expect(textOf(serialTool)).toContain('Data Bits: 8')
+  expect(textOf(serialTool)).toContain('Parity: None')
+  expect(textOf(serialTool)).toContain('UART I/O Timeout (ms): 1000')
+  // Overview distinguishes messages that differ only by newline flags.
+  expect(textOf(overview)).toContain('Hello · Newline after this field: On')
+  expect(textOf(overview)).toContain('Hello · Newline after this field: Off')
+  // Combo default series assignment is shown; markers do not render
+  // on a column chart, so their style is not teaching content.
+  expect(textOf(combo)).toContain('Voltage: Column · Left Y')
+  expect(textOf(combo)).toContain('Current: Line · Right Y')
+  expect(textOf(column)).not.toContain('Marker shape')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText.match(/sample-count/g)?.length).toBeGreaterThanOrEqual(3)
+  expect(zhText).toContain('定功率（CW）')
+  expect(zhText).toContain('在此欄位後換行: 開啟（ON）')
+  expect(zhText).toContain('資料位元: 8')
 })

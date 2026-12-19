@@ -123,9 +123,14 @@ function scalarText(ctx: Context, value: unknown): string | null {
   if (value === '') return ctx.t('example.emptyString')
   if (typeof value === 'boolean') return ctx.t(value ? 'inputValueEditor.true' : 'inputValueEditor.false')
   if (value === null) return ctx.t('inputValueEditor.null')
-  if (typeof value === 'number' || typeof value === 'string') return String(value)
+  // String(-0) is '0'; the sign of a stored negative zero is part of
+  // the value the author set and must not be silently dropped.
+  if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
+  if (typeof value === 'string') return value
   return null
 }
+const numText = (value: unknown) =>
+  typeof value === 'number' && Object.is(value, -0) ? '-0' : String(value)
 const isEmptyValue = (value: unknown) =>
   value === undefined || value === null ||
   (Array.isArray(value) && value.length === 0) ||
@@ -240,9 +245,13 @@ function backgroundName(ctx: Context, backgroundId: string): string {
   const tool = ctx.view?.template.tool_instances.find(item => item.id === background.tool_instance_id)
   return ctx.t('app.background') + ' ' + background.id + (tool ? ' · ' + toolName(ctx, tool) : '')
 }
+function stepLabelText(ctx: Context, step: WorkflowStep): string {
+  const label = ctx.labelStep(step).trim()
+  return !label || label.includes('undefined') ? step.type : label
+}
 function stepName(ctx: Context, entry: StepEntry, disambiguate = false): string {
   const step = entry.step
-  const label = ctx.labelStep(step).trim()
+  const label = stepLabelText(ctx, step)
   const name = step.type === 'output' ? label + ': ' + step.name
     : step.type === 'set-variable' ? label + ': ' + step.variable : label
   if (!disambiguate) return name
@@ -312,6 +321,16 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
   if (tool.tool === 'serial' && stored.transport === 'tcp') {
     restoreDefault('connect_timeout_ms', 3000, 'transport')
     restoreDefault('io_timeout_ms', 1000, 'connect_timeout_ms')
+  }
+  if (tool.tool === 'serial' && stored.transport === 'serial') {
+    // The wire defaults for omitted UART fields (8/none/1/none/1000)
+    // are what will actually run; a hand-written setup that omits
+    // them must not teach as if they were unspecified.
+    restoreDefault('data_bits', 8, 'baud')
+    restoreDefault('parity', 'none', ['data_bits', 'baud'])
+    restoreDefault('stop_bits', 1, ['parity', 'data_bits', 'baud'])
+    restoreDefault('flow_control', 'none', ['stop_bits', 'parity', 'data_bits', 'baud'])
+    restoreDefault('timeout_ms', 1000, ['flow_control', 'stop_bits', 'parity', 'data_bits', 'baud'])
   }
   const setup = Object.fromEntries(entries) as Record<string, unknown>
   const setupGeneric = (label: string, value: unknown, depth = 0) =>
@@ -502,7 +521,7 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     ({ label: t(labelKey), format: value => typeof value === 'boolean' ? onOff(ctx, value) : scalarText(ctx, value) })
   const serialKeys = ['path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value',
     'receive_mode', 'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout', 'enable_rx_text']
-  const scopesKeys = ['channels', 'on', 'volts_per_division', 'volts',
+  const scopesKeys = ['channels', 'on', 'off', 'volts_per_division', 'volts',
     'seconds_per_division', 'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms',
     'trigger_poll_interval_ms', 'points', 'format', 'acquire_mode']
   const loadKeys = ['vdrop', 'mode', 'range', 'rise_slew', 'fall_slew']
@@ -538,7 +557,9 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     case 'resistance': return { label: t('load.resistance'), suffix: ' Ω' }
     case 'power': return { label: t('load.power'), suffix: ' W' }
     case 'vdrop': return { label: t('load.vdrop'), suffix: ' V' }
-    case 'mode': return { label: t('load.mode') }
+    case 'mode':
+      return choice('load.mode', { CC: 'load.mode.CC', CV: 'load.mode.CV', CR: 'load.mode.CR',
+        CW: 'load.mode.CW', 'CR-LED': 'load.mode.CR-LED' })
     case 'range':
       return choice('load.range', { auto: 'load.range.auto', low: 'load.range.low', high: 'load.range.high' })
     case 'rise_slew': return { label: t('load.rise_slew') }
@@ -564,6 +585,10 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     case 'fail_on_read_timeout': return toggle('serialActionEditor.failOnReadTimeout')
     case 'enable_rx_text': return toggle('serialActionEditor.enableRXText')
     case 'on': return toggle('scopesActionEditor.display')
+    // Channel display is stored as on:true or off:true; the off form
+    // is the same Display switch, not a raw boolean field.
+    case 'off': return { label: t('scopesActionEditor.display'),
+      format: value => typeof value === 'boolean' ? onOff(ctx, !value) : scalarText(ctx, value) }
     case 'volts_per_division': return { label: t('scopesActionEditor.voltsPerDivision'), suffix: ' V' }
     case 'volts': return { label: t('scopesActionEditor.offsetV') }
     case 'seconds_per_division': return { label: t('scopesActionEditor.secondsPerDivision'), suffix: ' s' }
@@ -599,15 +624,104 @@ function bindingText(ctx: Context, spec: ParamSpec | null, binding: unknown): st
   const suffix = spec?.suffix && isOperand(binding) && binding.source === 'literal' ? spec.suffix : ''
   return sourceText(ctx, binding) + suffix
 }
+// Known parameters that cannot take effect for this tool/action/mode
+// are not teaching content: Core rejects or ignores them (a stored
+// delimiter in single mode, a range in CW, RX settings on Send).
+// Unknown keys are always retained so new data stays recognizable,
+// and an unknown tool/action/mode disables gating entirely.
+const KNOWN_PARAMS = new Set(['channel', 'source_channel', 'channels', 'voltage', 'current',
+  'frequency', 'amplitude', 'resistance', 'power', 'vdrop', 'mode', 'range', 'rise_slew',
+  'fall_slew', 'path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value',
+  'receive_mode', 'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout',
+  'enable_rx_text', 'on', 'off', 'volts_per_division', 'volts', 'seconds_per_division',
+  'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms', 'trigger_poll_interval_ms',
+  'points', 'format', 'acquire_mode'])
+function applicableParams(toolKind: string | undefined, action: string,
+  args: Record<string, unknown>): Set<string> | null {
+  const serialRx = (mode: unknown) => {
+    const base = ['receive_mode', 'fail_on_read_timeout', 'enable_rx_text']
+    if (mode === 'delimiter') return [...base, 'delimiter_format', 'delimiter_value', 'max_bytes']
+    if (mode === 'fixed') return [...base, 'expected_bytes']
+    if (mode === 'idle') return [...base, 'idle_gap_ms', 'max_bytes']
+    if (mode === 'single') return [...base, 'max_bytes']
+    return null
+  }
+  switch (toolKind) {
+    case 'meters':
+      return action === 'measure' ? new Set() : null
+    case 'powers':
+      if (action === 'set-output') return new Set(['channel', 'voltage', 'current'])
+      return ['measure', 'output-on', 'output-off', 'protection-status'].includes(action)
+        ? new Set(['channel']) : null
+    case 'serial': {
+      if (action === 'send') return new Set(['tx_format', 'tx_value'])
+      if (action === 'send-file') return new Set(['path'])
+      if (action !== 'receive' && action !== 'query') return null
+      const mode = args.receive_mode ?? (action === 'receive' ? 'single' : 'delimiter')
+      const rx = serialRx(mode)
+      return rx ? new Set(action === 'query' ? ['tx_format', 'tx_value', ...rx] : rx) : null
+    }
+    case 'scopes': {
+      const table: Record<string, string[]> = {
+        'channel-display': ['channel', 'on', 'off'],
+        'channel-scale': ['channel', 'volts_per_division'],
+        'channel-offset': ['channel', 'volts'],
+        'timebase-scale': ['seconds_per_division'],
+        'timebase-position': ['seconds'],
+        'trigger-edge': ['source_channel', 'level', 'slope'],
+        'single-wait': ['trigger_timeout_ms', 'trigger_poll_interval_ms'],
+        measure: ['channel', 'item'],
+        capture: ['channel', 'points'],
+        screenshot: ['format'],
+        autoscale: ['source_channel', 'acquire_mode', 'channels'],
+      }
+      return table[action] ? new Set(table[action]) : null
+    }
+    case 'electronicload': {
+      if (action !== 'set-load')
+        return ['input-on', 'input-off', 'measure', 'input-state', 'readback', 'protection-status']
+          .includes(action) ? new Set() : null
+      const setpoint: Record<string, string[]> = {
+        CC: ['current', 'rise_slew', 'fall_slew'], CV: ['voltage'], CR: ['resistance'],
+        CW: ['power'], 'CR-LED': ['resistance', 'vdrop'],
+      }
+      const keys = typeof args.mode === 'string' ? setpoint[args.mode] : undefined
+      return keys ? new Set(['mode', ...(args.mode === 'CW' ? [] : ['range']), ...keys]) : null
+    }
+    default:
+      return null
+  }
+}
+const paramVisible = (applicable: Set<string> | null, key: string) =>
+  !applicable || !KNOWN_PARAMS.has(key) || applicable.has(key)
+// Effective defaults the wire may omit (old Serial templates, Scopes
+// single-wait) are restored so the teaching shows what will run;
+// explicit values and bindings are never overwritten.
+function withParamDefaults(toolKind: string | undefined, action: string,
+  args: Record<string, unknown>, bindings: Record<string, unknown>): Record<string, unknown> {
+  const defaults: [string, unknown][] = []
+  if (toolKind === 'serial' && (action === 'receive' || action === 'query')) {
+    const mode = args.receive_mode ?? (action === 'receive' ? 'single' : 'delimiter')
+    defaults.push(['receive_mode', mode])
+    if (mode !== 'fixed') defaults.push(['max_bytes', 1024])
+    defaults.push(['fail_on_read_timeout', false], ['enable_rx_text', false])
+  }
+  if (toolKind === 'scopes' && action === 'single-wait')
+    defaults.push(['trigger_timeout_ms', 5000], ['trigger_poll_interval_ms', 100])
+  const missing = defaults.filter(([key]) => !(key in args) && !(key in bindings))
+  return missing.length ? { ...args, ...Object.fromEntries(missing) } : args
+}
 function parameterLines(ctx: Context, toolKind: string | undefined, action: string,
-  args: Record<string, unknown>, bindings: Record<string, unknown>,
+  storedArgs: Record<string, unknown>, bindings: Record<string, unknown>,
   effective = true): ReadableLine[] {
   // Effective mode (workflow overview) shows a bound parameter by its
   // data source. Arguments mode shows only the stored parameters the
   // author selected; data sources belong to the Bindings field alone.
-  const keys = effective
+  const args = withParamDefaults(toolKind, action, storedArgs, bindings)
+  const applicable = applicableParams(toolKind, action, args)
+  const keys = (effective
     ? [...Object.keys(args), ...Object.keys(bindings).filter(key => !(key in args))]
-    : Object.keys(args)
+    : Object.keys(args)).filter(key => paramVisible(applicable, key))
   return keys.flatMap(key => {
     const spec = paramSpec(ctx, toolKind, action, key)
     if (effective && key in bindings) {
@@ -624,6 +738,9 @@ function parameterLines(ctx: Context, toolKind: string | undefined, action: stri
 }
 function bindingLines(ctx: Context, toolKind: string | undefined, action: string,
   bindings: Record<string, unknown>): ReadableLine[] {
+  // The Bindings field is explicitly selected by the author, so every
+  // stored source stays recognizable here even if it cannot take
+  // effect; applicability filtering applies to Arguments/overview.
   return Object.entries(bindings).flatMap(([key, binding]) => {
     const spec = paramSpec(ctx, toolKind, action, key)
     const label = spec?.label || (key === 'channel' ? ctx.t('app.channel') : key)
@@ -649,7 +766,7 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
       return parameterLines(ctx, tool?.tool, step.action, step.arguments ?? {}, step.bindings ?? {}, effective)
     }
     case 'wait':
-      return [line(t('app.durationMs') + ': ' + step.duration_ms)]
+      return [line(t('app.durationMs') + ': ' + numText(step.duration_ms))]
     case 'for':
       return [line(t('app.loopVariable') + ': ' + step.variable),
         line(t('app.start') + ': ' + step.range.start),
@@ -657,7 +774,7 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
         line(t('app.step') + ': ' + step.range.step)]
     case 'while':
       return [line(conditionText(ctx, step.left, step.operator, step.right)),
-        line(t('app.maxIterations') + ': ' + (step.max_iterations === null ? t('app.unlimited') : step.max_iterations))]
+        line(t('app.maxIterations') + ': ' + (step.max_iterations === null ? t('app.unlimited') : numText(step.max_iterations)))]
     case 'if':
       return [line(conditionText(ctx, step.left, step.operator, step.right))]
     case 'assert':
@@ -667,7 +784,7 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
       return [line(t('app.variable') + ': ' + step.variable),
         line(t('example.source') + ': ' + sourceText(ctx, step.value))]
     case 'output': {
-      const lines = [line(t('app.outputName') + ': ' + step.name),
+      const lines = [...(effective ? [line(t('app.outputName') + ': ' + step.name)] : []),
         line(t('app.pageName') + ': ' + step.page),
         line(t('example.source') + ': ' + sourceText(ctx, step.value))]
       if (step.time_format?.kind === 'elapsed-time')
@@ -680,8 +797,8 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
     }
     case 'show-message': {
       const target = t('messages.' + step.target)
-      return [line(t('showMessageEditor.targetMessage') + ': ' +
-          (target === 'messages.' + step.target ? step.target : target)),
+      return [...(effective ? [line(t('showMessageEditor.targetMessage') + ': ' +
+          (target === 'messages.' + step.target ? step.target : target))] : []),
         ...step.fields.map(field => field.kind === 'text'
           ? line(t('showMessageEditor.text') + ': ' + (field.text || t('example.emptyString')) +
             ' · ' + t('showMessageEditor.newlineAfterThisField') + ': ' + onOff(ctx, field.newline))
@@ -730,11 +847,12 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
           : t('example.referenceUnavailable') + ': ' + operation.source_step)))
       }
       if (step.timeout_ms !== null && step.timeout_ms !== undefined)
-        lines.push(line(t('interactionEditor.stepTimeoutMs') + ': ' + step.timeout_ms))
+        lines.push(line(t('interactionEditor.stepTimeoutMs') + ': ' + numText(step.timeout_ms)))
       return lines
     }
     default: {
-      const { id: _id, type: _type, steps: _steps, then_steps: _then, else_steps: _else, ...settings } =
+      const { id: _id, type: _type, name: _name, target: _target, background_id: _bg,
+        action: _action, steps: _steps, then_steps: _then, else_steps: _else, ...settings } =
         step as unknown as Record<string, unknown>
       return entriesOf(settings).flatMap(([key, value]) => genericLines(ctx, key, value))
     }
@@ -793,9 +911,14 @@ function chartSourceLines(ctx: Context, chart: Chart): ReadableLine[] {
       value: 'resultFields.value', unit: 'resultFields.unit', rx_hex: 'resultFields.rXHex',
       rx_bytes: 'resultFields.rXBytes', tx_hex: 'resultFields.tXHex', tx_bytes: 'resultFields.tXBytes',
     }
+    const measurement = ctx.view?.template.backgrounds
+      ?.find(item => item.id === chart.source!.background_id)?.scopes_measurements
+      ?.find(item => item.id === chart.source!.field)
     return [line(t('app.background') + ': ' + backgroundName(ctx, chart.source.background_id)),
-      line(t('example.outputField') + ': ' + (fieldLabels[chart.source.field]
-        ? t(fieldLabels[chart.source.field]) : chart.source.field)),
+      line(t('example.outputField') + ': ' + (measurement
+        ? 'CH' + measurement.channel + ' · ' + enumLabel(t, 'capability', measurement.item)
+        : fieldLabels[chart.source.field]
+          ? t(fieldLabels[chart.source.field]) : chart.source.field)),
       line(t('chartSettings.xAxis') + ': ' + t(chart.source.x_axis === 'elapsed' ? 'inputValueEditor.elapsedTime'
         : chart.source.x_axis === 'timestamp' ? 'inputValueEditor.timestamp' : 'chartSettings.iteration'))]
   }
@@ -815,18 +938,18 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
     area: 'chartSettings.area', bar: 'chartSettings.bar', combo: 'chartSettings.combo',
     histogram: 'chartSettings.histogram', boxplot: 'chartSettings.boxAmpWhisker',
   }
-  const axisLines = (labelKey: string, axis: Chart['x_axis'], defaultTitle: string, defaultGrid: boolean) => {
+  const axisLines = (labelKey: string, axis: Chart['x_axis'], defaultTitle: string, defaultGrid: boolean, numeric = true) => {
     if (!isRecord(axis)) return genericLines(ctx, t(labelKey), axis)
     const known = new Set(['title', 'min', 'max', 'interval', 'show_labels', 'show_ticks', 'show_major_grid'])
     const nested = [
       ...(axis.title !== defaultTitle
         ? [line(t('chartSettings.title') + ': ' + (axis.title || t('example.emptyString')), 1)] : []),
-      ...(axis.min !== null && axis.min !== undefined
-        ? [line(t('chartSettings.minimum') + ': ' + axis.min, 1)] : []),
-      ...(axis.max !== null && axis.max !== undefined
-        ? [line(t('chartSettings.maximum') + ': ' + axis.max, 1)] : []),
-      ...(axis.interval !== null && axis.interval !== undefined
-        ? [line(t('chartSettings.majorUnit') + ': ' + axis.interval, 1)] : []),
+      ...(numeric && axis.min !== null && axis.min !== undefined
+        ? [line(t('chartSettings.minimum') + ': ' + numText(axis.min), 1)] : []),
+      ...(numeric && axis.max !== null && axis.max !== undefined
+        ? [line(t('chartSettings.maximum') + ': ' + numText(axis.max), 1)] : []),
+      ...(numeric && axis.interval !== null && axis.interval !== undefined
+        ? [line(t('chartSettings.majorUnit') + ': ' + numText(axis.interval), 1)] : []),
       ...(axis.show_labels !== true
         ? [line(t('chartSettings.showLabels') + ': ' + onOff(ctx, axis.show_labels), 1)] : []),
       ...(axis.show_ticks !== true
@@ -852,10 +975,10 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
         ...(chart.scatter.display !== 'markers' ? [line(t('chartSettings.display') + ': ' + enumText(ctx, {
           markers: 'chartSettings.markers', lines: 'chartSettings.lines', 'lines-markers': 'chartSettings.linesMarkers',
         }, chart.scatter.display), 1)] : []),
-        ...(chart.scatter.marker_size !== 4
-          ? [line(t('chartSettings.markerSize') + ': ' + chart.scatter.marker_size, 1)] : []),
-        ...(chart.scatter.line_width !== 2
-          ? [line(t('chartSettings.lineWidth') + ': ' + chart.scatter.line_width, 1)] : []),
+        ...(chart.scatter.display !== 'lines' && chart.scatter.marker_size !== 4
+          ? [line(t('chartSettings.markerSize') + ': ' + numText(chart.scatter.marker_size), 1)] : []),
+        ...(chart.scatter.display !== 'markers' && chart.scatter.line_width !== 2
+          ? [line(t('chartSettings.lineWidth') + ': ' + numText(chart.scatter.line_width), 1)] : []),
         ...entriesOf(chart.scatter).filter(([key]) => !known.has(key))
           .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
       ])
@@ -867,7 +990,14 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
           : genericLines(ctx, output, isRecord(series)
             ? Object.fromEntries(entriesOf(series).filter(([key]) => key !== 'markers')) : series, 1))),
     marker_styles: () => group(t('chartSettings.style'),
-      entriesOf(chart.marker_styles).flatMap(([output, style]) => {
+      entriesOf(chart.marker_styles).filter(([output]) =>
+        chart.type === 'line' ? isRecord(chart.line?.series?.[output]) &&
+            (chart.line.series[output] as Record<string, unknown>).markers === true
+          : chart.type === 'scatter' ? chart.scatter?.display !== 'lines'
+          : chart.type === 'combo' ? isRecord(chart.combo?.series?.[output]) &&
+              (chart.combo.series[output] as Record<string, unknown>).kind === 'line' &&
+              (chart.combo.series[output] as Record<string, unknown>).markers === true
+          : false).flatMap(([output, style]) => {
         if (!isRecord(style)) return genericLines(ctx, output, style, 1)
         const known = new Set(['shape', 'size', 'fill_color', 'border_color'])
         const parts = [
@@ -875,7 +1005,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
             circle: 'chartSettings.circle', square: 'chartSettings.square',
             diamond: 'chartSettings.diamond', triangle: 'chartSettings.triangle',
           }, style.shape)] : []),
-          ...(style.size !== undefined ? [t('chartSettings.markerSize') + ' ' + style.size] : []),
+          ...(style.size !== undefined ? [t('chartSettings.markerSize') + ' ' + numText(style.size)] : []),
           ...(style.fill_color ? [t('chartSettings.markerFill') + ' ' + style.fill_color] : []),
           ...(style.border_color ? [t('chartSettings.markerBorder') + ' ' + style.border_color] : []),
         ]
@@ -883,7 +1013,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
           ...entriesOf(style).filter(([key]) => !known.has(key))
             .flatMap(([key, value]) => genericLines(ctx, key, value, 2))]
       })),
-    series_colors: () => group(t('chartSettings.seriesColors'),
+    series_colors: () => chart.type === 'boxplot' ? [] : group(t('chartSettings.seriesColors'),
       entriesOf(chart.series_colors).flatMap(([output, color]) => genericLines(ctx, output, color, 1))),
     show_legend: () => chart.type !== 'histogram' && chart.type !== 'boxplot' && chart.show_legend === false
       ? [line(t('chartSettings.showLegend') + ': ' + onOff(ctx, false))] : [],
@@ -912,14 +1042,27 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
       ]
       return group(t('chartSettings.zoom'), nested)
     },
-    x_axis: () => axisLines('chartSettings.xAxis', chart.x_axis,
+    x_axis: () => axisLines(chart.type === 'bar' ? 'chartSettings.yAxis' : 'chartSettings.xAxis',
+      chart.x_axis,
       chart.source ? (chart.source.x_axis === 'elapsed' ? 'Elapsed Time (s)'
-        : chart.source.x_axis === 'timestamp' ? 'Timestamp' : 'Sample Index') : 'Iteration', false),
-    y_axis: () => axisLines('chartSettings.yAxis', chart.y_axis, '', true),
+        : chart.source.x_axis === 'timestamp' ? 'Timestamp' : 'Sample Index')
+        : chart.type === 'scatter' ? (chart.scatter_x_output ?? 'Iteration')
+        : chart.type === 'histogram' ? (chart.outputs?.[0] ?? '')
+        : chart.type === 'boxplot' ? '' : 'Iteration',
+      false, chart.type !== 'histogram' && chart.type !== 'boxplot'),
+    y_axis: () => axisLines(chart.type === 'bar' ? 'chartSettings.xAxis'
+        : chart.type === 'combo' ? 'chartSettings.leftYAxis' : 'chartSettings.yAxis',
+      chart.y_axis, chart.type === 'histogram' ? 'Count' : '', true),
     combo: () => {
       if (chart.type !== 'combo' || !isRecord(chart.combo)) return []
+      const stored = isRecord(chart.combo.series) ? chart.combo.series : {}
       const series = group(t('chartSettings.tab.Series'),
-        entriesOf(chart.combo.series).flatMap(([output, item]) => {
+        [...(chart.outputs ?? []),
+          ...Object.keys(stored).filter(output => !(chart.outputs ?? []).includes(output))]
+          .flatMap((output, index) => {
+          const item = stored[output] ?? (index === 0
+            ? { kind: 'column', axis: 'left', markers: false }
+            : { kind: 'line', axis: 'right', markers: false })
           if (!isRecord(item)) return genericLines(ctx, output, item, 1)
           const parts = [enumText(ctx, { line: 'chartSettings.line', column: 'chartSettings.column' }, item.kind),
             t(item.axis === 'right' ? 'chartSettings.rightY' : 'chartSettings.leftY'),
@@ -937,13 +1080,13 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
             auto: 'chartSettings.auto', count: 'chartSettings.count', width: 'chartSettings.width',
           }, chart.histogram.mode) +
             (chart.histogram.value !== null && chart.histogram.value !== undefined
-              ? ' ' + chart.histogram.value : ''), 1)] : []),
+              ? ' ' + numText(chart.histogram.value) : ''), 1)] : []),
         ...(chart.histogram.show_normal_curve
           ? [line(t('chartSettings.showNormalCurve') + ': ' + onOff(ctx, true), 1)] : []),
         ...(chart.histogram.mean !== null && chart.histogram.mean !== undefined
-          ? [line(t('chartSettings.mean') + ': ' + chart.histogram.mean, 1)] : []),
+          ? [line(t('chartSettings.mean') + ': ' + numText(chart.histogram.mean), 1)] : []),
         ...(chart.histogram.std_dev !== null && chart.histogram.std_dev !== undefined
-          ? [line(t('chartSettings.stdDev') + ': ' + chart.histogram.std_dev, 1)] : []),
+          ? [line(t('chartSettings.stdDev') + ': ' + numText(chart.histogram.std_dev), 1)] : []),
         ...entriesOf(chart.histogram).filter(([key]) => !known.has(key))
           .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
       ]
@@ -1005,12 +1148,14 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
     // operands Arguments already shows, so selecting both omits the
     // derived section instead of repeating it in another wording.
     const derivedBindings = ['if', 'while', 'assert', 'show-message', 'output', 'set-variable',
-      'string-process', 'byte-process', 'array-process'].includes(step.type)
+      'string-process', 'byte-process', 'array-process'].includes(step.type) ||
+      (step.type === 'bg-interaction' && step.operation.kind === 'get-buffer-data' &&
+        step.operation.selection.kind === 'count')
     const bindings = bothSelected && derivedBindings ? null : stepBindingLines(ctx, step)
     return selected(entry.position + ' · ' + stepName(ctx, entry), {
       name: [line(stepName(ctx, entry, true))],
       position: [line(entry.position)],
-      type: [line(ctx.labelStep(step).trim())],
+      type: [line(stepLabelText(ctx, step))],
       target: targetLines,
       arguments: args.length ? args : null,
       bindings: bindings?.length ? bindings : null,
@@ -1066,14 +1211,14 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
   const step = entry.step
   // The summary carries the output/variable name, so the title stays the
   // plain action name instead of repeating it.
-  const title = entry.position + ' · ' + ctx.labelStep(step).trim()
+  const title = entry.position + ' · ' + stepLabelText(ctx, step)
   // The overview lists every non-default parameter; truncating the tail
   // would hide settings (such as wait-for-completion or a timeout) that
   // change what the step does.
   let parts: string[]
   switch (step.type) {
     case 'wait':
-      parts = [step.duration_ms + ' ms']
+      parts = [numText(step.duration_ms) + ' ms']
       break
     case 'output':
       parts = [step.name + ': ' + sourceText(ctx, step.value),
@@ -1098,7 +1243,7 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
     case 'while':
       parts = [conditionText(ctx, step.left, step.operator, step.right),
         ctx.t('app.maxIterations') + ': ' +
-          (step.max_iterations === null ? ctx.t('app.unlimited') : step.max_iterations)]
+          (step.max_iterations === null ? ctx.t('app.unlimited') : numText(step.max_iterations))]
       break
     case 'if':
       parts = [conditionText(ctx, step.left, step.operator, step.right)]
@@ -1110,9 +1255,10 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
     case 'show-message': {
       const target = ctx.t('messages.' + step.target)
       parts = [target === 'messages.' + step.target ? step.target : target,
-        ...step.fields.map(field => field.kind === 'text'
+        ...step.fields.map(field => (field.kind === 'text'
           ? field.text || ctx.t('example.emptyString')
-          : sourceText(ctx, { source: 'step-output', step_id: field.step_id, pointer: field.pointer }))]
+          : sourceText(ctx, { source: 'step-output', step_id: field.step_id, pointer: field.pointer })) +
+          ' · ' + ctx.t('showMessageEditor.newlineAfterThisField') + ': ' + onOff(ctx, field.newline))]
       break
     }
     case 'tool-action': {
