@@ -10,8 +10,149 @@ permissions:
   contents: read
 
 jobs:
+  detect-changes:
+    name: Detect Changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.select.outputs.rust }}
+      frontend: ${{ steps.select.outputs.frontend }}
+      tauri: ${{ steps.select.outputs.tauri }}
+      help: ${{ steps.select.outputs.help }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect changed areas
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          list-files: json
+          filters: |
+            rust:
+              - 'src/**'
+              - 'tests/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'examples/**'
+              - 'docs/contracts/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'src/**'
+              - '!src/main.rs'
+              - '!src/example_cli.rs'
+              - '!src/cli_help.rs'
+              - '!src/cli_help/**'
+              - 'apps/desktop/src/**'
+              - 'apps/desktop/tests/**'
+              - 'apps/desktop/index.html'
+              - 'apps/desktop/public/**'
+              - 'apps/desktop/package.json'
+              - 'apps/desktop/package-lock.json'
+              - 'apps/desktop/vite.config.ts'
+              - 'apps/desktop/vitest.config.ts'
+              - 'apps/desktop/tsconfig.json'
+              - 'examples/**'
+              - 'docs/contracts/**'
+              - '.github/workflows/ci.yml'
+            tauri:
+              - 'src/**'
+              - '!src/main.rs'
+              - '!src/example_cli.rs'
+              - '!src/cli_help.rs'
+              - '!src/cli_help/**'
+              - 'apps/desktop/src/**'
+              - '!apps/desktop/src/**/*.css'
+              - '!apps/desktop/src/i18n/**'
+              - 'apps/desktop/src-tauri/**'
+              - 'apps/desktop/index.html'
+              - 'apps/desktop/public/**'
+              - 'apps/desktop/package.json'
+              - 'apps/desktop/package-lock.json'
+              - 'apps/desktop/vite.config.ts'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'examples/**'
+              - 'docs/contracts/**'
+              - '.github/workflows/ci.yml'
+            help:
+              - 'scripts/generate_help.py'
+              - 'scripts/test_generate_help.py'
+              - 'scripts/requirements-help.txt'
+              - 'docs/desktop/USER_GUIDE.md'
+              - 'docs/desktop/USER_GUIDE.zh-TW.md'
+              - 'docs/desktop/guide/**'
+              - 'docs/desktop/steps/**'
+              - 'docs/cli/USER_GUIDE.md'
+              - 'docs/cli/USER_GUIDE.zh-TW.md'
+              - 'docs/help/**'
+              - 'src/cli_help/**'
+              - 'apps/desktop/public/help/**'
+              - '.github/workflows/ci.yml'
+            known:
+              - 'src/**'
+              - 'tests/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'examples/**'
+              - 'apps/**'
+              - 'docs/**'
+              - 'scripts/**'
+              - 'licenses/**'
+              - '.github/**'
+              - 'README.md'
+              - 'README.zh-TW.md'
+              - 'CHANGELOG.md'
+              - 'AGENTS.md'
+              - 'LICENSE'
+              - 'THIRD_PARTY_NOTICES.txt'
+              - '.gitignore'
+              - '.gitattributes'
+            all:
+              - '**'
+
+      # paths-filter cannot report files matched by no filter, so compare the
+      # full changed-file list against the classified list. Anything
+      # unclassified selects every group (full daily CI).
+      - name: Select groups
+        id: select
+        env:
+          ALL_FILES: ${{ steps.filter.outputs.all_files }}
+          KNOWN_FILES: ${{ steps.filter.outputs.known_files }}
+          RUST: ${{ steps.filter.outputs.rust }}
+          FRONTEND: ${{ steps.filter.outputs.frontend }}
+          TAURI: ${{ steps.filter.outputs.tauri }}
+          HELP: ${{ steps.filter.outputs.help }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          try:
+              all_files = set(json.loads(os.environ['ALL_FILES']))
+              known_files = set(json.loads(os.environ['KNOWN_FILES']))
+          except Exception as error:
+              print(f'::error::Unable to parse changed-file lists: {error}')
+              sys.exit(1)
+          selected = {name: os.environ[name] == 'true'
+                      for name in ('RUST', 'FRONTEND', 'TAURI', 'HELP')}
+          unknown = sorted(all_files - known_files)
+          if unknown:
+              print('Unclassified changes, running full daily CI:')
+              for path in unknown:
+                  print(f'  {path}')
+              selected = dict.fromkeys(selected, True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              for name, value in selected.items():
+                  output.write(f"{name.lower()}={'true' if value else 'false'}\n")
+          print('Selected:', {k.lower(): v for k, v in selected.items()})
+          PY
+
   rust:
     name: Rust (${{ matrix.platform }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.rust == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -43,8 +184,10 @@ jobs:
       - name: Build
         run: cargo build --locked
 
-  desktop:
-    name: Desktop (${{ matrix.platform }})
+  frontend:
+    name: Desktop Frontend (${{ matrix.platform }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.frontend == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -69,19 +212,6 @@ jobs:
         working-directory: apps/desktop
         run: npm ci
 
-      - name: Install Python for Help verification
-        if: runner.os == 'Linux'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Verify tracked Help bundle
-        if: runner.os == 'Linux'
-        run: |
-          python -m pip install -r scripts/requirements-help.txt
-          python -B scripts/test_generate_help.py
-          python scripts/generate_help.py --check
-
       - name: Test frontend
         working-directory: apps/desktop
         run: npm test
@@ -91,6 +221,38 @@ jobs:
         run: npm run typecheck
 
       - name: Build frontend
+        working-directory: apps/desktop
+        run: npm run build
+
+  tauri:
+    name: Desktop Tauri (${{ matrix.platform }})
+    needs: detect-changes
+    if: needs.detect-changes.outputs.tauri == 'true'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            os: ubuntu-24.04
+          - platform: Windows
+            os: windows-2025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build frontend dist
         working-directory: apps/desktop
         run: npm run build
 
@@ -117,3 +279,63 @@ jobs:
 
       - name: Build Tauri
         run: cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+  help:
+    name: Help Verification
+    needs: detect-changes
+    if: needs.detect-changes.outputs.help == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Python for Help verification
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify tracked Help bundle
+        run: |
+          python -m pip install -r scripts/requirements-help.txt
+          python -B scripts/test_generate_help.py
+          python scripts/generate_help.py --check
+
+  ci-gate:
+    name: CI Gate
+    needs: [detect-changes, rust, frontend, tauri, help]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify selected groups
+        env:
+          DETECT_RESULT: ${{ needs.detect-changes.result }}
+          RUST_SELECTED: ${{ needs.detect-changes.outputs.rust }}
+          FRONTEND_SELECTED: ${{ needs.detect-changes.outputs.frontend }}
+          TAURI_SELECTED: ${{ needs.detect-changes.outputs.tauri }}
+          HELP_SELECTED: ${{ needs.detect-changes.outputs.help }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          TAURI_RESULT: ${{ needs.tauri.result }}
+          HELP_RESULT: ${{ needs.help.result }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          failures = []
+          if os.environ['DETECT_RESULT'] != 'success':
+              failures.append(f"Detect Changes: {os.environ['DETECT_RESULT']}")
+          for name in ('RUST', 'FRONTEND', 'TAURI', 'HELP'):
+              selected = os.environ[f'{name}_SELECTED']
+              result = os.environ[f'{name}_RESULT']
+              print(f'{name}: selected={selected} result={result}')
+              if selected not in ('true', 'false'):
+                  failures.append(f'{name}: invalid selection output {selected!r}')
+              elif selected == 'true' and result != 'success':
+                  failures.append(f'{name}: selected but result is {result}')
+              elif selected == 'false' and result not in ('skipped', 'success'):
+                  failures.append(f'{name}: not selected but result is {result}')
+          if failures:
+              for failure in failures:
+                  print(f'::error::{failure}')
+              sys.exit(1)
+          print('CI Gate passed.')
+          PY
