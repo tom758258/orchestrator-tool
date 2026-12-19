@@ -76,6 +76,7 @@ jobs:
               - 'apps/desktop/package.json'
               - 'apps/desktop/package-lock.json'
               - 'apps/desktop/vite.config.ts'
+              - 'apps/desktop/tsconfig.json'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'examples/**'
@@ -111,7 +112,14 @@ jobs:
               - 'apps/desktop/vite.config.ts'
               - 'apps/desktop/vitest.config.ts'
               - 'apps/desktop/tsconfig.json'
-              - 'docs/**'
+              - 'docs/CONTRIBUTING.md'
+              - 'docs/testing-guidelines.md'
+              - 'docs/architecture/**'
+              - 'docs/cli/**'
+              - 'docs/contracts/**'
+              - 'docs/core/**'
+              - 'docs/desktop/**'
+              - 'docs/help/**'
               - 'scripts/generate_help.py'
               - 'scripts/test_generate_help.py'
               - 'scripts/requirements-help.txt'
@@ -150,9 +158,15 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, sys
+          def parse_files(name):
+              value = json.loads(os.environ[name])
+              if not isinstance(value, list) or not all(
+                      isinstance(item, str) for item in value):
+                  raise ValueError(f'{name} is not a JSON string array')
+              return set(value)
           try:
-              all_files = set(json.loads(os.environ['ALL_FILES']))
-              known_files = set(json.loads(os.environ['KNOWN_FILES']))
+              all_files = parse_files('ALL_FILES')
+              known_files = parse_files('KNOWN_FILES')
           except Exception as error:
               print(f'::error::Unable to parse changed-file lists: {error}')
               sys.exit(1)
