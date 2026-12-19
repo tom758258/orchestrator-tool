@@ -83,7 +83,7 @@ Cargo.lock
 | Serde, serde_json, TOML | Template data and local configuration |
 | ureq, rust_decimal | Worker HTTP communication and decimal calculations |
 | csv, rust_xlsxwriter | CSV and XLSX export |
-| Tauri 2, React, TypeScript, Vite | Desktop application and frontend |
+| Tauri 2.13, React, TypeScript, Vite | Desktop application and frontend |
 | React Flow (@xyflow/react), Apache ECharts | Workflow editor and charts |
 | Microsoft Edge WebView2 Runtime | System-provided Windows Desktop runtime |
 
@@ -104,7 +104,7 @@ as needed by the Workflow. Select their CLI/Worker executable and preserve the
 complete external distribution, including any adjacent runtime files. See
 [Configure External Tools](docs/desktop/guide/external-tools.md).
 
-Source development requires stable Rust supporting edition 2024, Node.js/npm
+Source development requires stable Rust 1.92 or newer (edition 2024), Node.js/npm
 (Node.js 24 is used by CI) and Tauri 2 platform prerequisites. From the
 repository root, install frontend dependencies on first setup or after
 lockfile changes:

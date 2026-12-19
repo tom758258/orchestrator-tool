@@ -77,7 +77,7 @@ Cargo.lock
 | Serde、serde_json、TOML | Template 資料與本機設定 |
 | ureq、rust_decimal | Worker HTTP 通訊及十進位數值運算 |
 | csv、rust_xlsxwriter | CSV 與 XLSX 匯出 |
-| Tauri 2、React、TypeScript、Vite | Desktop 應用程式及前端 |
+| Tauri 2.13、React、TypeScript、Vite | Desktop 應用程式及前端 |
 | React Flow（@xyflow/react）、Apache ECharts | Workflow 編輯器與圖表 |
 | Microsoft Edge WebView2 Runtime | Windows 系統提供的 Desktop 執行環境 |
 
@@ -96,7 +96,7 @@ Python 僅用於維護與驗證離線 Help，一般 Desktop 建置與使用者�
 選擇其 CLI／Worker 執行檔，並保留完整外部工具發行套件及相鄰的執行期檔案。
 參閱 [設定外部工具](docs/desktop/guide/external-tools.zh-TW.md)。
 
-從原始碼開發需使用支援 edition 2024 的 stable Rust、Node.js／npm（CI 使用
+從原始碼開發需使用 stable Rust 1.92 以上（edition 2024）、Node.js／npm（CI 使用
 Node.js 24），以及 Tauri 2 對應平台的必要環境。首次設定或 Lockfile 變更時，
 從 Repository 根目錄安裝前端依賴：
 
