@@ -130,6 +130,45 @@ try {
     [IO.File]::WriteAllLines($checksumPath, [string[]]@("$hash  $zipName"), [Text.UTF8Encoding]::new($false))
     Assert-Rejected 'ZIP payload mismatch'
 
+    # Duplicate, missing and extra ZIP entries are rejected even with a
+    # recomputed outer checksum (source comparison alone would miss these).
+    foreach ($case in @('duplicate', 'missing', 'extra')) {
+        $caseDir = (New-Item -ItemType Directory -Path (Join-Path $root "zip-$case")).FullName
+        New-OrchestratorReleasePackage -RepoRoot $root -CandidateDir $caseDir -Version $version
+        $caseZip = Join-Path $caseDir $zipName
+        $archive = [IO.Compression.ZipFile]::Open($caseZip, [IO.Compression.ZipArchiveMode]::Update)
+        try {
+            switch ($case) {
+                'duplicate' {
+                    $entry = $archive.CreateEntry("orchestrator-tool-$version/LICENSE")
+                    $stream = $entry.Open()
+                    try { $stream.WriteByte(0x78) } finally { $stream.Dispose() }
+                }
+                'missing' {
+                    ($archive.Entries | Where-Object {
+                        $_.FullName.Replace('\', '/') -ceq "orchestrator-tool-$version/LICENSE"
+                    }).Delete()
+                }
+                'extra' {
+                    $entry = $archive.CreateEntry("orchestrator-tool-$version/unexpected.txt")
+                    $stream = $entry.Open()
+                    try { $stream.WriteByte(0x78) } finally { $stream.Dispose() }
+                }
+            }
+        } finally {
+            $archive.Dispose()
+        }
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $caseZip).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllLines((Join-Path $caseDir 'checksums.txt'),
+            [string[]]@("$hash  $zipName"), [Text.UTF8Encoding]::new($false))
+        $expected = switch ($case) {
+            'duplicate' { 'Duplicate ZIP entry' }
+            'missing' { 'Incomplete Windows ZIP payload' }
+            'extra' { 'Unexpected or empty ZIP entry' }
+        }
+        Assert-Rejected $expected -CandidateDir $caseDir
+    }
+
     foreach ($name in @('orchestrator-tool.exe', 'Orchestrator Tool.exe')) {
         # The package and checksums agree with the source, but the executable is ARM64.
         $wrongArch = (New-Item -ItemType Directory -Path (Join-Path $root "$name-arm64")).FullName
