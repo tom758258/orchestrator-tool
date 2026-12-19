@@ -18,7 +18,7 @@ const fixedNotices = new Map([
   ['echarts-6.1.0/NOTICE', 'echarts-6.1.0/NOTICE'],
   ['echarts-6.1.0/licenses/LICENSE-d3', 'echarts-6.1.0/licenses/LICENSE-d3'],
   ['rolldown-1.2.5/LICENSE-modulepreload-polyfill', 'rolldown-1.2.5/LICENSE-modulepreload-polyfill'],
-  ['rust/selectors-0.36.1/upstream/LICENSE-MPL-2.0.txt', 'MPL-2.0.txt'],
+  ['rust/selectors-0.41.0/upstream/LICENSE-MPL-2.0.txt', 'MPL-2.0.txt'],
 ]);
 const documents = new Map();
 const decoder = new TextDecoder('utf-8', { fatal: true });

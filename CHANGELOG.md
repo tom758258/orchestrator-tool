@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Update Tauri dependencies (tauri 2.13.1, @tauri-apps/api 2.13.0) to adopt the upstream Windows multi-resolution ICO icon fixes.
+
 ## [0.2.0] - Unreleased
 
 ### Changed
