@@ -8,6 +8,11 @@ use serde_json::{Value, json};
 use super::{Renderer, escape};
 use crate::example::{Result, model::*};
 
+// Offline HTML references present the same readable semantics as the Desktop
+// reader: selected fields only, in the author's order, with readable labels
+// and values instead of raw JSON or internal identifiers. Unknown structure
+// is still shown item by item so nothing the author selected is lost.
+
 #[derive(Clone)]
 struct Step<'a> {
     value: &'a Value,
@@ -19,6 +24,7 @@ pub(super) struct References<'a> {
     wire: &'a Value,
     steps: BTreeMap<&'a str, Step<'a>>,
     identities: BTreeMap<&'a str, &'a Identity>,
+    file_sizes: BTreeMap<String, u64>,
 }
 
 fn items(value: &Value) -> &[Value] {
@@ -52,15 +58,66 @@ fn index<'a>(steps: &'a [Value], prefix: &str, rows: &mut BTreeMap<&'a str, Step
     }
 }
 
+fn tr(zh: bool, en: &'static str, zh_text: &'static str) -> &'static str {
+    if zh { zh_text } else { en }
+}
+
+fn paren(zh: bool, text: &str) -> String {
+    if zh {
+        format!("（{text}）")
+    } else {
+        format!(" ({text})")
+    }
+}
+
 impl<'a> References<'a> {
-    pub(super) fn new(wire: &'a Value, identities: &'a [Identity]) -> Self {
+    pub(super) fn new(wire: &'a Value, identities: &'a [Identity], root: &std::path::Path) -> Self {
         let mut steps = BTreeMap::new();
         index(items(&wire["workflow"]["steps"]), "", &mut steps);
+        // Packaged Send File payloads can show their size, matching the
+        // reader; external paths simply have no known size.
+        let mut file_sizes = BTreeMap::new();
+        for entry in steps.values() {
+            let step = entry.value;
+            let path = if step["action"] == "send-file" {
+                step["arguments"]["path"].as_str()
+            } else if step["operation"]["command"] == "serial-send-file" {
+                step["operation"]["arguments"]["path"].as_str()
+            } else {
+                None
+            };
+            if let Some(path) = path
+                && let Ok(file) = crate::example::resources::package_path(root, path)
+                    .and_then(|path| crate::example::safe_io::open_regular(&path))
+                && let Ok(metadata) = file.metadata()
+            {
+                file_sizes.insert(path.to_owned(), metadata.len());
+            }
+        }
         Self {
             wire,
             steps,
             identities: identities.iter().map(|i| (i.id.as_str(), i)).collect(),
+            file_sizes,
         }
+    }
+
+    fn scalar(&self, key: &str, value: &Value, zh: bool, ctx: &str) -> String {
+        if key == "path"
+            && ctx == "serial/send-file"
+            && let Some(path) = value.as_str()
+            && let Some(size) = self.file_sizes.get(path)
+        {
+            let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
+            return if zh {
+                format!("{base}（{size} 個位元組）")
+            } else if *size == 1 {
+                format!("{base} (1 byte)")
+            } else {
+                format!("{base} ({size} bytes)")
+            };
+        }
+        scalar_text(key, value, zh, ctx)
     }
 
     fn target(&self, id: &str, kind: IdentityKind) -> Option<&'a str> {
@@ -84,29 +141,2144 @@ impl<'a> References<'a> {
     fn step(&self, id: &str) -> Option<&Step<'a>> {
         self.steps.get(self.target(id, IdentityKind::Step)?)
     }
-}
 
-fn open(out: &mut impl Write, title: &str, note: &str) -> io::Result<()> {
-    write!(out, "<section class=\"reference\"><strong>{title}</strong>")?;
-    if !note.is_empty() {
-        write!(out, "<p>{}</p>", escape(note))?;
+    fn tools(&self) -> &'a [Value] {
+        items(&self.wire["tool_instances"])
     }
-    Ok(())
-}
 
-fn unavailable(out: &mut impl Write, label: &str, id: &str) -> io::Result<()> {
-    write!(out, "<p class=\"muted\">{label} · {}</p>", escape(id))
-}
-
-fn field(out: &mut impl Write, label: &str, value: &Value) -> io::Result<()> {
-    if !value.is_null() {
-        let text = value.as_str().map_or_else(
-            || serde_json::to_string_pretty(value).unwrap_or_default(),
-            ToOwned::to_owned,
-        );
-        write!(out, "<dt>{label}</dt><dd><pre>{}</pre></dd>", escape(&text))?;
+    fn tool_by_id(&self, id: &str) -> Option<&'a Value> {
+        self.tools().iter().find(|tool| tool["id"] == id)
     }
-    Ok(())
+
+    /// Custom name plus tool name; the instance name only appears when it is
+    /// needed to tell instances apart.
+    fn tool_display(&self, tool: &Value, zh: bool) -> String {
+        let name = tool_name(tool["tool"].as_str().unwrap_or_default());
+        let display = tool["display_name"]
+            .as_str()
+            .filter(|name| !name.is_empty());
+        let id = tool["id"].as_str().unwrap_or_default();
+        match display {
+            Some(display) => {
+                let duplicated = self
+                    .tools()
+                    .iter()
+                    .filter(|other| other["display_name"].as_str() == Some(display))
+                    .count()
+                    > 1;
+                if duplicated {
+                    format!("{display}{}", paren(zh, &format!("{name} · {id}")))
+                } else {
+                    format!("{display}{}", paren(zh, name))
+                }
+            }
+            None => {
+                let same_type = self
+                    .tools()
+                    .iter()
+                    .filter(|other| other["tool"] == tool["tool"])
+                    .count()
+                    > 1;
+                if same_type {
+                    format!("{name}{}", paren(zh, id))
+                } else {
+                    name.to_owned()
+                }
+            }
+        }
+    }
+
+    fn tool_display_by_id(&self, id: &str, zh: bool) -> Option<String> {
+        self.tool_by_id(id).map(|tool| self.tool_display(tool, zh))
+    }
+
+    fn background_display(&self, id: &str, zh: bool) -> Option<String> {
+        let backgrounds = items(&self.wire["backgrounds"]);
+        let background = backgrounds.iter().find(|item| item["id"] == id)?;
+        let tool = background["tool_instance_id"]
+            .as_str()
+            .and_then(|tool_id| self.tool_display_by_id(tool_id, zh));
+        let label = tr(zh, "Background", "背景");
+        let duplicated = backgrounds
+            .iter()
+            .filter(|other| other["tool_instance_id"] == background["tool_instance_id"])
+            .count()
+            > 1;
+        Some(match (tool, duplicated) {
+            (Some(tool), true) => format!("{label} {id}{}", paren(zh, &tool)),
+            (Some(tool), false) => format!("{label}{}", paren(zh, &tool)),
+            (None, _) => format!("{label} {id}"),
+        })
+    }
+
+    fn unavailable_text(&self, former: &str, zh: bool) -> String {
+        if zh {
+            format!("引用已失效：{former}")
+        } else {
+            format!("Reference unavailable: {former}")
+        }
+    }
+
+    fn target_display(&self, step: &Value, zh: bool) -> Option<String> {
+        if let Some(target) = step["target"].as_str() {
+            if step["type"] == "show-message" {
+                let window = target.strip_prefix("message-").unwrap_or(target);
+                return Some(if zh {
+                    format!("訊息 {window}")
+                } else {
+                    format!("Message {window}")
+                });
+            }
+            return Some(
+                self.tool_display_by_id(target, zh)
+                    .unwrap_or_else(|| self.unavailable_text(target, zh)),
+            );
+        }
+        step["background_id"].as_str().map(|id| {
+            self.background_display(id, zh)
+                .unwrap_or_else(|| self.unavailable_text(id, zh))
+        })
+    }
+
+    fn step_label(&self, step: &Value, zh: bool) -> String {
+        let kind = step["type"].as_str().unwrap_or_default();
+        let label = match kind {
+            "tool-action" => {
+                let action = step["action"].as_str().unwrap_or_default();
+                let tool = step["target"]
+                    .as_str()
+                    .and_then(|id| self.tool_by_id(id))
+                    .and_then(|tool| tool["tool"].as_str())
+                    .unwrap_or_default();
+                match action_label(tool, action, zh) {
+                    Some(label) => label.to_owned(),
+                    None => match step["target"]
+                        .as_str()
+                        .and_then(|id| self.tool_display_by_id(id, zh))
+                    {
+                        Some(display) => format!("{display} / {action}"),
+                        None => action.to_owned(),
+                    },
+                }
+            }
+            "output" => {
+                let name = step["name"].as_str().filter(|name| !name.is_empty());
+                match name {
+                    Some(name) if zh => format!("輸出 {name}"),
+                    Some(name) => format!("Output {name}"),
+                    None => tr(zh, "Output", "輸出").to_owned(),
+                }
+            }
+            "for" => {
+                let variable = step["variable"].as_str().unwrap_or_default();
+                let start = scalar_text("start", &step["range"]["start"], zh, "");
+                let stop = scalar_text("stop", &step["range"]["stop"], zh, "");
+                if zh {
+                    format!("For 迴圈 {variable} = {start}..{stop}")
+                } else {
+                    format!("For {variable} = {start}..{stop}")
+                }
+            }
+            "background" => {
+                background_action_label(step["action"].as_str().unwrap_or_default(), zh)
+                    .map_or_else(
+                        || step["action"].as_str().unwrap_or_default().to_owned(),
+                        ToOwned::to_owned,
+                    )
+            }
+            "bg-interaction" => {
+                let operation = &step["operation"];
+                let base = interaction_label(operation["kind"].as_str().unwrap_or_default(), zh);
+                match (base, operation["command"].as_str()) {
+                    (Some(base), Some(command)) => {
+                        let command = command_label(command, zh);
+                        if zh {
+                            format!("{base}：{command}")
+                        } else {
+                            format!("{base}: {command}")
+                        }
+                    }
+                    (Some(base), None) => base.to_owned(),
+                    (None, _) => operation["kind"].as_str().unwrap_or_default().to_owned(),
+                }
+            }
+            _ => type_label(kind, zh).map_or_else(|| kind.to_owned(), ToOwned::to_owned),
+        };
+        // A custom step name leads; the action stays visible for context.
+        if kind != "output"
+            && let Some(name) = step["name"].as_str().filter(|name| !name.is_empty())
+            && name != label
+        {
+            return format!("{name}{}", paren(zh, &label));
+        }
+        label
+    }
+
+    fn condition_text(&self, step: &Value, zh: bool) -> String {
+        let left = self.value_text(&step["left"], zh, "left", "");
+        let right = self.value_text(&step["right"], zh, "right", "");
+        let operator = operator_symbol(step["operator"].as_str().unwrap_or_default());
+        format!("{left} {operator} {right}")
+    }
+
+    fn entries_text(&self, value: &Value, zh: bool, ctx: &str) -> String {
+        entries(value)
+            .into_iter()
+            .map(|(key, item)| {
+                let text = self.value_text(item, zh, key, ctx);
+                // A fixed channel reads as CH1 on its own; a bound
+                // channel keeps its label so the source is identifiable.
+                if key == "channel" && !item.is_object() {
+                    text
+                } else if zh {
+                    format!("{}：{text}", label(key, zh, ctx))
+                } else {
+                    format!("{}: {text}", label(key, zh, ctx))
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(if zh { "、" } else { ", " })
+    }
+
+    /// Effective parameters for the overview: a bound parameter is shown
+    /// by its data source alone, never beside the stored fixed value the
+    /// workflow will replace. Binding-only keys are included too.
+    fn effective_text(&self, arguments: &Value, bindings: &Value, zh: bool, ctx: &str) -> String {
+        let mut effective = arguments.as_object().cloned().unwrap_or_default();
+        if let Some(bindings) = bindings.as_object() {
+            for (key, value) in bindings {
+                effective.insert(key.clone(), value.clone());
+            }
+        }
+        self.entries_text(&Value::Object(effective), zh, ctx)
+    }
+
+    /// One show-message field with its newline flag, matching the
+    /// editor: the flag is part of the field, not decoration.
+    fn show_field_text(&self, field: &Value, zh: bool) -> String {
+        let newline = if field["newline"] == true {
+            tr(zh, "On", "開啟")
+        } else {
+            tr(zh, "Off", "關閉")
+        };
+        let flag = if zh {
+            format!("在此欄位後換行：{newline}")
+        } else {
+            format!("Newline after this field: {newline}")
+        };
+        let body = match field["kind"].as_str() {
+            Some("text") => {
+                let text = field["text"].as_str().unwrap_or_default();
+                let text = if text.is_empty() {
+                    empty_text(zh)
+                } else {
+                    text
+                };
+                if zh {
+                    format!("文字：{text}")
+                } else {
+                    format!("Text: {text}")
+                }
+            }
+            Some("output") => {
+                let source = self.step_output_text(
+                    field["step_id"].as_str().unwrap_or_default(),
+                    field["pointer"].as_str().unwrap_or_default(),
+                    zh,
+                );
+                if zh {
+                    format!("輸出：{source}")
+                } else {
+                    format!("Output: {source}")
+                }
+            }
+            _ => self.value_text(field, zh, "fields", "show-message"),
+        };
+        format!("{body} · {flag}")
+    }
+
+    fn summary(&self, step: &Value, zh: bool) -> String {
+        let kind = step["type"].as_str().unwrap_or_default();
+        let join = |parts: Vec<String>| {
+            parts
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(if zh { "、" } else { ", " })
+        };
+        match kind {
+            "tool-action" => {
+                let tool = step["target"].as_str().and_then(|id| self.tool_by_id(id));
+                let ctx = format!(
+                    "{}/{}",
+                    tool.and_then(|tool| tool["tool"].as_str())
+                        .unwrap_or_default(),
+                    step["action"].as_str().unwrap_or_default()
+                );
+                let mut parts = Vec::new();
+                // Name the target only when it distinguishes this step.
+                if let Some(tool) = tool
+                    && (tool["display_name"]
+                        .as_str()
+                        .is_some_and(|name| !name.is_empty())
+                        || self
+                            .tools()
+                            .iter()
+                            .filter(|other| other["tool"] == tool["tool"])
+                            .count()
+                            > 1)
+                {
+                    parts.push(self.tool_display(tool, zh));
+                }
+                let arguments =
+                    self.effective_text(&step["arguments"], &step["bindings"], zh, &ctx);
+                if !arguments.is_empty() {
+                    parts.push(arguments);
+                }
+                join(parts)
+            }
+            "wait" => self.scalar("duration_ms", &step["duration_ms"], zh, "wait"),
+            "output" => {
+                let source = self.value_text(&step["value"], zh, "value", "");
+                let mut parts = vec![
+                    match step["page"].as_str().filter(|page| !page.is_empty()) {
+                        Some(page) if zh => format!("{source}（頁面：{page}）"),
+                        Some(page) => format!("{source} (page: {page})"),
+                        None => source,
+                    },
+                ];
+                // The time format changes how the value reads, so the
+                // overview carries it like the full parameters do.
+                match step["time_format"]["kind"].as_str() {
+                    Some("elapsed-time") => {
+                        let format =
+                            scalar_text("format", &step["time_format"]["format"], zh, "output");
+                        parts.push(if zh {
+                            format!("時間格式：{format}")
+                        } else {
+                            format!("Time format: {format}")
+                        });
+                    }
+                    Some("timestamp") => {
+                        for (key, en, zh_text) in [
+                            ("include_date", "Include date", "包含日期"),
+                            ("include_utc_offset", "Include UTC offset", "包含 UTC 時差"),
+                        ] {
+                            if step["time_format"][key].is_boolean() {
+                                let state =
+                                    scalar_text(key, &step["time_format"][key], zh, "output");
+                                parts.push(if zh {
+                                    format!("{zh_text}：{state}")
+                                } else {
+                                    format!("{en}: {state}")
+                                });
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                join(parts)
+            }
+            "set-variable" => format!(
+                "{} = {}",
+                step["variable"].as_str().unwrap_or_default(),
+                self.value_text(&step["value"], zh, "value", "")
+            ),
+            "if" => self.condition_text(step, zh),
+            "while" => {
+                let condition = self.condition_text(step, zh);
+                match &step["max_iterations"] {
+                    Value::Null => {
+                        if zh {
+                            format!("{condition}（無次數上限）")
+                        } else {
+                            format!("{condition} (no iteration limit)")
+                        }
+                    }
+                    value if meaningful(value) => {
+                        let limit = self.scalar("max_iterations", value, zh, "");
+                        if zh {
+                            format!("{condition}（最多 {limit} 次）")
+                        } else {
+                            format!("{condition} (max {limit} iterations)")
+                        }
+                    }
+                    _ => condition,
+                }
+            }
+            "for" => {
+                let step_value = &step["range"]["step"];
+                if meaningful(step_value) && !decimal_is_one(step_value) {
+                    let text = self.scalar("step", step_value, zh, "");
+                    if zh {
+                        format!("步進 {text}")
+                    } else {
+                        format!("step {text}")
+                    }
+                } else {
+                    String::new()
+                }
+            }
+            "assert" => {
+                let condition = self.condition_text(step, zh);
+                match step["message"].as_str().filter(|text| !text.is_empty()) {
+                    Some(message) => format!("{condition} — {message}"),
+                    None => condition,
+                }
+            }
+            "show-message" => {
+                let mut parts = Vec::new();
+                if let Some(target) = self.target_display(step, zh) {
+                    parts.push(target);
+                }
+                let fields = items(&step["fields"])
+                    .iter()
+                    .filter(|field| meaningful(field))
+                    .map(|field| self.show_field_text(field, zh))
+                    .collect::<Vec<_>>()
+                    .join(if zh { "、" } else { ", " });
+                if !fields.is_empty() {
+                    parts.push(fields);
+                }
+                join(parts)
+            }
+            "string-process" | "byte-process" | "array-process" => {
+                let operation = process_operation_label(step, zh);
+                let arguments = self.entries_text(&step["arguments"], zh, kind);
+                join(vec![operation, arguments])
+            }
+            "background" => {
+                let mut parts = Vec::new();
+                if let Some(target) = self.target_display(step, zh) {
+                    parts.push(target);
+                }
+                // Capture off is an explicit setting, not an absence:
+                // a worker started without capture must not read like
+                // one that records.
+                if step["capture"].is_boolean()
+                    && (matches!(step["action"].as_str(), Some("worker-on" | "worker-off"))
+                        || step["capture"] == true)
+                {
+                    let state = if step["capture"] == true {
+                        tr(zh, "On", "開啟")
+                    } else {
+                        tr(zh, "Off", "關閉")
+                    };
+                    parts.push(if zh {
+                        format!("同步擷取：{state}")
+                    } else {
+                        format!("Simultaneous capture: {state}")
+                    });
+                }
+                join(parts)
+            }
+            "bg-interaction" => {
+                let mut parts = Vec::new();
+                if let Some(target) = self.target_display(step, zh) {
+                    parts.push(target);
+                }
+                let operation = &step["operation"];
+                match operation["kind"].as_str() {
+                    Some("command") => {
+                        // Bound command parameters show their source
+                        // alone, like tool actions.
+                        let ctx = match operation["command"].as_str() {
+                            Some("serial-send") => "serial/send",
+                            Some("serial-send-file") => "serial/send-file",
+                            _ => "",
+                        };
+                        let arguments = self.effective_text(
+                            &operation["arguments"],
+                            &operation["bindings"],
+                            zh,
+                            ctx,
+                        );
+                        if !arguments.is_empty() {
+                            parts.push(arguments);
+                        }
+                        if operation["wait_for_completion"].is_boolean() {
+                            let state = if operation["wait_for_completion"] == true {
+                                tr(zh, "On", "開啟")
+                            } else {
+                                tr(zh, "Off", "關閉")
+                            };
+                            parts.push(if zh {
+                                format!("等待完成：{state}")
+                            } else {
+                                format!("Wait for completion: {state}")
+                            });
+                        }
+                    }
+                    Some("get-buffer-data") => {
+                        if operation["read_mode"].is_string() {
+                            let text = scalar_text(
+                                "read_mode",
+                                &operation["read_mode"],
+                                zh,
+                                "bg-interaction",
+                            );
+                            parts.push(if zh {
+                                format!("讀取模式：{text}")
+                            } else {
+                                format!("Read Mode: {text}")
+                            });
+                        }
+                        match operation["selection"]["kind"].as_str() {
+                            Some("all") => {
+                                parts.push(tr(zh, "all buffered data", "全部緩衝資料").to_owned())
+                            }
+                            Some("count") => {
+                                let count = self.value_text(
+                                    &operation["selection"]["count"],
+                                    zh,
+                                    "count",
+                                    "",
+                                );
+                                parts.push(if zh {
+                                    format!("取 {count} 筆")
+                                } else {
+                                    format!("take {count}")
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ => {
+                        if meaningful(&operation["arguments"]) {
+                            parts.push(self.entries_text(&operation["arguments"], zh, ""));
+                        }
+                        if meaningful(&operation["bindings"]) {
+                            parts.push(self.entries_text(&operation["bindings"], zh, ""));
+                        }
+                    }
+                }
+                if let Some(source) = operation["source_step"].as_str()
+                    && !source.is_empty()
+                {
+                    parts.push(self.step_reference_text(source, zh));
+                }
+                if meaningful(&step["timeout_ms"]) {
+                    let timeout = number_text(&step["timeout_ms"]);
+                    parts.push(if zh {
+                        format!("步驟逾時（ms）：{timeout}")
+                    } else {
+                        format!("Step timeout (ms): {timeout}")
+                    });
+                }
+                join(parts)
+            }
+            _ => self.entries_text(
+                &except(
+                    step,
+                    &["id", "type", "name", "steps", "then_steps", "else_steps"],
+                ),
+                zh,
+                kind,
+            ),
+        }
+    }
+
+    /// A step named by position and action, for source-step references
+    /// that point at the step itself rather than one result field.
+    fn step_reference_text(&self, step_id: &str, zh: bool) -> String {
+        match self.steps.get(step_id) {
+            Some(entry) => {
+                let label = self.step_label(entry.value, zh);
+                if zh {
+                    format!("第 {} 步 · {label}", entry.position)
+                } else {
+                    format!("Step {} · {label}", entry.position)
+                }
+            }
+            None => self.unavailable_text(step_id, zh),
+        }
+    }
+
+    fn step_output_text(&self, step_id: &str, pointer: &str, zh: bool) -> String {
+        let Some(entry) = self.steps.get(step_id) else {
+            // A deleted or unknown source is reported as unavailable; it is
+            // never presented as a fixed value or a same-named new step.
+            return self.unavailable_text(step_id, zh);
+        };
+        let field = pointer_label(pointer, entry.value, zh);
+        if zh {
+            format!("取第 {} 步的{field}", entry.position)
+        } else {
+            format!("the {field} from step {}", entry.position)
+        }
+    }
+
+    /// Data-source values (literal / variable / step output / expression /
+    /// elapsed time / timestamp, plus show-message output fields) as text.
+    /// Returns `None` for ordinary values.
+    fn source_text(&self, value: &Value, zh: bool, key: &str, ctx: &str) -> Option<String> {
+        let object = value.as_object()?;
+        if object.get("kind").and_then(Value::as_str) == Some("output")
+            && let Some(step_id) = object.get("step_id").and_then(Value::as_str)
+        {
+            let pointer = object
+                .get("pointer")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            return Some(self.step_output_text(step_id, pointer, zh));
+        }
+        if object.get("kind").and_then(Value::as_str) == Some("text")
+            && let Some(text) = object.get("text").and_then(Value::as_str)
+        {
+            return Some(if text.is_empty() {
+                empty_text(zh).to_owned()
+            } else {
+                text.to_owned()
+            });
+        }
+        match object.get("source").and_then(Value::as_str)? {
+            "literal" => Some(match object.get("value") {
+                Some(inner) if !inner.is_null() => {
+                    // A literal bound to a parameter carries that
+                    // parameter's unit and enumeration, like the
+                    // stored value it replaces.
+                    let text = if inner.is_object() || inner.is_array() {
+                        self.value_text(inner, zh, key, ctx)
+                    } else {
+                        self.scalar(key, inner, zh, ctx)
+                    };
+                    if zh {
+                        format!("固定值 {text}")
+                    } else {
+                        format!("Fixed value {text}")
+                    }
+                }
+                _ => tr(zh, "(no value)", "（無值）").to_owned(),
+            }),
+            "variable" => {
+                let variable = object
+                    .get("variable")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                Some(if zh {
+                    format!("變數「{variable}」的值")
+                } else {
+                    format!("the value of variable \"{variable}\"")
+                })
+            }
+            "step-output" => {
+                let step_id = object
+                    .get("step_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let pointer = object
+                    .get("pointer")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                Some(self.step_output_text(step_id, pointer, zh))
+            }
+            "expression" => {
+                let operator = object
+                    .get("operator")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let left = object
+                    .get("left")
+                    .map_or_else(String::new, |left| self.value_text(left, zh, "left", ""));
+                Some(match object.get("right") {
+                    Some(right) => format!(
+                        "{left} {} {}",
+                        operator_symbol(operator),
+                        self.value_text(right, zh, "right", "")
+                    ),
+                    None => format!("{}({left})", operator_symbol(operator)),
+                })
+            }
+            "elapsed-time" => Some(tr(zh, "the elapsed time", "執行經過時間").to_owned()),
+            "timestamp" => Some(tr(zh, "the current timestamp", "目前時間戳記").to_owned()),
+            _ => None,
+        }
+    }
+
+    /// Chart source: each output field traced back to the step that
+    /// produces it, matching the Desktop reader. A missing output step
+    /// is reported as unavailable, never matched to a same-named step
+    /// on another page.
+    /// Where one output field's values come from, traced to the
+    /// producing step on the chart's page.
+    fn output_source_text(&self, chart: &Value, name: &str, zh: bool) -> String {
+        let page = chart["page"].as_str().unwrap_or_default();
+        let producer = self.steps.values().find(|entry| {
+            entry.value["type"] == "output"
+                && entry.value["name"] == name
+                && entry.value["page"] == page
+        });
+        producer.map_or_else(
+            || self.unavailable_text(name, zh),
+            |entry| self.value_text(&entry.value["value"], zh, "value", ""),
+        )
+    }
+
+    fn chart_source_html(&self, chart: &Value, zh: bool) -> String {
+        if !chart["source"].is_null() {
+            // The kind only says "background"; the background, field
+            // and X axis are the teaching content.
+            let source = except(&chart["source"], &["kind"]);
+            return self.value_html(&source, zh, "source", "chart");
+        }
+        let page = chart["page"].as_str().unwrap_or_default();
+        let mut rows: Vec<String> = Vec::new();
+        if !page.is_empty() {
+            rows.push(format!(
+                "<li><span class=\"ref-key\">{}{}</span>{}</li>",
+                escape(tr(zh, "Page", "頁面")),
+                if zh { "：" } else { ": " },
+                escape(page)
+            ));
+        }
+        for output in items(&chart["outputs"]) {
+            let Some(name) = output.as_str() else {
+                continue;
+            };
+            let source = self.output_source_text(chart, name, zh);
+            rows.push(format!(
+                "<li><span class=\"ref-key\">{}{}</span>{}{}</li>",
+                escape(tr(zh, "Output field", "輸出欄位")),
+                if zh { "：" } else { ": " },
+                escape(name),
+                escape(&paren(zh, &source))
+            ));
+        }
+        if rows.is_empty() {
+            String::new()
+        } else {
+            format!("<ul class=\"ref-fields\">{}</ul>", rows.concat())
+        }
+    }
+
+    fn value_text(&self, value: &Value, zh: bool, key: &str, ctx: &str) -> String {
+        if let Some(source) = self.source_text(value, zh, key, ctx) {
+            return source;
+        }
+        match value {
+            Value::Array(list) => list
+                .iter()
+                .filter(|item| meaningful(item))
+                .map(|item| self.value_text(item, zh, key, ctx))
+                .collect::<Vec<_>>()
+                .join(if zh { "、" } else { ", " }),
+            Value::Object(_) => self.entries_text(value, zh, ctx),
+            _ => self.scalar(key, value, zh, ctx),
+        }
+    }
+
+    /// HTML for a value: scalars inline, objects and complex arrays as
+    /// grouped lists. Every dynamic string is escaped.
+    fn value_html(&self, value: &Value, zh: bool, key: &str, ctx: &str) -> String {
+        if value["source"] == "literal"
+            && let Some(inner) = value.get("value")
+            && (inner.is_object() || inner.is_array())
+        {
+            return self.value_html(inner, zh, key, ctx);
+        }
+        if let Some(source) = self.source_text(value, zh, key, ctx) {
+            return escape(&source);
+        }
+        // Show-message fields keep their newline flags in Arguments
+        // and Bindings alike; the generic object rendering would drop
+        // the flag behind the field's text or source.
+        if ctx == "show-message"
+            && matches!(key, "fields" | "bindings")
+            && let Value::Array(list) = value
+        {
+            let kept: Vec<&Value> = list.iter().filter(|item| meaningful(item)).collect();
+            if kept.is_empty() {
+                return String::new();
+            }
+            let mut html = String::from("<ul>");
+            for field in kept {
+                html.push_str(&format!(
+                    "<li>{}</li>",
+                    escape(&self.show_field_text(field, zh))
+                ));
+            }
+            html.push_str("</ul>");
+            return html;
+        }
+        match value {
+            Value::Object(_) => {
+                let rows = entries(value);
+                if rows.is_empty() {
+                    return String::new();
+                }
+                let mut html = String::from("<ul class=\"ref-fields\">");
+                for (child_key, child) in rows {
+                    let child_ctx = child_context(ctx, child_key);
+                    let rendered = self.entry_html(child_key, child, zh, &child_ctx);
+                    if rendered.is_empty() {
+                        continue;
+                    }
+                    html.push_str(&format!(
+                        "<li><span class=\"ref-key\">{}{}</span>{rendered}</li>",
+                        escape(&label(child_key, zh, ctx)),
+                        if zh { "：" } else { ": " }
+                    ));
+                }
+                html.push_str("</ul>");
+                html
+            }
+            Value::Array(list) => {
+                let kept: Vec<(usize, &Value)> = list
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, item)| meaningful(item))
+                    .collect();
+                if kept.is_empty() {
+                    return String::new();
+                }
+                if kept
+                    .iter()
+                    .all(|(_, item)| !item.is_object() && !item.is_array())
+                {
+                    return escape(
+                        &kept
+                            .iter()
+                            .map(|(_, item)| self.scalar(key, item, zh, ctx))
+                            .collect::<Vec<_>>()
+                            .join(if zh { "、" } else { ", " }),
+                    );
+                }
+                let mut html = String::from("<ul>");
+                for (index, item) in kept {
+                    // Original positions stay visible when meaningless
+                    // entries were omitted from the list.
+                    html.push_str(&format!(
+                        "<li>{}. {}</li>",
+                        index + 1,
+                        self.value_html(item, zh, key, ctx)
+                    ));
+                }
+                html.push_str("</ul>");
+                html
+            }
+            _ => escape(&self.scalar(key, value, zh, ctx)),
+        }
+    }
+
+    fn entry_html(&self, key: &str, value: &Value, zh: bool, ctx: &str) -> String {
+        match key {
+            "target" if value.is_string() => {
+                let id = value.as_str().unwrap_or_default();
+                if ctx == "show-message" {
+                    let window = id.strip_prefix("message-").unwrap_or(id);
+                    return escape(&if zh {
+                        format!("訊息 {window}")
+                    } else {
+                        format!("Message {window}")
+                    });
+                }
+                escape(
+                    &self
+                        .tool_display_by_id(id, zh)
+                        .unwrap_or_else(|| self.unavailable_text(id, zh)),
+                )
+            }
+            "background_id" | "tool_instance_id" if value.is_string() => {
+                let id = value.as_str().unwrap_or_default();
+                let display = if key == "background_id" {
+                    self.background_display(id, zh)
+                } else {
+                    self.tool_display_by_id(id, zh)
+                };
+                escape(&display.unwrap_or_else(|| self.unavailable_text(id, zh)))
+            }
+            "source_step" if value.is_string() => {
+                escape(&self.step_reference_text(value.as_str().unwrap_or_default(), zh))
+            }
+            "step_id" if value.is_string() => {
+                escape(&self.step_output_text(value.as_str().unwrap_or_default(), "", zh))
+            }
+            "operation" if value.is_object() => {
+                let kind = value["kind"].as_str().unwrap_or_default();
+                let name = interaction_label(kind, zh)
+                    .or_else(|| process_operation_name(kind, zh))
+                    .map_or_else(|| kind.to_owned(), ToOwned::to_owned);
+                let rest = except(value, &["kind"]);
+                if meaningful(&rest) {
+                    format!("{}{}", escape(&name), self.value_html(&rest, zh, key, ctx))
+                } else {
+                    escape(&name)
+                }
+            }
+            _ => self.value_html(value, zh, key, ctx),
+        }
+    }
+}
+
+fn child_context(ctx: &str, key: &str) -> String {
+    // Chart series names are author-chosen keys; keep them verbatim
+    // instead of translating them as field names. Setup channel
+    // records are not series: their inner keys are real settings with
+    // their own labels, so they keep the setup context.
+    if ctx == "series" {
+        // Below an author-chosen series name, keys are settings again.
+        "chart".to_owned()
+    } else if ctx == "chart" && matches!(key, "series" | "series_colors" | "marker_styles" | "line")
+    {
+        "series".to_owned()
+    } else if ctx.starts_with("setup:")
+        && matches!(key, "protection" | "von" | "acquisition" | "channels")
+    {
+        format!("{ctx}/{key}")
+    } else {
+        ctx.to_owned()
+    }
+}
+
+/// Meaningless values (null, empty objects, empty lists, and containers of
+/// only those) are omitted; 0, false and empty strings are kept.
+fn meaningful(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Array(list) => list.iter().any(meaningful),
+        Value::Object(map) => map.values().any(meaningful),
+        _ => true,
+    }
+}
+
+fn meaningful_entry(key: &str, value: &Value) -> bool {
+    // An explicit null iteration limit means "unlimited", which is a real
+    // setting rather than an absent one.
+    meaningful(value) || (key == "max_iterations" && value.is_null())
+}
+
+/// Object entries worth showing, in a readable canonical order. The wire
+/// object itself does not retain author order, so known fields follow the
+/// order operators see in the editors; unknown fields keep their keys.
+fn entries(value: &Value) -> Vec<(&str, &Value)> {
+    let Some(map) = value.as_object() else {
+        return Vec::new();
+    };
+    let mut rows: Vec<(&str, &Value)> = map
+        .iter()
+        .filter(|(key, item)| meaningful_entry(key, item))
+        .map(|(key, item)| (key.as_str(), item))
+        .collect();
+    rows.sort_by(|a, b| key_rank(a.0).cmp(&key_rank(b.0)).then_with(|| a.0.cmp(b.0)));
+    rows
+}
+
+fn key_rank(key: &str) -> usize {
+    const ORDER: &[&str] = &[
+        "name",
+        "title",
+        "page",
+        "outputs",
+        "type",
+        "kind",
+        "transport",
+        "baud",
+        "data_bits",
+        "parity",
+        "stop_bits",
+        "flow_control",
+        "measurement",
+        "range_mode",
+        "manual_range",
+        "nplc",
+        "auto_zero",
+        "trigger_mode",
+        "hw_trigger_slope",
+        "hw_trigger_delay_s",
+        "sample_count",
+        "buffer_drain_size",
+        "allow_buffer_overflow_risk",
+        "mode",
+        "channel",
+        "source_channel",
+        "voltage",
+        "current",
+        "frequency",
+        "amplitude",
+        "offset",
+        "phase",
+        "waveform",
+        "duty_cycle",
+        "path",
+        "variable",
+        "value",
+        "left",
+        "operator",
+        "right",
+        "start",
+        "stop",
+        "step",
+        "duration_ms",
+        "timeout_ms",
+        "connect_timeout_ms",
+        "io_timeout_ms",
+        "max_iterations",
+        "target",
+        "background_id",
+        "action",
+        "operation",
+        "arguments",
+        "bindings",
+        "fields",
+        "message",
+        "capture",
+        "range",
+        "selection",
+        "count",
+        "read_mode",
+        "command",
+        "wait_for_completion",
+        "source_step",
+        "scatter_x_output",
+        "scatter",
+        "line",
+        "series",
+        "marker_styles",
+        "series_colors",
+        "show_legend",
+        "legend_position",
+        "image_background",
+        "show_all_raw_data",
+        "zoom",
+        "enabled",
+        "show_slider",
+        "field",
+        "x_axis",
+        "y_axis",
+        "combo",
+        "right_axis",
+        "histogram",
+        "box_plot",
+        "min",
+        "max",
+        "interval",
+        "show_labels",
+        "show_ticks",
+        "show_major_grid",
+        "display",
+        "marker_size",
+        "line_width",
+        "show_normal_curve",
+        "mean",
+        "std_dev",
+        "show_outliers",
+        "dcv_input_impedance",
+        "current_terminal",
+        "vm_comp_slope",
+        "hw_trigger_slope",
+        "hw_trigger_delay_s",
+        "buffer_drain_size",
+        "allow_buffer_overflow_risk",
+        "protection",
+        "acquisition",
+        "channels",
+        "average",
+        "von",
+        "software_current_enabled",
+        "software_current_limit",
+        "software_current_delay",
+        "software_power_limit",
+        "software_power_delay",
+        "hardware_power_limit",
+        "ovp_voltage",
+        "ocp",
+        "ocp_delay",
+        "ocp_delay_trigger",
+        "coupling",
+        "probe_ratio",
+        "bandwidth_limit",
+        "invert",
+        "units",
+        "acquisition_type",
+        "average_count",
+        "host",
+        "port",
+        "vdrop",
+        "rise_slew",
+        "fall_slew",
+        "receive_mode",
+        "expected_bytes",
+        "idle_gap_ms",
+        "trigger_timeout_ms",
+        "trigger_poll_interval_ms",
+        "acquire_mode",
+        "byte_order",
+        "number_format",
+        "start_index",
+        "append",
+        "search",
+        "replacement",
+        "byte_index",
+        "byte_count",
+        "index",
+        "time_format",
+        "include_date",
+        "include_utc_offset",
+        "newline",
+        "text",
+        "input",
+        "tx_format",
+        "tx_value",
+        "delimiter_format",
+        "delimiter_value",
+        "max_bytes",
+        "fail_on_read_timeout",
+        "enable_rx_text",
+        "markers",
+        "shape",
+        "size",
+        "fill_color",
+        "border_color",
+        "axis",
+    ];
+    ORDER
+        .iter()
+        .position(|known| *known == key)
+        .unwrap_or(ORDER.len())
+}
+
+fn empty_text(zh: bool) -> &'static str {
+    tr(zh, "(empty)", "（空字串）")
+}
+
+/// Numbers read as the Desktop reader prints them (JavaScript number
+/// formatting): integers without a trailing ".0", decimal notation
+/// down to 1e-6 and up to 1e21, exact integer lexemes preserved, and
+/// negative zero as plain 0.
+fn number_text(value: &Value) -> String {
+    if let Some(integer) = value.as_i64() {
+        return integer.to_string();
+    }
+    if let Some(integer) = value.as_u64() {
+        return integer.to_string();
+    }
+    let Some(number) = value.as_f64() else {
+        return value.to_string();
+    };
+    if number.fract() == 0.0 && number.abs() < 9_007_199_254_740_992.0 {
+        return format!("{}", number as i64);
+    }
+    let text = value.to_string();
+    // Expand scientific notation inside the range JavaScript prints
+    // in decimal; outside it both use the exponent form.
+    let Some((mantissa, exponent)) = text.split_once(['e', 'E']) else {
+        return text;
+    };
+    let Ok(exponent) = exponent.parse::<i32>() else {
+        return text;
+    };
+    if !(-6..21).contains(&exponent) {
+        return text;
+    }
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", mantissa),
+    };
+    let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
+    let point = mantissa
+        .split_once('.')
+        .map_or(mantissa.len() as i32, |(integer, _)| integer.len() as i32)
+        + exponent;
+    if point <= 0 {
+        format!("{sign}0.{}{digits}", "0".repeat((-point) as usize))
+    } else if (point as usize) >= digits.len() {
+        format!(
+            "{sign}{digits}{}",
+            "0".repeat(point as usize - digits.len())
+        )
+    } else {
+        format!(
+            "{sign}{}.{}",
+            &digits[..point as usize],
+            &digits[point as usize..]
+        )
+    }
+}
+
+/// Whether `ctx` is a tool-action parameter context ("tool/action").
+fn action_ctx(ctx: &str) -> bool {
+    ctx.contains('/') && !ctx.starts_with("setup:")
+}
+
+/// A boolean switch (On/Off) versus a boolean value (True/False),
+/// matching the reader: setup fields and known toggles are switches,
+/// literal and unknown values keep True/False.
+fn switch_bool(key: &str, ctx: &str) -> bool {
+    ctx.starts_with("setup:")
+        || matches!(
+            key,
+            "on" | "off"
+                | "query"
+                | "capture"
+                | "wait_for_completion"
+                | "fail_on_read_timeout"
+                | "enable_rx_text"
+                | "markers"
+                | "newline"
+                | "include_date"
+                | "include_utc_offset"
+                | "live_monitor"
+                | "command_trigger"
+        )
+        || (ctx == "chart"
+            && (key.starts_with("show_") || matches!(key, "enabled" | "show_slider")))
+}
+
+fn scalar_text(key: &str, value: &Value, zh: bool, ctx: &str) -> String {
+    match value {
+        Value::Bool(flag) => {
+            // Scopes channel-display stores on/off/query as mutually
+            // exclusive true flags; the flag name carries the state.
+            if ctx.starts_with("scopes/") {
+                match (key, flag) {
+                    ("off", true) | ("on", false) => {
+                        return tr(zh, "Off", "關閉").to_owned();
+                    }
+                    ("off", false) | ("on", true) => {
+                        return tr(zh, "On", "開啟").to_owned();
+                    }
+                    ("query", true) => return tr(zh, "Query", "查詢").to_owned(),
+                    _ => {}
+                }
+            }
+            if switch_bool(key, ctx) {
+                if *flag {
+                    tr(zh, "On", "開啟").to_owned()
+                } else {
+                    tr(zh, "Off", "關閉").to_owned()
+                }
+            } else if *flag {
+                tr(zh, "True", "真").to_owned()
+            } else {
+                tr(zh, "False", "假").to_owned()
+            }
+        }
+        Value::Number(_) => {
+            let number = number_text(value);
+            if matches!(key, "channel" | "source_channel" | "channels")
+                && (action_ctx(ctx) || ctx.starts_with("setup:"))
+            {
+                return format!("CH{number}");
+            }
+            if key == "current_terminal" {
+                return match number.as_str() {
+                    "3" => tr(zh, "3 A terminal", "3 A 端子").to_owned(),
+                    "10" => tr(zh, "10 A terminal", "10 A 端子").to_owned(),
+                    _ => number,
+                };
+            }
+            // Units belong to the parameter's own editor context; a
+            // same-named key inside unknown or literal data does not
+            // inherit one.
+            let unit = match key {
+                // Labels that already carry their unit (Offset (V),
+                // Level (V), OVP Voltage (V), delays in (s)/(ms))
+                // do not repeat it after the value.
+                "volts" | "level" | "ovp_voltage" | "hw_trigger_delay_s" | "ocp_delay" => "",
+                "voltage" if action_ctx(ctx) || ctx == "setup:electronicload/von" => " V",
+                "vdrop" | "volts_per_division" if action_ctx(ctx) => " V",
+                "current" | "current_limit" if action_ctx(ctx) => " A",
+                "rise_slew" | "fall_slew" if ctx.starts_with("electronicload/") => " A/µs",
+                "baud" if ctx == "setup:serial" => " baud",
+                "nplc" if ctx == "setup:meters" => " NPLC",
+                "resistance" if action_ctx(ctx) => " Ω",
+                "power" if action_ctx(ctx) => " W",
+                "frequency" if action_ctx(ctx) => " Hz",
+                "seconds_per_division" if ctx.starts_with("scopes/") => " s",
+                "seconds" | "time_s" => "",
+                "connect_timeout_ms"
+                | "io_timeout_ms"
+                | "idle_gap_ms"
+                | "trigger_timeout_ms"
+                | "trigger_poll_interval_ms" => "",
+                "timeout_ms" if ctx == "setup:serial" || ctx == "bg-interaction" => "",
+                _ if key.ends_with("_ms")
+                    && (action_ctx(ctx) || matches!(ctx, "wait" | "bg-interaction")) =>
+                {
+                    " ms"
+                }
+                _ => "",
+            };
+            format!("{number}{unit}")
+        }
+        Value::String(text) => {
+            if text.is_empty() {
+                return empty_text(zh).to_owned();
+            }
+            if key == "channel" && text == "all" && (action_ctx(ctx) || ctx.starts_with("setup:")) {
+                return tr(zh, "All channels", "全部通道").to_owned();
+            }
+            if key == "format" && ctx.starts_with("scopes/") {
+                return text.to_uppercase();
+            }
+            if key == "coupling" && ctx.starts_with("setup:scopes") {
+                return text.to_uppercase();
+            }
+            if key == "path" && matches!(ctx, "serial/send-file" | "bg-interaction") {
+                let base = text.rsplit(['/', '\\']).next().unwrap_or(text);
+                if base != text {
+                    return if zh {
+                        format!("{base}（{text}）")
+                    } else {
+                        format!("{base} ({text})")
+                    };
+                }
+            }
+            enum_text(key, text, zh, ctx).map_or_else(|| text.clone(), ToOwned::to_owned)
+        }
+        Value::Null if key == "max_iterations" => tr(zh, "Unlimited", "無上限").to_owned(),
+        Value::Null => tr(zh, "(no value)", "（無值）").to_owned(),
+        _ => String::new(),
+    }
+}
+
+/// Enumerations belong to one editor's vocabulary; the same key and
+/// value in unknown data keep their recognizable raw form instead of
+/// borrowing another field's translation.
+fn enum_ctx(key: &str, text: &str, ctx: &str) -> bool {
+    let serial = ctx.starts_with("serial/") || ctx == "bg-interaction";
+    let scopes = ctx.starts_with("scopes/");
+    match key {
+        "measurement"
+        | "range_mode"
+        | "auto_zero"
+        | "trigger_mode"
+        | "dcv_input_impedance"
+        | "current_terminal"
+        | "vm_comp_slope"
+        | "hw_trigger_slope" => ctx == "setup:meters",
+        "transport" | "parity" | "flow_control" => ctx == "setup:serial",
+        "ocp" | "ocp_delay_trigger" => ctx.starts_with("setup:powers"),
+        "latch" => ctx == "setup:electronicload/von",
+        "acquisition_type" | "units" => ctx.starts_with("setup:scopes"),
+        "tx_format" | "delimiter_format" | "receive_mode" => serial,
+        "acquire_mode" | "channels" | "item" => scopes,
+        "slope" => scopes || ctx.starts_with("setup:"),
+        "range" => ctx.starts_with("electronicload/"),
+        "type" | "legend_position" | "image_background" | "display" | "shape" | "axis"
+        | "field" | "x_axis" => ctx == "chart",
+        "mode" => ctx == "chart" || ctx.starts_with("electronicload/"),
+        "kind" => match text {
+            "background" | "line" | "column" => ctx == "chart",
+            "all" | "count" => ctx == "bg-interaction",
+            "elapsed-time" | "timestamp" => ctx == "output",
+            _ => matches!(ctx, "string-process" | "byte-process" | "array-process"),
+        },
+        "operation" => matches!(ctx, "string-process" | "byte-process" | "array-process"),
+        "byte_order" | "number_format" => ctx == "byte-process",
+        "format" => ctx == "output",
+        "read_mode" => ctx == "bg-interaction",
+        "operator" => matches!(ctx, "if" | "while" | "assert"),
+        "action" => ctx == "background",
+        "command" => ctx == "bg-interaction",
+        "overflow_policy" => ctx == "interaction",
+        _ => false,
+    }
+}
+
+fn enum_text(key: &str, text: &str, zh: bool, ctx: &str) -> Option<&'static str> {
+    if !enum_ctx(key, text, ctx) {
+        return None;
+    }
+    Some(match (key, text) {
+        ("measurement", "voltage-dc") => tr(zh, "DC Voltage", "直流電壓"),
+        ("measurement", "current-dc") => tr(zh, "DC Current", "直流電流"),
+        ("range_mode", "auto") => tr(zh, "Auto Range", "自動量程"),
+        ("range_mode", "manual") => tr(zh, "Manual Range", "手動量程"),
+        ("auto_zero", "on") => tr(zh, "On", "開啟"),
+        ("auto_zero", "off") => tr(zh, "Off", "關閉"),
+        ("auto_zero", "once") => tr(zh, "Once", "一次"),
+        ("trigger_mode", "software") => tr(zh, "Software Trigger", "軟體觸發"),
+        ("trigger_mode", "software-custom") => tr(zh, "Software Custom", "軟體自訂"),
+        ("trigger_mode", "single") => tr(zh, "Single", "單次"),
+        ("trigger_mode", "immediate") => tr(zh, "Immediate", "立即"),
+        ("trigger_mode", "immediate-custom") => tr(zh, "Immediate Custom", "立即自訂"),
+        ("trigger_mode", "external") => tr(zh, "External", "外部"),
+        ("trigger_mode", "external-custom") => tr(zh, "External Custom", "外部自訂"),
+        ("transport", "serial") => tr(zh, "UART (COM port)", "UART（COM 連接埠）"),
+        ("transport", "tcp") => tr(zh, "TCP client", "TCP 用戶端"),
+        ("parity", "none") => tr(zh, "None", "無"),
+        ("parity", "odd") => tr(zh, "Odd", "奇同位"),
+        ("parity", "even") => tr(zh, "Even", "偶同位"),
+        ("flow_control", "none") => tr(zh, "None", "無"),
+        ("flow_control", "software") => tr(zh, "Software", "軟體"),
+        ("flow_control", "hardware") => tr(zh, "Hardware", "硬體"),
+        ("type", "line") => tr(zh, "Line", "折線圖"),
+        ("type", "scatter") => tr(zh, "XY Scatter", "XY 散佈圖"),
+        ("type", "column") => tr(zh, "Column", "直條圖"),
+        ("type", "bar") => tr(zh, "Bar", "橫條圖"),
+        ("type", "area") => tr(zh, "Area", "面積圖"),
+        ("type", "combo") => tr(zh, "Combo", "組合圖"),
+        ("type", "histogram") => tr(zh, "Histogram", "直方圖"),
+        ("type", "boxplot") => tr(zh, "Box & Whisker", "盒鬚圖"),
+        ("legend_position", "top") => tr(zh, "Top", "上方"),
+        ("legend_position", "bottom") => tr(zh, "Bottom", "下方"),
+        ("legend_position", "left") => tr(zh, "Left", "左方"),
+        ("legend_position", "right") => tr(zh, "Right", "右方"),
+        ("image_background", "light") => tr(zh, "Light", "淺色"),
+        ("image_background", "dark") => tr(zh, "Dark", "深色"),
+        ("image_background", "transparent") => tr(zh, "Transparent", "透明"),
+        ("display", "markers") => tr(zh, "Markers", "標記"),
+        ("display", "lines") => tr(zh, "Lines", "線條"),
+        ("display", "lines+markers" | "lines-markers") => tr(zh, "Lines + markers", "線條 + 標記"),
+        ("slope" | "vm_comp_slope" | "hw_trigger_slope", "positive" | "rising" | "pos") => {
+            tr(zh, "Positive", "正向")
+        }
+        ("slope" | "vm_comp_slope" | "hw_trigger_slope", "negative" | "falling" | "neg") => {
+            tr(zh, "Negative", "負向")
+        }
+        ("slope", "either") => tr(zh, "Either", "任一方向"),
+        ("slope", "alternate") => tr(zh, "Alternate", "交替"),
+        ("mode", "fifo") => "FIFO",
+        ("mode", "ring") => tr(zh, "Ring", "環形"),
+        ("mode", "auto") => tr(zh, "Auto", "自動"),
+        ("overflow_policy", "fail-run") => tr(zh, "Fail the run", "使執行失敗"),
+        ("overflow_policy", "continue") => tr(zh, "Continue", "繼續"),
+        ("read_mode", "peek") => tr(zh, "Peek (keep data)", "Peek（保留資料）"),
+        ("read_mode", "pop") => tr(zh, "Pop (remove data)", "Pop（移除資料）"),
+        ("kind", "background") => tr(zh, "Background data", "背景資料"),
+        ("kind", "all") => tr(zh, "All", "全部"),
+        ("kind", "count") => tr(zh, "Count", "筆數"),
+        ("x_axis", "elapsed") => tr(zh, "Elapsed Time", "經過時間"),
+        ("x_axis", "timestamp") => tr(zh, "Timestamp", "時間戳記"),
+        ("x_axis", "index") => tr(zh, "Sample Index", "樣本索引"),
+        ("field", "value") => tr(zh, "Value", "數值"),
+        ("field", "unit") => tr(zh, "Unit", "單位"),
+        ("field", "rx_hex") => tr(zh, "RX Data (Hex String)", "RX 資料（Hex 字串）"),
+        ("field", "rx_bytes") => tr(zh, "RX Length (Bytes)", "RX 資料長度（Bytes）"),
+        ("field", "tx_hex") => tr(zh, "TX Data (Hex String)", "TX 資料（Hex 字串）"),
+        ("field", "tx_bytes") => tr(zh, "TX Length (Bytes)", "TX 資料長度（Bytes）"),
+        // Comparison and expression operators read as symbols.
+        ("operator", "equal") => "==",
+        ("operator", "not-equal") => "!=",
+        ("operator", "greater-than") => ">",
+        ("operator", "greater-than-or-equal") => ">=",
+        ("operator", "less-than") => "<",
+        ("operator", "less-than-or-equal") => "<=",
+        ("operator", "add") => "+",
+        ("operator", "subtract") => "−",
+        ("operator", "multiply") => "×",
+        ("operator", "divide") => "÷",
+        ("operator", "round") => "Round",
+        ("operator", "floor") => "Floor",
+        ("operator", "ceil") => "Ceil",
+        ("operator", "trunc") => "Trunc",
+        // Background actions and BG commands.
+        ("action", "worker-on") => tr(zh, "Background Worker ON", "背景啟動 Worker（ON）"),
+        ("action", "worker-off") => tr(zh, "Background Worker OFF", "背景關閉 Worker（OFF）"),
+        ("action", "capture-on") => tr(zh, "Background Capture ON", "背景開始擷取（ON）"),
+        ("action", "capture-off") => tr(zh, "Background Capture OFF", "背景停止擷取（OFF）"),
+        ("command", "software-trigger") => tr(zh, "Software Trigger", "軟體觸發"),
+        ("command", "serial-send") => tr(zh, "Serial Send", "Serial 傳送"),
+        ("command", "serial-send-file") => tr(zh, "Serial Send File", "Serial 傳送檔案"),
+        // String / byte / array process operations, whether stored as
+        // the operation string or the byte operation kind.
+        ("operation" | "kind", "length") => tr(zh, "Length", "長度"),
+        ("operation" | "kind", "substring") => tr(zh, "Substring", "截取"),
+        ("operation" | "kind", "concat") => tr(zh, "Concat", "串接"),
+        ("operation" | "kind", "contains") => tr(zh, "Contains", "包含"),
+        ("operation" | "kind", "index-of") => tr(zh, "Index Of", "搜尋索引"),
+        ("operation" | "kind", "replace") => tr(zh, "Replace", "取代"),
+        ("operation" | "kind", "trim") => tr(zh, "Trim", "移除前後空白"),
+        ("operation" | "kind", "to-upper-case") => tr(zh, "To Upper Case", "轉大寫"),
+        ("operation" | "kind", "to-lower-case") => tr(zh, "To Lower Case", "轉小寫"),
+        ("operation" | "kind", "to-number") => tr(zh, "To Number", "轉數值"),
+        ("operation" | "kind", "byte-length") => tr(zh, "Byte Length", "Byte 長度"),
+        ("operation" | "kind", "get-byte") => tr(zh, "Get Byte", "取得 Byte"),
+        ("operation" | "kind", "get-bytes") => tr(zh, "Get Bytes", "截取 Bytes"),
+        ("operation" | "kind", "hex-to-number") => tr(zh, "Hex to Number", "Hex 轉數值"),
+        ("operation" | "kind", "number-to-hex") => tr(zh, "Number to Hex", "數值轉 Hex"),
+        ("operation" | "kind", "hex-to-text") => tr(zh, "Hex to Text", "Hex 轉文字"),
+        ("operation" | "kind", "text-to-hex") => tr(zh, "Text to Hex", "文字轉 Hex"),
+        ("operation" | "kind", "get-item") => tr(zh, "Get Item", "取得元素"),
+        ("byte_order", "msb-first") => tr(zh, "MSB First (Big Endian)", "MSB First (Big Endian)"),
+        ("byte_order", "lsb-first") => {
+            tr(zh, "LSB First (Little Endian)", "LSB First (Little Endian)")
+        }
+        ("number_format", "signed") => tr(zh, "Signed", "有號 (Signed)"),
+        ("number_format", "unsigned") => tr(zh, "Unsigned", "無號 (Unsigned)"),
+        // Serial parameters.
+        ("tx_format", "text") => tr(zh, "Text (UTF-8 string)", "文字（UTF-8 字串）"),
+        ("tx_format", "hex-byte") => {
+            tr(zh, "Single Byte (Integer Input)", "單一位元組（整數輸入）")
+        }
+        ("delimiter_format", "text") => tr(zh, "Text", "文字"),
+        ("delimiter_format", "hex") => tr(zh, "Hex Byte String", "Hex 位元組字串"),
+        ("receive_mode", "single") => tr(zh, "Single Read", "Single Read（單次讀取）"),
+        ("receive_mode", "delimiter") => tr(zh, "Until Delimiter", "Until Delimiter（結束標記）"),
+        ("receive_mode", "fixed") => tr(zh, "Fixed Length", "Fixed Length（固定長度）"),
+        ("receive_mode", "idle") => tr(zh, "Idle Gap", "Idle Gap（資料靜默間隔）"),
+        // Scopes parameters and setup.
+        ("acquire_mode", "normal") => tr(zh, "Normal", "一般"),
+        ("acquire_mode", "current") => tr(zh, "Current", "目前"),
+        ("channels", "all") => tr(zh, "All", "全部"),
+        ("channels", "displayed") => tr(zh, "Displayed", "已顯示"),
+        ("units", "volt") => tr(zh, "Volt", "伏特"),
+        ("units", "amp") => tr(zh, "Amp", "安培"),
+        ("acquisition_type", "normal") => tr(zh, "Normal", "一般"),
+        ("acquisition_type", "average") => tr(zh, "Average", "平均"),
+        ("acquisition_type", "high_resolution") => tr(zh, "High Resolution", "高解析度"),
+        ("acquisition_type", "peak") => tr(zh, "Peak", "峰值偵測"),
+        ("item", "frequency") => tr(zh, "Frequency", "頻率"),
+        ("item", "period") => tr(zh, "Period", "週期"),
+        ("item", "vpp") => tr(zh, "Vp-p", "峰對峰電壓"),
+        ("item", "vrms") => tr(zh, "Vrms", "均方根電壓"),
+        ("item", "vmax") => tr(zh, "Vmax", "最大電壓"),
+        ("item", "vmin") => tr(zh, "Vmin", "最小電壓"),
+        ("item", "vavg") => tr(zh, "Vavg", "平均電壓"),
+        ("item", "amplitude") => tr(zh, "Amplitude", "振幅"),
+        ("item", "rise_time") => tr(zh, "Rise time", "上升時間"),
+        ("item", "fall_time") => tr(zh, "Fall time", "下降時間"),
+        ("item", "duty_cycle") => tr(zh, "Duty cycle", "工作週期"),
+        ("item", "mean") => tr(zh, "Mean", "平均值"),
+        ("item", "rms") => tr(zh, "RMS", "均方根"),
+        ("item", "count") => tr(zh, "Count", "計數"),
+        ("item", "width") => tr(zh, "Width", "寬度"),
+        // Electronic load range; mode codes (CC/CV/CR/CW/CR-LED) are
+        // already the editor's own spelling.
+        ("range", "auto") => tr(zh, "Auto", "自動"),
+        ("range", "low") => tr(zh, "Low", "低"),
+        ("range", "high") => tr(zh, "High", "高"),
+        // Powers protection channels and VON latch.
+        ("ocp" | "latch", "on") => tr(zh, "On", "開啟"),
+        ("ocp" | "latch", "off") => tr(zh, "Off", "關閉"),
+        ("ocp_delay_trigger", "setting-change") => tr(zh, "Setting Change", "設定變更"),
+        ("ocp_delay_trigger", "cc-transition") => tr(zh, "CC Transition", "進入定電流模式"),
+        // Meters setup.
+        ("dcv_input_impedance", "default") => tr(zh, "Default", "預設值"),
+        ("dcv_input_impedance", "ten-megohm") => "10 MΩ",
+        ("dcv_input_impedance", "auto") => tr(zh, "Auto", "自動"),
+        ("current_terminal", "3") => tr(zh, "3 A terminal", "3 A 端子"),
+        ("current_terminal", "10") => tr(zh, "10 A terminal", "10 A 端子"),
+        // Output time format.
+        ("kind", "elapsed-time") => tr(zh, "Elapsed time", "經過時間"),
+        ("kind", "timestamp") => tr(zh, "Timestamp", "時間戳記"),
+        ("format", "seconds") => tr(zh, "Seconds", "秒"),
+        ("format", "minutes-seconds") => tr(zh, "Minutes:Seconds", "分:秒"),
+        ("format", "hours-minutes-seconds") => tr(zh, "Hours:Minutes:Seconds", "時:分:秒"),
+        ("format", "days-decimal") => tr(zh, "Days (Decimal)", "天（小數）"),
+        // Chart combo series and marker shapes.
+        ("kind", "line") => tr(zh, "Line", "折線圖"),
+        ("kind", "column") => tr(zh, "Column", "直條圖"),
+        ("axis", "left") => tr(zh, "Left Y Axis", "左 Y 軸"),
+        ("axis", "right") => tr(zh, "Right Y Axis", "右 Y 軸"),
+        ("shape", "circle") => tr(zh, "Circle", "圓形"),
+        ("shape", "square") => tr(zh, "Square", "方形"),
+        ("shape", "diamond") => tr(zh, "Diamond", "菱形"),
+        ("shape", "triangle") => tr(zh, "Triangle", "三角形"),
+        ("mode", "count") => tr(zh, "Count", "計數"),
+        ("mode", "width") => tr(zh, "Width", "寬度"),
+        _ => return None,
+    })
+}
+
+fn label(key: &str, zh: bool, ctx: &str) -> String {
+    if ctx == "series" {
+        return key.to_owned();
+    }
+    let known = match (ctx, key) {
+        ("powers/set-output", "current") => Some(tr(zh, "Current Limit", "電流上限")),
+        ("powers/set-output", "voltage") => Some(tr(zh, "Voltage setpoint", "電壓設定值")),
+        ("serial/send-file", "path") => Some(tr(zh, "File", "檔案")),
+        ("setup:serial", "timeout_ms") => {
+            Some(tr(zh, "UART I/O Timeout (ms)", "UART I/O 逾時（ms）"))
+        }
+        // The same key names different settings in different editors;
+        // the context decides which editor's label applies.
+        ("setup:powers" | "setup:electronicload", "protection") => {
+            Some(tr(zh, "Protection Setup", "保護設定"))
+        }
+        ("setup:scopes", "acquisition") => Some(tr(zh, "Acquisition Setup", "擷取設定")),
+        ("setup:scopes", "channels") => Some(tr(zh, "Channel Configuration", "通道設定")),
+        ("setup:powers/protection", "channels") => Some(tr(zh, "Channels", "通道")),
+        ("setup:electronicload/von", "voltage") => Some(tr(zh, "VON threshold", "VON 閾值")),
+        ("setup:electronicload/von", "latch") => Some(tr(zh, "VON latch", "VON 鎖定")),
+        ("chart", "type") => Some(tr(zh, "Chart type", "圖表類型")),
+        ("chart", "field") => Some(tr(zh, "Output field", "輸出欄位")),
+        ("chart", "enabled") => Some(tr(zh, "Enable zoom", "啟用縮放")),
+        ("chart", "mode") => Some(tr(zh, "Bins", "分箱")),
+        ("background", "capture") => Some(tr(zh, "Simultaneous capture", "同步擷取")),
+        ("bg-interaction", "timeout_ms") => Some(tr(zh, "Step timeout (ms)", "步驟逾時（ms）")),
+        ("bg-interaction", "source_step") => {
+            Some(tr(zh, "Source BG Command Step", "來源背景命令步驟"))
+        }
+        ("assert", "message") => Some(tr(zh, "Failure message", "失敗訊息")),
+        ("output" | "set-variable", "value") => Some(tr(zh, "Source", "資料來源")),
+        ("output", "name") => Some(tr(zh, "Output name", "輸出名稱")),
+        ("output", "page") => Some(tr(zh, "Page name", "頁面名稱")),
+        ("for", "variable") => Some(tr(zh, "Loop variable", "迴圈變數")),
+        ("string-process", "input") => Some(tr(zh, "Input String", "輸入字串")),
+        ("array-process", "input") => Some(tr(zh, "Input Array", "輸入 Array")),
+        ("byte-process", "input") => Some(tr(zh, "Input Hex String", "輸入 Hex String")),
+        _ if ctx.starts_with("scopes/") && key == "channels" => {
+            Some(tr(zh, "Channels Mode", "通道模式"))
+        }
+        _ if ctx.starts_with("scopes/") && key == "on" => Some(tr(zh, "Display", "顯示")),
+        _ if ctx.starts_with("scopes/") && key == "format" => {
+            Some(tr(zh, "Image Format", "影像格式"))
+        }
+        _ if ctx.starts_with("electronicload/") && key == "range" => Some(tr(zh, "Range", "量程")),
+        _ => None,
+    };
+    if let Some(label) = known {
+        return label.to_owned();
+    }
+    // Tool-, setup- and chart-specific names only translate inside
+    // their own editor context; elsewhere the key stays recognizable
+    // instead of borrowing another field's label.
+    let serial = ctx.starts_with("serial/") || ctx == "bg-interaction";
+    let scopes = ctx.starts_with("scopes/");
+    let setup = ctx.starts_with("setup:");
+    let chart = ctx == "chart" || ctx == "series";
+    let gated = match key {
+        "path"
+        | "tx_format"
+        | "tx_value"
+        | "delimiter_format"
+        | "delimiter_value"
+        | "receive_mode"
+        | "max_bytes"
+        | "expected_bytes"
+        | "idle_gap_ms"
+        | "fail_on_read_timeout"
+        | "enable_rx_text" => !serial,
+        "on"
+        | "off"
+        | "query"
+        | "volts_per_division"
+        | "volts"
+        | "seconds_per_division"
+        | "seconds"
+        | "level"
+        | "slope"
+        | "item"
+        | "points"
+        | "acquire_mode"
+        | "trigger_timeout_ms"
+        | "trigger_poll_interval_ms" => !scopes,
+        "format" => !(scopes || ctx == "output"),
+        "channels" => !(scopes || setup),
+        "vdrop" | "rise_slew" | "fall_slew" => !ctx.starts_with("electronicload/"),
+        "range" => !(ctx.starts_with("electronicload/") || ctx == "for"),
+        "transport"
+        | "baud"
+        | "data_bits"
+        | "parity"
+        | "stop_bits"
+        | "flow_control"
+        | "host"
+        | "port"
+        | "measurement"
+        | "range_mode"
+        | "manual_range"
+        | "nplc"
+        | "auto_zero"
+        | "trigger_mode"
+        | "sample_count"
+        | "dcv_input_impedance"
+        | "current_terminal"
+        | "vm_comp_slope"
+        | "hw_trigger_slope"
+        | "hw_trigger_delay_s"
+        | "buffer_drain_size"
+        | "allow_buffer_overflow_risk"
+        | "protection"
+        | "average"
+        | "von"
+        | "latch"
+        | "acquisition"
+        | "coupling"
+        | "probe_ratio"
+        | "bandwidth_limit"
+        | "invert"
+        | "units"
+        | "software_current_enabled"
+        | "software_current_limit"
+        | "software_current_delay"
+        | "software_power_limit"
+        | "software_power_delay"
+        | "hardware_power_limit"
+        | "ovp_voltage"
+        | "ocp"
+        | "ocp_delay"
+        | "ocp_delay_trigger"
+        | "acquisition_type"
+        | "average_count"
+        | "connect_timeout_ms"
+        | "io_timeout_ms" => !setup,
+        "scatter_x_output" | "scatter" | "line" | "series" | "marker_styles" | "series_colors"
+        | "show_legend" | "legend_position" | "image_background" | "show_all_raw_data" | "zoom"
+        | "enabled" | "show_slider" | "x_axis" | "y_axis" | "combo" | "right_axis"
+        | "histogram" | "box_plot" | "min" | "max" | "interval" | "show_labels" | "show_ticks"
+        | "show_major_grid" | "display" | "marker_size" | "line_width" | "show_normal_curve"
+        | "mean" | "std_dev" | "show_outliers" | "markers" | "shape" | "size" | "fill_color"
+        | "border_color" | "axis" | "field" => !chart,
+        _ => false,
+    };
+    if gated {
+        return key.to_owned();
+    }
+    let label = match key {
+        "name" => tr(zh, "Name", "名稱"),
+        "title" => tr(zh, "Title", "標題"),
+        "page" => tr(zh, "Page", "頁面"),
+        "outputs" => tr(zh, "Output fields", "輸出欄位"),
+        "type" => tr(zh, "Type", "類型"),
+        "kind" => tr(zh, "Kind", "種類"),
+        "transport" => tr(zh, "Transport", "傳輸方式"),
+        "baud" => tr(zh, "Baud Rate", "鮑率"),
+        "data_bits" => tr(zh, "Data Bits", "資料位元"),
+        "parity" => tr(zh, "Parity", "同位檢查"),
+        "stop_bits" => tr(zh, "Stop Bits", "停止位元"),
+        "flow_control" => tr(zh, "Flow Control", "流量控制"),
+        "host" => tr(zh, "Host", "主機"),
+        "port" => tr(zh, "Port", "連接埠"),
+        "measurement" => tr(zh, "Measurement", "量測"),
+        "range_mode" => tr(zh, "Range Mode", "量程模式"),
+        "manual_range" => tr(zh, "Manual Range", "手動量程"),
+        "nplc" => "NPLC",
+        "auto_zero" => tr(zh, "Auto Zero", "自動歸零"),
+        "trigger_mode" => tr(zh, "Trigger Mode", "觸發模式"),
+        "sample_count" => tr(zh, "Sample Count", "樣本數"),
+        "channel" => tr(zh, "Channel", "通道"),
+        "source_channel" => tr(zh, "Source Channel", "來源通道"),
+        "voltage" => tr(zh, "Voltage", "電壓"),
+        "current" => tr(zh, "Current", "電流"),
+        "resistance" => tr(zh, "Resistance", "電阻"),
+        "power" => tr(zh, "Power", "功率"),
+        "frequency" => tr(zh, "Frequency", "頻率"),
+        "amplitude" => tr(zh, "Amplitude", "振幅"),
+        "offset" => tr(zh, "Offset", "偏移"),
+        "phase" => tr(zh, "Phase", "相位"),
+        "waveform" => tr(zh, "Waveform", "波形"),
+        "duty_cycle" => tr(zh, "Duty cycle", "工作週期"),
+        "path" => tr(zh, "Path", "路徑"),
+        "variable" => tr(zh, "Variable", "變數"),
+        "value" => tr(zh, "Value", "值"),
+        "left" => tr(zh, "Left value", "左側值"),
+        "right" => tr(zh, "Right value", "右側值"),
+        "operator" => tr(zh, "Operator", "運算子"),
+        "start" => tr(zh, "Start", "起始值"),
+        "stop" => tr(zh, "Stop", "終止值"),
+        "step" => tr(zh, "Step", "步進"),
+        "duration_ms" => tr(zh, "Duration", "等待時間"),
+        "timeout_ms" => tr(zh, "Timeout", "逾時"),
+        "connect_timeout_ms" => tr(zh, "TCP Connect Timeout (ms)", "TCP 連線逾時（ms）"),
+        "io_timeout_ms" => tr(zh, "TCP I/O Timeout (ms)", "TCP I/O 逾時（ms）"),
+        "max_iterations" => tr(zh, "Iteration limit", "次數上限"),
+        "target" => tr(zh, "Target", "目標"),
+        "background_id" => tr(zh, "Background", "背景"),
+        "tool_instance_id" => tr(zh, "Tool", "工具"),
+        "action" => tr(zh, "Action", "動作"),
+        "operation" => tr(zh, "Operation", "操作"),
+        "arguments" => tr(zh, "Arguments", "參數"),
+        "bindings" => tr(zh, "Data sources", "資料來源"),
+        "fields" => tr(zh, "Fields", "欄位"),
+        "message" => tr(zh, "Message", "訊息"),
+        "capture" => tr(zh, "Capture", "擷取"),
+        "range" => tr(zh, "Range", "範圍"),
+        "selection" => tr(zh, "Selection", "選取範圍"),
+        "count" => tr(zh, "Count", "筆數"),
+        "read_mode" => tr(zh, "Read Mode", "讀取模式"),
+        "command" => tr(zh, "Command", "命令"),
+        "wait_for_completion" => tr(zh, "Wait for Completion", "等待完成"),
+        "source_step" => tr(zh, "Source step", "來源步驟"),
+        "step_id" => tr(zh, "Source step", "來源步驟"),
+        "pointer" => tr(zh, "Result field", "結果欄位"),
+        "input" => tr(zh, "Input", "輸入"),
+        "tx_format" => tr(zh, "TX Format", "傳送格式"),
+        "tx_value" => tr(zh, "TX Data", "傳送內容"),
+        "delimiter_format" => tr(zh, "RX Delimiter Format", "接收結束標記格式"),
+        "delimiter_value" => tr(zh, "RX Delimiter", "接收結束標記"),
+        "max_bytes" => tr(
+            zh,
+            "Max RX Bytes (1–1048576)",
+            "最大接收位元組數（1–1048576）",
+        ),
+        "fail_on_read_timeout" => tr(zh, "Fail on Read Timeout", "讀取逾時時使步驟失敗"),
+        "enable_rx_text" => tr(zh, "Enable RX Text (UTF-8)", "啟用 RX Text（UTF-8）"),
+        "on" | "off" | "query" => tr(zh, "Display", "顯示"),
+        "volts_per_division" => tr(zh, "Volts per Division", "每格電壓"),
+        "volts" => tr(zh, "Offset (V)", "偏移（V）"),
+        "seconds_per_division" => tr(zh, "Seconds per Division", "每格秒數"),
+        "seconds" => tr(zh, "Position (s)", "位置（s）"),
+        "level" => tr(zh, "Level (V)", "準位（V）"),
+        "slope" => tr(zh, "Slope", "斜率"),
+        "item" => tr(zh, "Measurement Item", "量測項目"),
+        "points" => tr(zh, "Points", "點數"),
+        "format" => tr(zh, "Format", "格式"),
+        "mode" => tr(zh, "Mode", "模式"),
+        "function" => tr(zh, "Function", "功能"),
+        "protection" => tr(zh, "Protection", "保護"),
+        "average" => tr(zh, "Average count", "平均次數"),
+        "von" => "VON",
+        "latch" => tr(zh, "Latch", "鎖定"),
+        "acquisition" => tr(zh, "Acquisition", "擷取"),
+        "channels" => tr(zh, "Channels", "通道設定"),
+        "coupling" => tr(zh, "Input Coupling", "輸入耦合"),
+        "probe_ratio" => tr(zh, "Probe Ratio", "探棒倍率"),
+        "bandwidth_limit" => tr(zh, "Bandwidth Limit", "頻寬限制"),
+        "invert" => tr(zh, "Waveform Invert", "波形反相"),
+        "units" => tr(zh, "Channel Units", "通道單位"),
+        "scatter_x_output" => tr(zh, "X source", "X 來源"),
+        "scatter" => tr(zh, "Scatter", "散佈圖"),
+        "line" => tr(zh, "Series", "資料系列"),
+        "series" => tr(zh, "Series", "資料系列"),
+        "marker_styles" => tr(zh, "Style", "樣式"),
+        "series_colors" => tr(zh, "Series colors", "資料系列顏色"),
+        "show_legend" => tr(zh, "Show legend", "顯示圖例"),
+        "legend_position" => tr(zh, "Legend position", "圖例位置"),
+        "image_background" => tr(zh, "Background", "背景"),
+        "show_all_raw_data" => tr(zh, "Show All Raw Data", "顯示所有原始資料"),
+        "zoom" => tr(zh, "Zoom", "縮放"),
+        "enabled" => tr(zh, "Enabled", "啟用"),
+        "show_slider" => tr(zh, "Show zoom slider", "顯示縮放滑桿"),
+        "x_axis" => tr(zh, "X Axis", "X 軸"),
+        "y_axis" => tr(zh, "Y Axis", "Y 軸"),
+        "combo" => tr(zh, "Combo", "組合圖"),
+        "right_axis" => tr(zh, "Right Y Axis", "右 Y 軸"),
+        "histogram" => tr(zh, "Histogram", "直方圖"),
+        "box_plot" => tr(zh, "Box & Whisker", "盒鬚圖"),
+        "min" => tr(zh, "Minimum", "最小值"),
+        "max" => tr(zh, "Maximum", "最大值"),
+        "interval" => tr(zh, "Major unit", "主要刻度間距"),
+        "show_labels" => tr(zh, "Show labels", "顯示標籤"),
+        "show_ticks" => tr(zh, "Show tick marks", "顯示刻度線"),
+        "show_major_grid" => tr(zh, "Show major gridlines", "顯示主要格線"),
+        "display" => tr(zh, "Display", "顯示"),
+        "marker_size" => tr(zh, "Marker size", "標記大小"),
+        "line_width" => tr(zh, "Line width", "線寬"),
+        "show_normal_curve" => tr(zh, "Show normal curve", "顯示常態曲線"),
+        "mean" => tr(zh, "Mean", "平均值"),
+        "std_dev" => tr(zh, "Std Dev", "標準差"),
+        "show_outliers" => tr(zh, "Show outliers", "顯示離群值"),
+        "field" => tr(zh, "Field", "欄位"),
+        "vdrop" => tr(zh, "Vdrop", "順向壓降"),
+        "rise_slew" => tr(zh, "Rise slew", "上升斜率"),
+        "fall_slew" => tr(zh, "Fall slew", "下降斜率"),
+        "receive_mode" => tr(zh, "Receive Mode", "接收模式"),
+        "expected_bytes" => tr(
+            zh,
+            "Expected RX Bytes",
+            "Expected RX Bytes（必須接收的位元組數）",
+        ),
+        "idle_gap_ms" => "Idle Gap (ms)",
+        "trigger_timeout_ms" => tr(zh, "Trigger Timeout (ms)", "觸發等待逾時（ms）"),
+        "trigger_poll_interval_ms" => tr(zh, "Poll Interval (ms)", "輪詢間隔（ms）"),
+        "acquire_mode" => tr(zh, "Acquire Mode", "擷取模式"),
+        "byte_order" => tr(zh, "Byte Order", "Byte 順序"),
+        "number_format" => tr(zh, "Number Format", "數值格式"),
+        "start_index" => tr(zh, "Start Index", "起始索引"),
+        "append" => tr(zh, "Append", "附加資料"),
+        "search" => tr(zh, "Search", "搜尋資料"),
+        "replacement" => tr(zh, "Replacement", "取代文字"),
+        "byte_index" => tr(zh, "Byte Index", "Byte 索引"),
+        "byte_count" => tr(zh, "Byte Count", "Byte 數量"),
+        "index" => "Index",
+        "length" => tr(zh, "Length", "長度"),
+        "time_format" => tr(zh, "Time Format", "時間格式"),
+        "include_date" => tr(zh, "Include Date", "包含日期"),
+        "include_utc_offset" => tr(zh, "Include UTC Offset", "包含 UTC 時差"),
+        "newline" => tr(zh, "Newline after this field", "在此欄位後換行"),
+        "text" => tr(zh, "Text", "文字"),
+        "dcv_input_impedance" => tr(zh, "Input Impedance", "輸入阻抗"),
+        "current_terminal" => tr(zh, "Current Terminal (optional)", "電流端子（選填）"),
+        "vm_comp_slope" => tr(zh, "VM Comp Slope", "VM 完成斜率"),
+        "hw_trigger_slope" => tr(zh, "Hardware Trigger Slope", "硬體觸發斜率"),
+        "hw_trigger_delay_s" => tr(zh, "Hardware Trigger Delay (s)", "硬體觸發延遲（s）"),
+        "buffer_drain_size" => tr(
+            zh,
+            "Buffer Drain Size (optional)",
+            "緩衝區讀取批次大小（選填）",
+        ),
+        "allow_buffer_overflow_risk" => tr(zh, "Allow Buffer Overflow Risk", "允許緩衝區溢位風險"),
+        "software_current_enabled" => tr(zh, "Software overcurrent protection", "軟體過電流保護"),
+        "software_current_limit" => tr(zh, "Software current limit", "軟體電流上限"),
+        "software_current_delay" => tr(zh, "Software current delay", "軟體電流延遲"),
+        "software_power_limit" => tr(zh, "Software power limit", "軟體功率上限"),
+        "software_power_delay" => tr(zh, "Software power delay", "軟體功率延遲"),
+        "hardware_power_limit" => tr(zh, "Hardware power limit", "硬體功率上限"),
+        "ovp_voltage" => tr(zh, "OVP Voltage (V)", "OVP 電壓（V）"),
+        "ocp" => "OCP",
+        "ocp_delay" => tr(zh, "OCP Delay (s)", "OCP 延遲（s）"),
+        "ocp_delay_trigger" => tr(zh, "OCP Delay Trigger", "OCP 延遲觸發"),
+        "acquisition_type" => tr(zh, "Acquisition Type", "擷取類型"),
+        "average_count" => tr(zh, "Average Count", "平均次數"),
+        "markers" => tr(zh, "Markers", "標記"),
+        "shape" => tr(zh, "Marker shape", "標記形狀"),
+        "size" => tr(zh, "Marker size", "標記大小"),
+        "fill_color" => tr(zh, "Marker fill", "標記填色"),
+        "border_color" => tr(zh, "Marker border", "標記框線"),
+        "axis" => tr(zh, "Axis", "座標軸"),
+        "live_monitor" => tr(zh, "Live monitor", "即時監看"),
+        "limit_count" => tr(zh, "Limit count", "數量上限"),
+        _ => return key.to_owned(),
+    };
+    label.to_owned()
+}
+
+fn tool_name(tool: &str) -> &str {
+    match tool {
+        "powers" => "Powers",
+        "meters" => "Meters",
+        "scopes" => "Scopes",
+        "serial" => "Serial",
+        "electronicload" => "Electronic Load",
+        "wavegen" => "Wavegen",
+        other => other,
+    }
+}
+
+fn type_label(kind: &str, zh: bool) -> Option<&'static str> {
+    Some(match kind {
+        "tool-action" => tr(zh, "Tool action", "工具動作"),
+        "wait" => tr(zh, "Wait", "等待"),
+        "output" => tr(zh, "Output", "輸出"),
+        "set-variable" => tr(zh, "Set Variable", "設定變數"),
+        "if" => tr(zh, "If / Else", "If／Else 分支"),
+        "for" => tr(zh, "For loop", "For 迴圈"),
+        "while" => tr(zh, "While loop", "While 迴圈"),
+        "assert" => tr(zh, "Assert", "判斷條件"),
+        "show-message" => tr(zh, "Show Message", "顯示訊息"),
+        "string-process" => tr(zh, "String Process", "字串處理"),
+        "byte-process" => tr(zh, "Byte Process", "位元組處理"),
+        "array-process" => tr(zh, "Array Process", "陣列處理"),
+        "background" => tr(zh, "Background", "背景"),
+        "bg-interaction" => tr(zh, "Background interaction", "背景互動"),
+        _ => return None,
+    })
+}
+
+fn action_label(tool: &str, action: &str, zh: bool) -> Option<&'static str> {
+    Some(match (tool, action) {
+        ("powers", "set-output") => tr(zh, "Power Set Output", "設定電源輸出"),
+        ("powers", "protection-status") => tr(zh, "Power Protection Status", "電源保護狀態"),
+        ("powers", "measure") => tr(zh, "Power Measure", "電源量測"),
+        ("powers", "output-on") => tr(zh, "Power Output ON", "開啟電源輸出（ON）"),
+        ("powers", "output-off") => tr(zh, "Power Output OFF", "關閉電源輸出（OFF）"),
+        ("meters", "measure") => tr(zh, "Meter Measure", "電表量測"),
+        ("serial", "send") => tr(zh, "Serial Send", "Serial 傳送"),
+        ("serial", "send-file") => tr(zh, "Serial Send File", "Serial 傳送檔案"),
+        ("serial", "receive") => tr(zh, "Serial Receive", "Serial 接收"),
+        ("serial", "query") => tr(zh, "Serial Query", "Serial 查詢"),
+        ("scopes", "channel-display") => tr(zh, "Scope Channel Display", "示波器通道顯示"),
+        ("scopes", "channel-scale") => tr(zh, "Scope Channel Scale", "示波器通道刻度"),
+        ("scopes", "channel-offset") => tr(zh, "Scope Channel Offset", "示波器通道偏移"),
+        ("scopes", "timebase-scale") => tr(zh, "Scope Horizontal Scale", "示波器水平軸刻度"),
+        ("scopes", "timebase-position") => tr(zh, "Scope Horizontal Position", "示波器水平軸位置"),
+        ("scopes", "trigger-edge") => tr(zh, "Scope Edge Trigger", "示波器邊緣觸發"),
+        ("scopes", "single-wait") => tr(zh, "Scope Single Wait", "示波器單次觸發等待"),
+        ("scopes", "measure") => tr(zh, "Scope Measure", "示波器量測"),
+        ("scopes", "capture") => tr(zh, "Scope Capture", "示波器擷取"),
+        ("scopes", "screenshot") => tr(zh, "Scope Screenshot", "示波器螢幕截圖"),
+        ("scopes", "autoscale") => tr(zh, "Scope AutoScale", "示波器自動調整"),
+        ("electronicload", "set-load") => tr(zh, "Set Load", "設定負載"),
+        ("electronicload", "input-on") => tr(zh, "Load Input ON", "開啟負載輸入（ON）"),
+        ("electronicload", "input-off") => tr(zh, "Load Input OFF", "關閉負載輸入（OFF）"),
+        ("electronicload", "measure") => tr(zh, "Electronic Load Measure", "電子負載量測"),
+        ("electronicload", "input-state") => tr(zh, "Load Input State", "負載輸入狀態"),
+        ("electronicload", "readback") => tr(zh, "Load Settings Readback", "負載設定回讀"),
+        ("electronicload", "protection-status") => tr(zh, "Load Protection Status", "負載保護狀態"),
+        _ => return None,
+    })
+}
+
+fn background_action_label(action: &str, zh: bool) -> Option<&'static str> {
+    Some(match action {
+        "worker-on" => tr(zh, "Background Worker ON", "背景啟動 Worker（ON）"),
+        "worker-off" => tr(zh, "Background Worker OFF", "背景關閉 Worker（OFF）"),
+        "capture-on" => tr(zh, "Background Capture ON", "背景開始擷取（ON）"),
+        "capture-off" => tr(zh, "Background Capture OFF", "背景停止擷取（OFF）"),
+        _ => return None,
+    })
+}
+
+fn interaction_label(kind: &str, zh: bool) -> Option<&'static str> {
+    Some(match kind {
+        "command" => tr(zh, "BG Command", "背景命令"),
+        "get-latest" => tr(zh, "Get Latest", "取得最新資料"),
+        "wait-next" => tr(zh, "Wait Next", "等待下一筆"),
+        "get-command-result" => tr(zh, "Get Command Result", "取得命令結果"),
+        "get-buffer-data" => tr(zh, "Get Buffer Data", "取得 Buffer 資料"),
+        "get-buffer-status" => tr(zh, "Get Buffer Status", "取得 Buffer 狀態"),
+        _ => return None,
+    })
+}
+
+fn command_label(command: &str, zh: bool) -> String {
+    match command {
+        "software-trigger" => tr(zh, "Software Trigger", "軟體觸發").to_owned(),
+        "serial-send" => tr(zh, "Serial Send", "Serial 傳送").to_owned(),
+        "serial-send-file" => tr(zh, "Serial Send File", "Serial 傳送檔案").to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+fn process_operation_name(kind: &str, zh: bool) -> Option<&'static str> {
+    Some(match kind {
+        "length" => tr(zh, "Length", "長度"),
+        "substring" => tr(zh, "Substring", "截取"),
+        "concat" => tr(zh, "Concat", "串接"),
+        "contains" => tr(zh, "Contains", "包含"),
+        "index-of" => tr(zh, "Index Of", "搜尋索引"),
+        "replace" => tr(zh, "Replace", "取代"),
+        "trim" => tr(zh, "Trim", "移除前後空白"),
+        "to-upper-case" => tr(zh, "To Upper Case", "轉大寫"),
+        "to-lower-case" => tr(zh, "To Lower Case", "轉小寫"),
+        "to-number" => tr(zh, "To Number", "轉數值"),
+        "byte-length" => tr(zh, "Byte Length", "Byte 長度"),
+        "get-byte" => tr(zh, "Get Byte", "取得 Byte"),
+        "get-bytes" => tr(zh, "Get Bytes", "截取 Bytes"),
+        "hex-to-number" => tr(zh, "Hex to Number", "Hex 轉數值"),
+        "number-to-hex" => tr(zh, "Number to Hex", "數值轉 Hex"),
+        "hex-to-text" => tr(zh, "Hex to Text", "Hex 轉文字"),
+        "text-to-hex" => tr(zh, "Text to Hex", "文字轉 Hex"),
+        "get-item" => tr(zh, "Get Item", "取得元素"),
+        _ => return None,
+    })
+}
+
+fn process_operation_label(step: &Value, zh: bool) -> String {
+    let operation = &step["operation"];
+    let kind = operation
+        .as_str()
+        .or(operation["kind"].as_str())
+        .unwrap_or_default();
+    let name = process_operation_name(kind, zh).map_or_else(|| kind.to_owned(), ToOwned::to_owned);
+    if operation.is_object() {
+        let rest = except(operation, &["kind"]);
+        if meaningful(&rest) {
+            // Byte order / number format stay identifiable next to the name.
+            let details = entries(&rest)
+                .into_iter()
+                .map(|(key, value)| {
+                    let ctx = step["type"].as_str().unwrap_or_default();
+                    let text = scalar_text(key, value, zh, ctx);
+                    if zh {
+                        format!("{}：{text}", label(key, zh, ctx))
+                    } else {
+                        format!("{}: {text}", label(key, zh, ctx))
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(if zh { "、" } else { ", " });
+            return format!("{name}{}", paren(zh, &details));
+        }
+    }
+    name
+}
+
+fn operator_symbol(operator: &str) -> &str {
+    match operator {
+        "equal" => "==",
+        "not-equal" => "!=",
+        "greater-than" => ">",
+        "greater-than-or-equal" => ">=",
+        "less-than" => "<",
+        "less-than-or-equal" => "<=",
+        "add" => "+",
+        "subtract" => "−",
+        "multiply" => "×",
+        "divide" => "÷",
+        "round" => "Round",
+        "floor" => "Floor",
+        "ceil" => "Ceil",
+        "trunc" => "Trunc",
+        other => other,
+    }
+}
+
+fn pointer_label(pointer: &str, source_step: &Value, zh: bool) -> String {
+    if pointer.is_empty() {
+        return tr(zh, "result", "結果").to_owned();
+    }
+    let segments: Vec<String> = pointer
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .map(|segment| segment.replace("~1", "/").replace("~0", "~"))
+        .collect();
+    // Every curated result field (foreground actions, background
+    // samples, buffer status) keeps its readable name, whether it is
+    // the whole pointer or one segment of a nested path such as
+    // /result/tx_hex or /values/<measurement>/value. Unknown segments
+    // stay recognizable verbatim.
+    let segment_label = |segment: &str| -> String {
+        let known = match segment {
+            "value" if segments.len() == 1 => {
+                if source_step["type"] == "tool-action" {
+                    Some(tr(zh, "measurement value", "量測值"))
+                } else if matches!(
+                    source_step["type"].as_str(),
+                    Some("string-process" | "byte-process" | "array-process")
+                ) {
+                    Some(tr(zh, "processed value", "處理結果"))
+                } else {
+                    Some(tr(zh, "value", "值"))
+                }
+            }
+            "value" => Some(tr(zh, "value", "值")),
+            "values" => Some(tr(zh, "values", "值")),
+            "unit" => Some(tr(zh, "unit", "單位")),
+            "bytes_written" => Some(tr(zh, "bytes sent", "已傳送位元組數")),
+            "file_bytes" => Some(tr(zh, "file byte count", "檔案位元組數")),
+            "tx_hex" => Some(tr(zh, "transmitted data (hex)", "傳送資料（十六進位）")),
+            "tx_bytes" => Some(tr(zh, "transmitted byte count", "傳送位元組數")),
+            "rx_hex" => Some(tr(zh, "received data (hex)", "接收資料（十六進位）")),
+            "rx_bytes" => Some(tr(zh, "received byte count", "接收位元組數")),
+            "rx_text" => Some(tr(zh, "received text", "接收文字")),
+            "partial_rx_hex" => Some(tr(
+                zh,
+                "partial received data (hex)",
+                "部分接收資料（十六進位）",
+            )),
+            "partial_rx_bytes" => Some(tr(zh, "partial received byte count", "部分接收位元組數")),
+            "partial_rx_text" => Some(tr(zh, "partial received text", "部分接收文字")),
+            "delimiter_hex" => Some(tr(zh, "delimiter (hex)", "分隔符（十六進位）")),
+            "outcome" => Some(tr(zh, "outcome", "結果狀態")),
+            "timed_out" => Some(tr(zh, "timed-out flag", "是否逾時")),
+            "capture_allowed" => Some(tr(zh, "capture allowed flag", "是否允許擷取")),
+            "voltage" | "voltage_v" => Some(tr(zh, "voltage", "電壓")),
+            "current" | "current_a" => Some(tr(zh, "current", "電流")),
+            "power_w" => Some(tr(zh, "power", "功率")),
+            "channel" => Some(tr(zh, "channel", "通道")),
+            "valid" => Some(tr(zh, "valid flag", "是否有效")),
+            "item" => Some(tr(zh, "measurement item", "量測項目")),
+            "count" => Some(tr(zh, "count", "筆數")),
+            "data" => Some(tr(zh, "data", "資料")),
+            "measurements" => Some(tr(zh, "measurements", "量測")),
+            "request" => Some(tr(zh, "request", "請求")),
+            "arguments" => Some(tr(zh, "arguments", "參數")),
+            "status" => Some(tr(zh, "status", "狀態")),
+            "result" => Some(tr(zh, "result", "結果")),
+            "input_state" => Some(tr(zh, "input state", "輸入狀態")),
+            "active_mode" => Some(tr(zh, "active mode", "目前模式")),
+            "function" => Some(tr(zh, "function", "功能")),
+            "configuration" => Some(tr(zh, "configuration", "設定內容")),
+            "condition" => Some(tr(zh, "protection condition", "保護狀態")),
+            "settings" => Some(tr(zh, "protection settings", "保護設定")),
+            "protection_tripped" => Some(tr(zh, "protection tripped flag", "保護是否已觸發")),
+            "over_voltage_tripped" => {
+                Some(tr(zh, "over-voltage tripped flag", "過電壓保護是否已觸發"))
+            }
+            "over_current_tripped" => {
+                Some(tr(zh, "over-current tripped flag", "過電流保護是否已觸發"))
+            }
+            "capacity" => Some(tr(zh, "event capacity", "Event 容量")),
+            "byte_capacity" => Some(tr(zh, "byte capacity", "Bytes 容量")),
+            "buffered_bytes" => Some(tr(zh, "buffered bytes", "Buffer Bytes")),
+            "full" => Some(tr(zh, "full flag", "是否已滿")),
+            "overflowed" => Some(tr(zh, "overflowed flag", "是否曾遺失資料")),
+            "dropped_count" => Some(tr(zh, "dropped count", "遺失組數")),
+            "points" => Some(tr(zh, "points", "點數")),
+            _ => None,
+        };
+        known.map_or_else(|| segment.to_owned(), ToOwned::to_owned)
+    };
+    segments
+        .iter()
+        .map(|segment| segment_label(segment))
+        .collect::<Vec<_>>()
+        .join(if zh { "的" } else { " / " })
 }
 
 fn except(value: &Value, excluded: &[&str]) -> Value {
@@ -121,6 +2293,41 @@ fn except(value: &Value, excluded: &[&str]) -> Value {
     )
 }
 
+/// Exact decimal equality with 1 for a For-loop increment, without
+/// floating point: "1.0000000000000001" is a different increment from
+/// the default 1 even though f64 cannot tell them apart, while "1.00",
+/// "+1", "01" and "1_0"-style separators the decimal contract allows
+/// are the default. Exponent notation is not part of that contract, so
+/// it is never guessed to be the default.
+fn decimal_is_one(value: &Value) -> bool {
+    let text = match value {
+        Value::String(text) => text.clone(),
+        Value::Number(number) => number.to_string(),
+        _ => return false,
+    };
+    let digits = text.strip_prefix('+').unwrap_or(&text);
+    if digits.starts_with('-') || !digits.starts_with(|c: char| c.is_ascii_digit()) {
+        return false;
+    }
+    // Underscore separators must sit between digits, as the decimal
+    // parser requires; anything else is not the default form.
+    let bytes = digits.as_bytes();
+    if bytes.iter().enumerate().any(|(index, byte)| {
+        *byte == b'_'
+            && !(index > 0
+                && bytes[index - 1].is_ascii_digit()
+                && bytes.get(index + 1).is_some_and(u8::is_ascii_digit))
+    }) {
+        return false;
+    }
+    let cleaned: String = digits.chars().filter(|c| *c != '_').collect();
+    let (integer, fraction) = match cleaned.split_once('.') {
+        Some((integer, fraction)) => (integer, fraction),
+        None => (cleaned.as_str(), ""),
+    };
+    integer.trim_start_matches('0') == "1" && fraction.chars().all(|c| c == '0')
+}
+
 fn step_bindings(step: &Value) -> Value {
     if !step["bindings"].is_null() {
         return step["bindings"].clone();
@@ -128,7 +2335,9 @@ fn step_bindings(step: &Value) -> Value {
     let operation = &step["operation"];
     match step["type"].as_str() {
         Some("output" | "set-variable") => step["value"].clone(),
-        Some("if" | "while" | "assert") => json!({ "left": step["left"], "right": step["right"] }),
+        Some("if" | "while" | "assert") => {
+            json!({ "left": step["left"], "right": step["right"] })
+        }
         Some("string-process" | "byte-process" | "array-process") => step["arguments"].clone(),
         Some("bg-interaction") if operation["kind"] == "command" => operation["bindings"].clone(),
         Some("bg-interaction")
@@ -152,121 +2361,518 @@ fn step_bindings(step: &Value) -> Value {
     }
 }
 
-fn step_name(step: &Value) -> &str {
-    step["name"]
-        .as_str()
-        .filter(|name| !name.is_empty())
-        .or(step["action"].as_str())
-        .or(step["type"].as_str())
-        .unwrap_or_default()
+fn open(out: &mut impl Write, title: &str) -> io::Result<()> {
+    write!(out, "<section class=\"reference\"><strong>{title}</strong>")
 }
 
-fn tree(out: &mut impl Write, step: &Value, position: &str, zh: bool) -> io::Result<()> {
-    let id = step["id"].as_str().unwrap_or_default();
+fn note(out: &mut impl Write, note: &str) -> io::Result<()> {
+    if !note.is_empty() {
+        write!(out, "<p>{}</p>", escape(note))?;
+    }
+    Ok(())
+}
+
+fn write_rows(out: &mut impl Write, rows: &[(String, String)]) -> io::Result<()> {
+    if rows.is_empty() {
+        return Ok(());
+    }
+    write!(out, "<dl>")?;
+    for (label, value) in rows {
+        write!(out, "<dt>{}</dt><dd>{value}</dd>", escape(label))?;
+    }
+    write!(out, "</dl>")
+}
+
+fn tree(
+    references: &References,
+    out: &mut impl Write,
+    step: &Value,
+    position: &str,
+    zh: bool,
+) -> io::Result<()> {
+    let label = references.step_label(step, zh);
+    let summary = references.summary(step, zh);
     write!(
         out,
-        "<li><strong>{} · {}</strong> <code>{}</code>",
+        "<li><strong>{}. {}</strong>",
         escape(position),
-        escape(step_name(step)),
-        escape(id)
+        escape(&label)
     )?;
+    if !summary.is_empty() {
+        write!(out, " <span class=\"muted\">— {}</span>", escape(&summary))?;
+    }
     for (branch, suffix) in branches(step) {
         let children = items(&step[branch]);
         if children.is_empty() {
             continue;
         }
         match *branch {
-            "then_steps" => write!(out, " <span>{}</span>", if zh { "成立" } else { "Then" })?,
-            "else_steps" => write!(out, " <span>{}</span>", if zh { "不成立" } else { "Else" })?,
+            "then_steps" => write!(out, "<p>{}</p>", tr(zh, "Then", "成立時"))?,
+            "else_steps" => write!(out, "<p>{}</p>", tr(zh, "Else", "不成立時"))?,
             _ => {}
         }
         write!(out, "<ul>")?;
         for (i, child) in children.iter().enumerate() {
-            tree(out, child, &format!("{position}{suffix}{}", i + 1), zh)?;
+            tree(
+                references,
+                out,
+                child,
+                &format!("{position}{suffix}{}", i + 1),
+                zh,
+            )?;
         }
         write!(out, "</ul>")?;
     }
     write!(out, "</li>")
 }
 
-impl<W: Write> Renderer<'_, W> {
-    pub(super) fn step(&mut self, p: &StepReference) -> Result<()> {
-        let title = self.text("Step reference", "步驟參照");
-        let missing = self.text("Unavailable", "無法使用");
-        open(&mut self.out, title, &p.note)?;
-        if let Some(entry) = self.references.step(&p.identity) {
-            let step = entry.value;
-            write!(self.out, "<dl>")?;
-            for selected in [
-                StepField::Name,
-                StepField::Position,
-                StepField::Type,
-                StepField::Target,
-                StepField::Arguments,
-                StepField::Bindings,
-            ] {
-                if !p.fields.contains(&selected) {
+/// Effective chart settings, following the Desktop reader group by
+/// group: the type always, plus only settings that differ from the
+/// defaults a new chart starts with. Custom values (including 0, off
+/// and an empty axis title) are kept, inactive groups are omitted,
+/// and unknown custom settings are still shown.
+fn chart_settings(chart: &Value) -> Value {
+    let kind = chart["type"].as_str().unwrap_or_default();
+    // Axis defaults: title differs per axis, labels/ticks on, major
+    // grid only on the Y axis.
+    let prune_axis = |axis: &Value, default_title: &str, default_grid: bool| {
+        Value::Object(
+            axis.as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(key, value)| match key.as_str() {
+                    "title" => value.as_str() != Some(default_title),
+                    "min" | "max" | "interval" => !value.is_null(),
+                    "show_labels" | "show_ticks" => value.as_bool() != Some(true),
+                    "show_major_grid" => value.as_bool() != Some(default_grid),
+                    _ => meaningful(value),
+                })
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        )
+    };
+    let x_default_title = match chart["source"]["x_axis"].as_str() {
+        Some("elapsed") => "Elapsed Time (s)",
+        Some("timestamp") => "Timestamp",
+        Some(_) => "Sample Index",
+        None => "Iteration",
+    };
+    // Keep only the entries a predicate accepts, dropping the group
+    // entirely when nothing differs from the default.
+    let prune_group = |value: &Value, keep: &dyn Fn(&str, &Value) -> bool| {
+        Value::Object(
+            value
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(key, item)| keep(key, item))
+                .map(|(key, item)| (key.clone(), item.clone()))
+                .collect(),
+        )
+    };
+    let mut settings = serde_json::Map::new();
+    for (key, value) in chart.as_object().into_iter().flatten() {
+        let value = match key.as_str() {
+            "id" | "title" | "source" | "page" | "outputs" => continue,
+            "type" => value.clone(),
+            "scatter_x_output" => {
+                if kind != "scatter" || value.as_str().is_none_or(|name| name.is_empty()) {
                     continue;
                 }
-                let (key, value) = match selected {
-                    StepField::Name => (
-                        self.text("Name", "名稱"),
-                        json!(format!(
-                            "{} ({})",
-                            step_name(step),
-                            step["id"].as_str().unwrap_or_default()
-                        )),
-                    ),
-                    StepField::Position => (self.text("Position", "位置"), json!(entry.position)),
-                    StepField::Type => (self.text("Type", "類型"), step["type"].clone()),
-                    StepField::Target => (
-                        self.text("Target", "目標"),
-                        step.get("target")
-                            .or(step.get("background_id"))
-                            .cloned()
-                            .unwrap_or_default(),
-                    ),
-                    StepField::Arguments => (
-                        self.text("Arguments", "參數"),
-                        if step["type"] == "tool-action" {
-                            step["arguments"].clone()
+                value.clone()
+            }
+            "scatter" => {
+                if kind != "scatter" {
+                    continue;
+                }
+                prune_group(value, &|key, item| match key {
+                    "display" => item.as_str() != Some("markers"),
+                    "marker_size" => item.as_f64() != Some(4.0),
+                    "line_width" => item.as_f64() != Some(2.0),
+                    _ => meaningful(item),
+                })
+            }
+            "line" => {
+                if kind != "line" {
+                    continue;
+                }
+                // Series markers are off by default; other per-series
+                // settings are custom and stay.
+                let series = prune_group(&value["series"], &|_, item| {
+                    let kept = prune_group(item, &|key, item| {
+                        if key == "markers" {
+                            *item == json!(true)
                         } else {
-                            except(
+                            meaningful(item)
+                        }
+                    });
+                    meaningful(&kept)
+                });
+                // Rebuild each kept series with only its kept keys.
+                let series = Value::Object(
+                    series
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(name, item)| {
+                            (
+                                name.clone(),
+                                prune_group(item, &|key, item| {
+                                    if key == "markers" {
+                                        *item == json!(true)
+                                    } else {
+                                        meaningful(item)
+                                    }
+                                }),
+                            )
+                        })
+                        .collect(),
+                );
+                let mut line = serde_json::Map::new();
+                if meaningful(&series) {
+                    line.insert("series".to_owned(), series);
+                }
+                for (key, item) in value.as_object().into_iter().flatten() {
+                    if key != "series" && meaningful(item) {
+                        line.insert(key.clone(), item.clone());
+                    }
+                }
+                // Present the series directly under the Series label
+                // instead of nesting a second identical heading;
+                // unknown line settings keep their keys beside them.
+                let mut merged = match line.remove("series") {
+                    Some(Value::Object(series)) => series,
+                    _ => serde_json::Map::new(),
+                };
+                merged.extend(line);
+                Value::Object(merged)
+            }
+            "marker_styles" | "series_colors" => value.clone(),
+            "show_legend" => {
+                if matches!(kind, "histogram" | "boxplot") || *value != json!(false) {
+                    continue;
+                }
+                value.clone()
+            }
+            "legend_position" => {
+                if matches!(kind, "histogram" | "boxplot")
+                    || chart["show_legend"] == json!(false)
+                    || value.as_str() == Some("top")
+                {
+                    continue;
+                }
+                value.clone()
+            }
+            "image_background" => {
+                if value.as_str() == Some("light") {
+                    continue;
+                }
+                value.clone()
+            }
+            "show_all_raw_data" => {
+                if kind != "line" || *value != json!(true) {
+                    continue;
+                }
+                value.clone()
+            }
+            "zoom" => {
+                if !matches!(kind, "line" | "area" | "column" | "combo") {
+                    continue;
+                }
+                prune_group(value, &|key, item| match key {
+                    "enabled" => *item == json!(true),
+                    "show_slider" => value["enabled"] == json!(true) && *item == json!(false),
+                    _ => meaningful(item),
+                })
+            }
+            "x_axis" => prune_axis(value, x_default_title, false),
+            "y_axis" => prune_axis(value, "", true),
+            "combo" => {
+                if kind != "combo" {
+                    continue;
+                }
+                let mut combo = serde_json::Map::new();
+                let series = Value::Object(
+                    value["series"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .map(|(name, item)| {
+                            (
+                                name.clone(),
+                                prune_group(item, &|key, item| {
+                                    if key == "markers" {
+                                        *item == json!(true)
+                                    } else {
+                                        meaningful(item)
+                                    }
+                                }),
+                            )
+                        })
+                        .filter(|(_, item)| meaningful(item))
+                        .collect(),
+                );
+                if meaningful(&series) {
+                    combo.insert("series".to_owned(), series);
+                }
+                let right_axis = prune_axis(&value["right_axis"], "", false);
+                if meaningful(&right_axis) {
+                    combo.insert("right_axis".to_owned(), right_axis);
+                }
+                // Unknown combo settings stay visible.
+                for (key, item) in value.as_object().into_iter().flatten() {
+                    if !matches!(key.as_str(), "series" | "right_axis") && meaningful(item) {
+                        combo.insert(key.clone(), item.clone());
+                    }
+                }
+                Value::Object(combo)
+            }
+            "histogram" => {
+                if kind != "histogram" {
+                    continue;
+                }
+                let bins_custom =
+                    value["mode"].as_str() != Some("auto") || !value["value"].is_null();
+                prune_group(value, &|key, item| match key {
+                    "mode" | "value" => bins_custom && !item.is_null(),
+                    "show_normal_curve" => *item == json!(true),
+                    "mean" | "std_dev" => !item.is_null(),
+                    _ => meaningful(item),
+                })
+            }
+            "box_plot" => {
+                if kind != "boxplot" {
+                    continue;
+                }
+                prune_group(value, &|key, item| {
+                    if key == "show_outliers" {
+                        *item == json!(false)
+                    } else {
+                        meaningful(item)
+                    }
+                })
+            }
+            _ => value.clone(),
+        };
+        if meaningful(&value) {
+            settings.insert(key.clone(), value);
+        }
+    }
+    Value::Object(settings)
+}
+
+impl<W: Write> Renderer<'_, W> {
+    pub(super) fn step(&mut self, p: &StepReference) -> Result<()> {
+        let zh = self.zh;
+        open(&mut self.out, tr(zh, "Step reference", "步驟引用"))?;
+        if let Some(entry) = self.references.step(&p.identity) {
+            let step = entry.value;
+            let mut rows: Vec<(String, String)> = Vec::new();
+            let mut seen: Vec<StepField> = Vec::new();
+            for selected in &p.fields {
+                if seen.contains(selected) {
+                    continue;
+                }
+                seen.push(*selected);
+                let row = match selected {
+                    StepField::Name => {
+                        let name = self.references.step_label(step, zh);
+                        let duplicated = self
+                            .references
+                            .steps
+                            .values()
+                            .filter(|other| self.references.step_label(other.value, zh) == name)
+                            .count()
+                            > 1;
+                        let name = if duplicated {
+                            let suffix = if zh {
+                                format!("第 {} 步", entry.position)
+                            } else {
+                                format!("step {}", entry.position)
+                            };
+                            format!("{name}{}", paren(zh, &suffix))
+                        } else {
+                            name
+                        };
+                        Some((tr(zh, "Name", "名稱").to_owned(), escape(&name)))
+                    }
+                    StepField::Position => Some((
+                        tr(zh, "Position", "位置").to_owned(),
+                        escape(&if zh {
+                            format!("第 {} 步", entry.position)
+                        } else {
+                            format!("Step {}", entry.position)
+                        }),
+                    )),
+                    StepField::Type => {
+                        let kind = step["type"].as_str().unwrap_or_default();
+                        let mut text =
+                            type_label(kind, zh).map_or_else(|| kind.to_owned(), ToOwned::to_owned);
+                        if kind == "tool-action" {
+                            let action = self.references.step_label(step, zh);
+                            if action != text {
+                                text = format!("{text}{}", paren(zh, &action));
+                            }
+                        }
+                        Some((tr(zh, "Type", "類型").to_owned(), escape(&text)))
+                    }
+                    StepField::Target => self
+                        .references
+                        .target_display(step, zh)
+                        .map(|target| (tr(zh, "Target", "目標").to_owned(), escape(&target))),
+                    StepField::Arguments => {
+                        let (value, ctx) = if step["type"] == "tool-action" {
+                            let tool = step["target"]
+                                .as_str()
+                                .and_then(|id| self.references.tool_by_id(id))
+                                .and_then(|tool| tool["tool"].as_str())
+                                .unwrap_or_default();
+                            (
+                                step["arguments"].clone(),
+                                format!("{tool}/{}", step["action"].as_str().unwrap_or_default()),
+                            )
+                        } else {
+                            // The operation's own bindings are the data
+                            // sources field, not command arguments:
+                            // expanding the operation here would leak the
+                            // unselected source (or repeat it when both
+                            // fields are selected). The overview summary
+                            // still shows the effective value.
+                            // Target, background, action and name have
+                            // their own rows (Target / Name / Type);
+                            // Arguments is the step's parameters only.
+                            let mut value = except(
                                 step,
                                 &[
                                     "id",
                                     "type",
+                                    "name",
+                                    "target",
+                                    "background_id",
+                                    "action",
                                     "steps",
                                     "then_steps",
                                     "else_steps",
                                     "bindings",
                                 ],
+                            );
+                            if let Some(operation) =
+                                value.get_mut("operation").and_then(Value::as_object_mut)
+                            {
+                                operation.remove("bindings");
+                            }
+                            // Capture is only meaningful on Worker
+                            // actions; a stored false on a Capture
+                            // action is not a setting.
+                            if step["type"] == "background"
+                                && matches!(
+                                    step["action"].as_str(),
+                                    Some("capture-on" | "capture-off")
+                                )
+                                && value["capture"] == json!(false)
+                                && let Some(object) = value.as_object_mut()
+                            {
+                                object.remove("capture");
+                            }
+                            (value, step["type"].as_str().unwrap_or_default().to_owned())
+                        };
+                        if !meaningful(&value) {
+                            None
+                        } else {
+                            let html = self.references.value_html(&value, zh, "arguments", &ctx);
+                            (!html.is_empty())
+                                .then(|| (tr(zh, "Arguments", "參數").to_owned(), html))
+                        }
+                    }
+                    StepField::Bindings => {
+                        // Derived sources are already inside Arguments
+                        // (condition operands, message output fields,
+                        // process inputs); selecting both fields must
+                        // not repeat them.
+                        let derived = matches!(
+                            step["type"].as_str(),
+                            Some(
+                                "output"
+                                    | "set-variable"
+                                    | "if"
+                                    | "while"
+                                    | "assert"
+                                    | "show-message"
+                                    | "string-process"
+                                    | "byte-process"
+                                    | "array-process"
                             )
-                        },
-                    ),
-                    StepField::Bindings => (self.text("Bindings", "繫結"), step_bindings(step)),
+                        ) || (step["type"] == "bg-interaction"
+                            && step["operation"]["kind"] == "get-buffer-data"
+                            && step["operation"]["selection"]["kind"] == "count");
+                        if derived && p.fields.contains(&StepField::Arguments) {
+                            None
+                        } else {
+                            let value = step_bindings(step);
+                            let ctx = if step["type"] == "tool-action" {
+                                let tool = step["target"]
+                                    .as_str()
+                                    .and_then(|id| self.references.tool_by_id(id))
+                                    .and_then(|tool| tool["tool"].as_str())
+                                    .unwrap_or_default();
+                                format!("{tool}/{}", step["action"].as_str().unwrap_or_default())
+                            } else {
+                                step["type"].as_str().unwrap_or_default().to_owned()
+                            };
+                            // No bindings means no row at all, never a
+                            // placeholder "(no value)" source.
+                            if !meaningful(&value) {
+                                None
+                            } else {
+                                let html = self.references.value_html(&value, zh, "bindings", &ctx);
+                                (!html.is_empty())
+                                    .then(|| (tr(zh, "Data sources", "資料來源").to_owned(), html))
+                            }
+                        }
+                    }
                 };
-                field(&mut self.out, key, &value)?;
+                if let Some(row) = row {
+                    rows.push(row);
+                }
             }
-            write!(self.out, "</dl>")?;
+            write_rows(&mut self.out, &rows)?;
         } else {
-            unavailable(&mut self.out, missing, self.references.former(&p.identity))?;
+            write!(
+                self.out,
+                "<p class=\"muted\">{}</p>",
+                escape(
+                    &self
+                        .references
+                        .unavailable_text(self.references.former(&p.identity), zh)
+                )
+            )?;
         }
+        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn overview(&mut self, p: &WorkflowOverview) -> Result<()> {
-        let title = self.text("Workflow overview", "工作流程概要");
-        let missing = self.text("Unavailable", "無法使用");
-        open(&mut self.out, title, &p.note)?;
-        write!(self.out, "<ul>")?;
+        let zh = self.zh;
+        open(&mut self.out, tr(zh, "Workflow overview", "流程概覽"))?;
+        write!(self.out, "<ul class=\"ref-tree\">")?;
         if p.roots.is_empty() {
-            for (i, step) in items(&self.references.wire["workflow"]["steps"])
-                .iter()
-                .enumerate()
-            {
-                tree(&mut self.out, step, &(i + 1).to_string(), self.zh)?;
+            let steps = items(&self.references.wire["workflow"]["steps"]);
+            if steps.is_empty() {
+                write!(
+                    self.out,
+                    "<li class=\"muted\">{}</li>",
+                    tr(zh, "No steps", "尚無步驟")
+                )?;
+            }
+            for (i, step) in steps.iter().enumerate() {
+                tree(
+                    &self.references,
+                    &mut self.out,
+                    step,
+                    &(i + 1).to_string(),
+                    zh,
+                )?;
             }
         } else {
             let mut roots: Vec<_> = p
@@ -277,102 +2883,305 @@ impl<W: Write> Renderer<'_, W> {
             roots.sort_by_key(|(_, step)| step.map_or(usize::MAX, |step| step.order));
             for (id, step) in roots {
                 if let Some(step) = step {
-                    tree(&mut self.out, step.value, &step.position, self.zh)?;
+                    tree(
+                        &self.references,
+                        &mut self.out,
+                        step.value,
+                        &step.position,
+                        zh,
+                    )?;
                 } else {
-                    write!(self.out, "<li>")?;
-                    unavailable(&mut self.out, missing, self.references.former(id))?;
-                    write!(self.out, "</li>")?;
+                    write!(
+                        self.out,
+                        "<li class=\"muted\">{}</li>",
+                        escape(
+                            &self
+                                .references
+                                .unavailable_text(self.references.former(id), zh,)
+                        )
+                    )?;
                 }
             }
         }
-        write!(self.out, "</ul></section>")?;
+        write!(self.out, "</ul>")?;
+        note(&mut self.out, &p.note)?;
+        write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn tool(&mut self, p: &ToolReference) -> Result<()> {
-        let title = self.text("Tool reference", "工具參照");
-        let missing = self.text("Unavailable", "無法使用");
-        open(&mut self.out, title, &p.note)?;
+        let zh = self.zh;
+        open(&mut self.out, tr(zh, "Tool reference", "工具引用"))?;
         let tool = self
             .references
             .target(&p.identity, IdentityKind::Tool)
-            .and_then(|id| {
-                items(&self.references.wire["tool_instances"])
-                    .iter()
-                    .find(|tool| tool["id"] == id)
-                    .map(|tool| (id, tool))
-            });
-        if let Some((id, tool)) = tool {
-            write!(self.out, "<dl>")?;
-            for (selected, key, value) in [
-                (
-                    ToolField::Name,
-                    self.text("Name", "名稱"),
-                    tool["display_name"]
-                        .as_str()
-                        .filter(|name| !name.is_empty())
-                        .map_or_else(|| json!(id), |name| json!(format!("{name} ({id})"))),
-                ),
-                (ToolField::Tool, "Tool", tool["tool"].clone()),
-                (ToolField::Setup, "Setup", tool["setup"].clone()),
-            ] {
-                if p.fields.contains(&selected) {
-                    field(&mut self.out, key, &value)?;
+            .and_then(|id| self.references.tool_by_id(id));
+        if let Some(tool) = tool {
+            let mut rows: Vec<(String, String)> = Vec::new();
+            let mut seen: Vec<ToolField> = Vec::new();
+            for selected in &p.fields {
+                if seen.contains(selected) {
+                    continue;
+                }
+                seen.push(*selected);
+                let row = match selected {
+                    ToolField::Name => Some((
+                        tr(zh, "Name", "名稱").to_owned(),
+                        escape(&self.references.tool_display(tool, zh)),
+                    )),
+                    ToolField::Tool => Some((
+                        tr(zh, "Tool", "工具").to_owned(),
+                        escape(tool_name(tool["tool"].as_str().unwrap_or_default())),
+                    )),
+                    ToolField::Setup => {
+                        // No initial setup (for example Powers) shows no
+                        // empty settings section at all.
+                        let ctx = format!("setup:{}", tool["tool"].as_str().unwrap_or_default());
+                        let mut setup = tool["setup"].clone();
+                        // The canonical Template wire omits the Meters
+                        // software-trigger default; it is still the
+                        // effective trigger mode operators will use.
+                        if tool["tool"] == "meters"
+                            && setup.is_object()
+                            && setup.get("trigger_mode").is_none()
+                            && meaningful(&setup)
+                        {
+                            setup["trigger_mode"] = json!("software");
+                        }
+                        if tool["tool"] == "meters" && setup.is_object() {
+                            // A stored manual range is inert under auto
+                            // range; under manual range it carries the
+                            // measurement's unit.
+                            if setup["range_mode"] == "auto" {
+                                setup.as_object_mut().unwrap().remove("manual_range");
+                            } else if let Some(range) = setup.get("manual_range").cloned()
+                                && (range.is_number() || range.is_string())
+                            {
+                                let unit = if setup["measurement"] == "current-dc" {
+                                    "A"
+                                } else {
+                                    "V"
+                                };
+                                let text = match &range {
+                                    Value::Number(_) => number_text(&range),
+                                    Value::String(text) => text.clone(),
+                                    _ => unreachable!(),
+                                };
+                                setup["manual_range"] = json!(format!("{text} {unit}"));
+                            }
+                            // Mode-specific fields are teaching content
+                            // only in the mode where they take effect;
+                            // a stored value from another mode does not
+                            // run (matching the reader).
+                            let object = setup.as_object_mut().unwrap();
+                            if object.get("measurement").and_then(Value::as_str)
+                                != Some("voltage-dc")
+                            {
+                                object.remove("dcv_input_impedance");
+                            }
+                            if object.get("measurement").and_then(Value::as_str)
+                                != Some("current-dc")
+                            {
+                                object.remove("current_terminal");
+                            }
+                            let trigger = object
+                                .get("trigger_mode")
+                                .and_then(Value::as_str)
+                                .unwrap_or("software")
+                                .to_owned();
+                            if !matches!(trigger.as_str(), "external" | "external-custom") {
+                                object.remove("hw_trigger_slope");
+                                object.remove("hw_trigger_delay_s");
+                            }
+                            if !trigger.ends_with("-custom") {
+                                object.remove("sample_count");
+                                object.remove("buffer_drain_size");
+                                object.remove("allow_buffer_overflow_risk");
+                            }
+                            // Custom triggers sample once when the count
+                            // is omitted. The buffer-overflow risk flag
+                            // is a safety choice and is never restored.
+                            if matches!(
+                                setup["trigger_mode"].as_str(),
+                                Some("software-custom" | "immediate-custom" | "external-custom")
+                            ) && setup.get("sample_count").is_none()
+                            {
+                                setup["sample_count"] = json!(1);
+                            }
+                        }
+                        if tool["tool"] == "scopes"
+                            && setup["acquisition"]["acquisition_type"] != "average"
+                            && let Some(acquisition) =
+                                setup.get_mut("acquisition").and_then(Value::as_object_mut)
+                        {
+                            acquisition.remove("average_count");
+                        }
+                        // Serial TCP timeouts likewise omit their
+                        // effective defaults from the canonical wire.
+                        // The stored setup keeps both transports'
+                        // fields; only the selected transport's fields
+                        // are effective, matching the reader.
+                        if tool["tool"] == "serial" && setup.is_object() {
+                            if setup["transport"] == "tcp" {
+                                if setup.get("connect_timeout_ms").is_none() {
+                                    setup["connect_timeout_ms"] = json!(3000);
+                                }
+                                if setup.get("io_timeout_ms").is_none() {
+                                    setup["io_timeout_ms"] = json!(1000);
+                                }
+                                for key in [
+                                    "baud",
+                                    "data_bits",
+                                    "parity",
+                                    "stop_bits",
+                                    "flow_control",
+                                    "timeout_ms",
+                                ] {
+                                    setup.as_object_mut().unwrap().remove(key);
+                                }
+                            } else {
+                                for key in ["connect_timeout_ms", "io_timeout_ms"] {
+                                    setup.as_object_mut().unwrap().remove(key);
+                                }
+                            }
+                        }
+                        let html = self.references.value_html(&setup, zh, "setup", &ctx);
+                        (!html.is_empty()).then(|| (tr(zh, "Setup", "設定").to_owned(), html))
+                    }
+                };
+                if let Some(row) = row {
+                    rows.push(row);
                 }
             }
-            write!(self.out, "</dl>")?;
+            write_rows(&mut self.out, &rows)?;
         } else {
-            unavailable(&mut self.out, missing, self.references.former(&p.identity))?;
+            write!(
+                self.out,
+                "<p class=\"muted\">{}</p>",
+                escape(
+                    &self
+                        .references
+                        .unavailable_text(self.references.former(&p.identity), zh)
+                )
+            )?;
         }
+        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn chart(&mut self, p: &ChartReference) -> Result<()> {
-        let title = self.text("Chart reference", "圖表參照");
-        let missing = self.text("Unavailable", "無法使用");
-        open(&mut self.out, title, &p.note)?;
-        if let Some(chart) = items(&self.references.wire["output_views"]["charts"])
-            .iter()
-            .find(|chart| chart["id"] == p.chart_id)
-        {
-            write!(self.out, "<dl>")?;
-            for (selected, key, value) in [
-                (
-                    ChartField::Title,
-                    self.text("Title", "標題"),
-                    json!(
-                        chart["title"]
-                            .as_str()
-                            .filter(|title| !title.is_empty())
-                            .unwrap_or(&p.chart_id)
-                    ),
-                ),
-                (
-                    ChartField::Source,
-                    self.text("Source", "來源"),
-                    if chart["source"].is_null() {
-                        json!({"page":chart["page"], "outputs":chart["outputs"]})
-                    } else {
-                        chart["source"].clone()
-                    },
-                ),
-                (
-                    ChartField::Settings,
-                    self.text("Settings", "設定"),
-                    except(chart, &["id", "title", "source", "page", "outputs"]),
-                ),
-            ] {
-                if p.fields.contains(&selected) {
-                    field(&mut self.out, key, &value)?;
+        let zh = self.zh;
+        open(&mut self.out, tr(zh, "Chart reference", "圖表引用"))?;
+        let charts = items(&self.references.wire["output_views"]["charts"]);
+        if let Some(chart) = charts.iter().find(|chart| chart["id"] == p.chart_id) {
+            let mut rows: Vec<(String, String)> = Vec::new();
+            let mut seen: Vec<ChartField> = Vec::new();
+            for selected in &p.fields {
+                if seen.contains(selected) {
+                    continue;
+                }
+                seen.push(*selected);
+                let row = match selected {
+                    ChartField::Title => {
+                        // Untitled charts duplicate each other just as
+                        // same-titled ones do; qualify by source, then
+                        // page, then id so each stays identifiable.
+                        let base = |other: &Value| {
+                            other["title"]
+                                .as_str()
+                                .filter(|title| !title.trim().is_empty())
+                                .map_or_else(
+                                    || tr(zh, "Untitled chart", "未命名圖表").to_owned(),
+                                    ToOwned::to_owned,
+                                )
+                        };
+                        let title = base(chart);
+                        let qualifier = |other: &Value| -> String {
+                            if !other["source"].is_null() {
+                                other["source"]["background_id"]
+                                    .as_str()
+                                    .and_then(|id| self.references.background_display(id, zh))
+                                    .unwrap_or_else(|| {
+                                        other["id"].as_str().unwrap_or_default().to_owned()
+                                    })
+                            } else {
+                                let page = other["page"].as_str().unwrap_or_default();
+                                let outputs: Vec<&str> = items(&other["outputs"])
+                                    .iter()
+                                    .filter_map(Value::as_str)
+                                    .collect();
+                                let source = [page]
+                                    .into_iter()
+                                    .chain(outputs)
+                                    .filter(|part| !part.is_empty())
+                                    .collect::<Vec<_>>()
+                                    .join(" · ");
+                                if source.is_empty() {
+                                    other["id"].as_str().unwrap_or_default().to_owned()
+                                } else {
+                                    source
+                                }
+                            }
+                        };
+                        let duplicated =
+                            charts.iter().filter(|other| base(other) == title).count() > 1;
+                        let title = if duplicated {
+                            let visible = qualifier(chart);
+                            // Charts that differ only where the
+                            // qualifier does not look (X axis, field,
+                            // type, settings) would still read
+                            // identically; the id is the last
+                            // distinguisher, decided by the final
+                            // visible name rather than raw equality.
+                            let qualifier = if charts.iter().any(|other| {
+                                other["id"] != chart["id"]
+                                    && base(other) == title
+                                    && qualifier(other) == visible
+                            }) {
+                                format!("{visible} · {}", p.chart_id)
+                            } else {
+                                visible
+                            };
+                            format!("{title}{}", paren(zh, &qualifier))
+                        } else {
+                            title
+                        };
+                        Some((tr(zh, "Title", "標題").to_owned(), escape(&title)))
+                    }
+                    ChartField::Source => {
+                        let html = self.references.chart_source_html(chart, zh);
+                        (!html.is_empty()).then(|| (tr(zh, "Source", "資料來源").to_owned(), html))
+                    }
+                    ChartField::Settings => {
+                        let mut value = chart_settings(chart);
+                        // The scatter X output traces back to the step
+                        // that produces it, like chart sources do.
+                        if let Some(name) =
+                            value["scatter_x_output"].as_str().map(ToOwned::to_owned)
+                        {
+                            let source = self.references.output_source_text(chart, &name, zh);
+                            value["scatter_x_output"] =
+                                json!(format!("{name}{}", paren(zh, &source)));
+                        }
+                        let html = self.references.value_html(&value, zh, "settings", "chart");
+                        (!html.is_empty()).then(|| (tr(zh, "Settings", "設定").to_owned(), html))
+                    }
+                };
+                if let Some(row) = row {
+                    rows.push(row);
                 }
             }
-            write!(self.out, "</dl>")?;
+            write_rows(&mut self.out, &rows)?;
         } else {
-            unavailable(&mut self.out, missing, &p.chart_id)?;
+            write!(
+                self.out,
+                "<p class=\"muted\">{}</p>",
+                escape(&self.references.unavailable_text(&p.chart_id, zh))
+            )?;
         }
         if p.expected_text.is_some() || p.expected_image.is_some() {
-            let label = self.text("Expected result", "預期結果");
+            let label = tr(zh, "Expected result", "預期結果");
             write!(self.out, "<div><strong>{label}</strong>")?;
             if let Some(text) = &p.expected_text {
                 write!(self.out, "<p>{}</p>", escape(text))?;
@@ -382,6 +3191,7 @@ impl<W: Write> Renderer<'_, W> {
             }
             write!(self.out, "</div>")?;
         }
+        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }

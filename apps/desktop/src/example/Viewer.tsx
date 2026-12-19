@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
-import { configurationText, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
+import { readableReference, overviewStepText, overviewBranches, overviewSections, type ReadableContext, type StepEntry } from './referenceModel'
 import { GraphicView } from './graphicView'
 import {
   children,
@@ -154,8 +154,12 @@ function edges(e?: Edges) {
 
 export type View = { draft: Draft; version: Version; references?: ReferenceView | null; locate?: (target: Locate) => void }
 
-function Configuration({ value }: { value: unknown }) {
-  return typeof value === 'string' ? <span>{value}</span> : <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{configurationText(value)}</pre>
+function readableContext(view: View, t: ReadableContext['t']): ReadableContext {
+  return {
+    t,
+    labelStep: step => stepLabel(step, view.references?.template.tool_instances ?? [], t),
+    fileSizes: Object.fromEntries(Object.entries(view.draft.files).map(([key, file]) => [key, file.size])),
+  }
 }
 
 function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: View }) {
@@ -163,18 +167,24 @@ function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: 
   const label = useText()
   const references = view.references
   if (!references) return null
-  return <ol>{entries.map(entry => {
-    const { step, position } = entry
+  const readable = readableContext(view, t)
+  // The position in the text is the only numbering; a list marker would
+  // renumber a selected section from 1 and duplicate the real position.
+  return <ul style={{ listStyle: 'none', paddingLeft: 16 }}>{entries.map(entry => {
+    const { step } = entry
     const identity = references.identities.find(item => item.kind === 'step' && item.target === step.id)
+    const { text } = overviewStepText(entry, references, readable)
     return <li key={step.id}>
-      <strong>{position} · {stepLabel(step, references.template.tool_instances, t)}</strong> <code>{step.id}</code>
-      {identity && view.locate && <button data-example-search-exclude onClick={() => view.locate?.({ kind: 'step', id: identity.id })}>{label('locateStep')}</button>}
+      {identity && view.locate
+        ? <button aria-label={label('locateStep') + ': ' + text}
+            onClick={() => view.locate?.({ kind: 'step', id: identity.id })}><strong>{text}</strong></button>
+        : <strong>{text}</strong>}
       {overviewBranches(entry).map(branch => <Fragment key={branch.label ?? 'body'}>
         {branch.label && <p>{label(branch.label)}</p>}
         <WorkflowTree entries={branch.entries} view={view} />
       </Fragment>)}
     </li>
-  })}</ol>
+  })}</ul>
 }
 
 function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeImageLayout }: {
@@ -197,11 +207,13 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
         : <WorkflowTree entries={sections.flatMap(section => 'entry' in section ? [section.entry] : [])} view={view} />
     }
   } else {
-    const details = referenceDetails(c, refs, step => stepLabel(step, refs?.template.tool_instances ?? [], translate))
+    const details = readableReference(c, refs, readableContext(view, translate))
     const target: Locate = c.type === 'chart-reference' ? { kind: 'chart', id: c.props.chart_id }
       : { kind: c.type === 'step-reference' ? 'step' : 'tool', id: c.props.identity }
     const configuration = 'unavailable' in details ? unavailable(details.unavailable) : <>
-      <dl>{details.fields.map(({ key, value }) => <div key={key}><dt>{t(key)}</dt><dd><Configuration value={value} /></dd></div>)}</dl>
+      <dl>{details.fields.map(({ key, label, lines }) => <div key={key}><dt>{label}</dt>
+        <dd>{lines.map((item, index) =>
+          <div key={index} style={{ marginLeft: item.depth * 16, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>)}</dd></div>)}</dl>
       {locate(target, target.kind === 'step' ? 'locateStep' : target.kind === 'tool' ? 'locateTool' : 'locateChart')}
     </>
     body = configuration

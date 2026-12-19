@@ -2031,6 +2031,86 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
             json!({"file":"assets/setup/alpha.bin"}),
         ),
     ]);
+    // Readable references: author field order, special characters, a
+    // duplicate tool name, unknown nested settings, an unavailable
+    // reference, and author JSON code that must stay verbatim.
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"][0]["display_name"] = json!("Serial <Lab> & \"A\"");
+    let duplicate = wire["tool_instances"][0].clone();
+    wire["tool_instances"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"serial-2","tool":"serial",
+            "display_name":duplicate["display_name"],"setup":duplicate["setup"]}));
+    wire["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type":"output","id":"custom-output","name":"Custom","page":"Results",
+            "value":{"source":"literal","value":{"custom_group":{
+                "zero":0,"off":false,"empty":"","nothing":null,"blank":{},
+                "items":[0,false,"",null],"label":"<b>&"}}}
+        }));
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"set-variable","id":"set-x","variable":"x",
+            "value":{"source":"expression","left":{"source":"literal","value":1},
+                "operator":"add","right":{"source":"literal","value":2}}}),
+        json!({"type":"if","id":"check-x",
+            "left":{"source":"variable","variable":"x"},"operator":"greater-than",
+            "right":{"source":"literal","value":0},
+            "then_steps":[{"type":"wait","id":"then-wait","duration_ms":5}],
+            "else_steps":[{"type":"wait","id":"else-wait","duration_ms":6}]}),
+        json!({"type":"for","id":"loop-i","variable":"i",
+            "range":{"start":"1","stop":"3","step":"1"},
+            "steps":[{"type":"wait","id":"for-wait","duration_ms":7}]}),
+        json!({"type":"while","id":"loop-x",
+            "left":{"source":"variable","variable":"x"},"operator":"less-than",
+            "right":{"source":"literal","value":10},"max_iterations":null,
+            "steps":[{"type":"wait","id":"while-wait","duration_ms":8}]}),
+    ]);
+    write(&template_path, &wire);
+    let voltage = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["target"] == "voltage")
+        .unwrap()["id"]
+        .clone();
+    document["components"][8]["content"]["props"]["fields"] =
+        json!(["name", "position", "type", "arguments", "bindings"]);
+    document["components"][10]["content"]["props"]["fields"] = json!(["setup", "name", "tool"]);
+    document["components"][11]["content"]["props"]["fields"] =
+        json!(["settings", "source", "title"]);
+    document["identities"].as_array_mut().unwrap().extend([
+        json!({"id":"step-custom","kind":"step","target":"custom-output"}),
+        json!({"id":"tool-serial-2","kind":"tool","target":"serial-2"}),
+        json!({"id":"step-set-x","kind":"step","target":"set-x"}),
+        json!({"id":"step-check-x","kind":"step","target":"check-x"}),
+        json!({"id":"step-then-wait","kind":"step","target":"then-wait"}),
+        json!({"id":"step-else-wait","kind":"step","target":"else-wait"}),
+        json!({"id":"step-loop-i","kind":"step","target":"loop-i"}),
+        json!({"id":"step-for-wait","kind":"step","target":"for-wait"}),
+        json!({"id":"step-loop-x","kind":"step","target":"loop-x"}),
+        json!({"id":"step-while-wait","kind":"step","target":"while-wait"}),
+    ]);
+    document["components"].as_array_mut().unwrap().extend([
+        component(
+            "custom-reference",
+            "step-reference",
+            json!({"identity":"step-custom","fields":["bindings"],"note":""}),
+        ),
+        component(
+            "output-reference",
+            "step-reference",
+            json!({"identity":voltage,"fields":["name","arguments","bindings"],"note":""}),
+        ),
+        component(
+            "author-json",
+            "code-block",
+            json!({"language":"json","text":"{\"mode\": \"json\"}"}),
+        ),
+    ]);
     write(&path, &document);
 
     let example = Example::open(&source, Mode::Strict).unwrap();
@@ -2063,6 +2143,35 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "Chart reference",
         "Expected result",
         "3.3 V",
+        // References are readable text, not JSON dumps or raw step IDs.
+        "Step 1",
+        "Duration: </span>1 ms",
+        "1. Wait</strong> <span class=\"muted\">— 1 ms",
+        "2. Output Voltage</strong> <span class=\"muted\">— Fixed value 3.3 (page: Results)",
+        "Transport: </span>UART (COM port)",
+        "Baud Rate: </span>115200 baud",
+        "Serial &lt;Lab&gt; &amp; &quot;A&quot; (Serial · serial)",
+        "Chart type: </span>Line",
+        "Page: </span>Results",
+        "Output field: </span>Voltage (Fixed value 3.3)",
+        "custom_group",
+        "zero: </span>0",
+        "off: </span>Off",
+        "empty: </span>(empty)",
+        "items: </span>0, False, (empty)",
+        "label: </span>&lt;b&gt;&amp;",
+        "{&quot;mode&quot;: &quot;json&quot;}",
+        // Branch and loop positions are shown once, never renumbered;
+        // duplicate step names are disambiguated by position.
+        "Wait (step 1)",
+        "x = Fixed value 1 + Fixed value 2",
+        "the value of variable &quot;x&quot; &gt; Fixed value 0",
+        "5.IF.1. Wait",
+        "5.ELSE.1. Wait",
+        "For i = 1..3",
+        "6.1. Wait",
+        "7.1. Wait",
+        "(no iteration limit)",
         "viewBox=\"0 0 400 300\"",
         "matrix(1 0.25 0.1 1 20 30)",
         "<ellipse",
@@ -2075,6 +2184,33 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert!(!output.contains("Guide <tag>"));
     assert!(!output.contains("data:application/"));
     assert!(!output.contains("orchestrator-example-workspaces"));
+    // No auto-generated JSON, raw identifiers, inactive chart groups, or
+    // meaningless values; author-selected field order is preserved.
+    for absent in [
+        "\"baud\"",
+        "\"transport\"",
+        "\"show_all_raw_data\"",
+        "<code>wait</code>",
+        "Serial <Lab>",
+        "Scatter settings",
+        "Show All Raw Data",
+        "nothing:",
+        "blank:",
+    ] {
+        assert!(!output.contains(absent), "unexpected {absent:?}");
+    }
+    let tool_section = output.split("Tool reference").nth(1).unwrap();
+    assert!(
+        tool_section.find("Baud Rate").unwrap() < tool_section.find("Serial &lt;Lab&gt;").unwrap(),
+        "setup was selected before name"
+    );
+    let chart_section = output.split("Chart reference").nth(1).unwrap();
+    assert!(
+        chart_section.find("Chart type").unwrap() < chart_section.find("Output field").unwrap()
+            && chart_section.find("Output field").unwrap()
+                < chart_section.find("Expected Voltage").unwrap(),
+        "settings, source, then title"
+    );
     assert!(example.export_html(&core, false).is_err());
     assert_eq!(fs::read_to_string(&core).unwrap(), output);
     let run = |source: &Path, args: &[&str]| {
@@ -2091,6 +2227,158 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert_eq!(run(&source, &[]).status.code(), Some(1));
     assert!(run(&source, &["--overwrite"]).status.success());
     assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+}
+
+#[test]
+fn html_export_readable_references_match_builtin_examples() {
+    let dir = tempfile::tempdir().unwrap();
+    let export = |name: &str, language: &str| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("examples")
+            .join(name);
+        let source = dir.path().join(format!("{name}-{language}"));
+        fs::create_dir_all(&source).unwrap();
+        for file in ["manifest.json", "document.json"] {
+            fs::copy(root.join(language).join(file), source.join(file)).unwrap();
+        }
+        fs::copy(root.join("template.json"), source.join("template.json")).unwrap();
+        let resources = root.join("resources");
+        if resources.is_dir() {
+            fs::create_dir_all(source.join("resources")).unwrap();
+            for entry in fs::read_dir(&resources).unwrap() {
+                let entry = entry.unwrap();
+                fs::copy(
+                    entry.path(),
+                    source.join("resources").join(entry.file_name()),
+                )
+                .unwrap();
+            }
+        }
+        let example = Example::open(&source, Mode::Strict).unwrap();
+        let path = dir.path().join(format!("{name}-{language}.html"));
+        example.export_html(&path, false).unwrap();
+        fs::read_to_string(path).unwrap()
+    };
+
+    let basic_zh = export("basic-dc-voltage", "zh-TW");
+    for expected in [
+        "直流電壓",
+        "自動量程",
+        "1 NPLC",
+        "自動歸零：</span>開啟",
+        "觸發模式：</span>軟體觸發",
+        "1. 設定電源輸出",
+        "CH1、電壓設定值：2.5 V、電流上限：0.1 A",
+        "開啟電源輸出",
+        "電表量測",
+        "關閉電源輸出",
+        "5. 輸出 Voltage (V)</strong>",
+        "取第 3 步的量測值（頁面：DC Voltage）",
+        "頁面：</span>DC Voltage",
+        "輸出欄位：</span>Voltage (V)（取第 3 步的量測值）",
+        "折線圖",
+        "可能與 Powers 的 2.5 V 設定值不同",
+        "請確認關閉輸出步驟成功",
+    ] {
+        assert!(basic_zh.contains(expected), "missing {expected:?}");
+    }
+    // Powers has no initial setup, so its reference has no settings area;
+    // no raw IDs or JSON keys appear anywhere in the generated references.
+    let chart_zh = basic_zh.split("圖表引用").nth(1).unwrap();
+    assert!(
+        chart_zh.contains("輸出欄位：</span>Voltage (V)（取第 3 步的量測值）"),
+        "{chart_zh}"
+    );
+    let powers = basic_zh
+        .split("工具引用")
+        .nth(1)
+        .unwrap()
+        .split("工具引用")
+        .next()
+        .unwrap();
+    assert!(!powers.contains("<dt>設定</dt>"), "{powers}");
+    for absent in ["\"measurement\"", "set-voltage", "measure-dc", "<button"] {
+        assert!(!basic_zh.contains(absent), "unexpected {absent:?}");
+    }
+
+    let basic_en = export("basic-dc-voltage", "en");
+    for expected in [
+        "DC Voltage",
+        "Auto Range",
+        "1 NPLC",
+        "Auto Zero: </span>On",
+        "Trigger Mode: </span>Software Trigger",
+        "CH1, Voltage setpoint: 2.5 V, Current Limit: 0.1 A",
+        "5. Output Voltage (V)</strong>",
+        "the measurement value from step 3 (page: DC Voltage)",
+        "Output field: </span>Voltage (V) (the measurement value from step 3)",
+        "Chart type: </span>Line",
+    ] {
+        assert!(basic_en.contains(expected), "missing {expected:?}");
+    }
+
+    let serial_zh = export("serial-send-file", "zh-TW");
+    for expected in [
+        "鮑率：</span>115200 baud",
+        "Serial 傳送檔案",
+        "檔案：</span>command.bin（4 個位元組）",
+        "四個位元組",
+        "2. 輸出 Sent bytes</strong>",
+        "取第 1 步的已傳送位元組數（頁面：Serial TX）",
+        "41 42 0D 0A",
+    ] {
+        assert!(serial_zh.contains(expected), "missing {expected:?}");
+    }
+    assert!(!serial_zh.contains("send-command"));
+
+    let serial_en = export("serial-send-file", "en");
+    for expected in [
+        "Baud Rate: </span>115200 baud",
+        "Serial Send File",
+        "File: </span>command.bin (4 bytes)",
+        "four sent bytes",
+        "2. Output Sent bytes</strong>",
+        "the bytes sent from step 1 (page: Serial TX)",
+        "41 42 0D 0A",
+    ] {
+        assert!(serial_en.contains(expected), "missing {expected:?}");
+    }
+
+    // An unavailable reference is labelled as such (never redirected to a
+    // same-named new step), and a selected root keeps its real position.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/basic-dc-voltage");
+    let source = dir.path().join("basic-unavailable");
+    fs::create_dir_all(&source).unwrap();
+    for file in ["manifest.json", "document.json"] {
+        fs::copy(root.join("zh-TW").join(file), source.join(file)).unwrap();
+    }
+    fs::copy(root.join("template.json"), source.join("template.json")).unwrap();
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    document["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"missing-step","kind":"step","deleted_target":"gone-step"}));
+    document["components"].as_array_mut().unwrap().extend([
+        component(
+            "missing-reference",
+            "step-reference",
+            json!({"identity":"missing-step","fields":["name"],"note":""}),
+        ),
+        component(
+            "partial-overview",
+            "workflow-overview",
+            json!({"roots":["missing-step","step-measure-dc"],"note":""}),
+        ),
+    ]);
+    write(&document_path, &document);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("basic-unavailable.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    assert!(output.contains("引用已失效：gone-step"));
+    assert!(output.contains("3. 電表量測"));
+    assert!(!output.contains("1. 電表量測"));
 }
 
 #[test]
@@ -2564,4 +2852,1613 @@ fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
     });
     assert!(cancelled.cancelled);
     assert_eq!(cancelled.entries.len(), 1);
+}
+
+#[test]
+fn html_export_chart_source_effective_defaults_and_binding_dedupe() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    // Serial TCP timeouts omit their effective defaults from the wire.
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"tcp","tool":"serial",
+            "setup":{"transport":"tcp","baud":115200}}));
+    write(&template_path, &wire);
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let voltage = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["target"] == "voltage")
+        .unwrap()["id"]
+        .clone();
+    document["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"tool-tcp","kind":"tool","target":"tcp"}));
+    // Only a chart reference (plus the tool/step checks below): the
+    // chart source must trace Voltage to its producing step inside the
+    // chart section itself, not borrow text from an overview.
+    document["components"] = json!([
+        component(
+            "chart-only",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["source","settings"],"note":""})
+        ),
+        component(
+            "tcp-reference",
+            "tool-reference",
+            json!({"identity":"tool-tcp","fields":["setup"],"note":""})
+        ),
+        component(
+            "output-both",
+            "step-reference",
+            json!({"identity":voltage,"fields":["arguments","bindings"],"note":""})
+        ),
+    ]);
+    write(&document_path, &document);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let path = dir.path().join("chart-only.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    let chart_section = output
+        .split("Chart reference")
+        .nth(1)
+        .unwrap()
+        .split("Tool reference")
+        .next()
+        .unwrap();
+    assert!(
+        chart_section.contains("Output field: </span>Voltage (Fixed value 3.3)"),
+        "{chart_section}"
+    );
+    // A custom empty X-axis title differs from the Iteration default and
+    // is kept, matching the reader; the empty Y title is the default.
+    assert!(chart_section.contains("X Axis"), "{chart_section}");
+    assert!(
+        chart_section.contains("Title: </span>(empty)"),
+        "{chart_section}"
+    );
+    assert_eq!(
+        chart_section.matches("(empty)").count(),
+        1,
+        "{chart_section}"
+    );
+    let tool_section = output.split("Tool reference").nth(1).unwrap();
+    assert!(tool_section.contains("3000"), "{tool_section}");
+    assert!(tool_section.contains("1000"), "{tool_section}");
+    // Output data source is already in Arguments; selecting Bindings as
+    // well must not repeat it as a second section.
+    let step_section = output.split("Step reference").nth(1).unwrap();
+    assert!(step_section.contains("Arguments"), "{step_section}");
+    assert!(!step_section.contains("Data sources"), "{step_section}");
+}
+
+#[test]
+fn html_export_bg_serial_bindings_tcp_setup_and_exact_for_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    // TCP setup still stores the UART fields; only TCP fields are
+    // effective. The I/O timeout is explicit and distinct from both
+    // defaults so labels cannot be confused with the UART timeout.
+    wire["tool_instances"].as_array_mut().unwrap().extend([
+        json!({"id":"tcp","tool":"serial","setup":{"transport":"tcp","baud":115200,
+            "data_bits":8,"parity":"none","stop_bits":1,"flow_control":"none",
+            "timeout_ms":777,"io_timeout_ms":4567}}),
+        json!({"id":"uart","tool":"serial","setup":{"transport":"serial","baud":9600,
+            "timeout_ms":2222,"connect_timeout_ms":3333,"io_timeout_ms":4444}}),
+    ]);
+    wire["backgrounds"] = json!([{"id":"bg","tool_instance_id":"serial","limit_count":null}]);
+    wire["workflow"]["interaction"]["enabled"] = json!(true);
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"set-variable","id":"set-payload","variable":"payload-data",
+            "value":{"source":"literal","value":"hello"}}),
+        json!({"type":"bg-interaction","id":"bg-send","background_id":"bg",
+            "timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send",
+                "wait_for_completion":false,
+                "arguments":{"tx_format":"text","tx_value":"hello"},
+                "bindings":{"tx_value":{"source":"variable","variable":"payload-data"}}}}),
+        json!({"type":"for","id":"loop-exact","variable":"i",
+            "range":{"start":"0","stop":"2","step":"1.0000000000000001"},
+            "steps":[{"type":"wait","id":"exact-wait","duration_ms":1}]}),
+        json!({"type":"for","id":"loop-default","variable":"j",
+            "range":{"start":"0","stop":"2","step":"+1.00"},
+            "steps":[{"type":"wait","id":"default-wait","duration_ms":1}]}),
+    ]);
+    write(&template_path, &wire);
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    document["identities"].as_array_mut().unwrap().extend([
+        json!({"id":"step-set-payload","kind":"step","target":"set-payload"}),
+        json!({"id":"step-bg-send","kind":"step","target":"bg-send"}),
+        json!({"id":"step-loop-exact","kind":"step","target":"loop-exact"}),
+        json!({"id":"step-loop-default","kind":"step","target":"loop-default"}),
+        json!({"id":"step-exact-wait","kind":"step","target":"exact-wait"}),
+        json!({"id":"step-default-wait","kind":"step","target":"default-wait"}),
+        json!({"id":"tool-tcp","kind":"tool","target":"tcp"}),
+        json!({"id":"tool-uart","kind":"tool","target":"uart"}),
+    ]);
+    document["components"] = json!([
+        component(
+            "bg-args",
+            "step-reference",
+            json!({"identity":"step-bg-send","fields":["arguments"],"note":""})
+        ),
+        component(
+            "bg-bindings",
+            "step-reference",
+            json!({"identity":"step-bg-send","fields":["bindings"],"note":""})
+        ),
+        component(
+            "bg-both",
+            "step-reference",
+            json!({"identity":"step-bg-send","fields":["arguments","bindings"],"note":""})
+        ),
+        component(
+            "overview",
+            "workflow-overview",
+            json!({"roots":[],"note":""})
+        ),
+        component(
+            "tcp-reference",
+            "tool-reference",
+            json!({"identity":"tool-tcp","fields":["setup"],"note":""})
+        ),
+        component(
+            "uart-reference",
+            "tool-reference",
+            json!({"identity":"tool-uart","fields":["setup"],"note":""})
+        ),
+    ]);
+    write(&document_path, &document);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let path = dir.path().join("bg.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    // Arguments alone must not leak the unselected DATA source through
+    // the nested operation; bindings alone and both show it once.
+    let sections: Vec<&str> = output.split("Step reference").skip(1).collect();
+    assert_eq!(sections.len(), 3, "{output}");
+    for (section, expected) in sections.iter().zip([0, 1, 1]) {
+        let section = section.split("</section>").next().unwrap();
+        assert_eq!(
+            section.matches("payload-data").count(),
+            expected,
+            "{section}"
+        );
+    }
+    let overview = output
+        .split("Workflow overview")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    // Once from its definition, once as the bound source.
+    assert_eq!(overview.matches("payload-data").count(), 2, "{overview}");
+    // The exact increment differs from the default 1; +1.00 is it.
+    assert!(overview.contains("step 1.0000000000000001"), "{overview}");
+    assert!(!overview.contains("step +1.00"), "{overview}");
+    let tools: Vec<&str> = output.split("Tool reference").skip(1).collect();
+    assert_eq!(tools.len(), 2, "{output}");
+    let tcp = tools[0].split("</section>").next().unwrap();
+    assert!(
+        tcp.contains("TCP Connect Timeout (ms): </span>3000"),
+        "{tcp}"
+    );
+    assert!(tcp.contains("TCP I/O Timeout (ms): </span>4567"), "{tcp}");
+    for absent in [
+        "115200",
+        "Baud",
+        "777",
+        "connect_timeout_ms",
+        "io_timeout_ms",
+    ] {
+        assert!(!tcp.contains(absent), "{absent} in {tcp}");
+    }
+    let uart = tools[1].split("</section>").next().unwrap();
+    assert!(
+        uart.contains("UART I/O Timeout (ms): </span>2222"),
+        "{uart}"
+    );
+    assert!(uart.contains("9600"), "{uart}");
+    for absent in ["3333", "4444", "TCP"] {
+        assert!(!uart.contains(absent), "{absent} in {uart}");
+    }
+    // Traditional Chinese labels for the same TCP fields.
+    let mut manifest = read(&source.join("manifest.json"));
+    manifest["language"] = json!("zh-TW");
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let zh_path = dir.path().join("bg-zh.html");
+    example.export_html(&zh_path, false).unwrap();
+    let zh = fs::read_to_string(&zh_path).unwrap();
+    assert!(zh.contains("TCP 連線逾時（ms）：</span>3000"), "{zh}");
+    assert!(zh.contains("TCP I/O 逾時（ms）：</span>4567"), "{zh}");
+    assert!(zh.contains("步進 1.0000000000000001"), "{zh}");
+}
+
+#[test]
+fn html_export_readable_reference_matrix_steps_and_overview() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"].as_array_mut().unwrap().extend([
+        json!({"id":"supply","tool":"powers","setup":{}}),
+        json!({"id":"scope","tool":"scopes","setup":{}}),
+        json!({"id":"load","tool":"electronicload","setup":{}}),
+        json!({"id":"bg-serial","tool":"serial","setup":{"transport":"serial","baud":9600}}),
+    ]);
+    wire["backgrounds"] = json!([{"id":"bg","tool_instance_id":"bg-serial","limit_count":null}]);
+    wire["workflow"]["interaction"]["enabled"] = json!(true);
+    wire["workflow"]["interaction"]["buffer"]["enabled"] = json!(true);
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"set-variable","id":"set-setpoint","variable":"setpoint",
+            "value":{"source":"literal","value":3.3}}),
+        json!({"type":"set-variable","id":"set-x","variable":"x",
+            "value":{"source":"literal","value":1}}),
+        json!({"type":"set-variable","id":"set-payload","variable":"payload",
+            "value":{"source":"literal","value":"hello"}}),
+        // Bound voltage: the overview must show the source alone, not
+        // the stored 9.9 V it replaces.
+        json!({"type":"tool-action","id":"set-output","target":"supply","action":"set-output",
+            "arguments":{"channel":1,"voltage":9.9,"current":0.1},
+            "bindings":{"voltage":{"source":"variable","variable":"setpoint"}}}),
+        json!({"type":"tool-action","id":"receive","target":"serial","action":"receive",
+            "arguments":{"receive_mode":"delimiter","delimiter_format":"hex",
+                "delimiter_value":"0A","max_bytes":64,"expected_bytes":4,
+                "idle_gap_ms":20,"fail_on_read_timeout":true,"enable_rx_text":true}}),
+        json!({"type":"tool-action","id":"load-led","target":"load","action":"set-load",
+            "arguments":{"mode":"CR-LED","resistance":10,"vdrop":1.2,"range":"low"}}),
+        json!({"type":"tool-action","id":"load-cc","target":"load","action":"set-load",
+            "arguments":{"mode":"CC","current":1,"range":"auto","rise_slew":0.5,"fall_slew":0.25}}),
+        json!({"type":"tool-action","id":"scope-measure","target":"scope","action":"measure",
+            "arguments":{"source_channel":[1,2],"item":"vpp","acquire_mode":"current",
+                "trigger_timeout_ms":500,"trigger_poll_interval_ms":10}}),
+        json!({"type":"tool-action","id":"scope-capture","target":"scope","action":"capture",
+            "arguments":{"channels":"displayed","points":1000,"format":"png"}}),
+        json!({"type":"tool-action","id":"scope-scale","target":"scope","action":"channel-scale",
+            "arguments":{"channel":1,"volts_per_division":0.5,"volts":0.1}}),
+        json!({"type":"tool-action","id":"scope-trigger","target":"scope","action":"trigger-edge",
+            "arguments":{"source_channel":1,"level":1.5,"slope":"positive"}}),
+        json!({"type":"if","id":"check","operator":"greater-than",
+            "left":{"source":"variable","variable":"x"},
+            "right":{"source":"literal","value":0},
+            "then_steps":[{"type":"wait","id":"then-wait","duration_ms":1}],
+            "else_steps":[]}),
+        json!({"type":"show-message","id":"message","target":"message-2","fields":[
+            {"kind":"text","text":"Voltage: ","newline":true},
+            {"kind":"output","step_id":"voltage","pointer":"","newline":false}]}),
+        json!({"type":"string-process","id":"extract","operation":"substring","arguments":{
+            "input":{"source":"literal","value":"STATUS:PASS"},
+            "start_index":{"source":"literal","value":7},
+            "length":{"source":"literal","value":4}}}),
+        json!({"type":"string-process","id":"join","operation":"concat","arguments":{
+            "input":{"source":"literal","value":"PASS"},
+            "append":{"source":"literal","value":"!"}}}),
+        json!({"type":"string-process","id":"contains","operation":"contains","arguments":{
+            "input":{"source":"literal","value":"STATUS:PASS"},
+            "search":{"source":"literal","value":"PASS"}}}),
+        json!({"type":"string-process","id":"replace","operation":"replace","arguments":{
+            "input":{"source":"literal","value":"STATUS:PASS"},
+            "search":{"source":"literal","value":"PASS"},
+            "replacement":{"source":"literal","value":"OK"}}}),
+        json!({"type":"byte-process","id":"decode",
+            "operation":{"kind":"hex-to-number","byte_order":"msb-first",
+                "number_format":"unsigned"},
+            "arguments":{"input":{"source":"literal","value":"AA01"},
+                "start_index":{"source":"literal","value":0},
+                "byte_count":{"source":"literal","value":2}}}),
+        json!({"type":"byte-process","id":"get-byte",
+            "operation":{"kind":"get-byte"},
+            "arguments":{"input":{"source":"literal","value":"AA01"},
+                "byte_index":{"source":"literal","value":1}}}),
+        json!({"type":"set-variable","id":"set-items","variable":"items",
+            "value":{"source":"literal","value":[10,20]}}),
+        json!({"type":"array-process","id":"pick","operation":"get-item","arguments":{
+            "input":{"source":"variable","variable":"items"},
+            "index":{"source":"literal","value":1}}}),
+        json!({"type":"output","id":"stamp","name":"Stamp","page":"Results",
+            "value":{"source":"timestamp"},
+            "time_format":{"kind":"timestamp","include_date":true,
+                "include_utc_offset":false}}),
+        json!({"type":"for","id":"loop","variable":"i",
+            "range":{"start":"0","stop":"2","step":"1"},
+            "steps":[{"type":"wait","id":"loop-wait","duration_ms":1}]}),
+        json!({"type":"background","id":"bg-on","background_id":"bg",
+            "action":"worker-on","capture":false}),
+        json!({"type":"bg-interaction","id":"bg-send","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send",
+                "wait_for_completion":true,
+                "arguments":{"tx_format":"text","tx_value":"stored"},
+                "bindings":{"tx_value":{"source":"variable","variable":"payload"}}}}),
+        json!({"type":"bg-interaction","id":"bg-plain","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send",
+                "wait_for_completion":false,
+                "arguments":{"tx_format":"text","tx_value":"plain"}}}),
+        json!({"type":"bg-interaction","id":"bg-buffer","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"get-buffer-data","read_mode":"pop",
+                "selection":{"kind":"all"}}}),
+        json!({"type":"bg-interaction","id":"bg-latest","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"get-latest"}}),
+    ]);
+    write(&template_path, &wire);
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let identities: Vec<Value> = [
+        "set-setpoint",
+        "set-x",
+        "set-payload",
+        "set-output",
+        "receive",
+        "load-led",
+        "load-cc",
+        "scope-measure",
+        "scope-capture",
+        "scope-scale",
+        "scope-trigger",
+        "check",
+        "then-wait",
+        "message",
+        "extract",
+        "join",
+        "contains",
+        "replace",
+        "decode",
+        "get-byte",
+        "set-items",
+        "pick",
+        "stamp",
+        "loop",
+        "loop-wait",
+        "bg-on",
+        "bg-send",
+        "bg-plain",
+        "bg-buffer",
+        "bg-latest",
+    ]
+    .iter()
+    .map(|target| json!({"id":format!("step-{target}"),"kind":"step","target":target}))
+    .chain(
+        ["supply", "scope", "load", "bg-serial"]
+            .iter()
+            .map(|target| json!({"id":format!("tool-{target}"),"kind":"tool","target":target})),
+    )
+    .collect();
+    document["identities"]
+        .as_array_mut()
+        .unwrap()
+        .extend(identities);
+    let reference = |id: &str, target: &str, fields: Value| {
+        component(
+            id,
+            "step-reference",
+            json!({"identity":format!("step-{target}"),"fields":fields,"note":""}),
+        )
+    };
+    let wait_identity = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["target"] == "wait")
+        .unwrap()["id"]
+        .clone();
+    document["components"] = json!([
+        // No bindings anywhere: no placeholder data-source row.
+        component(
+            "wait-bindings",
+            "step-reference",
+            json!({"identity":wait_identity,"fields":["bindings"],"note":""})
+        ),
+        reference("receive-bindings", "receive", json!(["bindings"])),
+        reference("loop-bindings", "loop", json!(["bindings"])),
+        reference("bg-bindings", "bg-on", json!(["bindings"])),
+        reference("latest-bindings", "bg-latest", json!(["bindings"])),
+        reference("plain-bindings", "bg-plain", json!(["bindings"])),
+        reference(
+            "message-both",
+            "message",
+            json!(["target", "arguments", "bindings"])
+        ),
+        reference("check-both", "check", json!(["arguments", "bindings"])),
+        reference("receive-args", "receive", json!(["arguments"])),
+        reference("extract-args", "extract", json!(["arguments"])),
+        reference("decode-args", "decode", json!(["arguments"])),
+        reference("stamp-args", "stamp", json!(["arguments"])),
+        component(
+            "overview",
+            "workflow-overview",
+            json!({"roots":[],"note":""})
+        ),
+    ]);
+    write(&document_path, &document);
+    let mut manifest = read(&source.join("manifest.json"));
+    manifest["required_tools"] = json!(["electronicload", "powers", "scopes", "serial"]);
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let path = dir.path().join("matrix.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    let sections: Vec<&str> = output
+        .split("Step reference")
+        .skip(1)
+        .map(|section| section.split("</section>").next().unwrap())
+        .collect();
+    assert_eq!(sections.len(), 12, "{output}");
+    for section in &sections[..6] {
+        assert!(!section.contains("Data sources"), "{section}");
+        assert!(!section.contains("(no value)"), "{section}");
+    }
+    // Show-message target is a message window, fields keep newline
+    // flags, and selecting both fields does not repeat output fields.
+    let message = sections[6];
+    assert!(message.contains("Message 2"), "{message}");
+    assert!(!message.contains("Reference unavailable"), "{message}");
+    assert!(
+        message.contains("Text: Voltage:  · Newline after this field: On"),
+        "{message}"
+    );
+    assert!(
+        message.contains("Newline after this field: Off"),
+        "{message}"
+    );
+    assert!(!message.contains("Data sources"), "{message}");
+    assert_eq!(
+        message.matches("Newline after this field").count(),
+        2,
+        "{message}"
+    );
+    // Condition operands appear once when both fields are selected.
+    let check = sections[7];
+    assert!(!check.contains("Data sources"), "{check}");
+    assert_eq!(check.matches("the value of variable").count(), 1, "{check}");
+    assert!(check.contains("Operator: </span>&gt;"), "{check}");
+    // Label and enumeration spot checks (editor wording, no raw keys).
+    for expected in [
+        "Receive Mode: </span>Until Delimiter",
+        "RX Delimiter Format: </span>Hex Byte String",
+        "Expected RX Bytes: </span>4",
+        "Idle Gap (ms): </span>20",
+        "Start Index: </span>Fixed value 7",
+        "Append: Fixed value !",
+        "Search: Fixed value PASS",
+        "Replacement: Fixed value OK",
+        "Byte Order: </span>MSB First (Big Endian)",
+        "Number Format: </span>Unsigned",
+        "Byte Index: Fixed value 1",
+        "Byte Count: </span>Fixed value 2",
+        "Time Format",
+        "Include Date: </span>On",
+        "Include UTC Offset: </span>Off",
+        "Vdrop: 1.2 V",
+        "Rise slew: 0.5 A/µs",
+        "Fall slew: 0.25 A/µs",
+        "Range: Low",
+        "Source Channel: CH1, CH2",
+        "Measurement Item: Vp-p",
+        "Acquire Mode: Current",
+        "Trigger Timeout (ms): 500",
+        "Poll Interval (ms): 10",
+        "Channels Mode: Displayed",
+        "Image Format: PNG",
+        "Volts per Division: 0.5 V",
+        "Offset (V): 0.1",
+        "Level (V): 1.5",
+        "Slope: Positive",
+        "Index: Fixed value 1",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
+    for absent in [
+        "receive_mode",
+        "expected_bytes",
+        "idle_gap_ms",
+        "trigger_timeout_ms",
+        "acquire_mode",
+        "byte_order",
+        "number_format",
+        "start_index",
+        "byte_count",
+        "time_format",
+        "include_date",
+        "rise_slew",
+        "greater-than",
+        "message-2",
+    ] {
+        assert!(!output.contains(absent), "unexpected {absent:?}");
+    }
+    // Overview: bound values show sources alone; capture off, read
+    // mode, wait-for-completion and newline flags are explicit.
+    let overview = output
+        .split("Workflow overview")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    assert!(
+        overview.contains("Voltage setpoint: the value of variable &quot;setpoint&quot;"),
+        "{overview}"
+    );
+    assert!(!overview.contains("9.9"), "{overview}");
+    assert!(
+        overview.contains("TX Data: the value of variable &quot;payload&quot;"),
+        "{overview}"
+    );
+    assert!(!overview.contains("stored"), "{overview}");
+    assert!(overview.contains("Wait for completion: On"), "{overview}");
+    assert!(overview.contains("Wait for completion: Off"), "{overview}");
+    assert!(overview.contains("Simultaneous capture: Off"), "{overview}");
+    assert!(
+        overview.contains("Read Mode: Pop (remove data)"),
+        "{overview}"
+    );
+    assert!(overview.contains("Message 2"), "{overview}");
+    assert!(
+        overview.contains("Newline after this field: On"),
+        "{overview}"
+    );
+}
+
+#[test]
+fn html_export_readable_reference_matrix_setup_and_charts() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"].as_array_mut().unwrap().extend([
+        json!({"id":"supply","tool":"powers","setup":{"protection":{"channels":[
+            {"channel":1,"ovp_voltage":5,"ocp":"off","ocp_delay":0.1,
+             "ocp_delay_trigger":"cc-transition"}]}}}),
+        json!({"id":"scope","tool":"scopes","setup":{
+            "acquisition":{"acquisition_type":"average","average_count":16},
+            "channels":[{"channel":2,"coupling":"dc","probe_ratio":10,
+                "bandwidth_limit":true,"invert":false,"units":"amp"}]}}),
+        // Auto range hides the stored manual range; the omitted custom
+        // sample count is effectively 1, the overflow flag is not
+        // restored.
+        json!({"id":"meter-auto","tool":"meters","setup":{
+            "measurement":"voltage-dc","range_mode":"auto","manual_range":99,
+            "nplc":1,"auto_zero":"on","dcv_input_impedance":"ten-megohm",
+            "vm_comp_slope":"pos","trigger_mode":"external-custom",
+            "hw_trigger_slope":"neg","hw_trigger_delay_s":0.001,
+            "buffer_drain_size":100}}),
+        json!({"id":"meter-manual","tool":"meters","setup":{
+            "measurement":"current-dc","range_mode":"manual","manual_range":3,
+            "nplc":1,"auto_zero":"off","current_terminal":10,
+            "trigger_mode":"software"}}),
+        json!({"id":"load","tool":"electronicload","setup":{
+            "protection":{"software_current_enabled":true,
+                "software_current_limit":2,"software_current_delay":0.5,
+                "software_power_limit":50,"software_power_delay":1,
+                "hardware_power_limit":60},
+            "average":8,"von":{"voltage":1.5,"latch":"on"}}}),
+    ]);
+    wire["backgrounds"] = json!([{"id":"bg","tool_instance_id":"meter-manual","limit_count":null,"timer_interval_ms":1000}]);
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"output","id":"current","name":"Current","page":"Results",
+            "value":{"source":"literal","value":0.5}}),
+        json!({"type":"output","id":"other-voltage","name":"OtherVoltage","page":"Other",
+            "value":{"source":"literal","value":1}}),
+    ]);
+    // Scatter chart with every setting at its default; a histogram
+    // with custom bins; two untitled charts; a background chart.
+    let axis = |title: &str, grid: bool| {
+        json!({"title":title,"min":null,"max":null,"interval":null,
+            "show_labels":true,"show_ticks":true,"show_major_grid":grid})
+    };
+    let chart = |id: &str, title: &str, page: Option<&str>, outputs: Value, kind: &str| {
+        let mut chart = json!({
+            "id":id,"title":title,"outputs":outputs,"type":kind,
+            "scatter_x_output":null,
+            "scatter":{"display":"markers","marker_size":4.0,"line_width":2.0},
+            "line":{"series":{}},"marker_styles":{},"series_colors":{},
+            "show_legend":true,"legend_position":"top","image_background":"light",
+            "show_all_raw_data":false,"zoom":{"enabled":false,"show_slider":true},
+            "x_axis":axis("Iteration", false),"y_axis":axis("", true),
+            "combo":{"series":{},"right_axis":axis("", false)},
+            "histogram":{"mode":"auto","value":null,"show_normal_curve":false,
+                "mean":null,"std_dev":null},
+            "box_plot":{"show_outliers":true}});
+        if let Some(page) = page {
+            chart["page"] = json!(page);
+        }
+        chart
+    };
+    let mut scatter = chart(
+        "scatter-1",
+        "Scatter",
+        Some("Results"),
+        json!(["Voltage"]),
+        "scatter",
+    );
+    scatter["scatter_x_output"] = json!("Current");
+    let mut histogram = chart(
+        "hist-1",
+        "Histogram",
+        Some("Results"),
+        json!(["Voltage"]),
+        "histogram",
+    );
+    histogram["histogram"] = json!({"mode":"count","value":10,
+        "show_normal_curve":true,"mean":3.3,"std_dev":0.1});
+    histogram["show_legend"] = json!(false);
+    histogram["image_background"] = json!("dark");
+    histogram["show_all_raw_data"] = json!(true);
+    histogram["zoom"] = json!({"enabled":true,"show_slider":false});
+    let mut background = chart("bg-chart", "Background", None, json!(["value"]), "line");
+    background["source"] = json!({"kind":"background","background_id":"bg",
+        "field":"value","x_axis":"timestamp"});
+    background["x_axis"] = axis("Timestamp", false);
+    wire["output_views"]["charts"] = json!([
+        scatter,
+        histogram,
+        chart(
+            "untitled-1",
+            "",
+            Some("Results"),
+            json!(["Voltage"]),
+            "line"
+        ),
+        chart(
+            "untitled-2",
+            "",
+            Some("Other"),
+            json!(["OtherVoltage"]),
+            "line"
+        ),
+        background,
+    ]);
+    write(&template_path, &wire);
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    document["identities"].as_array_mut().unwrap().extend(
+        ["supply", "scope", "meter-auto", "meter-manual", "load"]
+            .iter()
+            .map(|target| json!({"id":format!("tool-{target}"),"kind":"tool","target":target}))
+            .chain(["current", "other-voltage"].iter().map(
+                |target| json!({"id":format!("step-{target}"),"kind":"step","target":target}),
+            )),
+    );
+    let tool_reference = |id: &str, target: &str| {
+        component(
+            id,
+            "tool-reference",
+            json!({"identity":format!("tool-{target}"),"fields":["setup"],"note":""}),
+        )
+    };
+    let chart_reference = |id: &str, fields: Value| {
+        component(
+            id,
+            "chart-reference",
+            json!({"chart_id":id,"fields":fields,"note":""}),
+        )
+    };
+    document["components"] = json!([
+        tool_reference("supply-ref", "supply"),
+        tool_reference("scope-ref", "scope"),
+        tool_reference("meter-auto-ref", "meter-auto"),
+        tool_reference("meter-manual-ref", "meter-manual"),
+        tool_reference("load-ref", "load"),
+        chart_reference("scatter-1", json!(["settings"])),
+        chart_reference("hist-1", json!(["settings"])),
+        chart_reference("untitled-1", json!(["title"])),
+        chart_reference("untitled-2", json!(["title"])),
+        chart_reference("bg-chart", json!(["source"])),
+    ]);
+    write(&document_path, &document);
+    let mut manifest = read(&source.join("manifest.json"));
+    manifest["required_tools"] = json!(["electronicload", "meters", "powers", "scopes", "serial"]);
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let path = dir.path().join("setup-charts.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    for expected in [
+        // Powers / scopes channel records use editor labels.
+        "Protection Setup",
+        "OVP Voltage (V): </span>5",
+        "OCP: </span>Off",
+        "OCP Delay (s): </span>0.1",
+        "OCP Delay Trigger: </span>CC Transition",
+        "Acquisition Setup",
+        "Acquisition Type: </span>Average",
+        "Average Count: </span>16",
+        "Channel Configuration",
+        "Input Coupling: </span>DC",
+        "Probe Ratio: </span>10",
+        "Bandwidth Limit: </span>On",
+        "Waveform Invert: </span>Off",
+        "Channel Units: </span>Amp",
+        // Meters setup labels, enumerations and restored defaults.
+        "Input Impedance: </span>10 MΩ",
+        "VM Comp Slope: </span>Positive",
+        "Hardware Trigger Slope: </span>Negative",
+        "Hardware Trigger Delay (s): </span>0.001",
+        "Sample Count: </span>1",
+        "Buffer Drain Size (optional): </span>100",
+        "Manual Range: </span>3 A",
+        "Current Terminal (optional): </span>10 A terminal",
+        // Electronic load protection and VON.
+        "Software overcurrent protection: </span>On",
+        "Software current limit: </span>2",
+        "Software power delay: </span>1",
+        "Hardware power limit: </span>60",
+        "Average count: </span>8",
+        "VON threshold: </span>1.5 V",
+        "VON latch: </span>On",
+        // Scatter X traces to its producing step; custom histogram
+        // settings stay; untitled charts are qualified by source.
+        "X source: </span>Current (Fixed value 0.5)",
+        "Bins: </span>Count",
+        "Show normal curve: </span>On",
+        "Background: </span>Dark",
+        "Untitled chart (Results · Voltage)",
+        "Untitled chart (Other · OtherVoltage)",
+        // Background chart source field and X axis are labelled.
+        "Output field: </span>Value",
+        "X Axis: </span>Timestamp",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
+    for absent in [
+        // Auto range hides the stored manual range; the overflow risk
+        // flag is never restored; raw setup keys never appear.
+        "99",
+        "Allow Buffer Overflow Risk",
+        "dcv_input_impedance",
+        "ten-megohm",
+        "vm_comp_slope",
+        "hw_trigger_delay_s",
+        "buffer_drain_size",
+        "ocp_delay_trigger",
+        "cc-transition",
+        "acquisition_type",
+        "average_count",
+        "software_current_limit",
+        "rx_hex",
+    ] {
+        assert!(!output.contains(absent), "unexpected {absent:?}");
+    }
+    // Legend, raw data and zoom do not apply to a histogram, so the
+    // stored non-default values stay out of its section.
+    let histogram_section = output
+        .split("Chart reference")
+        .nth(2)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    for absent in ["Show legend", "Show All Raw Data", "Zoom"] {
+        assert!(
+            !histogram_section.contains(absent),
+            "{absent} in {histogram_section}"
+        );
+    }
+    // The all-default scatter chart shows only its type and X source.
+    let scatter_section = output
+        .split("Chart reference")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    for absent in [
+        "Show legend",
+        "Show All Raw Data",
+        "Zoom",
+        "X Axis",
+        "Y Axis",
+        "Marker size",
+        "Histogram",
+    ] {
+        assert!(
+            !scatter_section.contains(absent),
+            "{absent} in {scatter_section}"
+        );
+    }
+    assert!(
+        scatter_section.contains("Chart type: </span>XY Scatter"),
+        "{scatter_section}"
+    );
+}
+
+#[test]
+fn html_export_readable_reference_full_matrix() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let meters = |measurement: &str, range_mode: &str, extra: Value| {
+        let mut setup = json!({"measurement":measurement,"range_mode":range_mode,
+            "manual_range":null,"nplc":1,"auto_zero":"on",
+            "dcv_input_impedance":null,"current_terminal":null});
+        for (key, value) in extra.as_object().unwrap() {
+            setup[key] = value.clone();
+        }
+        setup
+    };
+    let tools = json!([
+        {"id":"meter-a","tool":"meters","setup":meters("voltage-dc","manual",json!({"manual_range":10,"nplc":0.2,"auto_zero":"once","dcv_input_impedance":"ten-megohm","vm_comp_slope":"pos","trigger_mode":"external","hw_trigger_slope":"pos","hw_trigger_delay_s":0.5}))},
+        {"id":"meter-b","tool":"meters","setup":meters("current-dc","auto",json!({"manual_range":99,"auto_zero":"off","current_terminal":3,"vm_comp_slope":"neg","trigger_mode":"software-custom","hw_trigger_slope":"neg","hw_trigger_delay_s":0.25,"buffer_drain_size":4,"allow_buffer_overflow_risk":true}))},
+        {"id":"meter-c","tool":"meters","setup":meters("voltage-dc","auto",json!({"dcv_input_impedance":"auto","trigger_mode":"immediate-custom","sample_count":5}))},
+        {"id":"meter-d","tool":"meters","setup":meters("current-dc","manual",json!({"manual_range":3,"current_terminal":10,"trigger_mode":"external-custom","sample_count":2,"hw_trigger_slope":"neg","hw_trigger_delay_s":0}))},
+        {"id":"meter-e","tool":"meters","setup":meters("voltage-dc","auto",json!({"dcv_input_impedance":"default","trigger_mode":"immediate"}))},
+        {"id":"meter-f","tool":"meters","setup":meters("voltage-dc","auto",json!({}))},
+        {"id":"supply-a","tool":"powers","setup":{"protection":{"channels":[
+            {"channel":1,"ovp_voltage":5.5,"ocp":"on","ocp_delay":0.05,"ocp_delay_trigger":"setting-change"},
+            {"channel":2,"ocp":"off","ocp_delay_trigger":"cc-transition"}]}}},
+        {"id":"supply-b","tool":"powers","display_name":"Bench","setup":{}},
+        {"id":"supply-c","tool":"powers","display_name":"Bench","setup":{}},
+        {"id":"scope-a","tool":"scopes","setup":{"acquisition":{"acquisition_type":"average","average_count":16},
+            "channels":[{"channel":1,"coupling":"ac","probe_ratio":10,"bandwidth_limit":true,"invert":true,"units":"volt"},
+                        {"channel":2,"coupling":"dc","probe_ratio":1,"bandwidth_limit":false,"invert":false,"units":"amp"}]}},
+        {"id":"scope-b","tool":"scopes","setup":{"acquisition":{"acquisition_type":"normal"}}},
+        {"id":"scope-c","tool":"scopes","setup":{"acquisition":{"acquisition_type":"high_resolution"}}},
+        {"id":"scope-d","tool":"scopes","setup":{"acquisition":{"acquisition_type":"peak"}}},
+        {"id":"serial-a","tool":"serial","setup":{"transport":"serial","baud":9600,"data_bits":7,"parity":"odd","stop_bits":2,"flow_control":"software","timeout_ms":2222,"connect_timeout_ms":3333,"io_timeout_ms":4444}},
+        {"id":"serial-b","tool":"serial","setup":{"transport":"tcp","baud":115200,"connect_timeout_ms":4500}},
+        {"id":"serial-c","tool":"serial","setup":{"transport":"serial","baud":57600,"data_bits":5,"parity":"even","stop_bits":1,"flow_control":"hardware","timeout_ms":0}},
+        {"id":"serial-d","tool":"serial","setup":{"transport":"tcp","baud":115200}},
+        {"id":"load-a","tool":"electronicload","setup":{"protection":{"software_current_enabled":true,"software_current_limit":2,"software_current_delay":0.5,"software_power_limit":50,"software_power_delay":1,"hardware_power_limit":60},"average":8,"von":{"voltage":1.5,"latch":"on"}}},
+        {"id":"load-b","tool":"electronicload","setup":{"protection":{"software_current_enabled":false},"von":{"voltage":0,"latch":"off"}}},
+        {"id":"load-c","tool":"electronicload","setup":{}},
+        {"id":"wavegen-a","tool":"wavegen","setup":{}},
+        {"id":"custom-a","tool":"custom-tool","setup":{}},
+        {"id":"meter-bg","tool":"meters","setup":meters("voltage-dc","auto",json!({}))},
+        {"id":"meter-bg2","tool":"meters","setup":meters("voltage-dc","auto",json!({}))},
+        {"id":"scope-bg","tool":"scopes","setup":{}},
+        {"id":"serial-bg","tool":"serial","setup":{"transport":"serial","baud":115200}}
+    ]);
+    let lit = |value: Value| json!({"source":"literal","value":value});
+    let var = |name: &str| json!({"source":"variable","variable":name});
+    let out_ref = |step: &str, pointer: &str| json!({"source":"step-output","step_id":step,"pointer":pointer});
+    let mut steps: Vec<Value> = vec![
+        json!({"type":"set-variable","id":"set-num","variable":"setpoint","value":lit(json!(3.3))}),
+        json!({"type":"set-variable","id":"set-text","variable":"payload","value":lit(json!("hello <&>"))}),
+        json!({"type":"set-variable","id":"set-bool","variable":"flag","value":lit(json!(false))}),
+        json!({"type":"set-variable","id":"set-null","variable":"nothing","value":lit(Value::Null)}),
+        json!({"type":"set-variable","id":"set-obj","variable":"record","value":lit(json!({"voltage":1,"custom_flag":true,"nested":{"enabled":false}}))}),
+        json!({"type":"set-variable","id":"set-arr","variable":"items","value":lit(json!([10,20]))}),
+        json!({"type":"set-variable","id":"set-empty","variable":"blank","value":lit(json!(""))}),
+        json!({"type":"tool-action","id":"meter-measure","target":"meter-f","action":"measure","arguments":{}}),
+        json!({"type":"tool-action","id":"meter-measure-2","target":"meter-f","action":"measure","arguments":{}}),
+    ];
+    for (index, operator) in ["add", "subtract", "multiply", "divide"].iter().enumerate() {
+        steps.push(json!({"type":"set-variable","id":format!("expr-{index}"),"variable":format!("calc{index}"),
+            "value":{"source":"expression","left":var("setpoint"),"operator":operator,"right":lit(json!(2))}}));
+    }
+    for (index, operator) in ["round", "floor", "ceil", "trunc"].iter().enumerate() {
+        steps.push(json!({"type":"set-variable","id":format!("unary-{index}"),"variable":format!("rounded{index}"),
+            "value":{"source":"expression","left":out_ref("meter-measure","/value"),"operator":operator}}));
+    }
+    steps.extend([
+        json!({"type":"set-variable","id":"set-elapsed","variable":"elapsed","value":{"source":"elapsed-time"}}),
+        json!({"type":"set-variable","id":"set-stamp","variable":"stamp","value":{"source":"timestamp"}}),
+        json!({"type":"tool-action","id":"power-set","target":"supply-a","action":"set-output","arguments":{"channel":1,"voltage":5,"current":0.2}}),
+        json!({"type":"tool-action","id":"power-set-bound","target":"supply-b","action":"set-output","arguments":{"channel":2,"voltage":9.9},
+            "bindings":{"voltage":var("setpoint"),"current":{"source":"expression","left":lit(json!(0.1)),"operator":"multiply","right":lit(json!(2))}}}),
+        json!({"type":"tool-action","id":"power-prot-all","target":"supply-a","action":"protection-status","arguments":{"channel":"all"}}),
+        json!({"type":"tool-action","id":"power-prot-2","target":"supply-a","action":"protection-status","arguments":{"channel":2}}),
+        json!({"type":"tool-action","id":"power-measure","target":"supply-a","action":"measure","arguments":{"channel":1}}),
+        json!({"type":"tool-action","id":"power-on","target":"supply-a","action":"output-on","arguments":{"channel":1}}),
+        json!({"type":"tool-action","id":"power-off","target":"supply-a","action":"output-off","arguments":{"channel":2}}),
+        json!({"type":"tool-action","id":"scope-display-on","target":"scope-a","action":"channel-display","arguments":{"channel":1,"on":true}}),
+        json!({"type":"tool-action","id":"scope-display-off","target":"scope-a","action":"channel-display","arguments":{"channel":2,"off":true}}),
+        json!({"type":"tool-action","id":"scope-scale","target":"scope-a","action":"channel-scale","arguments":{"channel":1,"volts_per_division":0.5}}),
+        json!({"type":"tool-action","id":"scope-offset","target":"scope-a","action":"channel-offset","arguments":{"channel":1,"volts":-0.25}}),
+        json!({"type":"tool-action","id":"scope-hscale","target":"scope-a","action":"timebase-scale","arguments":{"seconds_per_division":0.001}}),
+        json!({"type":"tool-action","id":"scope-hpos","target":"scope-a","action":"timebase-position","arguments":{"seconds":0}}),
+    ]);
+    for (index, slope) in ["positive", "negative", "either", "alternate"]
+        .iter()
+        .enumerate()
+    {
+        steps.push(json!({"type":"tool-action","id":format!("scope-trigger-{index}"),"target":"scope-a","action":"trigger-edge",
+            "arguments":{"source_channel":1,"level":1.5,"slope":slope}}));
+    }
+    for (index, item) in [
+        "frequency",
+        "period",
+        "vpp",
+        "vrms",
+        "vmax",
+        "vmin",
+        "vavg",
+        "amplitude",
+        "rise_time",
+        "fall_time",
+        "duty_cycle",
+        "mean",
+        "rms",
+        "count",
+        "width",
+    ]
+    .iter()
+    .enumerate()
+    {
+        steps.push(json!({"type":"tool-action","id":format!("scope-measure-{index}"),"target":"scope-a","action":"measure",
+            "arguments":{"channel":1,"item":item}}));
+    }
+    steps.extend([
+        json!({"type":"tool-action","id":"scope-capture","target":"scope-a","action":"capture","arguments":{"channel":[1,2],"points":1000}}),
+        json!({"type":"tool-action","id":"scope-capture-bound","target":"scope-a","action":"capture","arguments":{"channel":[1],"points":500},
+            "bindings":{"channel":{"source":"literal","value":[1,2]}}}),
+        json!({"type":"tool-action","id":"scope-shot-png","target":"scope-a","action":"screenshot","arguments":{"format":"png"}}),
+        json!({"type":"tool-action","id":"scope-shot-bmp","target":"scope-a","action":"screenshot","arguments":{"format":"bmp"}}),
+        json!({"type":"tool-action","id":"scope-shot-bmp8","target":"scope-a","action":"screenshot","arguments":{"format":"bmp8bit"}}),
+        json!({"type":"tool-action","id":"scope-auto-empty","target":"scope-a","action":"autoscale","arguments":{}}),
+        json!({"type":"tool-action","id":"scope-auto-full","target":"scope-a","action":"autoscale","arguments":{"source_channel":[1,2],"acquire_mode":"normal","channels":"all"}}),
+        json!({"type":"tool-action","id":"scope-auto-current","target":"scope-a","action":"autoscale","arguments":{"acquire_mode":"current","channels":"displayed"}}),
+        json!({"type":"tool-action","id":"scope-single-empty","target":"scope-a","action":"single-wait","arguments":{}}),
+        json!({"type":"tool-action","id":"scope-single-full","target":"scope-a","action":"single-wait","arguments":{"trigger_timeout_ms":5000,"trigger_poll_interval_ms":100}}),
+        json!({"type":"tool-action","id":"serial-send-text","target":"serial-a","action":"send","arguments":{"tx_format":"text","tx_value":"AT\r\n"}}),
+        json!({"type":"tool-action","id":"serial-send-hex","target":"serial-a","action":"send","arguments":{"tx_format":"hex-byte","tx_value":65}}),
+        json!({"type":"tool-action","id":"serial-send-bound","target":"serial-a","action":"send","arguments":{"tx_format":"text","tx_value":"stored"},
+            "bindings":{"tx_value":var("payload")}}),
+        json!({"type":"tool-action","id":"serial-send-file","target":"serial-a","action":"send-file","arguments":{"path":"resources/command.bin"}}),
+        json!({"type":"tool-action","id":"serial-recv-single","target":"serial-a","action":"receive","arguments":{"receive_mode":"single","max_bytes":1024,"fail_on_read_timeout":false,"enable_rx_text":false}}),
+        json!({"type":"tool-action","id":"serial-recv-delim","target":"serial-a","action":"receive","arguments":{"receive_mode":"delimiter","delimiter_format":"hex","delimiter_value":"0A","max_bytes":64,"fail_on_read_timeout":true,"enable_rx_text":true}}),
+        json!({"type":"tool-action","id":"serial-recv-fixed","target":"serial-a","action":"receive","arguments":{"receive_mode":"fixed","expected_bytes":4}}),
+        json!({"type":"tool-action","id":"serial-recv-idle","target":"serial-a","action":"receive","arguments":{"receive_mode":"idle","idle_gap_ms":20,"max_bytes":64}}),
+        json!({"type":"tool-action","id":"serial-query-delim","target":"serial-a","action":"query","arguments":{"tx_format":"text","tx_value":"READ?","receive_mode":"delimiter","delimiter_format":"text","delimiter_value":"\r\n","max_bytes":64,"fail_on_read_timeout":true}}),
+        json!({"type":"tool-action","id":"serial-query-fixed","target":"serial-a","action":"query","arguments":{"tx_format":"hex-byte","tx_value":66,"receive_mode":"fixed","expected_bytes":2}}),
+        json!({"type":"tool-action","id":"serial-query-idle","target":"serial-a","action":"query","arguments":{"tx_format":"text","tx_value":"Q","receive_mode":"idle","idle_gap_ms":10}}),
+        json!({"type":"tool-action","id":"load-cc","target":"load-a","action":"set-load","arguments":{"mode":"CC","current":1,"range":"auto","rise_slew":0.5,"fall_slew":0.25}}),
+        json!({"type":"tool-action","id":"load-cv","target":"load-a","action":"set-load","arguments":{"mode":"CV","voltage":5,"range":"low"}}),
+        json!({"type":"tool-action","id":"load-cr","target":"load-a","action":"set-load","arguments":{"mode":"CR","resistance":10,"range":"high"}}),
+        json!({"type":"tool-action","id":"load-cw","target":"load-a","action":"set-load","arguments":{"mode":"CW","power":20}}),
+        json!({"type":"tool-action","id":"load-led","target":"load-a","action":"set-load","arguments":{"mode":"CR-LED","resistance":10,"vdrop":1.2,"range":"low"}}),
+        json!({"type":"tool-action","id":"load-bound","target":"load-a","action":"set-load","arguments":{"mode":"CC","range":"auto"},
+            "bindings":{"current":out_ref("meter-measure","/value"),"rise_slew":{"source":"elapsed-time"},"fall_slew":{"source":"literal","value":0.1}}}),
+        json!({"type":"tool-action","id":"load-input-on","target":"load-a","action":"input-on","arguments":{}}),
+        json!({"type":"tool-action","id":"load-input-off","target":"load-a","action":"input-off","arguments":{}}),
+        json!({"type":"tool-action","id":"load-measure","target":"load-a","action":"measure","arguments":{}}),
+        json!({"type":"tool-action","id":"load-input-state","target":"load-a","action":"input-state","arguments":{}}),
+        json!({"type":"tool-action","id":"load-readback","target":"load-a","action":"readback","arguments":{}}),
+        json!({"type":"tool-action","id":"load-protection","target":"load-a","action":"protection-status","arguments":{}}),
+        json!({"type":"tool-action","id":"wavegen-set","target":"wavegen-a","action":"set-output","arguments":{"channel":1,"voltage":3.3,"frequency":1000,"amplitude":2,"offset":-0.5,"duty_cycle":50,"phase":90,"waveform":"sine"}}),
+        json!({"type":"tool-action","id":"wavegen-custom","target":"wavegen-a","action":"custom-action","arguments":{"custom_flag":true,"mode":"fifo","type":"line","baud":9600,"tx_format":"text","range":"auto","format":"seconds","kind":"background"}}),
+        json!({"type":"tool-action","id":"custom-act","target":"custom-a","action":"do-thing","arguments":{"voltage":1,"custom":[1,null,{},"",0,false],"channel":"all"}}),
+        json!({"type":"wait","id":"wait-zero","duration_ms":0}),
+        json!({"type":"wait","id":"wait-half","duration_ms":500}),
+        json!({"type":"output","id":"out-voltage","name":"Voltage","page":"Results","value":out_ref("meter-measure","/value")}),
+        json!({"type":"output","id":"out-current","name":"Current","page":"Results","value":lit(json!(0.5))}),
+        json!({"type":"output","id":"out-voltage-other","name":"VoltageOther","page":"Other","value":lit(json!(1))}),
+        json!({"type":"output","id":"out-bool","name":"Flag","page":"Results","value":lit(json!(false))}),
+        json!({"type":"output","id":"out-empty","name":"Blank","page":"Results","value":lit(json!(""))}),
+        json!({"type":"output","id":"out-big1","name":"Big1","page":"Results","value":lit(json!(1e15))}),
+        json!({"type":"output","id":"out-big2","name":"Big2","page":"Results","value":lit(json!(1e21))}),
+        json!({"type":"output","id":"out-small","name":"Small","page":"Results","value":lit(json!(1e-6))}),
+        json!({"type":"output","id":"out-small2","name":"Small2","page":"Results","value":lit(json!(5e-7))}),
+        json!({"type":"output","id":"out-negzero","name":"NegZero","page":"Results","value":lit(json!(-0.0))}),
+        json!({"type":"output","id":"out-precise","name":"Precise","page":"Results","value":lit(json!(0.30000000000000004))}),
+        json!({"type":"output","id":"out-big3","name":"Big3","page":"Results","value":lit(json!(1e20))}),
+        json!({"type":"output","id":"out-big4","name":"Big4","page":"Results","value":lit(json!(18446744073709551615_u64))}),
+        json!({"type":"output","id":"out-escape","name":"Escape<script>","page":"Results","value":lit(json!("<script>alert(1)</script>"))}),
+    ]);
+    for (index, format) in [
+        "seconds",
+        "minutes-seconds",
+        "hours-minutes-seconds",
+        "days-decimal",
+    ]
+    .iter()
+    .enumerate()
+    {
+        steps.push(json!({"type":"output","id":format!("out-elapsed-{index}"),"name":format!("Elapsed{index}"),"page":"Results",
+            "value":{"source":"elapsed-time"},"time_format":{"kind":"elapsed-time","format":format}}));
+    }
+    steps.extend([
+        json!({"type":"output","id":"out-stamp-full","name":"StampFull","page":"Results","value":{"source":"timestamp"},
+            "time_format":{"kind":"timestamp","include_date":true,"include_utc_offset":true}}),
+        json!({"type":"output","id":"out-stamp-bare","name":"StampBare","page":"Results","value":{"source":"timestamp"},
+            "time_format":{"kind":"timestamp","include_date":false,"include_utc_offset":false}}),
+    ]);
+    for (index, operator) in [
+        "equal",
+        "not-equal",
+        "greater-than",
+        "greater-than-or-equal",
+        "less-than",
+        "less-than-or-equal",
+    ]
+    .iter()
+    .enumerate()
+    {
+        steps.push(json!({"type":"if","id":format!("if-{index}"),"left":var("setpoint"),"operator":operator,
+            "right":lit(json!(0)),
+            "then_steps":[{"type":"wait","id":format!("if-then-{index}"),"duration_ms":1}],
+            "else_steps":[{"type":"wait","id":format!("if-else-{index}"),"duration_ms":2}]}));
+    }
+    steps.extend([
+        json!({"type":"while","id":"while-unlimited","left":var("setpoint"),"operator":"less-than","right":lit(json!(10)),
+            "max_iterations":null,"steps":[{"type":"wait","id":"while-wait","duration_ms":1}]}),
+        json!({"type":"while","id":"while-limited","left":lit(json!(0)),"operator":"less-than","right":lit(json!(3)),
+            "max_iterations":10,"steps":[{"type":"wait","id":"while-limited-wait","duration_ms":1}]}),
+        json!({"type":"assert","id":"assert-step","left":out_ref("meter-measure","/value"),"operator":"greater-than-or-equal",
+            "right":lit(json!(0)),"message":"Voltage <must> be & positive"}),
+        json!({"type":"for","id":"for-default","variable":"i","range":{"start":"1","stop":"3","step":"1"},
+            "steps":[{"type":"wait","id":"for-default-wait","duration_ms":1}]}),
+        json!({"type":"for","id":"for-half","variable":"x","range":{"start":"0","stop":"1","step":"0.5"},
+            "steps":[{"type":"wait","id":"for-half-wait","duration_ms":1}]}),
+        json!({"type":"for","id":"for-down","variable":"y","range":{"start":"3","stop":"1","step":"-1"},
+            "steps":[{"type":"wait","id":"for-down-wait","duration_ms":1}]}),
+        json!({"type":"for","id":"for-exact","variable":"z","range":{"start":"0","stop":"2","step":"1.0000000000000001"},
+            "steps":[{"type":"while","id":"nested-while","left":lit(json!(0)),"operator":"less-than","right":lit(json!(1)),
+                "max_iterations":2,"steps":[{"type":"if","id":"nested-if","left":lit(json!(1)),"operator":"equal","right":lit(json!(1)),
+                    "then_steps":[{"type":"wait","id":"nested-then","duration_ms":3}],
+                    "else_steps":[{"type":"wait","id":"nested-else","duration_ms":4}]}]}]}),
+    ]);
+    let string_ops: Vec<(&str, Value)> = vec![
+        ("length", json!({"input":lit(json!("abc"))})),
+        (
+            "substring",
+            json!({"input":lit(json!("STATUS:PASS")),"start_index":lit(json!(7)),"length":lit(json!(4))}),
+        ),
+        (
+            "concat",
+            json!({"input":var("payload"),"append":lit(json!("!"))}),
+        ),
+        (
+            "contains",
+            json!({"input":lit(json!("abc")),"search":lit(json!("b"))}),
+        ),
+        (
+            "index-of",
+            json!({"input":lit(json!("abc")),"search":lit(json!("b"))}),
+        ),
+        (
+            "replace",
+            json!({"input":lit(json!("abc")),"search":lit(json!("b")),"replacement":lit(json!("X"))}),
+        ),
+        ("trim", json!({"input":lit(json!(" abc "))})),
+        ("to-upper-case", json!({"input":lit(json!("abc"))})),
+        ("to-lower-case", json!({"input":lit(json!("ABC"))})),
+        ("to-number", json!({"input":lit(json!("42"))})),
+    ];
+    for (index, (operation, arguments)) in string_ops.into_iter().enumerate() {
+        steps.push(json!({"type":"string-process","id":format!("string-{index}"),"operation":operation,"arguments":arguments}));
+    }
+    let byte_ops: Vec<(Value, Value)> = vec![
+        (
+            json!({"kind":"byte-length"}),
+            json!({"input":lit(json!("AA01"))}),
+        ),
+        (
+            json!({"kind":"get-byte"}),
+            json!({"input":lit(json!("AA01")),"byte_index":lit(json!(1))}),
+        ),
+        (
+            json!({"kind":"get-bytes"}),
+            json!({"input":lit(json!("AA01")),"start_index":lit(json!(0)),"byte_count":lit(json!(1))}),
+        ),
+        (
+            json!({"kind":"concat"}),
+            json!({"input":lit(json!("AA")),"append":lit(json!("01"))}),
+        ),
+        (
+            json!({"kind":"contains"}),
+            json!({"input":lit(json!("AA01")),"search":lit(json!("01"))}),
+        ),
+        (
+            json!({"kind":"hex-to-number","byte_order":"msb-first","number_format":"signed"}),
+            json!({"input":lit(json!("AA01")),"start_index":lit(json!(0)),"byte_count":lit(json!(2))}),
+        ),
+        (
+            json!({"kind":"hex-to-number","byte_order":"lsb-first","number_format":"unsigned"}),
+            json!({"input":lit(json!("AA01")),"start_index":lit(json!(0)),"byte_count":lit(json!(2))}),
+        ),
+        (
+            json!({"kind":"number-to-hex","byte_order":"msb-first","number_format":"unsigned"}),
+            json!({"input":lit(json!(258)),"byte_count":lit(json!(2))}),
+        ),
+        (
+            json!({"kind":"number-to-hex","byte_order":"lsb-first","number_format":"signed"}),
+            json!({"input":lit(json!(-2)),"byte_count":lit(json!(2))}),
+        ),
+        (
+            json!({"kind":"hex-to-text"}),
+            json!({"input":lit(json!("4142"))}),
+        ),
+        (
+            json!({"kind":"text-to-hex"}),
+            json!({"input":lit(json!("AB"))}),
+        ),
+    ];
+    for (index, (operation, arguments)) in byte_ops.into_iter().enumerate() {
+        steps.push(json!({"type":"byte-process","id":format!("byte-{index}"),"operation":operation,"arguments":arguments}));
+    }
+    steps.extend([
+        json!({"type":"array-process","id":"array-length","operation":"length","arguments":{"input":var("items")}}),
+        json!({"type":"array-process","id":"array-item","operation":"get-item","arguments":{"input":var("items"),"index":lit(json!(1))}}),
+        json!({"type":"show-message","id":"message-1-step","target":"message-1","fields":[
+            {"kind":"text","text":"Voltage: ","newline":true},
+            {"kind":"output","step_id":"out-voltage","pointer":"","newline":false}]}),
+        json!({"type":"show-message","id":"message-2-step","target":"message-2","fields":[
+            {"kind":"text","text":"","newline":false},
+            {"kind":"output","step_id":"out-current","pointer":"/value","newline":true}]}),
+        json!({"type":"show-message","id":"message-3-step","target":"message-3","fields":[
+            {"kind":"text","text":"Done <&>","newline":false}]}),
+        json!({"type":"background","id":"bg-worker-on-cap","background_id":"bg-meter","action":"worker-on","capture":true}),
+        json!({"type":"background","id":"bg-worker-on-nocap","background_id":"bg-meter","action":"worker-on","capture":false}),
+        json!({"type":"background","id":"bg-worker-off-cap","background_id":"bg-meter","action":"worker-off","capture":true}),
+        json!({"type":"background","id":"bg-worker-off-nocap","background_id":"bg-meter","action":"worker-off","capture":false}),
+        json!({"type":"background","id":"bg-capture-on","background_id":"bg-meter","action":"capture-on","capture":false}),
+        json!({"type":"background","id":"bg-capture-off","background_id":"bg-meter","action":"capture-off","capture":false}),
+        json!({"type":"bg-interaction","id":"bg-trigger","background_id":"bg-meter2","timeout_ms":5000,
+            "operation":{"kind":"command","command":"software-trigger","wait_for_completion":true}}),
+        json!({"type":"bg-interaction","id":"bg-trigger-nowait","background_id":"bg-meter2","timeout_ms":null,
+            "operation":{"kind":"command","command":"software-trigger","wait_for_completion":false}}),
+        json!({"type":"bg-interaction","id":"bg-serial-send","background_id":"bg-serial","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send","wait_for_completion":true,
+                "arguments":{"tx_format":"text","tx_value":"stored"},"bindings":{"tx_value":var("payload")}}}),
+        json!({"type":"bg-interaction","id":"bg-serial-file","background_id":"bg-serial","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send-file","wait_for_completion":false,
+                "arguments":{"path":"resources/command.bin"}}}),
+        json!({"type":"bg-interaction","id":"bg-latest","background_id":"bg-meter","timeout_ms":null,"operation":{"kind":"get-latest"}}),
+        json!({"type":"bg-interaction","id":"bg-wait-next","background_id":"bg-scope","timeout_ms":null,"operation":{"kind":"wait-next"}}),
+        json!({"type":"bg-interaction","id":"bg-result","background_id":"bg-serial","timeout_ms":null,
+            "operation":{"kind":"get-command-result","source_step":"bg-serial-send"}}),
+        json!({"type":"bg-interaction","id":"bg-buffer-peek-all","background_id":"bg-meter","timeout_ms":null,
+            "operation":{"kind":"get-buffer-data","read_mode":"peek","selection":{"kind":"all"}}}),
+        json!({"type":"bg-interaction","id":"bg-buffer-pop-count","background_id":"bg-meter","timeout_ms":null,
+            "operation":{"kind":"get-buffer-data","read_mode":"pop","selection":{"kind":"count","count":lit(json!(3))}}}),
+        json!({"type":"bg-interaction","id":"bg-buffer-status","background_id":"bg-meter","timeout_ms":null,
+            "operation":{"kind":"get-buffer-status"}}),
+    ]);
+    for (index, pointer) in [
+        "/value",
+        "/unit",
+        "/tx_hex",
+        "/result/tx_hex",
+        "/data/measurements/voltage",
+        "/values/freq1/value",
+        "/status/count",
+        "/capture_allowed",
+        "/input_state",
+        "/active_mode",
+        "/protection_tripped",
+        "/over_voltage_tripped",
+        "/settings",
+        "/configuration",
+        "/condition",
+        "/function",
+        "/points",
+        "/unknown_field",
+        "/data/0/value",
+        "/bytes_written",
+        "/file_bytes",
+        "/rx_text",
+        "/valid",
+        "/item",
+        "/voltage_v",
+        "/current_a",
+        "/power_w",
+        "/channel",
+        "/outcome",
+        "/timed_out",
+    ]
+    .iter()
+    .enumerate()
+    {
+        steps.push(json!({"type":"set-variable","id":format!("pointer-{index}"),"variable":format!("ptr{index}"),
+            "value":out_ref("meter-measure", pointer)}));
+    }
+    let axis = |title: &str, grid: bool| {
+        json!({"title":title,"min":null,"max":null,"interval":null,
+            "show_labels":true,"show_ticks":true,"show_major_grid":grid})
+    };
+    let chart = |id: &str, title: &str, outputs: Value, kind: &str| {
+        json!({"id":id,"page":"Results","title":title,"outputs":outputs,"type":kind,
+            "scatter_x_output":null,
+            "scatter":{"display":"markers","marker_size":4.0,"line_width":2.0},
+            "line":{"series":{}},"marker_styles":{},"series_colors":{},
+            "show_legend":true,"legend_position":"top","image_background":"light",
+            "show_all_raw_data":false,"zoom":{"enabled":false,"show_slider":true},
+            "x_axis":axis("Iteration", false),"y_axis":axis("", true),
+            "combo":{"series":{},"right_axis":axis("", false)},
+            "histogram":{"mode":"auto","value":null,"show_normal_curve":false,"mean":null,"std_dev":null},
+            "box_plot":{"show_outliers":true}})
+    };
+    let mut line = chart("chart-line", "Plot", json!(["Voltage", "Current"]), "line");
+    line["line"] = json!({"series":{"Voltage":{"markers":true},"Current":{"markers":false}}});
+    line["marker_styles"] = json!({
+        "Voltage":{"shape":"circle","size":5,"fill_color":"#ff0000","border_color":null},
+        "Current":{"shape":"square","size":6,"fill_color":null,"border_color":"#00ff00"},
+        "ExtraA":{"shape":"diamond","size":4,"fill_color":null,"border_color":null},
+        "ExtraB":{"shape":"triangle","size":4,"fill_color":null,"border_color":null}});
+    line["series_colors"] = json!({"Voltage":"#123456"});
+    line["show_all_raw_data"] = json!(true);
+    line["zoom"] = json!({"enabled":true,"show_slider":false});
+    line["x_axis"] = json!({"title":"Sample","min":0,"max":10,"interval":2,"show_labels":false,"show_ticks":false,"show_major_grid":true});
+    line["y_axis"] = json!({"title":"Volts","min":-1,"max":5,"interval":1,"show_labels":true,"show_ticks":true,"show_major_grid":false});
+    let mut scatter = chart("chart-scatter", "Plot", json!(["Voltage"]), "scatter");
+    scatter["scatter_x_output"] = json!("Current");
+    scatter["scatter"] = json!({"display":"lines-markers","marker_size":6,"line_width":3});
+    scatter["show_legend"] = json!(false);
+    scatter["image_background"] = json!("dark");
+    let mut column = chart("chart-column", "Column", json!(["Voltage"]), "column");
+    column["legend_position"] = json!("bottom");
+    column["zoom"] = json!({"enabled":true,"show_slider":true});
+    let mut area = chart("chart-area", "Area", json!(["Voltage"]), "area");
+    area["legend_position"] = json!("left");
+    let mut bar = chart("chart-bar", "Bar", json!(["Voltage"]), "bar");
+    bar["legend_position"] = json!("right");
+    let mut combo = chart(
+        "chart-combo",
+        "Combo",
+        json!(["Voltage", "Current"]),
+        "combo",
+    );
+    combo["combo"] = json!({"series":{
+        "Voltage":{"kind":"line","axis":"left","markers":true},
+        "Current":{"kind":"column","axis":"right","markers":false}},
+        "right_axis":{"title":"Amps","min":0,"max":1,"interval":0.5,"show_labels":true,"show_ticks":true,"show_major_grid":true}});
+    combo["show_legend"] = json!(false);
+    combo["zoom"] = json!({"enabled":true,"show_slider":false});
+    let mut histogram = chart(
+        "chart-histogram",
+        "Histogram",
+        json!(["Voltage"]),
+        "histogram",
+    );
+    histogram["histogram"] =
+        json!({"mode":"width","value":0.5,"show_normal_curve":true,"mean":3.3,"std_dev":0.1});
+    histogram["show_legend"] = json!(false);
+    histogram["show_all_raw_data"] = json!(true);
+    histogram["zoom"] = json!({"enabled":true,"show_slider":false});
+    let mut boxplot = chart(
+        "chart-boxplot",
+        "Box",
+        json!(["Voltage", "Current"]),
+        "boxplot",
+    );
+    boxplot["box_plot"] = json!({"show_outliers":false});
+    let wire = json!({
+        "name":"Probe",
+        "tool_instances":tools,
+        "backgrounds":[
+            {"id":"bg-meter","tool_instance_id":"meter-bg","live_monitor":true,"limit_count":1000,"timer_interval_ms":1000},
+            {"id":"bg-meter2","tool_instance_id":"meter-bg2","command_trigger":true,"limit_count":10,"timer_interval_ms":null},
+            {"id":"bg-scope","tool_instance_id":"scope-bg","limit_count":null,
+             "scopes_measurements":[
+                {"id":"freq1","channel":1,"item":"frequency","reference_channel":2,"time_s":0.001,"level":1.5,"slope":"positive","occurrence":2},
+                {"id":"vpp2","channel":2,"item":"vpp"}],
+             "scopes_interval_seconds":2},
+            {"id":"bg-serial","tool_instance_id":"serial-bg","limit_count":null}
+        ],
+        "workflow":{"interaction":{"enabled":true,"max_active_command_status":4096,
+            "buffer":{"enabled":true,"mode":"ring","overflow_policy":"continue"}},
+            "steps":steps},
+        "output_views":{"charts":[line,scatter,column,area,bar,combo,histogram,boxplot]}
+    });
+    write(&source.join("template.json"), &wire);
+    fs::create_dir_all(source.join("resources")).unwrap();
+    fs::write(
+        source.join("resources/command.bin"),
+        [0x41, 0x42, 0x0d, 0x0a],
+    )
+    .unwrap();
+    let mut document = read(&source.join("document.json"));
+    let mut identities: Vec<Value> = Vec::new();
+    let mut components: Vec<Value> = vec![component(
+        "overview",
+        "workflow-overview",
+        json!({"roots":[],"note":""}),
+    )];
+    fn collect_steps(steps: &[Value], ids: &mut Vec<String>) {
+        for step in steps {
+            ids.push(step["id"].as_str().unwrap().to_owned());
+            for branch in ["steps", "then_steps", "else_steps"] {
+                if let Some(children) = step[branch].as_array() {
+                    collect_steps(children, ids);
+                }
+            }
+        }
+    }
+    let mut step_ids = Vec::new();
+    collect_steps(wire["workflow"]["steps"].as_array().unwrap(), &mut step_ids);
+    for id in &step_ids {
+        identities.push(json!({"id":format!("step-{id}"),"kind":"step","target":id}));
+        components.push(component(
+            &format!("ref-{id}"),
+            "step-reference",
+            json!({"identity":format!("step-{id}"),
+                "fields":["name","position","type","target","arguments","bindings"],"note":""}),
+        ));
+    }
+    for tool in wire["tool_instances"].as_array().unwrap() {
+        let id = tool["id"].as_str().unwrap();
+        identities.push(json!({"id":format!("tool-{id}"),"kind":"tool","target":id}));
+        components.push(component(
+            &format!("toolref-{id}"),
+            "tool-reference",
+            json!({"identity":format!("tool-{id}"),"fields":["name","tool","setup"],"note":""}),
+        ));
+    }
+    for chart in wire["output_views"]["charts"].as_array().unwrap() {
+        let id = chart["id"].as_str().unwrap();
+        components.push(component(
+            &format!("chartref-{id}"),
+            "chart-reference",
+            json!({"chart_id":id,"fields":["title","source","settings"],"note":""}),
+        ));
+    }
+    // Deleted and unknown identities degrade to unavailable.
+    identities.push(json!({"id":"step-gone","kind":"step","deleted_target":"gone-step"}));
+    identities.push(json!({"id":"tool-gone","kind":"tool","deleted_target":"gone-tool"}));
+    components.push(component(
+        "ref-gone-step",
+        "step-reference",
+        json!({"identity":"step-gone","fields":["name"],"note":""}),
+    ));
+    components.push(component(
+        "ref-gone-tool",
+        "tool-reference",
+        json!({"identity":"tool-gone","fields":["name"],"note":""}),
+    ));
+    components.push(component(
+        "ref-gone-chart",
+        "chart-reference",
+        json!({"chart_id":"gone-chart","fields":["title"],"note":""}),
+    ));
+    components.push(component(
+        "ref-duplicate-fields",
+        "step-reference",
+        json!({"identity":"step-wait-half","fields":["name","name","arguments","arguments"],"note":"<b>note</b>"}),
+    ));
+    components.push(component(
+        "overview-roots",
+        "workflow-overview",
+        json!({"roots":["step-nested-if","step-gone","step-wait-half"],"note":""}),
+    ));
+    document["identities"] = json!(identities);
+    document["components"] = json!(components);
+    write(&source.join("document.json"), &document);
+    let mut manifest = read(&source.join("manifest.json"));
+    manifest["required_tools"] = json!([
+        "custom-tool",
+        "electronicload",
+        "meters",
+        "powers",
+        "scopes",
+        "serial",
+        "wavegen"
+    ]);
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("matrix-en.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    // Every legal action, parameter, enumeration and step kind in the
+    // matrix renders with editor labels in both languages; raw keys
+    // survive only for genuinely unknown fields (custom_flag,
+    // unknown_field, and tx_format on a Wavegen action).
+    for expected in [
+        "Display: Off",
+        "Amplitude: 2",
+        "Duty cycle: 50",
+        "Offset: -0.5",
+        "Phase: 90",
+        "Waveform: sine",
+        "flag = Fixed value False",
+        "Fixed value 1000000000000000 (page: Results)",
+        "Fixed value 1e+21 (page: Results)",
+        "Fixed value 0.000001 (page: Results)",
+        "Fixed value 5e-7 (page: Results)",
+        "Fixed value 0 (page: Results)",
+        // Output overview carries the time format, scoped to the
+        // overview section below.
+        "Time format: Seconds",
+        "Time format: Minutes:Seconds",
+        "Time format: Hours:Minutes:Seconds",
+        "Time format: Days (Decimal)",
+        "Include date: On, Include UTC offset: On",
+        "Include date: Off, Include UTC offset: Off",
+        "the result / transmitted data (hex) from step 8",
+        "the capture allowed flag from step 8",
+        "the input state from step 8",
+        "the active mode from step 8",
+        "the protection tripped flag from step 8",
+        "the over-voltage tripped flag from step 8",
+        "Mode: CC, Current: 1 A, Range: Auto",
+        "custom_flag: True",
+        "Channel: Fixed value CH1, CH2",
+        "Fixed value 100000000000000000000 (page: Results)",
+        "Fixed value 18446744073709551615 (page: Results)",
+        "&lt;script&gt;alert(1)&lt;/script&gt;",
+        "&lt;b&gt;note&lt;/b&gt;",
+        "tx_format: text",
+        "Reference unavailable: gone-step",
+        "Reference unavailable: gone-chart",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
+    for absent in [
+        "off: On",
+        "amplitude:",
+        "duty_cycle",
+        "capture_allowed",
+        "input_state",
+        "active_mode",
+        "protection_tripped",
+        "tx_hex",
+        "1000000000000000.0",
+        "Fixed value Off",
+        // Unknown Wavegen fields must not borrow other editors'
+        // enumerations.
+        "Type: Line",
+        "Kind: Background data",
+        "Mode: FIFO",
+        "Format: Seconds",
+        "Baud Rate: 9600",
+        "<script>alert",
+        "<b>note</b>",
+    ] {
+        assert!(!output.contains(absent), "unexpected {absent:?}");
+    }
+    // Overview-only checks: time formats and capture semantics.
+    let overview = output
+        .split("Workflow overview")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    for expected in [
+        "the elapsed time (page: Results), Time format: Seconds",
+        "the current timestamp (page: Results), Include date: On",
+        "Background Capture ON</strong> <span class=\"muted\">— Background (Meters (meter-bg))</span>",
+    ] {
+        assert!(overview.contains(expected), "overview missing {expected:?}");
+    }
+    assert_eq!(
+        overview.matches("Simultaneous capture").count(),
+        4,
+        "{overview}"
+    );
+    // Derived data sources are not repeated as a Bindings section;
+    // only the five steps with real bindings show one.
+    assert_eq!(output.matches("Data sources").count(), 5);
+    // Duplicate selected fields render once. (Duplicate overview
+    // roots are rejected by document validation.)
+    let duplicate = output
+        .split("&lt;b&gt;note&lt;/b&gt;")
+        .next()
+        .unwrap()
+        .rsplit("Step reference")
+        .next()
+        .unwrap();
+    assert_eq!(duplicate.matches("<dt>Name</dt>").count(), 1, "{duplicate}");
+    assert_eq!(
+        duplicate.matches("<dt>Arguments</dt>").count(),
+        1,
+        "{duplicate}"
+    );
+    manifest["language"] = json!("zh-TW");
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let zh_path = dir.path().join("matrix-zh.html");
+    example.export_html(&zh_path, false).unwrap();
+    let zh = fs::read_to_string(&zh_path).unwrap();
+    for expected in [
+        "顯示：關閉",
+        "振幅：2",
+        "工作週期：50",
+        "偏移：-0.5",
+        "相位：90",
+        "波形：sine",
+        "固定值 假",
+        "時間格式：秒",
+        "包含日期：開啟",
+        "包含 UTC 時差：關閉",
+        "custom_flag：真",
+    ] {
+        assert!(zh.contains(expected), "zh missing {expected:?}");
+    }
+    for absent in [
+        "off：開啟",
+        "amplitude：",
+        "duty_cycle",
+        "固定值關閉",
+        "類型：折線圖",
+    ] {
+        assert!(!zh.contains(absent), "zh unexpected {absent:?}");
+    }
+    // Same-title charts differing only by X axis, field, page or
+    // outputs: title-only references must still tell them apart.
+    let bg_chart = |id: &str, background: &str, field: &str, x_axis: &str, kind: &str| {
+        let mut chart = chart(id, "Plot", json!(["value"]), kind);
+        chart.as_object_mut().unwrap().remove("page");
+        chart["source"] =
+            json!({"kind":"background","background_id":background,"field":field,"x_axis":x_axis});
+        chart
+    };
+    let mut other_chart = chart("plot-other", "Plot", json!(["VoltageOther"]), "area");
+    other_chart["page"] = json!("Other");
+    let mut wire = read(&source.join("template.json"));
+    wire["output_views"]["charts"] = json!([
+        bg_chart("plot-elapsed", "bg-meter", "value", "elapsed", "line"),
+        bg_chart("plot-index", "bg-meter", "value", "index", "line"),
+        bg_chart("plot-stamp", "bg-meter", "value", "timestamp", "scatter"),
+        bg_chart("plot-freq", "bg-scope", "freq1", "elapsed", "line"),
+        bg_chart("plot-vpp", "bg-scope", "vpp2", "elapsed", "column"),
+        chart("plot-results-voltage", "Plot", json!(["Voltage"]), "line"),
+        chart("plot-results-current", "Plot", json!(["Current"]), "bar"),
+        other_chart
+    ]);
+    write(&source.join("template.json"), &wire);
+    let mut document = read(&source.join("document.json"));
+    document["components"] = json!([
+        component(
+            "t1",
+            "chart-reference",
+            json!({"chart_id":"plot-elapsed","fields":["title","source"],"note":""})
+        ),
+        component(
+            "t2",
+            "chart-reference",
+            json!({"chart_id":"plot-index","fields":["title","source"],"note":""})
+        ),
+        component(
+            "t3",
+            "chart-reference",
+            json!({"chart_id":"plot-stamp","fields":["title"],"note":""})
+        ),
+        component(
+            "t4",
+            "chart-reference",
+            json!({"chart_id":"plot-freq","fields":["title","source"],"note":""})
+        ),
+        component(
+            "t5",
+            "chart-reference",
+            json!({"chart_id":"plot-vpp","fields":["title"],"note":""})
+        ),
+        component(
+            "t6",
+            "chart-reference",
+            json!({"chart_id":"plot-results-voltage","fields":["title"],"note":""})
+        ),
+        component(
+            "t7",
+            "chart-reference",
+            json!({"chart_id":"plot-results-current","fields":["title"],"note":""})
+        ),
+        component(
+            "t8",
+            "chart-reference",
+            json!({"chart_id":"plot-other","fields":["title"],"note":""})
+        )
+    ]);
+    write(&source.join("document.json"), &document);
+    manifest["language"] = json!("en");
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("matrix-charts.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    // Same title, same background, different X axis or field: the
+    // visible names differ by chart id; foreground charts already
+    // differ by page and outputs.
+    for expected in [
+        "Plot (Background (Meters (meter-bg)) · plot-elapsed)",
+        "Plot (Background (Meters (meter-bg)) · plot-index)",
+        "Plot (Background (Meters (meter-bg)) · plot-stamp)",
+        "Plot (Background (Scopes (scope-bg)) · plot-freq)",
+        "Plot (Background (Scopes (scope-bg)) · plot-vpp)",
+        "Plot (Results · Voltage)",
+        "Plot (Results · Current)",
+        "Plot (Other · VoltageOther)",
+        "Sample Index",
+    ] {
+        assert!(output.contains(expected), "missing {expected:?}");
+    }
 }

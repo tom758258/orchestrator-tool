@@ -1726,8 +1726,9 @@ test('Step Reference follows current identity while keeping author notes and exp
   const view = { draft, version: s.version, references, locate }
   const mounted = render(<Viewer view={view} />)
   expect(screen.getByText('Author teaching note')).toBeTruthy()
-  expect(screen.getByText(/\(old\)/)).toBeTruthy()
-  expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Name', 'Position'])
+  expect(screen.getByText('Wait')).toBeTruthy()
+  expect(mounted.container.textContent).not.toContain('old')
+  expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Position', 'Name'])
   expect(block.content.props.fields).toEqual(['position', 'name', 'name'])
   click('Locate Step')
   expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
@@ -1815,14 +1816,29 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
   }
   const view = { draft, version: s.version, references }
   const mounted = render(<Viewer view={view} />)
-  const orderedSteps = () => screen.getAllByRole('listitem').map(item => item.querySelector(':scope > code')?.textContent)
-  expect(orderedSteps()).toEqual(['a', 'loop', 'inside', 'otherwise', 'else-wait', 'b'])
+  const orderedSteps = () => screen.getAllByRole('listitem').map(item => item.querySelector(':scope > strong')?.textContent)
+  expect(orderedSteps()).toEqual([
+    '1 · If / Else — Fixed value 1 == Fixed value 1',
+    '1.IF.1 · For i = 0..1',
+    '1.IF.1.1 · Wait — 10 ms',
+    '1.ELSE.1 · While — Fixed value 1 == Fixed value 0 · Max iterations: 1',
+    '1.ELSE.1.1 · Wait — 10 ms',
+    '2 · Wait — 20 ms',
+  ])
+  expect(screen.queryByRole('button', { name: /Locate Step/ })).toBeNull()
   expect(screen.getByText('Reference unavailable: deleted')).toBeTruthy()
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
   mounted.rerender(<Viewer view={{ ...view, references: { ...references, template: {
     ...references.template, workflow: { ...references.template.workflow, steps: [b, a] },
   } } }} />)
-  expect(orderedSteps()).toEqual(['b', 'a', 'loop', 'inside', 'otherwise', 'else-wait'])
+  expect(orderedSteps()).toEqual([
+    '1 · Wait — 20 ms',
+    '2 · If / Else — Fixed value 1 == Fixed value 1',
+    '2.IF.1 · For i = 0..1',
+    '2.IF.1.1 · Wait — 10 ms',
+    '2.ELSE.1 · While — Fixed value 1 == Fixed value 0 · Max iterations: 1',
+    '2.ELSE.1.1 · Wait — 10 ms',
+  ])
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
 })
 
@@ -1852,31 +1868,32 @@ test('Step Reference Bindings includes buffer Count and message output reference
   })
   const mounted = render(<Viewer view={view(buffer({ source: 'variable', variable: 'sample-count' }))} />)
   expect(screen.getByText('Bindings')).toBeTruthy()
-  expect(screen.getByText(/"variable": "sample-count"/)).toBeTruthy()
+  expect(screen.getByText('Count: Variable sample-count')).toBeTruthy()
+  expect(mounted.container.textContent).not.toContain('"variable"')
   expect(screen.queryByText('Arguments')).toBeNull()
   mounted.rerender(<Viewer view={view(buffer({ source: 'step-output', step_id: 'size', pointer: '/count' }))} />)
-  expect(screen.getByText(/"pointer": "\/count"/)).toBeTruthy()
-  expect(screen.queryByText(/"variable": "sample-count"/)).toBeNull()
+  expect(screen.getByText('Count: Reference unavailable: size count')).toBeTruthy()
+  expect(screen.queryByText(/sample-count/)).toBeNull()
   mounted.rerender(<Viewer view={view(buffer({ source: 'literal', value: 4 }))} />)
-  expect(screen.getByText(/"value": 4/)).toBeTruthy()
+  expect(screen.getByText('Count: Fixed value 4')).toBeTruthy()
   mounted.rerender(<Viewer view={view({ type: 'show-message', id: 'read', target: 'message-1', fields: [
     { kind: 'text', text: 'Plain message', newline: false },
     { kind: 'output', step_id: 'measure', pointer: '/voltage', newline: true },
   ] })} />)
-  expect(screen.getByText(/"pointer": "\/voltage"/)).toBeTruthy()
+  expect(screen.getByText(/Output: Reference unavailable: measure voltage/)).toBeTruthy()
   expect(screen.queryByText(/Plain message/)).toBeNull()
   mounted.rerender(<Viewer view={view({ type: 'output', id: 'read', page: 'Results', name: 'Value', value: { source: 'variable', variable: 'existing-value' } })} />)
-  expect(screen.getByText(/"variable": "existing-value"/)).toBeTruthy()
+  expect(screen.getByText('Source: Variable existing-value')).toBeTruthy()
   mounted.rerender(<Viewer view={view({ type: 'tool-action', id: 'read', target: 'meters-1', action: 'measure', arguments: {}, bindings: { range: { source: 'variable', variable: 'existing-range' } } })} />)
-  expect(screen.getByText(/"variable": "existing-range"/)).toBeTruthy()
+  expect(screen.getByText('range: Variable existing-range')).toBeTruthy()
   mounted.rerender(<Viewer view={view({ type: 'if', id: 'read', operator: 'equal', left: { source: 'variable', variable: 'condition' }, right: { source: 'literal', value: 1 }, then_steps: [], else_steps: [] })} />)
-  expect(screen.getByText(/"variable": "condition"/)).toBeTruthy()
+  expect(screen.getByText('Left: Variable condition')).toBeTruthy()
   expect(screen.getByText('Author binding note')).toBeTruthy()
   block.content.props.fields = ['arguments']
   mounted.rerender(<Viewer view={view(buffer({ source: 'variable', variable: 'sample-count' }))} />)
   expect(screen.getByText('Arguments')).toBeTruthy()
   expect(screen.queryByText('Bindings')).toBeNull()
-  expect(screen.getByText(/"variable": "sample-count"/)).toBeTruthy()
+  expect(screen.getByText('Count: Variable sample-count')).toBeTruthy()
 })
 
 test.each(['overview', 'column', 'target-bound column'] as const)('cross-Example paste of %s respects concrete identity references and keeps the destination intact', async kind => {
@@ -1966,8 +1983,8 @@ test.each(['overview', 'column', 'target-bound column'] as const)('cross-Example
   expect(screen.getByRole('button', { name })).toBeTruthy()
   click('Preview')
   expect(screen.getByText('Copied teaching note')).toBeTruthy()
-  expect(screen.getByText('destination-step', { selector: 'code' })).toBeTruthy()
-  expect(screen.queryByText('source-step', { selector: 'code' })).toBeNull()
+  expect(screen.getByText(/1 · Wait — 10 ms/)).toBeTruthy()
+  expect(screen.queryByText(/source-step|destination-step/)).toBeNull()
   click('Edit Example')
   click('Apply')
   await waitFor(() => expect(submitted).not.toBeNull())
@@ -2091,17 +2108,22 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(stepText).toContain('Name:')
   expect(stepText.indexOf('Name:')).toBeLessThan(stepText.indexOf('Position:'))
   expect(stepText).toContain('Position: 2')
-  expect(stepText).toContain('"variable": "sample-count"')
+  expect(stepText).toContain('Bindings: Count: Variable sample-count')
+  expect(stepText).not.toContain('"variable"')
   expect(stepText).not.toContain('Arguments:')
   expect(stepText).toContain('Step author note')
-  expect(textOf(tool.id)).toContain('Supply A (power-a)')
-  expect(textOf(tool.id)).toContain('"ovp_voltage": 5')
+  expect(textOf(tool.id)).toContain('Supply A · Powers')
+  expect(textOf(tool.id)).not.toContain('power-a')
+  expect(textOf(tool.id)).toContain('OVP Voltage (V): 5')
+  expect(textOf(tool.id)).not.toContain('ovp_voltage')
   expect(textOf(tool.id)).toContain('Tool author note')
-  expect(textOf(tool.id).match(/^(Name|Tool|Setup):/gm)).toEqual(['Name:', 'Tool:', 'Setup:'])
+  expect(textOf(tool.id).match(/^(Name|Tool|Setup):/gm)).toEqual(['Setup:', 'Tool:', 'Name:'])
   expect(textOf(chart.id)).toContain('Voltage chart')
-  expect(textOf(chart.id).match(/^(Title|Source|Settings):/gm)).toEqual(['Title:', 'Source:', 'Settings:'])
-  expect(textOf(chart.id)).toContain('"page": "Main"')
-  expect(textOf(chart.id)).toContain('"type": "line"')
+  expect(textOf(chart.id).match(/^(Title|Source|Settings):/gm)).toEqual(['Settings:', 'Source:', 'Title:'])
+  expect(textOf(chart.id)).toContain('Page: Main')
+  expect(textOf(chart.id)).toContain('Output field: Voltage (Fixed value 3)')
+  expect(textOf(chart.id)).toContain('Chart type: Line')
+  expect(textOf(chart.id)).not.toContain('"type"')
   expect(textOf(chart.id)).toContain('Expected voltage')
   expect(textOf(chart.id)).toContain('Chart author note')
   const chartContent = saved.document.components.find(block => block.id === chart.id)!.content
@@ -2113,11 +2135,12 @@ test('Reference editing follows current order and Convert preserves selected con
     const text = textOf(overview.id)
     expect(text).toContain('1.IF.1')
     expect(text).toContain('THEN')
-    expect(text.indexOf('(branch)')).toBeLessThan(text.indexOf('(read)'))
+    expect(text.indexOf('1 · If / Else')).toBeLessThan(text.indexOf('2 · Get Buffer Data'))
+    expect(text).not.toContain('(branch)')
     expect(text).toContain(overview === full ? 'Full author note' : 'Scoped author note')
   }
-  expect(textOf(full.id)).toContain('(voltage)')
-  expect(textOf(scoped.id)).not.toContain('(voltage)')
+  expect(textOf(full.id)).toContain('3 · Output — Voltage: Fixed value 3')
+  expect(textOf(scoped.id)).not.toContain('3 · Output')
   expect(textOf(scoped.id)).toContain('Reference unavailable: gone')
   expect(textOf(missing.id)).toContain('Reference unavailable: gone')
   expect(textOf(missing.id)).toContain('Missing author note')
@@ -2129,4 +2152,644 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(screen.getByText('Position: 2')).toBeTruthy()
   expect(screen.getByText('Expected voltage')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
+})
+
+test('reader Reference text is readable for tools, steps, charts and unknown nested settings', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const supply = block('tool-reference', { identity: 'tool-supply', fields: ['name', 'tool', 'setup'] })
+  const meter = block('tool-reference', { identity: 'tool-meter', fields: ['name', 'tool', 'setup'] })
+  const serial = block('tool-reference', { identity: 'tool-serial', fields: ['name', 'tool', 'setup'] })
+  const duplicate = block('tool-reference', { identity: 'tool-dup-a', fields: ['name', 'tool', 'setup'] })
+  const unknown = block('tool-reference', { identity: 'tool-unknown', fields: ['name', 'tool', 'setup'] })
+  const overview = block('workflow-overview', { roots: [], note: '' })
+  const scoped = block('workflow-overview', { roots: ['step-measure'], note: '' })
+  const publish = block('step-reference', {
+    identity: 'step-publish',
+    fields: ['name', 'position', 'type', 'target', 'arguments', 'bindings'],
+    note: '',
+  })
+  const chart = block('chart-reference', {
+    chart_id: 'dc-reading', fields: ['title', 'source', 'settings'],
+    expected_text: 'Simulated reading may differ from 2.5 V. Confirm output off.', note: '',
+  })
+  const code = block('code-block', { language: 'hex', text: '41 42 0D 0A' })
+  draft.document.components = [supply, meter, serial, duplicate, unknown, overview, scoped, publish, chart, code]
+  draft.files['resources/command.bin'] = { token: 7, size: 4, binding: 1 }
+  const panel = {
+    ...addChartPanel([], 'DC Voltage', ['Voltage (V)'])[0],
+    persistentId: 'dc-reading', title: 'DC Voltage', showLegend: false,
+    seriesColors: { 'Voltage (V)': '#ff0000' },
+  }
+  panel.yAxis = { ...panel.yAxis, min: 0 }
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'supply', tool: 'powers', setup: {} },
+        { id: 'dup-a', display_name: 'Supply', tool: 'powers', setup: {} },
+        { id: 'dup-b', display_name: 'Supply', tool: 'powers', setup: {} },
+        { id: 'meter', tool: 'meters', setup: {
+          measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
+          auto_zero: 'on', dcv_input_impedance: null, current_terminal: null,
+        } },
+        { id: 'serial', tool: 'serial', setup: {
+          transport: 'serial', baud: 115200, data_bits: 8, parity: 'none',
+          stop_bits: 1, flow_control: 'none', timeout_ms: 0,
+        } },
+        { id: 'unknown', tool: 'wavegen', setup: {
+          custom: { nested: [0, false, '', null, {}, []], flag: false, count: 0 },
+        } as never },
+      ],
+      output_views: { charts: [chartPanelToSavedChart(panel)] },
+      workflow: {
+        interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'set-voltage', target: 'supply', action: 'set-output', arguments: { channel: 1, voltage: 2.5, current: 0.1 } },
+          { type: 'tool-action', id: 'enable-output', target: 'supply', action: 'output-on', arguments: { channel: 1 } },
+          { type: 'tool-action', id: 'measure-dc', target: 'meter', action: 'measure', arguments: {} },
+          { type: 'tool-action', id: 'disable-output', target: 'supply', action: 'output-off', arguments: { channel: 1 } },
+          { type: 'output', id: 'publish-voltage', name: 'Voltage (V)', page: 'DC Voltage',
+            value: { source: 'step-output', step_id: 'measure-dc', pointer: '/value' } },
+          { type: 'tool-action', id: 'send-command', target: 'serial', action: 'send-file', arguments: { path: 'resources/command.bin' } },
+          { type: 'output', id: 'publish-count', name: 'Sent bytes', page: 'Serial TX',
+            value: { source: 'step-output', step_id: 'send-command', pointer: '/bytes_written' } },
+        ],
+      },
+    },
+    identities: [
+      { id: 'tool-supply', kind: 'tool', target: 'supply' },
+      { id: 'tool-dup-a', kind: 'tool', target: 'dup-a' },
+      { id: 'tool-meter', kind: 'tool', target: 'meter' },
+      { id: 'tool-serial', kind: 'tool', target: 'serial' },
+      { id: 'tool-unknown', kind: 'tool', target: 'unknown' },
+      { id: 'step-set', kind: 'step', target: 'set-voltage' },
+      { id: 'step-enable', kind: 'step', target: 'enable-output' },
+      { id: 'step-measure', kind: 'step', target: 'measure-dc' },
+      { id: 'step-disable', kind: 'step', target: 'disable-output' },
+      { id: 'step-publish', kind: 'step', target: 'publish-voltage' },
+      { id: 'step-send', kind: 'step', target: 'send-command' },
+      { id: 'step-count', kind: 'step', target: 'publish-count' },
+    ],
+  }
+  const locate = vi.fn()
+  const view = { draft, version: s.version, references, locate }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Powers has no initial setup, so there is no empty setup section; the
+  // instance name appears only because other Powers tools exist.
+  expect(textOf(supply)).toContain('Powers (supply)')
+  expect(textOf(supply)).not.toContain('Setup')
+  expect(textOf(duplicate)).toContain('Supply · Powers (dup-a)')
+  expect(textOf(meter)).toContain('DC Voltage')
+  expect(textOf(meter)).toContain('Auto Range')
+  expect(textOf(meter)).toContain('NPLC: 1')
+  expect(textOf(meter)).toContain('Auto Zero: On')
+  expect(textOf(meter)).toContain('Trigger Mode: Software Trigger')
+  expect(textOf(meter)).not.toContain('Current Terminal')
+  expect(textOf(meter)).not.toContain('Manual Range')
+  expect(textOf(serial)).toContain('Baud Rate: 115200 baud')
+  expect(textOf(serial)).toContain('UART I/O Timeout (ms): 0')
+  expect(textOf(overview)).toContain('1 · Power Set Output — Powers (supply) · CH1 · Voltage: 2.5 V · Current Limit: 0.1 A')
+  expect(textOf(overview)).toContain('2 · Power Output ON — Powers (supply) · CH1')
+  expect(textOf(overview)).toContain('3 · Meter Measure')
+  expect(textOf(overview)).toContain('4 · Power Output OFF — Powers (supply) · CH1')
+  expect(textOf(overview)).toContain('5 · Output — Voltage (V): Value from step 3')
+  expect(textOf(overview)).toContain('6 · Serial Send File — File: command.bin (4 bytes)')
+  expect(textOf(overview)).toContain('7 · Output — Sent bytes: Bytes Written from step 6')
+  // A selected root keeps its real position instead of renumbering from 1.
+  expect(textOf(scoped)).toContain('3 · Meter Measure')
+  expect(textOf(scoped)).not.toContain('1 · Meter Measure')
+  expect(textOf(publish)).toContain('Source: Value from step 3')
+  expect(textOf(chart)).toContain('DC Voltage')
+  expect(textOf(chart)).toContain('Page: DC Voltage')
+  expect(textOf(chart)).toContain('Output field: Voltage (V) (Value from step 3)')
+  expect(textOf(chart)).toContain('Chart type: Line')
+  expect(textOf(chart)).toContain('Show legend: Off')
+  expect(textOf(chart)).toContain('Voltage (V): #ff0000')
+  expect(textOf(chart)).toContain('Minimum: 0')
+  expect(textOf(chart)).toContain('Simulated reading may differ from 2.5 V. Confirm output off.')
+  expect(textOf(code)).toContain('41 42 0D 0A')
+  // Unknown nested settings keep zero, off and empty-string values item
+  // by item, without dumping the structure or its empty containers.
+  expect(textOf(unknown)).toContain('custom')
+  expect(textOf(unknown)).toContain('flag: Off')
+  expect(textOf(unknown)).toContain('count: 0')
+  expect(textOf(unknown)).toContain('(empty string)')
+  expect(textOf(unknown)).not.toContain('null')
+  expect(mounted.container.textContent).not.toMatch(/"measurement":|"voltage":|set-voltage|measure-dc|send-command/)
+  // The step name itself is the focusable locate control, and it is
+  // searchable while the locate hint is not.
+  fireEvent.click(screen.getByRole('button', { name: /Locate Step: 1 · Power Set Output/ }))
+  expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-set' })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Meter Measure' } })
+  click('Search')
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Locate Step' } })
+  click('Search')
+  expect(screen.getByText('0', { exact: true })).toBeTruthy()
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText).toContain('直流電壓')
+  expect(zhText).toContain('自動量程')
+  expect(zhText).toContain('NPLC: 1')
+  expect(zhText).toContain('自動歸零: 開啟（ON）')
+  expect(zhText).toContain('軟體觸發')
+  expect(zhText).toContain('Powers (supply) · CH1 · 電壓: 2.5 V · 電流上限: 0.1 A')
+  expect(zhText).toContain('取第 3 步的數值')
+  expect(zhText).toContain('115200 baud')
+  expect(zhText).toContain('command.bin (4 個位元組)')
+  expect(zhText).toContain('Sent bytes: 取第 6 步的已寫入位元組數')
+})
+
+test('reader Reference separates arguments from bindings, identifies same-type tools and shows loop increments', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const argsOnly = block('step-reference', { identity: 'step-set-a', fields: ['arguments'], note: '' })
+  const bindingsOnly = block('step-reference', { identity: 'step-set-a', fields: ['bindings'], note: '' })
+  const both = block('step-reference', { identity: 'step-set-a', fields: ['bindings', 'arguments', 'bindings'], note: '' })
+  const processBoth = block('step-reference', { identity: 'step-process', fields: ['arguments', 'bindings'], note: '' })
+  const orderedTool = block('tool-reference', { identity: 'tool-meter-ext', fields: ['setup', 'tool', 'name', 'setup'], note: '' })
+  const tcp = block('tool-reference', { identity: 'tool-tcp', fields: ['setup'], note: '' })
+  const overview = block('workflow-overview', { roots: [], note: '' })
+  const chart = block('chart-reference', { chart_id: 'empty-axis', fields: ['settings'], note: '' })
+  draft.document.components = [argsOnly, bindingsOnly, both, processBoth, orderedTool, tcp, overview, chart]
+  const panel = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'empty-axis', title: 'Empty axis' }
+  panel.xAxis = { ...panel.xAxis, title: '' }
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'supply-a', display_name: 'Supply A', tool: 'powers', setup: {} },
+        { id: 'supply-b', display_name: 'Supply B', tool: 'powers', setup: {} },
+        { id: 'meter-ext', tool: 'meters', setup: {
+          measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
+          auto_zero: 'on', dcv_input_impedance: null, current_terminal: null, trigger_mode: 'external',
+        } },
+        { id: 'tcp', tool: 'serial', setup: { transport: 'tcp', baud: 115200 } as never },
+      ],
+      output_views: { charts: [chartPanelToSavedChart(panel)] },
+      workflow: {
+        interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'set-a', target: 'supply-a', action: 'set-output',
+            arguments: { channel: 1, voltage: 2.5, current: 0.1 },
+            bindings: { voltage: { source: 'variable', variable: 'target-voltage' } } },
+          { type: 'tool-action', id: 'set-b', target: 'supply-b', action: 'set-output',
+            arguments: { channel: 1, voltage: 2.5, current: 0.1 } },
+          { type: 'string-process', id: 'process', operation: 'trim',
+            arguments: { input: { source: 'variable', variable: 'raw-text' } } } as never,
+          { type: 'for', id: 'loop-default', variable: 'i', range: { start: '0', stop: '3', step: '1.0' }, steps: [] },
+          { type: 'for', id: 'loop-two', variable: 'i', range: { start: '0', stop: '6', step: '2' }, steps: [] },
+          { type: 'for', id: 'loop-decimal', variable: 'x', range: { start: '0', stop: '1', step: '0.25' }, steps: [] },
+          { type: 'for', id: 'loop-negative', variable: 'x', range: { start: '3', stop: '0', step: '-0.5' }, steps: [] },
+          { type: 'for', id: 'loop-exact', variable: 'i', range: { start: '0', stop: '2', step: '1.0000000000000001' }, steps: [] },
+          { type: 'for', id: 'loop-plus', variable: 'i', range: { start: '0', stop: '2', step: '+1.00' }, steps: [] },
+        ],
+      },
+    },
+    identities: [
+      { id: 'step-set-a', kind: 'step', target: 'set-a' },
+      { id: 'step-process', kind: 'step', target: 'process' },
+      { id: 'tool-meter-ext', kind: 'tool', target: 'meter-ext' },
+      { id: 'tool-tcp', kind: 'tool', target: 'tcp' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Arguments alone never leak the unselected data source, and the
+  // stored value is not replaced by the binding.
+  expect(textOf(argsOnly)).toContain('Voltage: 2.5 V')
+  expect(textOf(argsOnly)).not.toContain('target-voltage')
+  expect(textOf(bindingsOnly)).toContain('target-voltage')
+  expect(textOf(bindingsOnly)).not.toContain('2.5 V')
+  // Both selected: each appears once, in the author's field order.
+  expect(textOf(both).match(/target-voltage/g)).toHaveLength(1)
+  expect(textOf(both).indexOf('Data Sources')).toBeLessThan(textOf(both).indexOf('Arguments'))
+  // Process operands are their own data sources; selecting both fields
+  // does not repeat them.
+  expect(textOf(processBoth).match(/raw-text/g)).toHaveLength(1)
+  // Author field order is preserved and deduplicated (setup, tool, name).
+  const orderedLabels = Array.from(
+    mounted.container.querySelectorAll(`[data-component="${orderedTool.id}"] dt`),
+    node => node.textContent)
+  expect(orderedLabels).toEqual(['Setup', 'Tool', 'Name'])
+  // An explicit external trigger is never overwritten by the default.
+  expect(textOf(orderedTool)).toContain('Trigger Mode: External')
+  expect(textOf(orderedTool)).not.toContain('Software Trigger')
+  // Serial TCP timeout defaults omitted from the wire are restored.
+  expect(textOf(tcp)).toContain('3000')
+  expect(textOf(tcp)).toContain('1000')
+  // Same parameters on two supplies stay distinguishable by custom name.
+  expect(textOf(overview)).toContain('Supply A · Powers')
+  expect(textOf(overview)).toContain('Supply B · Powers')
+  // Loop increments: default 1 implicit, others exact including decimals.
+  expect(textOf(overview)).not.toMatch(/Step 1(?![\d.])/)
+  expect(textOf(overview)).toContain('Step 2')
+  expect(textOf(overview)).toContain('Step 0.25')
+  expect(textOf(overview)).toContain('Step -0.5')
+  // Exact decimal equality: 1.0000000000000001 is not the default 1,
+  // while +1.00 is.
+  expect(textOf(overview)).toContain('Step 1.0000000000000001')
+  expect(textOf(overview)).not.toContain('Step +1.00')
+  // A custom empty X-axis title is a real setting, shown as empty.
+  expect(textOf(chart)).toContain('(empty string)')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText).toContain('步進 2')
+  expect(zhText).toContain('步進 0.25')
+  expect(zhText).toContain('步進 -0.5')
+  expect(zhText).toContain('步進 1.0000000000000001')
+  expect(zhText).not.toContain('步進 +1.00')
+  expect(zhText).not.toMatch(/步進 1(?![\d.])/)
+})
+
+test('reader Workflow Overview lists every parameter, all message fields and identifies backgrounds', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const overview = make('workflow-overview')
+  draft.document.components = [overview]
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [{ id: 'serial-1', tool: 'serial', setup: {
+        transport: 'serial', baud: 115200, data_bits: 8, parity: 'none',
+        stop_bits: 1, flow_control: 'none', timeout_ms: 1000,
+      } }],
+      backgrounds: [
+        { id: 'bg-a', tool_instance_id: 'serial-1', live_monitor: false, limit_count: null },
+        { id: 'bg-b', tool_instance_id: 'serial-1', live_monitor: false, limit_count: null },
+      ],
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'send', target: 'serial-1', action: 'query', arguments: {
+            tx_format: 'text', tx_value: 'AT', delimiter_format: 'text', delimiter_value: 'END',
+            receive_mode: 'delimiter', max_bytes: 64, fail_on_read_timeout: true, enable_rx_text: true,
+          } },
+          { type: 'bg-interaction', id: 'bg-send', background_id: 'bg-a', timeout_ms: 1234,
+            operation: { kind: 'command', command: 'serial-send', wait_for_completion: false,
+              arguments: { tx_format: 'text', tx_value: 'BG', delimiter_format: 'hex', delimiter_value: '0D0A' } } },
+          { type: 'background', id: 'worker', background_id: 'bg-b', action: 'worker-on', capture: true },
+          { type: 'show-message', id: 'message', target: 'message-1', fields: [
+            { kind: 'text', text: '', newline: false },
+            { kind: 'text', text: 'Second field', newline: true },
+            { kind: 'output', step_id: 'send', pointer: '/tx_bytes', newline: false },
+          ] },
+          { type: 'assert', id: 'check', left: { source: 'literal', value: 1 }, operator: 'equal',
+            right: { source: 'literal', value: 2 }, message: 'Values must match' },
+          { type: 'output', id: 'voltage', name: 'Voltage', page: 'Results',
+            value: { source: 'literal', value: null },
+            time_format: { kind: 'timestamp', include_date: true, include_utc_offset: false } },
+          { type: 'output', id: 'elapsed', name: 'Elapsed', page: 'Results',
+            value: { source: 'elapsed-time' }, time_format: { kind: 'elapsed-time', format: 'seconds' } },
+        ],
+      },
+    },
+    identities: [],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const text = mounted.container.textContent ?? ''
+  // No parameter tail is truncated, including wait-for-completion and
+  // the step timeout at the end of a background command.
+  expect(text).not.toContain('…')
+  expect(text).toContain('Enable RX Text (UTF-8): On')
+  expect(text).toContain('Wait for Completion: Off')
+  expect(text).toContain('Step timeout (ms): 1234')
+  // Several backgrounds: each background step names its background.
+  expect(text).toContain('Background bg-a · Serial')
+  expect(text).toContain('Background bg-b · Serial')
+  expect(text).toContain('Simultaneous Capture: On')
+  // Every message field is listed, keeping the leading empty string.
+  expect(text).toContain('Message 1 · (empty string) · Newline after this field: Off · Second field · Newline after this field: On · TX Length (Bytes) from step 1 · Newline after this field: Off')
+  expect(text).toContain('Failure message: Values must match')
+  expect(text).toContain('Voltage: (no value)')
+  expect(text).toContain('Page name: Results')
+  expect(text).toContain('Include Date: On')
+  expect(text).toContain('Include UTC Offset: Off')
+  expect(text).toContain('Time Format: Seconds')
+  // A single resolved background needs no prefix; an unresolved one is
+  // still named as unavailable instead of looking like the other.
+  mounted.rerender(<Viewer view={{ ...view, references: { ...references, template: {
+    ...references.template, backgrounds: [references.template.backgrounds![0]],
+  } } }} />)
+  const single = mounted.container.textContent ?? ''
+  expect(single).not.toContain('Background bg-a')
+  expect(single).toContain('Reference unavailable: bg-b')
+})
+
+test('reader Reference filters setup and chart settings by effective mode and labels generic parameters', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const meterPlain = block('tool-reference', { identity: 'tool-meter-plain', fields: ['setup'], note: '' })
+  const meterCustom = block('tool-reference', { identity: 'tool-meter-custom', fields: ['setup'], note: '' })
+  const scopeNormal = block('tool-reference', { identity: 'tool-scope-normal', fields: ['setup'], note: '' })
+  const scopeAverage = block('tool-reference', { identity: 'tool-scope-average', fields: ['setup'], note: '' })
+  const wavegenSetup = block('tool-reference', { identity: 'tool-wavegen', fields: ['setup'], note: '' })
+  const capture = block('step-reference', { identity: 'step-capture', fields: ['arguments', 'bindings'], note: '' })
+  const wavegenAction = block('step-reference', { identity: 'step-wavegen', fields: ['arguments'], note: '' })
+  const assertBoth = block('step-reference', { identity: 'step-assert', fields: ['arguments', 'bindings'], note: '' })
+  const messageBoth = block('step-reference', { identity: 'step-message', fields: ['arguments', 'bindings'], note: '' })
+  const bufferRead = block('step-reference', { identity: 'step-buffer', fields: ['arguments'], note: '' })
+  const arrayData = block('step-reference', { identity: 'step-array', fields: ['arguments'], note: '' })
+  const combo = block('chart-reference', { chart_id: 'combo-chart', fields: ['title', 'settings'], note: '' })
+  const histogram = block('chart-reference', { chart_id: 'histogram-chart', fields: ['title', 'settings'], note: '' })
+  const untitled = block('chart-reference', { chart_id: 'untitled-chart', fields: ['title', 'settings'], note: '' })
+  draft.document.components = [meterPlain, meterCustom, scopeNormal, scopeAverage, wavegenSetup,
+    capture, wavegenAction, assertBoth, messageBoth, bufferRead, arrayData, combo, histogram, untitled]
+  const comboPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'combo-chart', title: 'Combo',
+    type: 'combo' as const, scatterXOutput: 'Voltage',
+    scatter: { display: 'lines' as const, markerSize: 6, lineWidth: 3 },
+    line: { series: { Voltage: { markers: true } } },
+    showLegend: false, showAllRawData: true, zoom: { enabled: true, showSlider: false },
+  }
+  const histogramPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'histogram-chart', title: 'Histogram',
+    type: 'histogram' as const, scatterXOutput: 'Voltage',
+    scatter: { display: 'lines' as const, markerSize: 6, lineWidth: 3 },
+    line: { series: { Voltage: { markers: true } } },
+    showLegend: false, showAllRawData: true, zoom: { enabled: true, showSlider: true },
+    histogram: { mode: 'count' as const, value: 10, showNormalCurve: true, mean: null, stdDev: null },
+  }
+  const untitledPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'untitled-chart', title: '',
+    source: { kind: 'background' as const, background_id: 'gone-bg', field: 'value', x_axis: 'elapsed' as const },
+    outputs: [],
+  }
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'meter-plain', tool: 'meters', setup: {
+          measurement: 'current-dc', range_mode: 'auto', manual_range: null, nplc: 1, auto_zero: 'on',
+          dcv_input_impedance: 'auto', current_terminal: 10, trigger_mode: 'software',
+          hw_trigger_slope: 'pos', hw_trigger_delay_s: 0.5, sample_count: 5,
+          buffer_drain_size: 2, allow_buffer_overflow_risk: true,
+        } },
+        { id: 'meter-custom', tool: 'meters', setup: {
+          measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1, auto_zero: 'on',
+          dcv_input_impedance: 'ten-megohm', current_terminal: 3, trigger_mode: 'external-custom',
+          hw_trigger_slope: 'neg', hw_trigger_delay_s: 0.25,
+          buffer_drain_size: 4, allow_buffer_overflow_risk: true,
+        } },
+        { id: 'scope-normal', tool: 'scopes', setup: { acquisition: { acquisition_type: 'normal', average_count: 16 } } },
+        { id: 'scope-average', tool: 'scopes', setup: { acquisition: { acquisition_type: 'average', average_count: 16 } } },
+        { id: 'wavegen-1', tool: 'wavegen', setup: { custom_flag: true, nested: { enabled: false } } as never },
+      ],
+      backgrounds: [{ id: 'bg-a', tool_instance_id: 'scope-normal', live_monitor: false, limit_count: null }],
+      output_views: { charts: [comboPanel, histogramPanel, untitledPanel].map(chartPanelToSavedChart) },
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'capture', target: 'scope-normal', action: 'capture',
+            arguments: { channel: [1, 2], points: 1000 },
+            bindings: { channel: { source: 'literal', value: [1, 2] } } },
+          { type: 'tool-action', id: 'wavegen-set', target: 'wavegen-1', action: 'set-output',
+            arguments: { channel: 1, voltage: 3.3, frequency: 1000, amplitude: 2 } },
+          { type: 'assert', id: 'check', left: { source: 'variable', variable: 'measured' },
+            operator: 'greater-than', right: { source: 'literal', value: 1 }, message: 'Too low' },
+          { type: 'show-message', id: 'message', target: 'message-1', fields: [
+            { kind: 'text', text: 'Reading', newline: true },
+            { kind: 'output', step_id: 'capture', pointer: '/points', newline: false },
+          ] },
+          { type: 'bg-interaction', id: 'read', background_id: 'bg-a', timeout_ms: null,
+            operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'all' } } },
+          { type: 'array-process', id: 'array-length', operation: 'length',
+            arguments: { input: { source: 'variable', variable: 'samples' } } },
+          { type: 'array-process', id: 'array-item', operation: 'get-item',
+            arguments: { input: { source: 'step-output', step_id: 'array-length', pointer: '/data' },
+              index: { source: 'literal', value: 0 } } },
+          { type: 'output', id: 'voltage', name: 'Voltage', page: 'Main', value: { source: 'literal', value: 1 } },
+        ],
+      },
+    },
+    identities: [
+      { id: 'tool-meter-plain', kind: 'tool', target: 'meter-plain' },
+      { id: 'tool-meter-custom', kind: 'tool', target: 'meter-custom' },
+      { id: 'tool-scope-normal', kind: 'tool', target: 'scope-normal' },
+      { id: 'tool-scope-average', kind: 'tool', target: 'scope-average' },
+      { id: 'tool-wavegen', kind: 'tool', target: 'wavegen-1' },
+      { id: 'step-capture', kind: 'step', target: 'capture' },
+      { id: 'step-wavegen', kind: 'step', target: 'wavegen-set' },
+      { id: 'step-assert', kind: 'step', target: 'check' },
+      { id: 'step-message', kind: 'step', target: 'message' },
+      { id: 'step-buffer', kind: 'step', target: 'read' },
+      { id: 'step-array', kind: 'step', target: 'array-item' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Mode-specific setup fields appear only where they take effect.
+  expect(textOf(meterPlain)).toContain('Current Terminal')
+  for (const hidden of ['Hardware Trigger Slope', 'Sample Count', 'Buffer Drain Size',
+    'Allow Buffer Overflow Risk', 'Input Impedance'])
+    expect(textOf(meterPlain)).not.toContain(hidden)
+  expect(textOf(meterCustom)).toContain('Hardware Trigger Slope: Negative')
+  // The omitted custom-trigger sample count is restored as 1.
+  expect(textOf(meterCustom)).toContain('Sample Count: 1')
+  expect(textOf(meterCustom)).toContain('Buffer Drain Size')
+  expect(textOf(meterCustom)).toContain('Input Impedance: 10 MΩ')
+  expect(textOf(meterCustom)).not.toContain('Current Terminal')
+  expect(textOf(scopeNormal)).not.toContain('Average Count')
+  expect(textOf(scopeAverage)).toContain('Average Count: 16')
+  // Unknown setup booleans are switches, not True/False values.
+  expect(textOf(wavegenSetup)).toContain('custom_flag: On')
+  expect(textOf(wavegenSetup)).toContain('enabled: Off')
+  expect(textOf(wavegenSetup)).not.toMatch(/True|False/)
+  // Capture channels, including a literal channel binding.
+  expect(textOf(capture)).toContain('CH1, CH2')
+  expect(textOf(capture)).toContain('Channel: Fixed value CH1, CH2')
+  expect(textOf(capture)).toContain('Points: 1000')
+  // Generic Wavegen parameters keep labels and units without a handler.
+  expect(textOf(wavegenAction)).toContain('CH1')
+  expect(textOf(wavegenAction)).toContain('Voltage: 3.3 V')
+  expect(textOf(wavegenAction)).toContain('Frequency: 1000 Hz')
+  expect(textOf(wavegenAction)).toContain('Amplitude: 2')
+  expect(textOf(wavegenAction)).not.toContain('frequency:')
+  // Derived Bindings are omitted as a section when Arguments is selected.
+  for (const item of [assertBoth, messageBoth]) {
+    expect(textOf(item)).toContain('Arguments')
+    expect(textOf(item)).not.toContain('Bindings')
+  }
+  expect(textOf(assertBoth).match(/measured/g)).toHaveLength(1)
+  expect(textOf(messageBoth).match(/Points from step 1/g)).toHaveLength(1)
+  expect(textOf(bufferRead)).toContain('Read Mode: Peek (keep data)')
+  expect(textOf(arrayData)).toContain('Input Array: Data from step 6')
+  // Effective settings follow the editor/renderer applicability:
+  // scatter and line groups are scatter/line-only, raw data is
+  // line-only, zoom supports combo, legend supports combo.
+  for (const hidden of ['X source', 'Display:', 'Lines + markers', 'Show All Raw Data'])
+    expect(textOf(combo)).not.toContain(hidden)
+  expect(textOf(combo)).toContain('Show legend: Off')
+  expect(textOf(combo)).toContain('Enable zoom: On')
+  expect(textOf(histogram)).toContain('Bins: Count 10')
+  expect(textOf(histogram)).toContain('Show normal curve: On')
+  for (const hidden of ['X source', 'Display:', 'Lines + markers', 'Show legend',
+    'Show All Raw Data', 'Enable zoom'])
+    expect(textOf(histogram)).not.toContain(hidden)
+  // An untitled chart with a missing background source is not titled by
+  // the unavailable reference.
+  expect(textOf(untitled)).toContain('Untitled chart')
+  expect(textOf(untitled)).not.toContain('Reference unavailable')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText).toContain('電壓: 3.3 V')
+  expect(zhText).toContain('頻率: 1000 Hz')
+  expect(zhText).toContain('振幅: 2')
+  expect(zhText).toContain('樣本數: 1')
+  expect(zhText).toContain('Peek（保留資料）')
+  expect(zhText).toContain('未命名圖表')
+  expect(zhText).toContain('取第 6 步的資料')
+})
+
+test('reader Reference scopes fields, deduplicates derived sources and filters ineffective parameters', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const ref = (identity: string, fields: string[]) =>
+    block('step-reference', { identity, fields, note: '' })
+  const bufferBoth = ref('step-buffer', ['arguments', 'bindings'])
+  const bufferArgs = ref('step-buffer', ['arguments'])
+  const bufferBindings = ref('step-buffer', ['bindings'])
+  const outputArgs = ref('step-output', ['arguments'])
+  const outputBoth = ref('step-output', ['name', 'arguments', 'bindings'])
+  const messageArgs = ref('step-message', ['arguments'])
+  const messageBoth = ref('step-message', ['target', 'arguments', 'bindings'])
+  const display = ref('step-display', ['arguments'])
+  const receive = ref('step-receive', ['arguments'])
+  const load = ref('step-load', ['arguments'])
+  const serialTool = block('tool-reference', { identity: 'tool-serial', fields: ['setup'], note: '' })
+  const overview = block('workflow-overview', { roots: [], note: '' })
+  const combo = block('chart-reference', { chart_id: 'combo-defaults', fields: ['settings'], note: '' })
+  const column = block('chart-reference', { chart_id: 'column-marker', fields: ['settings'], note: '' })
+  draft.document.components = [bufferBoth, bufferArgs, bufferBindings, outputArgs, outputBoth,
+    messageArgs, messageBoth, display, receive, load, serialTool, overview, combo, column]
+  const panel = (id: string, type: 'combo' | 'column') => ({
+    ...addChartPanel([], 'Main', ['Voltage', 'Current'])[0], persistentId: id, title: id, type,
+    outputs: ['Voltage', 'Current'],
+    markerStyles: { Voltage: { shape: 'square' as const, size: 7, fillColor: '#111111', borderColor: null } },
+  })
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'scope', tool: 'scopes', setup: {} },
+        { id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 9600 } as never },
+        { id: 'load', tool: 'electronicload', setup: {} },
+      ],
+      backgrounds: [{ id: 'bg-a', tool_instance_id: 'serial', live_monitor: false, limit_count: null }],
+      output_views: { charts: [panel('combo-defaults', 'combo'), panel('column-marker', 'column')]
+        .map(chartPanelToSavedChart) },
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'bg-interaction', id: 'buffer', background_id: 'bg-a', timeout_ms: null,
+            operation: { kind: 'get-buffer-data', read_mode: 'pop',
+              selection: { kind: 'count', count: { source: 'variable', variable: 'sample-count' } } } },
+          { type: 'output', id: 'output', name: 'Voltage', page: 'Main',
+            value: { source: 'variable', variable: 'reading' } },
+          { type: 'show-message', id: 'message', target: 'message-2', fields: [
+            { kind: 'text', text: 'Hello', newline: true },
+            { kind: 'output', step_id: 'output', pointer: '', newline: false },
+          ] },
+          { type: 'show-message', id: 'message-flat', target: 'message-2', fields: [
+            { kind: 'text', text: 'Hello', newline: false },
+            { kind: 'output', step_id: 'output', pointer: '', newline: false },
+          ] },
+          { type: 'tool-action', id: 'display', target: 'scope', action: 'channel-display',
+            arguments: { channel: 2, off: true } },
+          { type: 'tool-action', id: 'receive', target: 'serial', action: 'receive',
+            arguments: { delimiter_value: 'END', expected_bytes: 8 } },
+          { type: 'tool-action', id: 'load', target: 'load', action: 'set-load',
+            arguments: { mode: 'CW', range: 'low', power: 30, current: 1 } },
+        ],
+      },
+    },
+    identities: [
+      { id: 'step-buffer', kind: 'step', target: 'buffer' },
+      { id: 'step-output', kind: 'step', target: 'output' },
+      { id: 'step-message', kind: 'step', target: 'message' },
+      { id: 'step-display', kind: 'step', target: 'display' },
+      { id: 'step-receive', kind: 'step', target: 'receive' },
+      { id: 'step-load', kind: 'step', target: 'load' },
+      { id: 'tool-serial', kind: 'tool', target: 'serial' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Derived Count appears once when both fields are selected, and in
+  // each single-field selection on its own.
+  expect(textOf(bufferBoth).match(/sample-count/g)).toHaveLength(1)
+  expect(textOf(bufferArgs)).toContain('Count: Variable sample-count')
+  expect(textOf(bufferBindings)).toContain('Count: Variable sample-count')
+  // Arguments alone carries neither the output name nor the message
+  // target; adding Name/Target shows each exactly once.
+  expect(textOf(outputArgs)).not.toContain('Output name')
+  expect(textOf(outputArgs)).toContain('Page name: Main')
+  expect(textOf(outputBoth).match(/Voltage/g)).toHaveLength(1)
+  expect(textOf(outputBoth).match(/reading/g)).toHaveLength(1)
+  expect(textOf(messageArgs)).not.toContain('Message 2')
+  expect(textOf(messageBoth).match(/Message 2/g)).toHaveLength(1)
+  expect(textOf(messageBoth).match(/Hello/g)).toHaveLength(1)
+  // Channel display off:true, Serial mode filtering with restored
+  // defaults, and load mode filtering with a readable mode name.
+  expect(textOf(display)).toContain('Display: Off')
+  expect(textOf(display)).not.toContain('off:')
+  expect(textOf(receive)).toContain('Receive Mode: Single Read')
+  expect(textOf(receive)).toContain('Max RX Bytes (1–1048576): 1024')
+  expect(textOf(receive)).not.toContain('END')
+  expect(textOf(receive)).not.toContain('Expected RX Bytes')
+  expect(textOf(load)).toContain('Mode: Constant Power (CW)')
+  expect(textOf(load)).not.toContain('Range:')
+  expect(textOf(load)).not.toContain('Current:')
+  // Omitted UART wire defaults are restored in setup.
+  expect(textOf(serialTool)).toContain('Data Bits: 8')
+  expect(textOf(serialTool)).toContain('Parity: None')
+  expect(textOf(serialTool)).toContain('UART I/O Timeout (ms): 1000')
+  // Overview distinguishes messages that differ only by newline flags.
+  expect(textOf(overview)).toContain('Hello · Newline after this field: On')
+  expect(textOf(overview)).toContain('Hello · Newline after this field: Off')
+  // Combo default series assignment is shown; markers do not render
+  // on a column chart, so their style is not teaching content.
+  expect(textOf(combo)).toContain('Voltage: Column · Left Y')
+  expect(textOf(combo)).toContain('Current: Line · Right Y')
+  expect(textOf(column)).not.toContain('Marker shape')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText.match(/sample-count/g)?.length).toBeGreaterThanOrEqual(3)
+  expect(zhText).toContain('定功率（CW）')
+  expect(zhText).toContain('在此欄位後換行: 開啟（ON）')
+  expect(zhText).toContain('資料位元: 8')
 })

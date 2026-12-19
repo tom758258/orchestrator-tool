@@ -34,6 +34,11 @@ aside,.panel,.reference,pre,.attachment{border:1px solid #acb9c9;border-radius:.
 aside.information{border-inline-start:.35em solid #2671b5}aside.tip{border-inline-start:.35em solid #269265}
 aside.warning{border-inline-start:.35em solid #a75e16}aside.danger{border-inline-start:.35em solid #a82828}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3em 0;background:#f4f7fa}dt{font-weight:600}dd{margin-inline-start:1rem}hr{border:0;margin:.25em 0}
+.reference dl{margin:.4em 0}.reference dd{margin-bottom:.35em}
+.reference ul{margin:.2em 0;padding-inline-start:1.25rem}
+.reference .ref-fields,.reference .ref-tree{list-style:none;padding-inline-start:0}
+.reference .ref-fields ul{padding-inline-start:1rem}
+.ref-key{font-weight:600}
 @media(max-width:660px){.layout{grid-template-columns:minmax(0,1fr)!important}}
 ";
 
@@ -70,7 +75,7 @@ pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<
             remaining: MAX_HTML,
         },
         root: &root,
-        references: reference::References::new(&wire, &example.document.identities),
+        references: reference::References::new(&wire, &example.document.identities, &root),
         images: BTreeMap::new(),
         cache_remaining: IMAGE_CACHE,
         zh: example
