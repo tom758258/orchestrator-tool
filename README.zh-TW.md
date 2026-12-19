@@ -96,7 +96,7 @@ Python 僅用於維護與驗證離線 Help，一般 Desktop 建置與使用者�
 選擇其 CLI／Worker 執行檔，並保留完整外部工具發行套件及相鄰的執行期檔案。
 參閱 [設定外部工具](docs/desktop/guide/external-tools.zh-TW.md)。
 
-從原始碼開發需使用 stable Rust 1.92 以上（edition 2024）、Node.js／npm（CI 使用
+從原始碼開發需使用 stable Rust 1.94 以上（edition 2024）、Node.js／npm（CI 使用
 Node.js 24），以及 Tauri 2 對應平台的必要環境。首次設定或 Lockfile 變更時，
 從 Repository 根目錄安裝前端依賴：
 

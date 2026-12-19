@@ -104,7 +104,7 @@ as needed by the Workflow. Select their CLI/Worker executable and preserve the
 complete external distribution, including any adjacent runtime files. See
 [Configure External Tools](docs/desktop/guide/external-tools.md).
 
-Source development requires stable Rust 1.92 or newer (edition 2024), Node.js/npm
+Source development requires stable Rust 1.94 or newer (edition 2024), Node.js/npm
 (Node.js 24 is used by CI) and Tauri 2 platform prerequisites. From the
 repository root, install frontend dependencies on first setup or after
 lockfile changes:
