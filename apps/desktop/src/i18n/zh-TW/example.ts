@@ -302,4 +302,9 @@ export default {
   'example.emptyString': '（空字串）',
   'example.byteCount': '{count} 個位元組',
   'example.outputField': '輸出欄位',
+  'example.noValue': '（無值）',
+  'example.untitledChart': '未命名圖表',
+  'example.readModePeek': 'Peek（保留資料）',
+  'example.readModePop': 'Pop（移除資料）',
+  'example.data': '資料',
 }

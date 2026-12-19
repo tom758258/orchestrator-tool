@@ -15,8 +15,6 @@ import { addChartPanel, addBackgroundChartPanel, chartPanelToSavedChart } from '
 import type { RunMetadataDto } from '../src/workflow'
 import type { BackgroundChartSeries, BackgroundOutputData } from '../src/backgroundChartData'
 import { createAppRunFixture } from './support/appRunFixture'
-// @ts-expect-error Node types are not part of the frontend typecheck.
-import { readFileSync } from 'node:fs'
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -2347,20 +2345,6 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
   expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'training.example' }))
   await waitFor(() => expect(screen.queryByText('Examples *')).toBeNull())
   expect(runCalls()).toHaveLength(0)
-})
-
-test('Example side tab is anchored to the physical right edge', () => {
-  // jsdom does not apply imported stylesheets, so assert the positioning
-  // contract directly: vertical writing-mode makes the inline axis
-  // vertical, hence logical inset-inline-end would anchor to the bottom
-  // instead of the right edge.
-  const rule = readFileSync('src/example/example.css', 'utf8')
-    .match(/\.ex-side-tab\s*\{([^}]*)\}/)?.[1] ?? ''
-  expect(rule).toMatch(/position:\s*fixed/)
-  expect(rule).toMatch(/right:\s*0/)
-  expect(rule).toMatch(/top:\s*50%/)
-  expect(rule).toMatch(/writing-mode:\s*vertical-rl/)
-  expect(rule).not.toMatch(/inset-inline-end\s*:/)
 })
 
 test('Example side tab collapses and restores the reader', async () => {

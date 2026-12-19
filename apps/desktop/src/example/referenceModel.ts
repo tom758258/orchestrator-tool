@@ -136,20 +136,24 @@ const isOperand = (value: unknown): value is Record<string, unknown> =>
 
 // Unknown or nested data: keep every recognizable key and value, grouped
 // and indented, without printing the raw structure.
-function genericLines(ctx: Context, label: string, value: unknown, depth = 0): ReadableLine[] {
+function genericLines(ctx: Context, label: string, value: unknown, depth = 0,
+  setupBoolean = false): ReadableLine[] {
   if (isEmptyValue(value)) return []
   if (isOperand(value)) return [line(label ? label + ': ' + sourceText(ctx, value) : sourceText(ctx, value), depth)]
-  const scalar = scalarText(ctx, value)
+  // A setup boolean is a switch (On/Off); a literal boolean elsewhere is
+  // a value and keeps True/False.
+  const scalar = typeof value === 'boolean' && setupBoolean ? onOff(ctx, value) : scalarText(ctx, value)
   if (scalar !== null) return [line(label ? label + ': ' + scalar : scalar, depth)]
   if (Array.isArray(value)) {
     const items = value.filter(item => !isEmptyValue(item))
     if (!items.length) return []
     if (items.every(item => scalarText(ctx, item) !== null && !isOperand(item)))
-      return [line((label ? label + ': ' : '') + items.map(item => scalarText(ctx, item)).join(', '), depth)]
+      return [line((label ? label + ': ' : '') + items.map(item =>
+        typeof item === 'boolean' && setupBoolean ? onOff(ctx, item) : scalarText(ctx, item)).join(', '), depth)]
     return [...(label ? [line(label, depth)] : []),
-      ...items.flatMap((item, index) => genericLines(ctx, String(index + 1), item, depth + 1))]
+      ...items.flatMap((item, index) => genericLines(ctx, String(index + 1), item, depth + 1, setupBoolean))]
   }
-  const nested = entriesOf(value).flatMap(([key, item]) => genericLines(ctx, key, item, depth + 1))
+  const nested = entriesOf(value).flatMap(([key, item]) => genericLines(ctx, key, item, depth + 1, setupBoolean))
   return nested.length ? [...(label ? [line(label, depth)] : []), ...nested] : []
 }
 const joinedLines = (lines: ReadableLine[]) => lines.map(item => item.text).join(' · ')
@@ -160,7 +164,18 @@ function pointerField(ctx: Context, step: WorkflowStep, pointer: string): string
     ctx.view?.template.backgrounds ?? [], ctx.entries.map(entry => entry.step))
   const field = fields.find(item => item.pointer === pointer)
   if (field) return field.label.includes(' · ') ? field.label : ctx.t(field.label)
-  return pointer.split('/').slice(1).map(part => part.replace(/~1/g, '/').replace(/~0/g, '~')).join(' / ')
+  // Known result-field segments keep their readable names (for example
+  // an array-process /data); unknown segments stay recognizable.
+  const segmentLabels: Record<string, string> = {
+    data: 'example.data', value: 'resultFields.value', unit: 'resultFields.unit',
+    channel: 'resultFields.channel', voltage: 'resultFields.voltage',
+    current: 'resultFields.current', count: 'capability.count',
+    points: 'scopesActionEditor.points', result: 'inputValueEditor.result',
+  }
+  return pointer.split('/').slice(1).map(part => {
+    const segment = part.replace(/~1/g, '/').replace(/~0/g, '~')
+    return segmentLabels[segment] ? ctx.t(segmentLabels[segment]) : segment
+  }).join(' / ')
 }
 
 // A data source is described as a source, never as a fixed value it does
@@ -173,6 +188,7 @@ function sourceText(ctx: Context, value: unknown): string {
   }
   switch (value.source) {
     case 'literal': {
+      if (value.value === null) return ctx.t('example.noValue')
       const scalar = scalarText(ctx, value.value)
       const text = scalar ?? joinedLines(genericLines(ctx, '', value.value))
       return ctx.t('inputValueEditor.fixedValue') + ' ' + text
@@ -237,15 +253,28 @@ function chartSourceName(ctx: Context, chart: Chart): string {
   if (chart.source) return backgroundName(ctx, chart.source.background_id)
   return [chart.page, ...(chart.outputs ?? [])].filter(Boolean).join(' · ')
 }
+function chartBaseName(ctx: Context, chart: Chart): string {
+  const title = chart.title?.trim()
+  if (title) return title
+  // An untitled chart is named by its source only when that source still
+  // resolves; a missing background is reported in the Source field, not
+  // presented as the chart's title.
+  if (chart.source)
+    return ctx.view?.template.backgrounds?.some(item => item.id === chart.source!.background_id)
+      ? backgroundName(ctx, chart.source.background_id) : ctx.t('example.untitledChart')
+  return chartSourceName(ctx, chart) || ctx.t('example.untitledChart')
+}
 function chartName(ctx: Context, chart: Chart): string {
   const charts = ctx.view?.template.output_views?.charts ?? []
-  const title = chart.title?.trim() || chartSourceName(ctx, chart)
-  const duplicates = charts.filter(other => other !== chart &&
-    (other.title?.trim() || chartSourceName(ctx, other)) === title)
-  if (!duplicates.length) return title
-  const qualified = title + ' · ' + chartSourceName(ctx, chart)
-  return duplicates.some(other => chartSourceName(ctx, other) === chartSourceName(ctx, chart)) && chart.id
-    ? qualified + ' (' + chart.id + ')' : qualified
+  const base = chartBaseName(ctx, chart)
+  const duplicates = charts.filter(other => other !== chart && chartBaseName(ctx, other) === base)
+  if (!duplicates.length) return base
+  const source = chart.source &&
+      !ctx.view?.template.backgrounds?.some(item => item.id === chart.source!.background_id)
+    ? '' : chartSourceName(ctx, chart)
+  if (source && source !== base && !duplicates.some(other => chartSourceName(ctx, other) === source))
+    return base + ' · ' + source
+  return chart.id ? base + ' (' + chart.id + ')' : base
 }
 function fileText(ctx: Context, value: unknown): string {
   const path = String(value ?? '')
@@ -266,30 +295,46 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
   // example Powers) stays empty instead of gaining invented settings.
   const stored = tool.setup as Record<string, unknown>
   const entries: [string, unknown][] = entriesOf(stored)
-  const restoreDefault = (key: string, value: unknown, after: string) => {
+  const restoreDefault = (key: string, value: unknown, after: string | string[]) => {
     if (!entries.length || key in stored) return
-    const index = entries.findIndex(([name]) => name === after)
+    const anchors = Array.isArray(after) ? after : [after]
+    const index = Math.max(...anchors.map(name => entries.findIndex(([entry]) => entry === name)))
     entries.splice(index < 0 ? entries.length : index + 1, 0, [key, value])
   }
-  if (tool.tool === 'meters') restoreDefault('trigger_mode', 'software', 'auto_zero')
+  if (tool.tool === 'meters') {
+    restoreDefault('trigger_mode', 'software', 'auto_zero')
+    // A custom trigger runs sample_count samples per trigger; the wire
+    // omits the default of 1. allow_buffer_overflow_risk is an explicit
+    // risk acceptance and is never restored.
+    if (typeof stored.trigger_mode === 'string' && stored.trigger_mode.endsWith('-custom'))
+      restoreDefault('sample_count', 1, ['hw_trigger_delay_s', 'hw_trigger_slope', 'trigger_mode'])
+  }
   if (tool.tool === 'serial' && stored.transport === 'tcp') {
     restoreDefault('connect_timeout_ms', 3000, 'transport')
     restoreDefault('io_timeout_ms', 1000, 'connect_timeout_ms')
   }
   const setup = Object.fromEntries(entries) as Record<string, unknown>
+  const setupGeneric = (label: string, value: unknown, depth = 0) =>
+    genericLines(ctx, label, value, depth, true)
   const t = ctx.t
   const labeled = (labelKey: string, value: unknown, suffix = ''): ReadableLine[] =>
-    isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + (scalarText(ctx, value) ?? joinedLines(genericLines(ctx, '', value))) + suffix)]
+    isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + (scalarText(ctx, value) ?? joinedLines(setupGeneric('', value))) + suffix)]
   const choice = (labelKey: string, labels: Record<string, string>, value: unknown): ReadableLine[] =>
     isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + enumText(ctx, labels, value))]
   const toggle = (labelKey: string, value: unknown): ReadableLine[] =>
-    typeof value === 'boolean' ? [line(t(labelKey) + ': ' + onOff(ctx, value))] : genericLines(ctx, t(labelKey), value)
+    typeof value === 'boolean' ? [line(t(labelKey) + ': ' + onOff(ctx, value))] : setupGeneric(t(labelKey), value)
   const handled = new Set<string>()
   const handlers: Record<string, () => ReadableLine[]> = {}
   const take = (key: string, produce: () => ReadableLine[]) => { handlers[key] = produce }
   if (tool.tool === 'meters' && (setup.range_mode === 'auto' || setup.range_mode === 'manual')) handled.add('manual_range')
   if (tool.tool === 'meters') {
     const unit = setup.measurement === 'current-dc' ? 'A' : 'V'
+    // Mode-specific fields are teaching content only in the mode where
+    // the editor lets them take effect; a stored value from another
+    // mode does not run.
+    const triggerMode = typeof setup.trigger_mode === 'string' ? setup.trigger_mode : 'software'
+    const externalTrigger = triggerMode === 'external' || triggerMode === 'external-custom'
+    const customTrigger = triggerMode.endsWith('-custom')
     take('measurement', () => choice('toolSetupEditor.measurement',
       { 'voltage-dc': 'toolSetupEditor.dCVoltage', 'current-dc': 'toolSetupEditor.dCCurrent' }, setup.measurement))
     take('range_mode', () => {
@@ -305,10 +350,12 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
     take('nplc', () => labeled('toolSetupEditor.nPLC', setup.nplc))
     take('auto_zero', () => choice('toolSetupEditor.autoZero',
       { on: 'toolSetupEditor.on', off: 'toolSetupEditor.off', once: 'toolSetupEditor.once' }, setup.auto_zero))
-    take('dcv_input_impedance', () => choice('toolSetupEditor.inputImpedance',
-      { default: 'toolSetupEditor.default', 'ten-megohm': 'toolSetupEditor.10M', auto: 'toolSetupEditor.auto' },
-      setup.dcv_input_impedance))
-    take('current_terminal', () => setup.current_terminal === null || setup.current_terminal === undefined ? []
+    take('dcv_input_impedance', () => setup.measurement !== 'voltage-dc' ? []
+      : choice('toolSetupEditor.inputImpedance',
+        { default: 'toolSetupEditor.default', 'ten-megohm': 'toolSetupEditor.10M', auto: 'toolSetupEditor.auto' },
+        setup.dcv_input_impedance))
+    take('current_terminal', () => setup.measurement !== 'current-dc' ||
+        setup.current_terminal === null || setup.current_terminal === undefined ? []
       : choice('toolSetupEditor.currentTerminalOptional',
         { '3': 'toolSetupEditor.3ATerminal', '10': 'toolSetupEditor.10ATerminal' }, String(setup.current_terminal)))
     take('vm_comp_slope', () => choice('toolSetupEditor.vMCompSlope',
@@ -318,18 +365,22 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
       external: 'toolSetupEditor.external', 'software-custom': 'toolSetupEditor.softwareCustom',
       'immediate-custom': 'toolSetupEditor.immediateCustom', 'external-custom': 'toolSetupEditor.externalCustom',
     }, setup.trigger_mode))
-    take('hw_trigger_slope', () => choice('toolSetupEditor.hardwareTriggerSlope',
-      { pos: 'toolSetupEditor.positive', neg: 'toolSetupEditor.negative' }, setup.hw_trigger_slope))
-    take('hw_trigger_delay_s', () => labeled('toolSetupEditor.hardwareTriggerDelayS', setup.hw_trigger_delay_s))
-    take('sample_count', () => labeled('toolSetupEditor.sampleCount', setup.sample_count))
-    take('buffer_drain_size', () => labeled('toolSetupEditor.bufferDrainSizeOptional', setup.buffer_drain_size))
-    take('allow_buffer_overflow_risk', () => toggle('toolSetupEditor.allowBufferOverflowRisk', setup.allow_buffer_overflow_risk))
+    take('hw_trigger_slope', () => externalTrigger
+      ? choice('toolSetupEditor.hardwareTriggerSlope',
+        { pos: 'toolSetupEditor.positive', neg: 'toolSetupEditor.negative' }, setup.hw_trigger_slope) : [])
+    take('hw_trigger_delay_s', () => externalTrigger
+      ? labeled('toolSetupEditor.hardwareTriggerDelayS', setup.hw_trigger_delay_s) : [])
+    take('sample_count', () => customTrigger ? labeled('toolSetupEditor.sampleCount', setup.sample_count) : [])
+    take('buffer_drain_size', () => customTrigger
+      ? labeled('toolSetupEditor.bufferDrainSizeOptional', setup.buffer_drain_size) : [])
+    take('allow_buffer_overflow_risk', () => customTrigger
+      ? toggle('toolSetupEditor.allowBufferOverflowRisk', setup.allow_buffer_overflow_risk) : [])
   } else if (tool.tool === 'powers') {
     take('protection', () => {
       const channels = isRecord(setup.protection) && Array.isArray(setup.protection.channels)
         ? setup.protection.channels : []
       const channelLines = channels.flatMap(channel => {
-        if (!isRecord(channel)) return genericLines(ctx, '', channel, 1)
+        if (!isRecord(channel)) return setupGeneric('', channel, 1)
         const known = new Set(['channel', 'ovp_voltage', 'ocp', 'ocp_delay', 'ocp_delay_trigger'])
         return [line(t('toolSetupEditor.channel') + ' ' + String(channel.channel ?? ''), 1),
           ...(isEmptyValue(channel.ovp_voltage) ? [] : [line(t('toolSetupEditor.oVPVoltageV') + ': ' + scalarText(ctx, channel.ovp_voltage), 2)]),
@@ -340,11 +391,11 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
             enumText(ctx, { 'setting-change': 'toolSetupEditor.settingChange', 'cc-transition': 'toolSetupEditor.cCTransition' },
               channel.ocp_delay_trigger), 2)]),
           ...entriesOf(channel).filter(([key]) => !known.has(key))
-            .flatMap(([key, value]) => genericLines(ctx, key, value, 2))]
+            .flatMap(([key, value]) => setupGeneric(key, value, 2))]
       })
       const extra = isRecord(setup.protection)
         ? entriesOf(setup.protection).filter(([key]) => key !== 'channels')
-          .flatMap(([key, value]) => genericLines(ctx, key, value, 1)) : genericLines(ctx, '', setup.protection, 1)
+          .flatMap(([key, value]) => setupGeneric(key, value, 1)) : setupGeneric('', setup.protection, 1)
       return channelLines.length || extra.length
         ? [line(t('toolSetupEditor.protectionSetup2')), ...channelLines, ...extra] : []
     })
@@ -372,22 +423,23 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
     }
   } else if (tool.tool === 'scopes') {
     take('acquisition', () => {
-      if (!isRecord(setup.acquisition)) return genericLines(ctx, t('toolSetupEditor.acquisitionSetup2'), setup.acquisition)
+      if (!isRecord(setup.acquisition)) return setupGeneric(t('toolSetupEditor.acquisitionSetup2'), setup.acquisition)
       const known = new Set(['acquisition_type', 'average_count'])
       const nested = [
         ...(isEmptyValue(setup.acquisition.acquisition_type) ? [] : [line(t('toolSetupEditor.acquisitionType') + ': ' +
           enumLabel(t, 'capability', String(setup.acquisition.acquisition_type)), 1)]),
-        ...(isEmptyValue(setup.acquisition.average_count) ? [] : [line(t('toolSetupEditor.averageCount') + ': ' +
+        ...(setup.acquisition.acquisition_type !== 'average' || isEmptyValue(setup.acquisition.average_count)
+          ? [] : [line(t('toolSetupEditor.averageCount') + ': ' +
           scalarText(ctx, setup.acquisition.average_count), 1)]),
         ...entriesOf(setup.acquisition).filter(([key]) => !known.has(key))
-          .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
+          .flatMap(([key, value]) => setupGeneric(key, value, 1)),
       ]
       return nested.length ? [line(t('toolSetupEditor.acquisitionSetup2')), ...nested] : []
     })
     take('channels', () => {
       const channels = Array.isArray(setup.channels) ? setup.channels : []
       const channelLines = channels.flatMap(channel => {
-        if (!isRecord(channel)) return genericLines(ctx, '', channel, 1)
+        if (!isRecord(channel)) return setupGeneric('', channel, 1)
         const known = new Set(['channel', 'coupling', 'probe_ratio', 'bandwidth_limit', 'invert', 'units'])
         const setting = (labelKey: string, value: unknown, format: (v: unknown) => string) =>
           isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + format(value), 2)]
@@ -399,32 +451,32 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
           ...setting('toolSetupEditor.channelUnits', channel.units,
             v => enumText(ctx, { volt: 'toolSetupEditor.volt', amp: 'toolSetupEditor.amp' }, v)),
           ...entriesOf(channel).filter(([key]) => !known.has(key))
-            .flatMap(([key, value]) => genericLines(ctx, key, value, 2))]
+            .flatMap(([key, value]) => setupGeneric(key, value, 2))]
       })
       return channelLines.length ? [line(t('toolSetupEditor.channelConfiguration2')), ...channelLines] : []
     })
   } else if (tool.tool === 'electronicload') {
     take('protection', () => {
-      if (!isRecord(setup.protection)) return genericLines(ctx, t('load.protectionSetup'), setup.protection)
+      if (!isRecord(setup.protection)) return setupGeneric(t('load.protectionSetup'), setup.protection)
       const nested = entriesOf(setup.protection).flatMap(([key, value]) => {
         if (isEmptyValue(value)) return []
         if (key === 'software_current_enabled')
           return [line(t('load.software_current_enabled') + ': ' + onOff(ctx, value), 1)]
         const label = t('load.' + key)
-        return genericLines(ctx, label === 'load.' + key ? key : label, value, 1)
+        return setupGeneric(label === 'load.' + key ? key : label, value, 1)
       })
       return nested.length ? [line(t('load.protectionSetup')), ...nested] : []
     })
     take('average', () => labeled('load.average_count', setup.average))
     take('von', () => {
-      if (!isRecord(setup.von)) return genericLines(ctx, 'VON', setup.von)
+      if (!isRecord(setup.von)) return setupGeneric('VON', setup.von)
       const known = new Set(['voltage', 'latch'])
       const nested = [
         ...(isEmptyValue(setup.von.voltage) ? [] : [line(t('load.vonVoltage') + ': ' + scalarText(ctx, setup.von.voltage) + ' V', 1)]),
         ...(isEmptyValue(setup.von.latch) ? [] : [line(t('load.vonLatch') + ': ' +
           enumText(ctx, { on: 'toolSetupEditor.on', off: 'toolSetupEditor.off' }, setup.von.latch), 1)]),
         ...entriesOf(setup.von).filter(([key]) => !known.has(key))
-          .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
+          .flatMap(([key, value]) => setupGeneric(key, value, 1)),
       ]
       return nested.length ? [line('VON'), ...nested] : []
     })
@@ -433,7 +485,7 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
   const lines: ReadableLine[] = []
   for (const [key, value] of entries) {
     if (handled.has(key)) continue
-    lines.push(...(handlers[key] ? handlers[key]() : genericLines(ctx, key, value)))
+    lines.push(...(handlers[key] ? handlers[key]() : setupGeneric(key, value)))
   }
   return lines
 }
@@ -450,17 +502,24 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     ({ label: t(labelKey), format: value => typeof value === 'boolean' ? onOff(ctx, value) : scalarText(ctx, value) })
   const serialKeys = ['path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value',
     'receive_mode', 'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout', 'enable_rx_text']
-  const scopesKeys = ['source_channel', 'channels', 'on', 'volts_per_division', 'volts',
+  const scopesKeys = ['channels', 'on', 'volts_per_division', 'volts',
     'seconds_per_division', 'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms',
     'trigger_poll_interval_ms', 'points', 'format', 'acquire_mode']
-  const loadKeys = ['resistance', 'power', 'vdrop', 'mode', 'range', 'rise_slew', 'fall_slew']
+  const loadKeys = ['vdrop', 'mode', 'range', 'rise_slew', 'fall_slew']
+  // Keys whose meaning is tool-specific stay gated; universal quantities
+  // (channel, voltage, frequency, amplitude, ...) keep their readable
+  // label and unit even for a tool without a dedicated handler, such as
+  // Wavegen.
   if (serialKeys.includes(key) && toolKind !== 'serial') return null
   if (scopesKeys.includes(key) && toolKind !== 'scopes') return null
   if (loadKeys.includes(key) && toolKind !== 'electronicload') return null
-  if (key === 'channel' && toolKind !== 'powers' && toolKind !== 'scopes') return null
   switch (key) {
     case 'channel':
-      return { label: '', format: value => value === 'all' ? t('app.all') : 'CH' + String(value) }
+      return { label: '', format: value => Array.isArray(value)
+        ? value.map(item => item === 'all' ? t('app.all')
+          : item === '' ? t('example.emptyString') : 'CH' + String(item)).join(', ')
+        : value === 'all' ? t('app.all')
+        : value === '' ? t('example.emptyString') : 'CH' + String(value) }
     case 'source_channel':
       return { label: t('scopesActionEditor.sourceChannel'),
         format: value => Array.isArray(value) ? value.map(item => 'CH' + String(item)).join(', ') : 'CH' + String(value) }
@@ -469,11 +528,13 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
         format: value => Array.isArray(value) ? value.map(item => 'CH' + String(item)).join(', ')
           : enumText(ctx, { all: 'scopesActionEditor.all', displayed: 'scopesActionEditor.displayed' }, value) }
     case 'voltage':
-      return toolKind === 'electronicload' ? { label: t('load.voltage'), suffix: ' V' }
-        : toolKind === 'powers' ? { label: t('app.voltage'), suffix: ' V' } : null
+      return { label: t(toolKind === 'electronicload' ? 'load.voltage' : 'app.voltage'), suffix: ' V' }
     case 'current':
-      return toolKind === 'electronicload' ? { label: t('load.current'), suffix: ' A' }
-        : toolKind === 'powers' ? { label: t('app.currentLimit'), suffix: ' A' } : null
+      return { label: t(toolKind === 'powers' ? 'app.currentLimit' : 'load.current'), suffix: ' A' }
+    case 'frequency': return { label: t('capability.frequency'), suffix: ' Hz' }
+    // No unit is guessed for amplitude: its reference (peak, peak-to-peak
+    // or RMS) is not part of the stored key.
+    case 'amplitude': return { label: t('capability.amplitude') }
     case 'resistance': return { label: t('load.resistance'), suffix: ' Ω' }
     case 'power': return { label: t('load.power'), suffix: ' W' }
     case 'vdrop': return { label: t('load.vdrop'), suffix: ' V' }
@@ -524,6 +585,20 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
       return null
   }
 }
+// A literal binding is the parameter's fixed value, so it is formatted
+// with the parameter's own label rules (channels as CH1, CH2, choices by
+// name) instead of as a raw scalar.
+function bindingText(ctx: Context, spec: ParamSpec | null, binding: unknown): string {
+  if (isOperand(binding) && binding.source === 'literal' && binding.value === null)
+    return ctx.t('example.noValue')
+  if (isOperand(binding) && binding.source === 'literal' && spec?.format) {
+    const formatted = spec.format(binding.value)
+    if (formatted !== null)
+      return ctx.t('inputValueEditor.fixedValue') + ' ' + formatted + (spec.suffix ?? '')
+  }
+  const suffix = spec?.suffix && isOperand(binding) && binding.source === 'literal' ? spec.suffix : ''
+  return sourceText(ctx, binding) + suffix
+}
 function parameterLines(ctx: Context, toolKind: string | undefined, action: string,
   args: Record<string, unknown>, bindings: Record<string, unknown>,
   effective = true): ReadableLine[] {
@@ -536,10 +611,8 @@ function parameterLines(ctx: Context, toolKind: string | undefined, action: stri
   return keys.flatMap(key => {
     const spec = paramSpec(ctx, toolKind, action, key)
     if (effective && key in bindings) {
-      const binding = bindings[key]
       const label = spec?.label || (key === 'channel' ? ctx.t('app.channel') : key)
-      const suffix = spec?.suffix && isOperand(binding) && binding.source === 'literal' ? spec.suffix : ''
-      return [line(label + ': ' + sourceText(ctx, binding) + suffix)]
+      return [line(label + ': ' + bindingText(ctx, spec, bindings[key]))]
     }
     const value = args[key]
     if (isEmptyValue(value)) return []
@@ -554,8 +627,7 @@ function bindingLines(ctx: Context, toolKind: string | undefined, action: string
   return Object.entries(bindings).flatMap(([key, binding]) => {
     const spec = paramSpec(ctx, toolKind, action, key)
     const label = spec?.label || (key === 'channel' ? ctx.t('app.channel') : key)
-    const suffix = spec?.suffix && isOperand(binding) && binding.source === 'literal' ? spec.suffix : ''
-    return [line(label + ': ' + sourceText(ctx, binding) + suffix)]
+    return [line(label + ': ' + bindingText(ctx, spec, binding))]
   })
 }
 function processArgumentLines(ctx: Context, step: WorkflowStep): ReadableLine[] {
@@ -646,7 +718,8 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
             operation.arguments ?? {}, operation.bindings ?? {}, effective))
         lines.push(line(t('interactionEditor.waitForCompletion') + ': ' + onOff(ctx, operation.wait_for_completion)))
       } else if (operation.kind === 'get-buffer-data') {
-        lines.push(line(t('interactionEditor.readMode') + ': ' + operation.read_mode.toUpperCase()))
+        lines.push(line(t('interactionEditor.readMode') + ': ' +
+          t(operation.read_mode === 'peek' ? 'example.readModePeek' : 'example.readModePop')))
         lines.push(operation.selection.kind === 'all'
           ? line(t('interactionEditor.getMode') + ': ' + t('scopesActionEditor.all'))
           : line(t('interactionEditor.count') + ': ' + sourceText(ctx, operation.selection.count)))
@@ -769,7 +842,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
     nested.length ? [line(label), ...nested] : []
   const handlers: Record<string, () => ReadableLine[]> = {
     type: () => [line(t('chartSettings.chartType') + ': ' + enumText(ctx, typeLabels, chart.type))],
-    scatter_x_output: () => chart.scatter_x_output
+    scatter_x_output: () => chart.type === 'scatter' && chart.scatter_x_output
       ? [line(t('chartSettings.xSource') + ': ' + chart.scatter_x_output +
         ' (' + outputSourceText(ctx, chart, chart.scatter_x_output) + ')')] : [],
     scatter: () => {
@@ -787,7 +860,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
           .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
       ])
     },
-    line: () => group(t('chartSettings.tab.Series'),
+    line: () => chart.type !== 'line' ? [] : group(t('chartSettings.tab.Series'),
       entriesOf(isRecord(chart.line) ? chart.line.series : undefined).flatMap(([output, series]) =>
         isRecord(series) && series.markers === true
           ? [line(output + ': ' + t('chartSettings.linesMarkers'), 1)]
@@ -812,9 +885,10 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
       })),
     series_colors: () => group(t('chartSettings.seriesColors'),
       entriesOf(chart.series_colors).flatMap(([output, color]) => genericLines(ctx, output, color, 1))),
-    show_legend: () => chart.show_legend === false
+    show_legend: () => chart.type !== 'histogram' && chart.type !== 'boxplot' && chart.show_legend === false
       ? [line(t('chartSettings.showLegend') + ': ' + onOff(ctx, false))] : [],
-    legend_position: () => chart.show_legend !== false && chart.legend_position !== 'top'
+    legend_position: () => chart.type !== 'histogram' && chart.type !== 'boxplot' &&
+      chart.show_legend !== false && chart.legend_position !== 'top'
       ? [line(t('chartSettings.legendPosition') + ': ' + enumText(ctx, {
         top: 'chartSettings.top', bottom: 'chartSettings.bottom',
         left: 'chartSettings.left', right: 'chartSettings.right',
@@ -822,9 +896,11 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
     image_background: () => chart.image_background !== 'light'
       ? [line(t('chartSettings.background') + ': ' + enumText(ctx,
         { light: 'chartSettings.light', dark: 'chartSettings.dark' }, chart.image_background))] : [],
-    show_all_raw_data: () => chart.show_all_raw_data === true
+    // Raw-data display only affects line rendering.
+    show_all_raw_data: () => chart.type === 'line' && chart.show_all_raw_data === true
       ? [line(t('chartSettings.showAllRawData') + ': ' + onOff(ctx, true))] : [],
     zoom: () => {
+      if (!['line', 'area', 'column', 'combo'].includes(chart.type)) return []
       if (!isRecord(chart.zoom)) return genericLines(ctx, t('chartSettings.zoom'), chart.zoom)
       const known = new Set(['enabled', 'show_slider'])
       const nested = [
@@ -925,9 +1001,12 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
     const args = argumentLines(ctx, step, false)
     const bothSelected = content.props.fields.includes('arguments') &&
       content.props.fields.includes('bindings')
-    const shown = new Set(args.map(item => item.text))
-    const bindings = stepBindingLines(ctx, step)
-      ?.filter(item => !bothSelected || !shown.has(item.text))
+    // For these steps the Bindings field is wholly derived from the same
+    // operands Arguments already shows, so selecting both omits the
+    // derived section instead of repeating it in another wording.
+    const derivedBindings = ['if', 'while', 'assert', 'show-message', 'output', 'set-variable',
+      'string-process', 'byte-process', 'array-process'].includes(step.type)
+    const bindings = bothSelected && derivedBindings ? null : stepBindingLines(ctx, step)
     return selected(entry.position + ' · ' + stepName(ctx, entry), {
       name: [line(stepName(ctx, entry, true))],
       position: [line(entry.position)],
@@ -959,6 +1038,25 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
   })
 }
 
+// Exact decimal equality with 1, without floating point. The decimal
+// contract allows an optional sign, digits, underscore separators
+// between digits and one point; exponent notation is not part of it,
+// so it is never guessed to be the default.
+export function decimalIsOne(value: string): boolean {
+  const text = String(value)
+  const digits = text.startsWith('+') ? text.slice(1) : text
+  if (!/^[0-9]/.test(digits)) return false
+  for (let index = 0; index < digits.length; index++) {
+    if (digits[index] === '_' &&
+      !(/[0-9]/.test(digits[index - 1] ?? '') && /[0-9]/.test(digits[index + 1] ?? '')))
+      return false
+  }
+  const cleaned = digits.replaceAll('_', '')
+  const [integer, fraction = ''] = cleaned.split('.')
+  return cleaned.split('.').length <= 2 &&
+    integer.replace(/^0+/, '') === '1' && /^0*$/.test(fraction)
+}
+
 // One correct position, the action name and a short parameter summary.
 // The position comes from the current workflow, so a selected root that
 // is step 3 stays step 3 instead of being renumbered from 1.
@@ -969,23 +1067,33 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
   // The summary carries the output/variable name, so the title stays the
   // plain action name instead of repeating it.
   const title = entry.position + ' · ' + ctx.labelStep(step).trim()
-  const capped = (parts: string[], limit: number) =>
-    parts.length > limit ? [...parts.slice(0, limit), '…'] : parts
+  // The overview lists every non-default parameter; truncating the tail
+  // would hide settings (such as wait-for-completion or a timeout) that
+  // change what the step does.
   let parts: string[]
   switch (step.type) {
     case 'wait':
       parts = [step.duration_ms + ' ms']
       break
     case 'output':
-      parts = [step.name + ': ' + sourceText(ctx, step.value)]
+      parts = [step.name + ': ' + sourceText(ctx, step.value),
+        ...(step.page ? [ctx.t('app.pageName') + ': ' + step.page] : []),
+        ...(step.time_format?.kind === 'elapsed-time'
+          ? [ctx.t('inputValueEditor.timeFormat') + ': ' + ctx.t('timeFormat.' + step.time_format.format)]
+          : step.time_format?.kind === 'timestamp'
+            ? [ctx.t('inputValueEditor.includeDate') + ': ' + onOff(ctx, step.time_format.include_date),
+              ctx.t('inputValueEditor.includeUTCOffset') + ': ' + onOff(ctx, step.time_format.include_utc_offset)]
+            : [])]
       break
     case 'set-variable':
       parts = [step.variable + ': ' + sourceText(ctx, step.value)]
       break
     case 'for':
       // A non-default increment changes what the loop does; the default
-      // step of 1 stays implicit. Decimals keep their exact text.
-      parts = Number(step.range.step) !== 1 ? [ctx.t('app.step') + ' ' + step.range.step] : []
+      // step of 1 stays implicit. Decimals keep their exact text, and
+      // equality with 1 is exact: 1.0000000000000001 is a different
+      // increment even though Number cannot tell it from 1.
+      parts = decimalIsOne(step.range.step) ? [] : [ctx.t('app.step') + ' ' + step.range.step]
       break
     case 'while':
       parts = [conditionText(ctx, step.left, step.operator, step.right),
@@ -993,19 +1101,22 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
           (step.max_iterations === null ? ctx.t('app.unlimited') : step.max_iterations)]
       break
     case 'if':
-    case 'assert':
       parts = [conditionText(ctx, step.left, step.operator, step.right)]
       break
+    case 'assert':
+      parts = [conditionText(ctx, step.left, step.operator, step.right),
+        ...(step.message ? [ctx.t('app.failureMessage') + ': ' + step.message] : [])]
+      break
     case 'show-message': {
-      const first = step.fields[0]
       const target = ctx.t('messages.' + step.target)
       parts = [target === 'messages.' + step.target ? step.target : target,
-        ...(first ? [first.kind === 'text' ? first.text
-          : sourceText(ctx, { source: 'step-output', step_id: first.step_id, pointer: first.pointer })] : [])]
+        ...step.fields.map(field => field.kind === 'text'
+          ? field.text || ctx.t('example.emptyString')
+          : sourceText(ctx, { source: 'step-output', step_id: field.step_id, pointer: field.pointer }))]
       break
     }
     case 'tool-action': {
-      parts = capped(argumentLines(ctx, step).map(item => item.text), 4)
+      parts = argumentLines(ctx, step).map(item => item.text)
       // Name the target whenever it distinguishes this step (custom name
       // or several tools of the same type), matching the HTML export;
       // identical parameters on two supplies must not look identical.
@@ -1015,8 +1126,19 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
         parts = [toolName(ctx, tool), ...parts]
       break
     }
+    case 'background':
+    case 'bg-interaction': {
+      parts = argumentLines(ctx, step).map(item => item.text)
+      // Name the background only when it distinguishes this step (several
+      // backgrounds, or a target that no longer resolves), matching the
+      // tool-action rule; a single background needs no prefix.
+      const backgrounds = view?.template.backgrounds ?? []
+      if (backgrounds.length > 1 || !backgrounds.some(item => item.id === step.background_id))
+        parts = [backgroundName(ctx, step.background_id), ...parts]
+      break
+    }
     default:
-      parts = capped(argumentLines(ctx, step).map(item => item.text), 3)
+      parts = argumentLines(ctx, step).map(item => item.text)
   }
   const summary = parts.filter(Boolean).join(' · ')
   return { title, summary, text: summary ? title + ' — ' + summary : title }

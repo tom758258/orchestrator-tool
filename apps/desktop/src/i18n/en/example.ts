@@ -303,4 +303,9 @@ export default {
   'example.emptyString': '(empty string)',
   'example.byteCount': '{count} bytes',
   'example.outputField': 'Output field',
+  'example.noValue': '(no value)',
+  'example.untitledChart': 'Untitled chart',
+  'example.readModePeek': 'Peek (keep data)',
+  'example.readModePop': 'Pop (remove data)',
+  'example.data': 'Data',
 }

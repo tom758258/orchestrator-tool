@@ -2279,7 +2279,7 @@ test('reader Reference text is readable for tools, steps, charts and unknown nes
   // Unknown nested settings keep zero, off and empty-string values item
   // by item, without dumping the structure or its empty containers.
   expect(textOf(unknown)).toContain('custom')
-  expect(textOf(unknown)).toContain('flag: False')
+  expect(textOf(unknown)).toContain('flag: Off')
   expect(textOf(unknown)).toContain('count: 0')
   expect(textOf(unknown)).toContain('(empty string)')
   expect(textOf(unknown)).not.toContain('null')
@@ -2355,6 +2355,8 @@ test('reader Reference separates arguments from bindings, identifies same-type t
           { type: 'for', id: 'loop-two', variable: 'i', range: { start: '0', stop: '6', step: '2' }, steps: [] },
           { type: 'for', id: 'loop-decimal', variable: 'x', range: { start: '0', stop: '1', step: '0.25' }, steps: [] },
           { type: 'for', id: 'loop-negative', variable: 'x', range: { start: '3', stop: '0', step: '-0.5' }, steps: [] },
+          { type: 'for', id: 'loop-exact', variable: 'i', range: { start: '0', stop: '2', step: '1.0000000000000001' }, steps: [] },
+          { type: 'for', id: 'loop-plus', variable: 'i', range: { start: '0', stop: '2', step: '+1.00' }, steps: [] },
         ],
       },
     },
@@ -2396,10 +2398,14 @@ test('reader Reference separates arguments from bindings, identifies same-type t
   expect(textOf(overview)).toContain('Supply A · Powers')
   expect(textOf(overview)).toContain('Supply B · Powers')
   // Loop increments: default 1 implicit, others exact including decimals.
-  expect(textOf(overview)).not.toContain('Step 1')
+  expect(textOf(overview)).not.toMatch(/Step 1(?![\d.])/)
   expect(textOf(overview)).toContain('Step 2')
   expect(textOf(overview)).toContain('Step 0.25')
   expect(textOf(overview)).toContain('Step -0.5')
+  // Exact decimal equality: 1.0000000000000001 is not the default 1,
+  // while +1.00 is.
+  expect(textOf(overview)).toContain('Step 1.0000000000000001')
+  expect(textOf(overview)).not.toContain('Step +1.00')
   // A custom empty X-axis title is a real setting, shown as empty.
   expect(textOf(chart)).toContain('(empty string)')
   mounted.unmount()
@@ -2408,5 +2414,255 @@ test('reader Reference separates arguments from bindings, identifies same-type t
   expect(zhText).toContain('步進 2')
   expect(zhText).toContain('步進 0.25')
   expect(zhText).toContain('步進 -0.5')
-  expect(zhText).not.toContain('步進 1')
+  expect(zhText).toContain('步進 1.0000000000000001')
+  expect(zhText).not.toContain('步進 +1.00')
+  expect(zhText).not.toMatch(/步進 1(?![\d.])/)
+})
+
+test('reader Workflow Overview lists every parameter, all message fields and identifies backgrounds', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const overview = make('workflow-overview')
+  draft.document.components = [overview]
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [{ id: 'serial-1', tool: 'serial', setup: {
+        transport: 'serial', baud: 115200, data_bits: 8, parity: 'none',
+        stop_bits: 1, flow_control: 'none', timeout_ms: 1000,
+      } }],
+      backgrounds: [
+        { id: 'bg-a', tool_instance_id: 'serial-1', live_monitor: false, limit_count: null },
+        { id: 'bg-b', tool_instance_id: 'serial-1', live_monitor: false, limit_count: null },
+      ],
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'send', target: 'serial-1', action: 'send', arguments: {
+            tx_format: 'text', tx_value: 'AT', delimiter_format: 'text', delimiter_value: 'END',
+            receive_mode: 'delimiter', max_bytes: 64, fail_on_read_timeout: true, enable_rx_text: true,
+          } },
+          { type: 'bg-interaction', id: 'bg-send', background_id: 'bg-a', timeout_ms: 1234,
+            operation: { kind: 'command', command: 'serial-send', wait_for_completion: false,
+              arguments: { tx_format: 'text', tx_value: 'BG', delimiter_format: 'hex', delimiter_value: '0D0A' } } },
+          { type: 'background', id: 'worker', background_id: 'bg-b', action: 'worker-on', capture: true },
+          { type: 'show-message', id: 'message', target: 'message-1', fields: [
+            { kind: 'text', text: '', newline: false },
+            { kind: 'text', text: 'Second field', newline: true },
+            { kind: 'output', step_id: 'send', pointer: '/tx_bytes', newline: false },
+          ] },
+          { type: 'assert', id: 'check', left: { source: 'literal', value: 1 }, operator: 'equal',
+            right: { source: 'literal', value: 2 }, message: 'Values must match' },
+          { type: 'output', id: 'voltage', name: 'Voltage', page: 'Results',
+            value: { source: 'literal', value: null },
+            time_format: { kind: 'timestamp', include_date: true, include_utc_offset: false } },
+          { type: 'output', id: 'elapsed', name: 'Elapsed', page: 'Results',
+            value: { source: 'elapsed-time' }, time_format: { kind: 'elapsed-time', format: 'seconds' } },
+        ],
+      },
+    },
+    identities: [],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const text = mounted.container.textContent ?? ''
+  // No parameter tail is truncated, including wait-for-completion and
+  // the step timeout at the end of a background command.
+  expect(text).not.toContain('…')
+  expect(text).toContain('Enable RX Text (UTF-8): On')
+  expect(text).toContain('Wait for Completion: Off')
+  expect(text).toContain('Step timeout (ms): 1234')
+  // Several backgrounds: each background step names its background.
+  expect(text).toContain('Background bg-a · Serial')
+  expect(text).toContain('Background bg-b · Serial')
+  expect(text).toContain('Simultaneous Capture: On')
+  // Every message field is listed, keeping the leading empty string.
+  expect(text).toContain('Message 1 · (empty string) · Second field · TX Length (Bytes) from step 1')
+  expect(text).toContain('Failure message: Values must match')
+  expect(text).toContain('Voltage: (no value)')
+  expect(text).toContain('Page name: Results')
+  expect(text).toContain('Include Date: On')
+  expect(text).toContain('Include UTC Offset: Off')
+  expect(text).toContain('Time Format: Seconds')
+  // A single resolved background needs no prefix; an unresolved one is
+  // still named as unavailable instead of looking like the other.
+  mounted.rerender(<Viewer view={{ ...view, references: { ...references, template: {
+    ...references.template, backgrounds: [references.template.backgrounds![0]],
+  } } }} />)
+  const single = mounted.container.textContent ?? ''
+  expect(single).not.toContain('Background bg-a')
+  expect(single).toContain('Reference unavailable: bg-b')
+})
+
+test('reader Reference filters setup and chart settings by effective mode and labels generic parameters', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const meterPlain = block('tool-reference', { identity: 'tool-meter-plain', fields: ['setup'], note: '' })
+  const meterCustom = block('tool-reference', { identity: 'tool-meter-custom', fields: ['setup'], note: '' })
+  const scopeNormal = block('tool-reference', { identity: 'tool-scope-normal', fields: ['setup'], note: '' })
+  const scopeAverage = block('tool-reference', { identity: 'tool-scope-average', fields: ['setup'], note: '' })
+  const wavegenSetup = block('tool-reference', { identity: 'tool-wavegen', fields: ['setup'], note: '' })
+  const capture = block('step-reference', { identity: 'step-capture', fields: ['arguments', 'bindings'], note: '' })
+  const wavegenAction = block('step-reference', { identity: 'step-wavegen', fields: ['arguments'], note: '' })
+  const assertBoth = block('step-reference', { identity: 'step-assert', fields: ['arguments', 'bindings'], note: '' })
+  const messageBoth = block('step-reference', { identity: 'step-message', fields: ['arguments', 'bindings'], note: '' })
+  const bufferRead = block('step-reference', { identity: 'step-buffer', fields: ['arguments'], note: '' })
+  const arrayData = block('step-reference', { identity: 'step-array', fields: ['arguments'], note: '' })
+  const combo = block('chart-reference', { chart_id: 'combo-chart', fields: ['title', 'settings'], note: '' })
+  const histogram = block('chart-reference', { chart_id: 'histogram-chart', fields: ['title', 'settings'], note: '' })
+  const untitled = block('chart-reference', { chart_id: 'untitled-chart', fields: ['title', 'settings'], note: '' })
+  draft.document.components = [meterPlain, meterCustom, scopeNormal, scopeAverage, wavegenSetup,
+    capture, wavegenAction, assertBoth, messageBoth, bufferRead, arrayData, combo, histogram, untitled]
+  const comboPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'combo-chart', title: 'Combo',
+    type: 'combo' as const, scatterXOutput: 'Voltage',
+    scatter: { display: 'lines' as const, markerSize: 6, lineWidth: 3 },
+    line: { series: { Voltage: { markers: true } } },
+    showLegend: false, showAllRawData: true, zoom: { enabled: true, showSlider: false },
+  }
+  const histogramPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'histogram-chart', title: 'Histogram',
+    type: 'histogram' as const, scatterXOutput: 'Voltage',
+    scatter: { display: 'lines' as const, markerSize: 6, lineWidth: 3 },
+    line: { series: { Voltage: { markers: true } } },
+    showLegend: false, showAllRawData: true, zoom: { enabled: true, showSlider: true },
+    histogram: { mode: 'count' as const, value: 10, showNormalCurve: true, mean: null, stdDev: null },
+  }
+  const untitledPanel = {
+    ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'untitled-chart', title: '',
+    source: { kind: 'background' as const, background_id: 'gone-bg', field: 'value', x_axis: 'elapsed' as const },
+    outputs: [],
+  }
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'meter-plain', tool: 'meters', setup: {
+          measurement: 'current-dc', range_mode: 'auto', manual_range: null, nplc: 1, auto_zero: 'on',
+          dcv_input_impedance: 'auto', current_terminal: 10, trigger_mode: 'software',
+          hw_trigger_slope: 'pos', hw_trigger_delay_s: 0.5, sample_count: 5,
+          buffer_drain_size: 2, allow_buffer_overflow_risk: true,
+        } },
+        { id: 'meter-custom', tool: 'meters', setup: {
+          measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1, auto_zero: 'on',
+          dcv_input_impedance: 'ten-megohm', current_terminal: 3, trigger_mode: 'external-custom',
+          hw_trigger_slope: 'neg', hw_trigger_delay_s: 0.25,
+          buffer_drain_size: 4, allow_buffer_overflow_risk: true,
+        } },
+        { id: 'scope-normal', tool: 'scopes', setup: { acquisition: { acquisition_type: 'normal', average_count: 16 } } },
+        { id: 'scope-average', tool: 'scopes', setup: { acquisition: { acquisition_type: 'average', average_count: 16 } } },
+        { id: 'wavegen-1', tool: 'wavegen', setup: { custom_flag: true, nested: { enabled: false } } as never },
+      ],
+      backgrounds: [{ id: 'bg-a', tool_instance_id: 'scope-normal', live_monitor: false, limit_count: null }],
+      output_views: { charts: [comboPanel, histogramPanel, untitledPanel].map(chartPanelToSavedChart) },
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'capture', target: 'scope-normal', action: 'capture',
+            arguments: { channel: [1, 2], points: 1000 },
+            bindings: { channel: { source: 'literal', value: [1, 2] } } },
+          { type: 'tool-action', id: 'wavegen-set', target: 'wavegen-1', action: 'set-output',
+            arguments: { channel: 1, voltage: 3.3, frequency: 1000, amplitude: 2 } },
+          { type: 'assert', id: 'check', left: { source: 'variable', variable: 'measured' },
+            operator: 'greater-than', right: { source: 'literal', value: 1 }, message: 'Too low' },
+          { type: 'show-message', id: 'message', target: 'message-1', fields: [
+            { kind: 'text', text: 'Reading', newline: true },
+            { kind: 'output', step_id: 'capture', pointer: '/points', newline: false },
+          ] },
+          { type: 'bg-interaction', id: 'read', background_id: 'bg-a', timeout_ms: null,
+            operation: { kind: 'get-buffer-data', read_mode: 'peek', selection: { kind: 'all' } } },
+          { type: 'array-process', id: 'array-length', operation: 'length',
+            arguments: { input: { source: 'variable', variable: 'samples' } } },
+          { type: 'array-process', id: 'array-item', operation: 'get-item',
+            arguments: { input: { source: 'step-output', step_id: 'array-length', pointer: '/data' },
+              index: { source: 'literal', value: 0 } } },
+          { type: 'output', id: 'voltage', name: 'Voltage', page: 'Main', value: { source: 'literal', value: 1 } },
+        ],
+      },
+    },
+    identities: [
+      { id: 'tool-meter-plain', kind: 'tool', target: 'meter-plain' },
+      { id: 'tool-meter-custom', kind: 'tool', target: 'meter-custom' },
+      { id: 'tool-scope-normal', kind: 'tool', target: 'scope-normal' },
+      { id: 'tool-scope-average', kind: 'tool', target: 'scope-average' },
+      { id: 'tool-wavegen', kind: 'tool', target: 'wavegen-1' },
+      { id: 'step-capture', kind: 'step', target: 'capture' },
+      { id: 'step-wavegen', kind: 'step', target: 'wavegen-set' },
+      { id: 'step-assert', kind: 'step', target: 'check' },
+      { id: 'step-message', kind: 'step', target: 'message' },
+      { id: 'step-buffer', kind: 'step', target: 'read' },
+      { id: 'step-array', kind: 'step', target: 'array-item' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Mode-specific setup fields appear only where they take effect.
+  expect(textOf(meterPlain)).toContain('Current Terminal')
+  for (const hidden of ['Hardware Trigger Slope', 'Sample Count', 'Buffer Drain Size',
+    'Allow Buffer Overflow Risk', 'Input Impedance'])
+    expect(textOf(meterPlain)).not.toContain(hidden)
+  expect(textOf(meterCustom)).toContain('Hardware Trigger Slope: Negative')
+  // The omitted custom-trigger sample count is restored as 1.
+  expect(textOf(meterCustom)).toContain('Sample Count: 1')
+  expect(textOf(meterCustom)).toContain('Buffer Drain Size')
+  expect(textOf(meterCustom)).toContain('Input Impedance: 10 MΩ')
+  expect(textOf(meterCustom)).not.toContain('Current Terminal')
+  expect(textOf(scopeNormal)).not.toContain('Average Count')
+  expect(textOf(scopeAverage)).toContain('Average Count: 16')
+  // Unknown setup booleans are switches, not True/False values.
+  expect(textOf(wavegenSetup)).toContain('custom_flag: On')
+  expect(textOf(wavegenSetup)).toContain('enabled: Off')
+  expect(textOf(wavegenSetup)).not.toMatch(/True|False/)
+  // Capture channels, including a literal channel binding.
+  expect(textOf(capture)).toContain('CH1, CH2')
+  expect(textOf(capture)).toContain('Channel: Fixed value CH1, CH2')
+  expect(textOf(capture)).toContain('Points: 1000')
+  // Generic Wavegen parameters keep labels and units without a handler.
+  expect(textOf(wavegenAction)).toContain('CH1')
+  expect(textOf(wavegenAction)).toContain('Voltage: 3.3 V')
+  expect(textOf(wavegenAction)).toContain('Frequency: 1000 Hz')
+  expect(textOf(wavegenAction)).toContain('Amplitude: 2')
+  expect(textOf(wavegenAction)).not.toContain('frequency:')
+  // Derived Bindings are omitted as a section when Arguments is selected.
+  for (const item of [assertBoth, messageBoth]) {
+    expect(textOf(item)).toContain('Arguments')
+    expect(textOf(item)).not.toContain('Bindings')
+  }
+  expect(textOf(assertBoth).match(/measured/g)).toHaveLength(1)
+  expect(textOf(messageBoth).match(/Points from step 1/g)).toHaveLength(1)
+  expect(textOf(bufferRead)).toContain('Read Mode: Peek (keep data)')
+  expect(textOf(arrayData)).toContain('Input Array: Data from step 6')
+  // Effective settings follow the editor/renderer applicability:
+  // scatter and line groups are scatter/line-only, raw data is
+  // line-only, zoom supports combo, legend supports combo.
+  for (const hidden of ['X source', 'Display:', 'Lines + markers', 'Show All Raw Data'])
+    expect(textOf(combo)).not.toContain(hidden)
+  expect(textOf(combo)).toContain('Show legend: Off')
+  expect(textOf(combo)).toContain('Enable zoom: On')
+  expect(textOf(histogram)).toContain('Bins: Count 10')
+  expect(textOf(histogram)).toContain('Show normal curve: On')
+  for (const hidden of ['X source', 'Display:', 'Lines + markers', 'Show legend',
+    'Show All Raw Data', 'Enable zoom'])
+    expect(textOf(histogram)).not.toContain(hidden)
+  // An untitled chart with a missing background source is not titled by
+  // the unavailable reference.
+  expect(textOf(untitled)).toContain('Untitled chart')
+  expect(textOf(untitled)).not.toContain('Reference unavailable')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText).toContain('電壓: 3.3 V')
+  expect(zhText).toContain('頻率: 1000 Hz')
+  expect(zhText).toContain('振幅: 2')
+  expect(zhText).toContain('樣本數: 1')
+  expect(zhText).toContain('Peek（保留資料）')
+  expect(zhText).toContain('未命名圖表')
+  expect(zhText).toContain('取第 6 步的資料')
 })
