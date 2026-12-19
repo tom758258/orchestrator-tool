@@ -55,6 +55,12 @@ export function useExamples(
   const [width, resize] = useState(440)
   const [follow, setFollow] = useState<FollowRequest | null>(null)
   const followSequence = useRef(0)
+  const libraryButton = useRef<HTMLButtonElement>(null)
+  const sideTab = useRef<HTMLButtonElement>(null)
+  const dockElement = useRef<HTMLElement>(null)
+  const collapseButton = useRef<HTMLButtonElement>(null)
+  const focusSideTab = useRef(false)
+  const focusReader = useRef(false)
   const [savedTemplate, markTemplate] = useState('')
   const [baseline, markExample] = useState('')
   const lock = useRef(false)
@@ -482,8 +488,40 @@ export function useExamples(
       defaultPath: snapshot.current.draft!.manifest.id + '.html',
     }) })
   }
-  async function toggle() {
-    await transitionViewer(modeRef.current === 'hidden' ? 'dock' : 'hidden')
+  function closeLibrary() {
+    // Unmount the modal before returning focus to its header entry point;
+    // focusing through a still-open modal dialog is not reliable.
+    flushSync(() => setLibrary(false))
+    libraryButton.current?.focus()
+  }
+  function focusDock() {
+    const search = dockElement.current?.querySelector<HTMLInputElement>('input[type="search"]')
+    if (search?.value) search.focus({ preventScroll: true })
+    else collapseButton.current?.focus()
+  }
+  function continueReading() {
+    if (modeRef.current === 'float') {
+      setLibrary(false)
+      return
+    }
+    if (modeRef.current === 'dock') {
+      // Already docked: closing the library is the whole action, and it
+      // must never toggle the reader away.
+      flushSync(() => setLibrary(false))
+      focusDock()
+      return
+    }
+    setLibrary(false)
+    focusReader.current = true
+    void transitionViewer('dock').catch(e => { focusReader.current = false; fail(e) })
+  }
+  function expandReader() {
+    focusReader.current = true
+    void transitionViewer('dock').catch(e => { focusReader.current = false; fail(e) })
+  }
+  function collapseReader() {
+    focusSideTab.current = true
+    void transitionViewer('hidden').catch(e => { focusSideTab.current = false; fail(e) })
   }
   const events = useRef({
     submit: (s: Submission) => {},
@@ -592,9 +630,21 @@ export function useExamples(
     }
   }, [attempt])
   const active = !!state.draft
-  const dock =
-    mode === 'dock' && applied ? (
-      <aside className="ex-dock" style={{ width }}>
+  useEffect(() => {
+    if (mode === 'hidden' && active && focusSideTab.current) {
+      focusSideTab.current = false
+      sideTab.current?.focus()
+    }
+    if (mode === 'dock' && focusReader.current) {
+      focusReader.current = false
+      // The Viewer itself focuses its search box when restoring a search;
+      // only move focus when it did not already land inside the reader.
+      if (!dockElement.current?.contains(document.activeElement)) focusDock()
+    }
+  }, [mode, active])
+  const docked = mode === 'dock' && !!applied
+  const dock = docked ? (
+    <aside ref={dockElement} className="ex-dock" style={{ width }}>
         <Viewer
           key={state.version.session}
           readingId={state.reading_id}
@@ -609,7 +659,7 @@ export function useExamples(
               >
                 {t('undock')}
               </button>
-              <button onClick={() => transitionViewer('hidden').catch(fail)}>{t('collapse')}</button>
+              <button ref={collapseButton} onClick={collapseReader}>{t('collapse')}</button>
               <input
                 type="range"
                 min={300}
@@ -621,48 +671,25 @@ export function useExamples(
             </>
           }
         />
-      </aside>
+    </aside>
+  ) : mode === 'hidden' && active ? (
+      <button ref={sideTab} type="button" className="ex-side-tab" onClick={expandReader}>
+        {t('show')}
+      </button>
     ) : null
-  function buttons(disabled: boolean) {
-    return (
-      <div className="template-actions" role="group" aria-label={t('example')}>
-        <span className="toolbar-group-label">
-          {t('example')} {state.draft?.manifest.title} {dirty ? '*' : ''}
-        </span>
-        <div className="template-action-buttons">
-          <button
-            className="action-button"
-            disabled={!ready || busy || !workflow || (!active && disabled)}
-            onClick={() => create().catch(fail)}
-          >
-            {t(active ? 'edit' : 'create')}
-          </button>
-          <button className="action-button" disabled={!ready || busy || disabled || !workflow} onClick={() => setLibrary(true)}>
-            {t('load')}
-          </button>
-          <button
-            className="action-button"
-            disabled={!ready || busy || disabled || !active}
-            onClick={() => transaction((d) => commit(d, true))}
-          >
-            {t('save')}
-          </button>
-          <button
-            className="action-button"
-            disabled={!active}
-            aria-pressed={mode !== 'hidden'}
-            onClick={() => toggle().catch(fail)}
-          >
-            {t('show')}
-          </button>
-          {active && <button className="action-button" disabled={!ready || busy || disabled}
-            onClick={() => exportHtml().catch(fail)}>{t('exportHtml')}</button>}
-        </div>
-      </div>
-    )
-  }
+  const header = (
+    <div className="header-control">
+      <span>{t('examples') + (dirty ? ' *' : '')}</span>
+      <button ref={libraryButton} className="action-button" type="button"
+        disabled={!ready || busy || !workflow}
+        aria-label={dirty ? `${t('library')}, ${t('unsavedExample')}` : undefined}
+        onClick={() => setLibrary(true)}>
+        {t('library')}
+      </button>
+    </div>
+  )
   return {
-    buttons,
+    header,
     dock,
     busy,
     isBusy: () => lock.current,
@@ -676,10 +703,25 @@ export function useExamples(
     replaceTemplate,
     markTemplate,
     templateDirty,
-    status: (
+    // `disabled` is the main window's workflow-busy state. Each library
+    // action keeps the availability it had in the old toolbar group, so
+    // editing or reading the in-use Example stays possible while saving,
+    // exporting and replacing it are blocked.
+    status: (disabled: boolean) => (
       <>
-        {library && <Library close={() => setLibrary(false)} openFile={() => void loadFile().catch(fail)}
-          useSource={(source, templateOnly) => void useLibrarySource(source, templateOnly).catch(fail)} />}
+        {library && <Library close={closeLibrary}
+          openFile={() => void loadFile().catch(fail)}
+          useSource={(source, templateOnly) => void useLibrarySource(source, templateOnly).catch(fail)}
+          current={active ? { title: state.draft!.manifest.title, dirty, viewer: mode } : null}
+          createEditDisabled={!ready || busy || !workflow || (!active && disabled)}
+          saveDisabled={!ready || busy || disabled || !active}
+          exportDisabled={!ready || busy || disabled}
+          continueDisabled={!active || mode === 'float'}
+          replacementDisabled={!ready || busy || disabled || !workflow}
+          onCreateEdit={() => { setLibrary(false); void create().catch(fail) }}
+          onSave={() => { setLibrary(false); void transaction((d) => commit(d, true)) }}
+          onExport={() => { setLibrary(false); void exportHtml().catch(fail) }}
+          onContinue={continueReading} />}
         {connectionError && <p role="alert">
           {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
         </p>}
@@ -704,6 +746,6 @@ export function useExamples(
         )}
       </>
     ),
-    style: dock ? { width: 'calc(100% - min(' + width + 'px, max(320px, 60vw)) - 40px)', marginLeft: 16 } : undefined,
+    style: docked ? { width: 'calc(100% - min(' + width + 'px, max(320px, 60vw)) - 40px)', marginLeft: 16 } : undefined,
   }
 }

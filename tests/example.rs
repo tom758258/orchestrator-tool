@@ -2031,6 +2031,86 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
             json!({"file":"assets/setup/alpha.bin"}),
         ),
     ]);
+    // Readable references: author field order, special characters, a
+    // duplicate tool name, unknown nested settings, an unavailable
+    // reference, and author JSON code that must stay verbatim.
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"][0]["display_name"] = json!("Serial <Lab> & \"A\"");
+    let duplicate = wire["tool_instances"][0].clone();
+    wire["tool_instances"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"serial-2","tool":"serial",
+            "display_name":duplicate["display_name"],"setup":duplicate["setup"]}));
+    wire["workflow"]["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "type":"output","id":"custom-output","name":"Custom","page":"Results",
+            "value":{"source":"literal","value":{"custom_group":{
+                "zero":0,"off":false,"empty":"","nothing":null,"blank":{},
+                "items":[0,false,"",null],"label":"<b>&"}}}
+        }));
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"set-variable","id":"set-x","variable":"x",
+            "value":{"source":"expression","left":{"source":"literal","value":1},
+                "operator":"add","right":{"source":"literal","value":2}}}),
+        json!({"type":"if","id":"check-x",
+            "left":{"source":"variable","variable":"x"},"operator":"greater-than",
+            "right":{"source":"literal","value":0},
+            "then_steps":[{"type":"wait","id":"then-wait","duration_ms":5}],
+            "else_steps":[{"type":"wait","id":"else-wait","duration_ms":6}]}),
+        json!({"type":"for","id":"loop-i","variable":"i",
+            "range":{"start":"1","stop":"3","step":"1"},
+            "steps":[{"type":"wait","id":"for-wait","duration_ms":7}]}),
+        json!({"type":"while","id":"loop-x",
+            "left":{"source":"variable","variable":"x"},"operator":"less-than",
+            "right":{"source":"literal","value":10},"max_iterations":null,
+            "steps":[{"type":"wait","id":"while-wait","duration_ms":8}]}),
+    ]);
+    write(&template_path, &wire);
+    let voltage = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["target"] == "voltage")
+        .unwrap()["id"]
+        .clone();
+    document["components"][8]["content"]["props"]["fields"] =
+        json!(["name", "position", "type", "arguments", "bindings"]);
+    document["components"][10]["content"]["props"]["fields"] = json!(["setup", "name", "tool"]);
+    document["components"][11]["content"]["props"]["fields"] =
+        json!(["settings", "source", "title"]);
+    document["identities"].as_array_mut().unwrap().extend([
+        json!({"id":"step-custom","kind":"step","target":"custom-output"}),
+        json!({"id":"tool-serial-2","kind":"tool","target":"serial-2"}),
+        json!({"id":"step-set-x","kind":"step","target":"set-x"}),
+        json!({"id":"step-check-x","kind":"step","target":"check-x"}),
+        json!({"id":"step-then-wait","kind":"step","target":"then-wait"}),
+        json!({"id":"step-else-wait","kind":"step","target":"else-wait"}),
+        json!({"id":"step-loop-i","kind":"step","target":"loop-i"}),
+        json!({"id":"step-for-wait","kind":"step","target":"for-wait"}),
+        json!({"id":"step-loop-x","kind":"step","target":"loop-x"}),
+        json!({"id":"step-while-wait","kind":"step","target":"while-wait"}),
+    ]);
+    document["components"].as_array_mut().unwrap().extend([
+        component(
+            "custom-reference",
+            "step-reference",
+            json!({"identity":"step-custom","fields":["bindings"],"note":""}),
+        ),
+        component(
+            "output-reference",
+            "step-reference",
+            json!({"identity":voltage,"fields":["name","arguments","bindings"],"note":""}),
+        ),
+        component(
+            "author-json",
+            "code-block",
+            json!({"language":"json","text":"{\"mode\": \"json\"}"}),
+        ),
+    ]);
     write(&path, &document);
 
     let example = Example::open(&source, Mode::Strict).unwrap();
@@ -2063,6 +2143,36 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "Chart reference",
         "Expected result",
         "3.3 V",
+        // References are readable text, not JSON dumps or raw step IDs.
+        "Step 1",
+        "Duration: </span>1 ms",
+        "1. Wait</strong> <span class=\"muted\">— 1 ms",
+        "2. Output Voltage</strong> <span class=\"muted\">— Fixed value 3.3 (page: Results)",
+        "Transport: </span>UART (COM port)",
+        "Baud rate: </span>115200 baud",
+        "Serial &lt;Lab&gt; &amp; &quot;A&quot; (Serial · serial)",
+        "Line chart",
+        "Show all raw data: </span>Off",
+        "Page: </span>Results",
+        "Output fields: </span>Voltage",
+        "custom_group",
+        "zero: </span>0",
+        "off: </span>Off",
+        "empty: </span>(empty)",
+        "items: </span>0, Off, (empty)",
+        "label: </span>&lt;b&gt;&amp;",
+        "{&quot;mode&quot;: &quot;json&quot;}",
+        // Branch and loop positions are shown once, never renumbered;
+        // duplicate step names are disambiguated by position.
+        "Wait (step 1)",
+        "x = Fixed value 1 + Fixed value 2",
+        "the value of variable &quot;x&quot; &gt; Fixed value 0",
+        "5.IF.1. Wait",
+        "5.ELSE.1. Wait",
+        "For i = 1..3",
+        "6.1. Wait",
+        "7.1. Wait",
+        "(no iteration limit)",
         "viewBox=\"0 0 400 300\"",
         "matrix(1 0.25 0.1 1 20 30)",
         "<ellipse",
@@ -2075,6 +2185,32 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert!(!output.contains("Guide <tag>"));
     assert!(!output.contains("data:application/"));
     assert!(!output.contains("orchestrator-example-workspaces"));
+    // No auto-generated JSON, raw identifiers, inactive chart groups, or
+    // meaningless values; author-selected field order is preserved.
+    for absent in [
+        "\"baud\"",
+        "\"transport\"",
+        "\"show_all_raw_data\"",
+        "<code>wait</code>",
+        "Serial <Lab>",
+        "Scatter settings",
+        "nothing:",
+        "blank:",
+    ] {
+        assert!(!output.contains(absent), "unexpected {absent:?}");
+    }
+    let tool_section = output.split("Tool reference").nth(1).unwrap();
+    assert!(
+        tool_section.find("Baud rate").unwrap() < tool_section.find("Serial &lt;Lab&gt;").unwrap(),
+        "setup was selected before name"
+    );
+    let chart_section = output.split("Chart reference").nth(1).unwrap();
+    assert!(
+        chart_section.find("Line chart").unwrap() < chart_section.find("Output fields").unwrap()
+            && chart_section.find("Output fields").unwrap()
+                < chart_section.find("Expected Voltage").unwrap(),
+        "settings, source, then title"
+    );
     assert!(example.export_html(&core, false).is_err());
     assert_eq!(fs::read_to_string(&core).unwrap(), output);
     let run = |source: &Path, args: &[&str]| {
@@ -2091,6 +2227,153 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert_eq!(run(&source, &[]).status.code(), Some(1));
     assert!(run(&source, &["--overwrite"]).status.success());
     assert_eq!(fs::read_to_string(&cli).unwrap(), output);
+}
+
+#[test]
+fn html_export_readable_references_match_builtin_examples() {
+    let dir = tempfile::tempdir().unwrap();
+    let export = |name: &str, language: &str| {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("examples")
+            .join(name);
+        let source = dir.path().join(format!("{name}-{language}"));
+        fs::create_dir_all(&source).unwrap();
+        for file in ["manifest.json", "document.json"] {
+            fs::copy(root.join(language).join(file), source.join(file)).unwrap();
+        }
+        fs::copy(root.join("template.json"), source.join("template.json")).unwrap();
+        let resources = root.join("resources");
+        if resources.is_dir() {
+            fs::create_dir_all(source.join("resources")).unwrap();
+            for entry in fs::read_dir(&resources).unwrap() {
+                let entry = entry.unwrap();
+                fs::copy(
+                    entry.path(),
+                    source.join("resources").join(entry.file_name()),
+                )
+                .unwrap();
+            }
+        }
+        let example = Example::open(&source, Mode::Strict).unwrap();
+        let path = dir.path().join(format!("{name}-{language}.html"));
+        example.export_html(&path, false).unwrap();
+        fs::read_to_string(path).unwrap()
+    };
+
+    let basic_zh = export("basic-dc-voltage", "zh-TW");
+    for expected in [
+        "直流電壓",
+        "自動量程",
+        "1 NPLC",
+        "自動歸零：</span>開啟",
+        "觸發模式：</span>軟體觸發",
+        "1. 設定電源輸出",
+        "CH1、電壓設定值：2.5 V、電流上限：0.1 A",
+        "開啟電源輸出",
+        "電表量測",
+        "關閉電源輸出",
+        "5. 輸出 Voltage (V)</strong>",
+        "取第 3 步的量測值（頁面：DC Voltage）",
+        "頁面：</span>DC Voltage",
+        "輸出欄位：</span>Voltage (V)",
+        "折線圖",
+        "可能與 Powers 的 2.5 V 設定值不同",
+        "請確認關閉輸出步驟成功",
+    ] {
+        assert!(basic_zh.contains(expected), "missing {expected:?}");
+    }
+    // Powers has no initial setup, so its reference has no settings area;
+    // no raw IDs or JSON keys appear anywhere in the generated references.
+    let powers = basic_zh
+        .split("工具引用")
+        .nth(1)
+        .unwrap()
+        .split("工具引用")
+        .next()
+        .unwrap();
+    assert!(!powers.contains("<dt>設定</dt>"), "{powers}");
+    for absent in ["\"measurement\"", "set-voltage", "measure-dc", "<button"] {
+        assert!(!basic_zh.contains(absent), "unexpected {absent:?}");
+    }
+
+    let basic_en = export("basic-dc-voltage", "en");
+    for expected in [
+        "DC voltage",
+        "Auto range",
+        "1 NPLC",
+        "Auto zero: </span>On",
+        "Trigger mode: </span>Software trigger",
+        "CH1, Voltage setpoint: 2.5 V, Current limit: 0.1 A",
+        "5. Output Voltage (V)</strong>",
+        "the measurement value from step 3 (page: DC Voltage)",
+        "Output fields: </span>Voltage (V)",
+        "Line chart",
+    ] {
+        assert!(basic_en.contains(expected), "missing {expected:?}");
+    }
+
+    let serial_zh = export("serial-send-file", "zh-TW");
+    for expected in [
+        "鮑率：</span>115200 baud",
+        "Serial 傳送檔案",
+        "檔案：</span>command.bin（4 個位元組）",
+        "四個位元組",
+        "2. 輸出 Sent bytes</strong>",
+        "取第 1 步的已傳送位元組數（頁面：Serial TX）",
+        "41 42 0D 0A",
+    ] {
+        assert!(serial_zh.contains(expected), "missing {expected:?}");
+    }
+    assert!(!serial_zh.contains("send-command"));
+
+    let serial_en = export("serial-send-file", "en");
+    for expected in [
+        "Baud rate: </span>115200 baud",
+        "Serial Send File",
+        "File: </span>command.bin (4 bytes)",
+        "four sent bytes",
+        "2. Output Sent bytes</strong>",
+        "the bytes sent from step 1 (page: Serial TX)",
+        "41 42 0D 0A",
+    ] {
+        assert!(serial_en.contains(expected), "missing {expected:?}");
+    }
+
+    // An unavailable reference is labelled as such (never redirected to a
+    // same-named new step), and a selected root keeps its real position.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/basic-dc-voltage");
+    let source = dir.path().join("basic-unavailable");
+    fs::create_dir_all(&source).unwrap();
+    for file in ["manifest.json", "document.json"] {
+        fs::copy(root.join("zh-TW").join(file), source.join(file)).unwrap();
+    }
+    fs::copy(root.join("template.json"), source.join("template.json")).unwrap();
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    document["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"missing-step","kind":"step","deleted_target":"gone-step"}));
+    document["components"].as_array_mut().unwrap().extend([
+        component(
+            "missing-reference",
+            "step-reference",
+            json!({"identity":"missing-step","fields":["name"],"note":""}),
+        ),
+        component(
+            "partial-overview",
+            "workflow-overview",
+            json!({"roots":["missing-step","step-measure-dc"],"note":""}),
+        ),
+    ]);
+    write(&document_path, &document);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("basic-unavailable.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    assert!(output.contains("引用已失效：gone-step"));
+    assert!(output.contains("3. 電表量測"));
+    assert!(!output.contains("1. 電表量測"));
 }
 
 #[test]

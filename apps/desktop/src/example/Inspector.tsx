@@ -1,6 +1,6 @@
 import { useText, isImage } from './bridge'
 import { find, make, place, referenceFieldOrder, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
-import { configurationText, formerTarget, referenceTargets, referenceDetails, overviewBranches, overviewSections, type StepEntry } from './referenceModel'
+import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, type ReadableContext, type StepEntry } from './referenceModel'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
@@ -231,14 +231,18 @@ export function Inspector({ draft, block, change, references, graphicSelection =
       </label>
       {(c.type === 'step-reference' || c.type === 'tool-reference' || c.type === 'chart-reference' || c.type === 'workflow-overview') && (() => {
         const kind = c.type === 'tool-reference' ? 'tool' : c.type === 'chart-reference' ? 'chart' : 'step'
-        const choices = referenceTargets(references, kind)
+        const readable: ReadableContext = {
+          t: translate,
+          labelStep: step => stepLabel(step, references?.template.tool_instances ?? [], translate),
+          fileSizes: Object.fromEntries(Object.entries(draft.files).map(([key, file]) => [key, file.size])),
+        }
+        const choices = referenceTargets(references, kind, readable)
         const current = c.type === 'chart-reference' ? c.props.chart_id : c.type === 'workflow-overview' ? '' : c.props.identity
         const fields = c.type === 'workflow-overview' ? [] : referenceFieldOrder[c.type]
         const convert = () => {
           const unavailable = (id: string) => t('referenceUnavailable') + ': ' + id
-          const labelStep = (step: StepEntry['step']) => stepLabel(step, references?.template.tool_instances ?? [], translate)
           const overviewText = (entry: StepEntry, indent = ''): string[] => [
-            indent + entry.position + ' · ' + labelStep(entry.step) + ' (' + entry.step.id + ')',
+            indent + overviewStepText(entry, references, readable).text,
             ...overviewBranches(entry).flatMap(branch => [
               ...(branch.label ? [indent + '  ' + t(branch.label)] : []),
               ...branch.entries.flatMap(child => overviewText(child, indent + '  ')),
@@ -247,9 +251,14 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           const configuration = c.type === 'workflow-overview'
             ? overviewSections(references, c.props.roots).flatMap(section => 'entry' in section ? overviewText(section.entry) : [unavailable(section.unavailable)])
             : (() => {
-              const details = referenceDetails(c, references, labelStep)
+              const details = readableReference(c, references, readable)
               if ('unavailable' in details) return [unavailable(details.unavailable)]
-              return [details.target, ...details.fields.map(({ key, value }) => t(key) + ': ' + configurationText(value))]
+              // The readable target title replaces the raw identifier;
+              // selected fields keep their labels, order and nesting.
+              return [details.title, ...details.fields.flatMap(({ label, lines }) =>
+                lines.length === 1 && lines[0].depth === 0
+                  ? [label + ': ' + lines[0].text]
+                  : [label + ':', ...lines.map(item => '  '.repeat(item.depth + 1) + item.text)])]
             })()
           const text = [...configuration, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')
           change(d => {

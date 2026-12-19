@@ -2224,6 +2224,7 @@ function App() {
               {t("app.help")}
             </button>
           </div>
+          {examples.header}
         </div>
       </header>
 
@@ -2254,7 +2255,6 @@ function App() {
               {t("app.saveTemplate")}</button>
           </div>
         </div>
-        {examples.buttons(workflowBusy || draftLoading || chartDialogOwner !== null)}
         <div className="execution-mode-control" aria-label={t("app.desktopExecutionMode")}>
           <span>{t("app.executionMode")}</span>
           <div className="execution-mode-options" role="group" aria-label={t("app.executionMode")}>
@@ -2287,7 +2287,7 @@ function App() {
       {templateIoStatus === 'saving' && <p role="status">{t("app.saving")}</p>}
       {templateIoStatus === 'loading' && <p role="status">{t("app.loading")}</p>}
 
-      {examples.status}
+      {examples.status(workflowBusy || draftLoading || chartDialogOwner !== null)}
       {templateIoMessage && templateIoStatus === 'idle' && (
         <p className="validation-success" role="status">
           {templateIoMessage}
