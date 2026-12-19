@@ -259,7 +259,24 @@ function fileText(ctx: Context, value: unknown): string {
 // names, enumerations and units. Fields without a clear meaning keep
 // their recognizable key; no unit is guessed.
 function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
-  const setup = tool.setup as Record<string, unknown>
+  // Canonical serialization omits some effective defaults (Meters
+  // software trigger, Serial TCP timeouts); restore them at their
+  // canonical position so the teaching shows what will actually run.
+  // Explicit values are never overwritten, and an empty setup (for
+  // example Powers) stays empty instead of gaining invented settings.
+  const stored = tool.setup as Record<string, unknown>
+  const entries: [string, unknown][] = entriesOf(stored)
+  const restoreDefault = (key: string, value: unknown, after: string) => {
+    if (!entries.length || key in stored) return
+    const index = entries.findIndex(([name]) => name === after)
+    entries.splice(index < 0 ? entries.length : index + 1, 0, [key, value])
+  }
+  if (tool.tool === 'meters') restoreDefault('trigger_mode', 'software', 'auto_zero')
+  if (tool.tool === 'serial' && stored.transport === 'tcp') {
+    restoreDefault('connect_timeout_ms', 3000, 'transport')
+    restoreDefault('io_timeout_ms', 1000, 'connect_timeout_ms')
+  }
+  const setup = Object.fromEntries(entries) as Record<string, unknown>
   const t = ctx.t
   const labeled = (labelKey: string, value: unknown, suffix = ''): ReadableLine[] =>
     isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + (scalarText(ctx, value) ?? joinedLines(genericLines(ctx, '', value))) + suffix)]
@@ -414,7 +431,7 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
   }
   // Stored order is preserved; anything not covered above is still shown.
   const lines: ReadableLine[] = []
-  for (const [key, value] of entriesOf(setup)) {
+  for (const [key, value] of entries) {
     if (handled.has(key)) continue
     lines.push(...(handlers[key] ? handlers[key]() : genericLines(ctx, key, value)))
   }
@@ -508,11 +525,17 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
   }
 }
 function parameterLines(ctx: Context, toolKind: string | undefined, action: string,
-  args: Record<string, unknown>, bindings: Record<string, unknown>): ReadableLine[] {
-  const keys = [...Object.keys(args), ...Object.keys(bindings).filter(key => !(key in args))]
+  args: Record<string, unknown>, bindings: Record<string, unknown>,
+  effective = true): ReadableLine[] {
+  // Effective mode (workflow overview) shows a bound parameter by its
+  // data source. Arguments mode shows only the stored parameters the
+  // author selected; data sources belong to the Bindings field alone.
+  const keys = effective
+    ? [...Object.keys(args), ...Object.keys(bindings).filter(key => !(key in args))]
+    : Object.keys(args)
   return keys.flatMap(key => {
     const spec = paramSpec(ctx, toolKind, action, key)
-    if (key in bindings) {
+    if (effective && key in bindings) {
       const binding = bindings[key]
       const label = spec?.label || (key === 'channel' ? ctx.t('app.channel') : key)
       const suffix = spec?.suffix && isOperand(binding) && binding.source === 'literal' ? spec.suffix : ''
@@ -546,12 +569,12 @@ function processArgumentLines(ctx: Context, step: WorkflowStep): ReadableLine[] 
     return line((label === 'process.parameter.' + key ? key : label) + ': ' + sourceText(ctx, value))
   })
 }
-function argumentLines(ctx: Context, step: WorkflowStep): ReadableLine[] {
+function argumentLines(ctx: Context, step: WorkflowStep, effective = true): ReadableLine[] {
   const t = ctx.t
   switch (step.type) {
     case 'tool-action': {
       const tool = ctx.view?.template.tool_instances.find(item => item.id === step.target)
-      return parameterLines(ctx, tool?.tool, step.action, step.arguments ?? {}, step.bindings ?? {})
+      return parameterLines(ctx, tool?.tool, step.action, step.arguments ?? {}, step.bindings ?? {}, effective)
     }
     case 'wait':
       return [line(t('app.durationMs') + ': ' + step.duration_ms)]
@@ -620,7 +643,7 @@ function argumentLines(ctx: Context, step: WorkflowStep): ReadableLine[] {
         if ('arguments' in operation)
           lines.push(...parameterLines(ctx, 'serial',
             operation.command === 'serial-send' ? 'send' : 'send-file',
-            operation.arguments ?? {}, operation.bindings ?? {}))
+            operation.arguments ?? {}, operation.bindings ?? {}, effective))
         lines.push(line(t('interactionEditor.waitForCompletion') + ': ' + onOff(ctx, operation.wait_for_completion)))
       } else if (operation.kind === 'get-buffer-data') {
         lines.push(line(t('interactionEditor.readMode') + ': ' + operation.read_mode.toUpperCase()))
@@ -872,10 +895,14 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
   const ctx = makeContext(view, readable)
   const selected = (title: string, values: Record<string, ReadableLine[] | null>): ReadableReference => ({
     title,
-    fields: referenceFieldOrder[content.type].flatMap(key => {
-      const lines = content.props.fields.includes(key) ? values[key] : null
-      return lines?.length ? [{ key, label: ctx.t('example.' + key), lines }] : []
-    }),
+    // The author's selected order wins; duplicates and unknown fields
+    // are dropped instead of being rearranged into a fixed order.
+    fields: [...new Set(content.props.fields)]
+      .filter(key => referenceFieldOrder[content.type].includes(key))
+      .flatMap(key => {
+        const lines = values[key]
+        return lines?.length ? [{ key, label: ctx.t('example.' + key), lines }] : []
+      }),
   })
   if (content.type === 'step-reference') {
     const target = resolveTarget(view, 'step', content.props.identity)
@@ -895,14 +922,19 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
             return label === 'messages.' + step.target ? step.target : label
           })())]
           : null
-    const args = argumentLines(ctx, step)
+    const args = argumentLines(ctx, step, false)
+    const bothSelected = content.props.fields.includes('arguments') &&
+      content.props.fields.includes('bindings')
+    const shown = new Set(args.map(item => item.text))
+    const bindings = stepBindingLines(ctx, step)
+      ?.filter(item => !bothSelected || !shown.has(item.text))
     return selected(entry.position + ' · ' + stepName(ctx, entry), {
       name: [line(stepName(ctx, entry, true))],
       position: [line(entry.position)],
       type: [line(ctx.labelStep(step).trim())],
       target: targetLines,
       arguments: args.length ? args : null,
-      bindings: stepBindingLines(ctx, step),
+      bindings: bindings?.length ? bindings : null,
     })
   }
   if (content.type === 'tool-reference') {
@@ -951,7 +983,9 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
       parts = [step.variable + ': ' + sourceText(ctx, step.value)]
       break
     case 'for':
-      parts = []
+      // A non-default increment changes what the loop does; the default
+      // step of 1 stays implicit. Decimals keep their exact text.
+      parts = Number(step.range.step) !== 1 ? [ctx.t('app.step') + ' ' + step.range.step] : []
       break
     case 'while':
       parts = [conditionText(ctx, step.left, step.operator, step.right),
@@ -972,11 +1006,13 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
     }
     case 'tool-action': {
       parts = capped(argumentLines(ctx, step).map(item => item.text), 4)
-      if (!parts.length && ctx.entries.some(other => other.step.id !== step.id &&
-          stepName(ctx, other) === stepName(ctx, entry))) {
-        const tool = view?.template.tool_instances.find(item => item.id === step.target)
-        if (tool) parts = [toolName(ctx, tool)]
-      }
+      // Name the target whenever it distinguishes this step (custom name
+      // or several tools of the same type), matching the HTML export;
+      // identical parameters on two supplies must not look identical.
+      const tool = view?.template.tool_instances.find(item => item.id === step.target)
+      if (tool && (tool.display_name?.trim() ||
+          (view?.template.tool_instances.filter(other => other.tool === tool.tool).length ?? 0) > 1))
+        parts = [toolName(ctx, tool), ...parts]
       break
     }
     default:

@@ -425,7 +425,13 @@ impl<'a> References<'a> {
             }
             "for" => {
                 let step_value = &step["range"]["step"];
-                if meaningful(step_value) && self.scalar("step", step_value, zh, "") != "1" {
+                if meaningful(step_value)
+                    && step_value
+                        .as_str()
+                        .and_then(|text| text.parse::<f64>().ok())
+                        .or_else(|| step_value.as_f64())
+                        != Some(1.0)
+                {
                     let text = self.scalar("step", step_value, zh, "");
                     if zh {
                         format!("步進 {text}")
@@ -618,6 +624,52 @@ impl<'a> References<'a> {
             "elapsed-time" => Some(tr(zh, "the elapsed time", "執行經過時間").to_owned()),
             "timestamp" => Some(tr(zh, "the current timestamp", "目前時間戳記").to_owned()),
             _ => None,
+        }
+    }
+
+    /// Chart source: each output field traced back to the step that
+    /// produces it, matching the Desktop reader. A missing output step
+    /// is reported as unavailable, never matched to a same-named step
+    /// on another page.
+    fn chart_source_html(&self, chart: &Value, zh: bool) -> String {
+        if !chart["source"].is_null() {
+            return self.value_html(&chart["source"], zh, "source", "chart");
+        }
+        let page = chart["page"].as_str().unwrap_or_default();
+        let mut rows: Vec<String> = Vec::new();
+        if !page.is_empty() {
+            rows.push(format!(
+                "<li><span class=\"ref-key\">{}{}</span>{}</li>",
+                escape(tr(zh, "Page", "頁面")),
+                if zh { "：" } else { ": " },
+                escape(page)
+            ));
+        }
+        for output in items(&chart["outputs"]) {
+            let Some(name) = output.as_str() else {
+                continue;
+            };
+            let producer = self.steps.values().find(|entry| {
+                entry.value["type"] == "output"
+                    && entry.value["name"] == name
+                    && entry.value["page"] == page
+            });
+            let source = producer.map_or_else(
+                || self.unavailable_text(name, zh),
+                |entry| self.value_text(&entry.value["value"], zh, "value", ""),
+            );
+            rows.push(format!(
+                "<li><span class=\"ref-key\">{}{}</span>{}{}</li>",
+                escape(tr(zh, "Output field", "輸出欄位")),
+                if zh { "：" } else { ": " },
+                escape(name),
+                escape(&paren(zh, &source))
+            ));
+        }
+        if rows.is_empty() {
+            String::new()
+        } else {
+            format!("<ul class=\"ref-fields\">{}</ul>", rows.concat())
         }
     }
 
@@ -1538,18 +1590,24 @@ fn tree(
 /// values inside effective groups are kept.
 fn chart_settings(chart: &Value) -> Value {
     let kind = chart["type"].as_str().unwrap_or_default();
-    let prune_axis = |axis: &Value| {
+    let prune_axis = |axis: &Value, default_title: &str| {
         Value::Object(
             axis.as_object()
                 .into_iter()
                 .flatten()
                 .filter(|(key, value)| {
                     meaningful(value)
-                        && !(key.as_str() == "title" && value.as_str().is_some_and(str::is_empty))
+                        && !(key.as_str() == "title" && value.as_str() == Some(default_title))
                 })
                 .map(|(key, value)| (key.clone(), value.clone()))
                 .collect(),
         )
+    };
+    let x_default_title = match chart["source"]["x_axis"].as_str() {
+        Some("elapsed") => "Elapsed Time (s)",
+        Some("timestamp") => "Timestamp",
+        Some(_) => "Sample Index",
+        None => "Iteration",
     };
     let mut settings = serde_json::Map::new();
     for (key, value) in chart.as_object().into_iter().flatten() {
@@ -1573,11 +1631,12 @@ fn chart_settings(chart: &Value) -> Value {
             continue;
         }
         let value = match key.as_str() {
-            "x_axis" | "y_axis" => prune_axis(value),
+            "x_axis" => prune_axis(value, x_default_title),
+            "y_axis" => prune_axis(value, ""),
             "combo" => {
                 let mut combo = value.clone();
                 if let Some(axis) = combo.get("right_axis").cloned() {
-                    combo["right_axis"] = prune_axis(&axis);
+                    combo["right_axis"] = prune_axis(&axis, "");
                 }
                 combo
             }
@@ -1683,20 +1742,36 @@ impl<W: Write> Renderer<'_, W> {
                         (!html.is_empty()).then(|| (tr(zh, "Arguments", "參數").to_owned(), html))
                     }
                     StepField::Bindings => {
-                        let value = step_bindings(step);
-                        let ctx = if step["type"] == "tool-action" {
-                            let tool = step["target"]
-                                .as_str()
-                                .and_then(|id| self.references.tool_by_id(id))
-                                .and_then(|tool| tool["tool"].as_str())
-                                .unwrap_or_default();
-                            format!("{tool}/{}", step["action"].as_str().unwrap_or_default())
+                        let derived = matches!(
+                            step["type"].as_str(),
+                            Some(
+                                "output"
+                                    | "set-variable"
+                                    | "string-process"
+                                    | "byte-process"
+                                    | "array-process"
+                            )
+                        ) || (step["type"] == "bg-interaction"
+                            && step["operation"]["kind"] == "get-buffer-data"
+                            && step["operation"]["selection"]["kind"] == "count");
+                        if derived && p.fields.contains(&StepField::Arguments) {
+                            None
                         } else {
-                            step["type"].as_str().unwrap_or_default().to_owned()
-                        };
-                        let html = self.references.value_html(&value, zh, "bindings", &ctx);
-                        (!html.is_empty())
-                            .then(|| (tr(zh, "Data sources", "資料來源").to_owned(), html))
+                            let value = step_bindings(step);
+                            let ctx = if step["type"] == "tool-action" {
+                                let tool = step["target"]
+                                    .as_str()
+                                    .and_then(|id| self.references.tool_by_id(id))
+                                    .and_then(|tool| tool["tool"].as_str())
+                                    .unwrap_or_default();
+                                format!("{tool}/{}", step["action"].as_str().unwrap_or_default())
+                            } else {
+                                step["type"].as_str().unwrap_or_default().to_owned()
+                            };
+                            let html = self.references.value_html(&value, zh, "bindings", &ctx);
+                            (!html.is_empty())
+                                .then(|| (tr(zh, "Data sources", "資料來源").to_owned(), html))
+                        }
                     }
                 };
                 if let Some(row) = row {
@@ -1816,6 +1891,19 @@ impl<W: Write> Renderer<'_, W> {
                         {
                             setup["trigger_mode"] = json!("software");
                         }
+                        // Serial TCP timeouts likewise omit their
+                        // effective defaults from the canonical wire.
+                        if tool["tool"] == "serial"
+                            && setup["transport"] == "tcp"
+                            && setup.is_object()
+                        {
+                            if setup.get("connect_timeout_ms").is_none() {
+                                setup["connect_timeout_ms"] = json!(3000);
+                            }
+                            if setup.get("io_timeout_ms").is_none() {
+                                setup["io_timeout_ms"] = json!(1000);
+                            }
+                        }
                         let html = self.references.value_html(&setup, zh, "setup", &ctx);
                         (!html.is_empty()).then(|| (tr(zh, "Setup", "設定").to_owned(), html))
                     }
@@ -1883,12 +1971,7 @@ impl<W: Write> Renderer<'_, W> {
                         Some((tr(zh, "Title", "標題").to_owned(), escape(&title)))
                     }
                     ChartField::Source => {
-                        let value = if chart["source"].is_null() {
-                            json!({"page": chart["page"], "outputs": chart["outputs"]})
-                        } else {
-                            chart["source"].clone()
-                        };
-                        let html = self.references.value_html(&value, zh, "source", "chart");
+                        let html = self.references.chart_source_html(chart, zh);
                         (!html.is_empty()).then(|| (tr(zh, "Source", "資料來源").to_owned(), html))
                     }
                     ChartField::Settings => {

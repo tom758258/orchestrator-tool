@@ -495,16 +495,17 @@
 }
 .ex-side-tab {
   position: fixed;
-  inset-inline-end: 0;
+  /* Physical right edge: with vertical writing-mode the inline axis is
+     vertical, so logical inset-inline-end would anchor to the bottom. */
+  right: 0;
   top: 50%;
   transform: translateY(-50%);
   z-index: 7;
   writing-mode: vertical-rl;
   padding: 14px 7px;
   border: 1px solid var(--line-strong);
-  border-inline-end: 0;
-  border-start-start-radius: var(--radius);
-  border-end-start-radius: var(--radius);
+  border-right: 0;
+  border-radius: var(--radius) 0 0 var(--radius);
   background: var(--panel);
   color: var(--ink);
   box-shadow: var(--shadow-md);

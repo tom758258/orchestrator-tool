@@ -1728,7 +1728,7 @@ test('Step Reference follows current identity while keeping author notes and exp
   expect(screen.getByText('Author teaching note')).toBeTruthy()
   expect(screen.getByText('Wait')).toBeTruthy()
   expect(mounted.container.textContent).not.toContain('old')
-  expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Name', 'Position'])
+  expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Position', 'Name'])
   expect(block.content.props.fields).toEqual(['position', 'name', 'name'])
   click('Locate Step')
   expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
@@ -2117,9 +2117,9 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(textOf(tool.id)).toContain('OVP Voltage (V): 5')
   expect(textOf(tool.id)).not.toContain('ovp_voltage')
   expect(textOf(tool.id)).toContain('Tool author note')
-  expect(textOf(tool.id).match(/^(Name|Tool|Setup):/gm)).toEqual(['Name:', 'Tool:', 'Setup:'])
+  expect(textOf(tool.id).match(/^(Name|Tool|Setup):/gm)).toEqual(['Setup:', 'Tool:', 'Name:'])
   expect(textOf(chart.id)).toContain('Voltage chart')
-  expect(textOf(chart.id).match(/^(Title|Source|Settings):/gm)).toEqual(['Title:', 'Source:', 'Settings:'])
+  expect(textOf(chart.id).match(/^(Title|Source|Settings):/gm)).toEqual(['Settings:', 'Source:', 'Title:'])
   expect(textOf(chart.id)).toContain('Page: Main')
   expect(textOf(chart.id)).toContain('Output field: Voltage (Fixed value 3)')
   expect(textOf(chart.id)).toContain('Chart type: Line')
@@ -2196,7 +2196,7 @@ test('reader Reference text is readable for tools, steps, charts and unknown nes
         { id: 'dup-b', display_name: 'Supply', tool: 'powers', setup: {} },
         { id: 'meter', tool: 'meters', setup: {
           measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
-          auto_zero: 'on', dcv_input_impedance: null, current_terminal: null, trigger_mode: 'software',
+          auto_zero: 'on', dcv_input_impedance: null, current_terminal: null,
         } },
         { id: 'serial', tool: 'serial', setup: {
           transport: 'serial', baud: 115200, data_bits: 8, parity: 'none',
@@ -2256,10 +2256,10 @@ test('reader Reference text is readable for tools, steps, charts and unknown nes
   expect(textOf(meter)).not.toContain('Manual Range')
   expect(textOf(serial)).toContain('Baud Rate: 115200 baud')
   expect(textOf(serial)).toContain('UART I/O Timeout (ms): 0')
-  expect(textOf(overview)).toContain('1 · Power Set Output — CH1 · Voltage: 2.5 V · Current Limit: 0.1 A')
-  expect(textOf(overview)).toContain('2 · Power Output ON — CH1')
+  expect(textOf(overview)).toContain('1 · Power Set Output — Powers (supply) · CH1 · Voltage: 2.5 V · Current Limit: 0.1 A')
+  expect(textOf(overview)).toContain('2 · Power Output ON — Powers (supply) · CH1')
   expect(textOf(overview)).toContain('3 · Meter Measure')
-  expect(textOf(overview)).toContain('4 · Power Output OFF — CH1')
+  expect(textOf(overview)).toContain('4 · Power Output OFF — Powers (supply) · CH1')
   expect(textOf(overview)).toContain('5 · Output — Voltage (V): Value from step 3')
   expect(textOf(overview)).toContain('6 · Serial Send File — File: command.bin (4 bytes)')
   expect(textOf(overview)).toContain('7 · Output — Sent bytes: Bytes Written from step 6')
@@ -2302,9 +2302,111 @@ test('reader Reference text is readable for tools, steps, charts and unknown nes
   expect(zhText).toContain('NPLC: 1')
   expect(zhText).toContain('自動歸零: 開啟（ON）')
   expect(zhText).toContain('軟體觸發')
-  expect(zhText).toContain('CH1 · 電壓: 2.5 V · 電流上限: 0.1 A')
+  expect(zhText).toContain('Powers (supply) · CH1 · 電壓: 2.5 V · 電流上限: 0.1 A')
   expect(zhText).toContain('取第 3 步的數值')
   expect(zhText).toContain('115200 baud')
   expect(zhText).toContain('command.bin (4 個位元組)')
   expect(zhText).toContain('Sent bytes: 取第 6 步的已寫入位元組數')
+})
+
+test('reader Reference separates arguments from bindings, identifies same-type tools and shows loop increments', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const block = (kind: Parameters<typeof make>[0], props: object) => {
+    const item = make(kind)
+    Object.assign(item.content.props, props)
+    return item
+  }
+  const argsOnly = block('step-reference', { identity: 'step-set-a', fields: ['arguments'], note: '' })
+  const bindingsOnly = block('step-reference', { identity: 'step-set-a', fields: ['bindings'], note: '' })
+  const both = block('step-reference', { identity: 'step-set-a', fields: ['bindings', 'arguments', 'bindings'], note: '' })
+  const processBoth = block('step-reference', { identity: 'step-process', fields: ['arguments', 'bindings'], note: '' })
+  const orderedTool = block('tool-reference', { identity: 'tool-meter-ext', fields: ['setup', 'tool', 'name', 'setup'], note: '' })
+  const tcp = block('tool-reference', { identity: 'tool-tcp', fields: ['setup'], note: '' })
+  const overview = block('workflow-overview', { roots: [], note: '' })
+  const chart = block('chart-reference', { chart_id: 'empty-axis', fields: ['settings'], note: '' })
+  draft.document.components = [argsOnly, bindingsOnly, both, processBoth, orderedTool, tcp, overview, chart]
+  const panel = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'empty-axis', title: 'Empty axis' }
+  panel.xAxis = { ...panel.xAxis, title: '' }
+  const references: import('../src/example/model').ReferenceView = {
+    template: {
+      name: 'Example',
+      tool_instances: [
+        { id: 'supply-a', display_name: 'Supply A', tool: 'powers', setup: {} },
+        { id: 'supply-b', display_name: 'Supply B', tool: 'powers', setup: {} },
+        { id: 'meter-ext', tool: 'meters', setup: {
+          measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
+          auto_zero: 'on', dcv_input_impedance: null, current_terminal: null, trigger_mode: 'external',
+        } },
+        { id: 'tcp', tool: 'serial', setup: { transport: 'tcp', baud: 115200 } as never },
+      ],
+      output_views: { charts: [chartPanelToSavedChart(panel)] },
+      workflow: {
+        interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [
+          { type: 'tool-action', id: 'set-a', target: 'supply-a', action: 'set-output',
+            arguments: { channel: 1, voltage: 2.5, current: 0.1 },
+            bindings: { voltage: { source: 'variable', variable: 'target-voltage' } } },
+          { type: 'tool-action', id: 'set-b', target: 'supply-b', action: 'set-output',
+            arguments: { channel: 1, voltage: 2.5, current: 0.1 } },
+          { type: 'string-process', id: 'process', operation: 'trim',
+            arguments: { input: { source: 'variable', variable: 'raw-text' } } } as never,
+          { type: 'for', id: 'loop-default', variable: 'i', range: { start: '0', stop: '3', step: '1.0' }, steps: [] },
+          { type: 'for', id: 'loop-two', variable: 'i', range: { start: '0', stop: '6', step: '2' }, steps: [] },
+          { type: 'for', id: 'loop-decimal', variable: 'x', range: { start: '0', stop: '1', step: '0.25' }, steps: [] },
+          { type: 'for', id: 'loop-negative', variable: 'x', range: { start: '3', stop: '0', step: '-0.5' }, steps: [] },
+        ],
+      },
+    },
+    identities: [
+      { id: 'step-set-a', kind: 'step', target: 'set-a' },
+      { id: 'step-process', kind: 'step', target: 'process' },
+      { id: 'tool-meter-ext', kind: 'tool', target: 'meter-ext' },
+      { id: 'tool-tcp', kind: 'tool', target: 'tcp' },
+    ],
+  }
+  const view = { draft, version: s.version, references }
+  const mounted = render(<Viewer view={view} />)
+  const textOf = (item: { id: string }) =>
+    mounted.container.querySelector(`[data-component="${item.id}"]`)?.textContent ?? ''
+  // Arguments alone never leak the unselected data source, and the
+  // stored value is not replaced by the binding.
+  expect(textOf(argsOnly)).toContain('Voltage: 2.5 V')
+  expect(textOf(argsOnly)).not.toContain('target-voltage')
+  expect(textOf(bindingsOnly)).toContain('target-voltage')
+  expect(textOf(bindingsOnly)).not.toContain('2.5 V')
+  // Both selected: each appears once, in the author's field order.
+  expect(textOf(both).match(/target-voltage/g)).toHaveLength(1)
+  expect(textOf(both).indexOf('Data Sources')).toBeLessThan(textOf(both).indexOf('Arguments'))
+  // Process operands are their own data sources; selecting both fields
+  // does not repeat them.
+  expect(textOf(processBoth).match(/raw-text/g)).toHaveLength(1)
+  // Author field order is preserved and deduplicated (setup, tool, name).
+  const orderedLabels = Array.from(
+    mounted.container.querySelectorAll(`[data-component="${orderedTool.id}"] dt`),
+    node => node.textContent)
+  expect(orderedLabels).toEqual(['Setup', 'Tool', 'Name'])
+  // An explicit external trigger is never overwritten by the default.
+  expect(textOf(orderedTool)).toContain('Trigger Mode: External')
+  expect(textOf(orderedTool)).not.toContain('Software Trigger')
+  // Serial TCP timeout defaults omitted from the wire are restored.
+  expect(textOf(tcp)).toContain('3000')
+  expect(textOf(tcp)).toContain('1000')
+  // Same parameters on two supplies stay distinguishable by custom name.
+  expect(textOf(overview)).toContain('Supply A · Powers')
+  expect(textOf(overview)).toContain('Supply B · Powers')
+  // Loop increments: default 1 implicit, others exact including decimals.
+  expect(textOf(overview)).not.toContain('Step 1')
+  expect(textOf(overview)).toContain('Step 2')
+  expect(textOf(overview)).toContain('Step 0.25')
+  expect(textOf(overview)).toContain('Step -0.5')
+  // A custom empty X-axis title is a real setting, shown as empty.
+  expect(textOf(chart)).toContain('(empty string)')
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  const zhText = zh.container.textContent ?? ''
+  expect(zhText).toContain('步進 2')
+  expect(zhText).toContain('步進 0.25')
+  expect(zhText).toContain('步進 -0.5')
+  expect(zhText).not.toContain('步進 1')
 })

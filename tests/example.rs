@@ -2154,7 +2154,7 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "Line chart",
         "Show all raw data: </span>Off",
         "Page: </span>Results",
-        "Output fields: </span>Voltage",
+        "Output field: </span>Voltage (Fixed value 3.3)",
         "custom_group",
         "zero: </span>0",
         "off: </span>Off",
@@ -2206,8 +2206,8 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     );
     let chart_section = output.split("Chart reference").nth(1).unwrap();
     assert!(
-        chart_section.find("Line chart").unwrap() < chart_section.find("Output fields").unwrap()
-            && chart_section.find("Output fields").unwrap()
+        chart_section.find("Line chart").unwrap() < chart_section.find("Output field").unwrap()
+            && chart_section.find("Output field").unwrap()
                 < chart_section.find("Expected Voltage").unwrap(),
         "settings, source, then title"
     );
@@ -2275,7 +2275,7 @@ fn html_export_readable_references_match_builtin_examples() {
         "5. 輸出 Voltage (V)</strong>",
         "取第 3 步的量測值（頁面：DC Voltage）",
         "頁面：</span>DC Voltage",
-        "輸出欄位：</span>Voltage (V)",
+        "輸出欄位：</span>Voltage (V)（取第 3 步的量測值）",
         "折線圖",
         "可能與 Powers 的 2.5 V 設定值不同",
         "請確認關閉輸出步驟成功",
@@ -2284,6 +2284,11 @@ fn html_export_readable_references_match_builtin_examples() {
     }
     // Powers has no initial setup, so its reference has no settings area;
     // no raw IDs or JSON keys appear anywhere in the generated references.
+    let chart_zh = basic_zh.split("圖表引用").nth(1).unwrap();
+    assert!(
+        chart_zh.contains("輸出欄位：</span>Voltage (V)（取第 3 步的量測值）"),
+        "{chart_zh}"
+    );
     let powers = basic_zh
         .split("工具引用")
         .nth(1)
@@ -2306,7 +2311,7 @@ fn html_export_readable_references_match_builtin_examples() {
         "CH1, Voltage setpoint: 2.5 V, Current limit: 0.1 A",
         "5. Output Voltage (V)</strong>",
         "the measurement value from step 3 (page: DC Voltage)",
-        "Output fields: </span>Voltage (V)",
+        "Output field: </span>Voltage (V) (the measurement value from step 3)",
         "Line chart",
     ] {
         assert!(basic_en.contains(expected), "missing {expected:?}");
@@ -2847,4 +2852,88 @@ fn library_metadata_scan_isolates_failures_and_keeps_equal_ids_distinct() {
     });
     assert!(cancelled.cancelled);
     assert_eq!(cancelled.entries.len(), 1);
+}
+
+#[test]
+fn html_export_chart_source_effective_defaults_and_binding_dedupe() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    // Serial TCP timeouts omit their effective defaults from the wire.
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["tool_instances"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"tcp","tool":"serial",
+            "setup":{"transport":"tcp","baud":115200}}));
+    write(&template_path, &wire);
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let voltage = document["identities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["target"] == "voltage")
+        .unwrap()["id"]
+        .clone();
+    document["identities"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"tool-tcp","kind":"tool","target":"tcp"}));
+    // Only a chart reference (plus the tool/step checks below): the
+    // chart source must trace Voltage to its producing step inside the
+    // chart section itself, not borrow text from an overview.
+    document["components"] = json!([
+        component(
+            "chart-only",
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":["source","settings"],"note":""})
+        ),
+        component(
+            "tcp-reference",
+            "tool-reference",
+            json!({"identity":"tool-tcp","fields":["setup"],"note":""})
+        ),
+        component(
+            "output-both",
+            "step-reference",
+            json!({"identity":voltage,"fields":["arguments","bindings"],"note":""})
+        ),
+    ]);
+    write(&document_path, &document);
+    let example = Example::open(&source, Mode::Strict).unwrap();
+    let path = dir.path().join("chart-only.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    let chart_section = output
+        .split("Chart reference")
+        .nth(1)
+        .unwrap()
+        .split("Tool reference")
+        .next()
+        .unwrap();
+    assert!(
+        chart_section.contains("Output field: </span>Voltage (Fixed value 3.3)"),
+        "{chart_section}"
+    );
+    // A custom empty X-axis title differs from the Iteration default and
+    // is kept, matching the reader; the empty Y title is the default.
+    assert!(chart_section.contains("X axis"), "{chart_section}");
+    assert!(
+        chart_section.contains("Title: </span>(empty)"),
+        "{chart_section}"
+    );
+    assert_eq!(
+        chart_section.matches("(empty)").count(),
+        1,
+        "{chart_section}"
+    );
+    let tool_section = output.split("Tool reference").nth(1).unwrap();
+    assert!(tool_section.contains("3000"), "{tool_section}");
+    assert!(tool_section.contains("1000"), "{tool_section}");
+    // Output data source is already in Arguments; selecting Bindings as
+    // well must not repeat it as a second section.
+    let step_section = output.split("Step reference").nth(1).unwrap();
+    assert!(step_section.contains("Arguments"), "{step_section}");
+    assert!(!step_section.contains("Data sources"), "{step_section}");
 }
