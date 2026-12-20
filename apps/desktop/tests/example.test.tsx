@@ -12,6 +12,9 @@ import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/exa
 import { Editor as TiptapEditor } from '@tiptap/core'
 import { clipboardMarker } from '../src/example/clipboard'
 import { addChartPanel, chartPanelToSavedChart } from '../src/chartPanels'
+import { readableReference, overviewStepText } from '../src/example/referenceModel'
+import { translate } from '../src/i18n'
+import { stepLabel } from '../src/stepPresets'
 
 const rejectOnce = vi.hoisted(() => new Set<string>())
 const handlers = vi.hoisted(() => new Map<string, (e: { payload: unknown }) => Promise<void>>())
@@ -1821,7 +1824,7 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
     '1 · If / Else — Fixed value 1 == Fixed value 1',
     '1.IF.1 · For i = 0..1',
     '1.IF.1.1 · Wait — 10 ms',
-    '1.ELSE.1 · While — Fixed value 1 == Fixed value 0 · Max iterations: 1',
+    '1.ELSE.1 · While loop — Fixed value 1 == Fixed value 0 · Max iterations: 1',
     '1.ELSE.1.1 · Wait — 10 ms',
     '2 · Wait — 20 ms',
   ])
@@ -1836,7 +1839,7 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
     '2 · If / Else — Fixed value 1 == Fixed value 1',
     '2.IF.1 · For i = 0..1',
     '2.IF.1.1 · Wait — 10 ms',
-    '2.ELSE.1 · While — Fixed value 1 == Fixed value 0 · Max iterations: 1',
+    '2.ELSE.1 · While loop — Fixed value 1 == Fixed value 0 · Max iterations: 1',
     '2.ELSE.1.1 · Wait — 10 ms',
   ])
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
@@ -2792,4 +2795,379 @@ test('reader Reference scopes fields, deduplicates derived sources and filters i
   expect(zhText).toContain('定功率（CW）')
   expect(zhText).toContain('在此欄位後換行: 開啟（ON）')
   expect(zhText).toContain('資料位元: 8')
+})
+
+// Direct readable-text fixtures for the field-scope, visible-control,
+// name, number and label matrices. The Viewer tests above cover the
+// rendered integration; these probe every matrix cell without mounting
+// a document per cell.
+type FixtureStep = Record<string, unknown> & { id: string; type: string }
+const fixtureTools = [
+  { id: 'meter-1', tool: 'meters', setup: {} },
+  { id: 'power-1', tool: 'powers', setup: {} },
+  { id: 'scope-1', tool: 'scopes', setup: {} },
+  { id: 'serial-1', tool: 'serial', setup: { transport: 'serial', baud: 9600 } },
+  { id: 'load-1', tool: 'electronicload', setup: {} },
+  { id: 'wavegen-1', tool: 'wavegen', setup: {} },
+] as never[]
+const fixtureView = (steps: FixtureStep[], tools: never[] = fixtureTools,
+  backgrounds: never[] = [{ id: 'bg-a', tool_instance_id: 'serial-1', live_monitor: false, limit_count: null }] as never[]) =>
+  ({
+    template: {
+      name: 'Fixture', tool_instances: tools, backgrounds,
+      workflow: {
+        interaction: { enabled: true, max_active_command_status: 4096, buffer: { enabled: true, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps,
+      },
+    },
+    identities: steps.map(step => ({ id: 'id-' + step.id, kind: 'step', target: step.id })),
+  }) as unknown as import('../src/example/model').ReferenceView
+const fixtureContext = (view: import('../src/example/model').ReferenceView, locale: 'en' | 'zh-TW' = 'en') => ({
+  t: (key: string, params?: Record<string, string | number>) => translate(locale, key, params),
+  labelStep: (step: never) => stepLabel(step, view.template.tool_instances, (key, params) => translate(locale, key, params)),
+})
+const readFixtureStep = (view: import('../src/example/model').ReferenceView, stepId: string,
+  fields: string[], locale: 'en' | 'zh-TW' = 'en') => {
+  const item = make('step-reference')
+  Object.assign(item.content.props, { identity: 'id-' + stepId, fields, note: '' })
+  const details = readableReference(item.content as Parameters<typeof readableReference>[0],
+    view, fixtureContext(view, locale) as never)
+  if ('unavailable' in details) throw Error('Fixture step unavailable: ' + stepId)
+  const byKey = new Map(details.fields.map(field =>
+    [field.key, field.lines.map(entry => entry.text).join('\n')]))
+  return { title: details.title, keys: details.fields.map(field => field.key), byKey,
+    text: details.fields.map(field => field.label + ': ' + byKey.get(field.key)).join('\n') }
+}
+
+test('reader Serial content makes every control character visible without rewriting author text', () => {
+  const query = (id: string, tx: unknown, delimiter: unknown = 'END') => ({
+    type: 'tool-action', id, target: 'serial-1', action: 'query',
+    arguments: { tx_format: 'text', tx_value: tx, delimiter_format: 'text', delimiter_value: delimiter,
+      receive_mode: 'delimiter', max_bytes: 64 },
+  })
+  const steps: FixtureStep[] = [
+    query('crlf', 'AT\r\n', '\r\n'),
+    query('literal-escapes', '\\r\\n', '\\r\\n'),
+    query('literal-marker', '[CR]', '[[LF]'),
+    query('empty', '', ''),
+    query('backslash', '\\', '\\\\'),
+    query('unicode', '中文😀\t', '結束\n'),
+    { type: 'tool-action', id: 'bound', target: 'serial-1', action: 'send',
+      arguments: { tx_format: 'text', tx_value: 'stored' },
+      bindings: { tx_value: { source: 'literal', value: 'AT\r' } } },
+    { type: 'bg-interaction', id: 'bg-send', background_id: 'bg-a', timeout_ms: null,
+      operation: { kind: 'command', command: 'serial-send', wait_for_completion: false,
+        arguments: { tx_format: 'text', tx_value: 'BG\n' } } },
+    { type: 'show-message', id: 'author', target: 'message-1',
+      fields: [{ kind: 'text', text: 'AT\r\n[CR]', newline: false }] },
+    { type: 'set-variable', id: 'variable', variable: 'message',
+      value: { source: 'literal', value: 'AT\r\n[CR]' } },
+  ]
+  const view = fixtureView(steps)
+  const args = (id: string) => readFixtureStep(view, id, ['arguments']).byKey.get('arguments') ?? ''
+  expect(args('crlf')).toContain('TX Data: AT[CR][LF]')
+  expect(args('crlf')).toContain('RX Delimiter: [CR][LF]')
+  // Stored escape notation and a literal backslash stay verbatim; they
+  // are already visible and differ from the bracketed control form.
+  expect(args('literal-escapes')).toContain('TX Data: \\r\\n')
+  expect(args('literal-escapes')).toContain('RX Delimiter: \\r\\n')
+  expect(args('literal-escapes')).not.toContain('[CR]')
+  // Literal bracket text is doubled so it cannot be mistaken for a
+  // bracketed control character.
+  expect(args('literal-marker')).toContain('TX Data: [[CR]')
+  expect(args('literal-marker')).toContain('RX Delimiter: [[[[LF]')
+  expect(args('empty')).toContain('TX Data: (empty string)')
+  expect(args('empty')).toContain('RX Delimiter: (empty string)')
+  expect(args('backslash')).toContain('TX Data: \\')
+  expect(args('backslash')).toContain('RX Delimiter: \\\\')
+  expect(args('unicode')).toContain('TX Data: 中文😀[TAB]')
+  expect(args('unicode')).toContain('RX Delimiter: 結束[LF]')
+  expect(readFixtureStep(view, 'bound', ['bindings']).byKey.get('bindings'))
+    .toContain('TX Data: Fixed value AT[CR]')
+  expect(args('bg-send')).toContain('TX Data: BG[LF]')
+  // Author text and ordinary variable values are not Serial content
+  // fields and keep their exact characters.
+  expect(args('author')).toContain('AT\r\n[CR]')
+  expect(args('author')).not.toContain('[LF]')
+  expect(args('variable')).toContain('AT\r\n[CR]')
+  // Every C0 control, DEL and C1 control, one cell each.
+  const names = ['NUL', 'SOH', 'STX', 'ETX', 'EOT', 'ENQ', 'ACK', 'BEL', 'BS', 'TAB', 'LF', 'VT',
+    'FF', 'CR', 'SO', 'SI', 'DLE', 'DC1', 'DC2', 'DC3', 'DC4', 'NAK', 'SYN', 'ETB', 'CAN', 'EM',
+    'SUB', 'ESC', 'FS', 'GS', 'RS', 'US']
+  const controls = [...Array(32).keys(), 0x7f, ...Array.from({ length: 32 }, (_, i) => 0x80 + i)]
+  const controlView = fixtureView(controls.map(code => query('control-' + code, String.fromCharCode(code))))
+  for (const code of controls) {
+    const expected = code < 32 ? '[' + names[code] + ']'
+      : code === 0x7f ? '[DEL]' : '[U+' + code.toString(16).toUpperCase().padStart(4, '0') + ']'
+    expect(readFixtureStep(controlView, 'control-' + code, ['arguments']).byKey.get('arguments'),
+      'U+' + code.toString(16)).toContain('TX Data: ' + expected)
+  }
+})
+
+test('reader Step Reference fields stay in scope for every step kind and selection', () => {
+  const tools = fixtureTools.map(tool => (tool as { id: string }).id === 'power-1'
+    ? { id: 'power-1', display_name: 'Supply-marker', tool: 'powers', setup: {} } as never : tool)
+  const steps: FixtureStep[] = [
+    { type: 'wait', id: 'wait', duration_ms: 123 },
+    { type: 'set-variable', id: 'set', variable: 'setpoint-marker',
+      value: { source: 'variable', variable: 'source-marker' } },
+    { type: 'output', id: 'output', name: 'output-marker', page: 'page-marker',
+      value: { source: 'variable', variable: 'reading-marker' } },
+    { type: 'assert', id: 'assert', left: { source: 'variable', variable: 'left-marker' },
+      operator: 'equal', right: { source: 'literal', value: 7 }, message: 'message-marker' },
+    { type: 'show-message', id: 'message', target: 'message-2', fields: [
+      { kind: 'text', text: 'text-marker', newline: true },
+      { kind: 'output', step_id: 'wait', pointer: '', newline: false }] },
+    { type: 'tool-action', id: 'tool', target: 'power-1', action: 'set-output',
+      arguments: { channel: 1, voltage: 2.5 },
+      bindings: { voltage: { source: 'variable', variable: 'volt-marker' } } },
+    { type: 'bg-interaction', id: 'bg', background_id: 'bg-a', timeout_ms: 99,
+      operation: { kind: 'command', command: 'serial-send', wait_for_completion: true,
+        arguments: { tx_format: 'text', tx_value: 'tx-marker' },
+        bindings: { tx_value: { source: 'variable', variable: 'bind-marker' } } } },
+    { type: 'background', id: 'background', background_id: 'bg-a', action: 'worker-on', capture: true },
+    { type: 'string-process', id: 'string', operation: 'trim',
+      arguments: { input: { source: 'variable', variable: 'string-marker' } } },
+    { type: 'byte-process', id: 'byte', operation: { kind: 'byte-length' },
+      arguments: { input: { source: 'variable', variable: 'byte-marker' } } },
+    { type: 'array-process', id: 'array', operation: 'length',
+      arguments: { input: { source: 'variable', variable: 'array-marker' } } },
+    { type: 'for', id: 'for', variable: 'loop-marker', range: { start: '11', stop: '22', step: '3' }, steps: [] },
+    { type: 'while', id: 'while', left: { source: 'variable', variable: 'while-marker' },
+      operator: 'less-than', right: { source: 'literal', value: 5 }, max_iterations: 9, steps: [] },
+    { type: 'if', id: 'if', left: { source: 'variable', variable: 'if-marker' },
+      operator: 'equal', right: { source: 'literal', value: 1 }, then_steps: [], else_steps: [] },
+  ]
+  const view = fixtureView(steps, tools)
+  const all = ['name', 'position', 'type', 'target', 'arguments', 'bindings']
+  const present: Record<string, string[]> = {
+    wait: ['name', 'position', 'type', 'arguments'],
+    set: all.filter(field => field !== 'target'),
+    output: all.filter(field => field !== 'target'),
+    assert: all.filter(field => field !== 'target'),
+    message: all,
+    tool: all,
+    bg: all,
+    background: all.filter(field => field !== 'bindings'),
+    string: all.filter(field => field !== 'target'),
+    byte: all.filter(field => field !== 'target'),
+    array: all.filter(field => field !== 'target'),
+    for: ['name', 'position', 'type', 'arguments'],
+    while: all.filter(field => field !== 'target'),
+    if: all.filter(field => field !== 'target'),
+  }
+  // 14 step kinds x 15 selections (none, each single, all, duplicated
+  // all, each duplicated single).
+  const selections = [[], ...all.map(field => [field]), all,
+    [...all, ...all], ...all.map(field => [field, field])]
+  for (const step of steps) {
+    for (const selection of selections) {
+      const expected = [...new Set(selection)].filter(field => present[step.id].includes(field))
+      // Derived Bindings are omitted only when Arguments is also
+      // selected; a Bindings-only selection still shows the sources.
+      const derived = ['set', 'output', 'assert', 'message', 'string', 'byte', 'array', 'while', 'if']
+      const keys = expected.filter(field =>
+        !(field === 'bindings' && selection.includes('arguments') && derived.includes(step.id)))
+      expect(readFixtureStep(view, step.id, selection).keys,
+        step.id + ' [' + selection.join(',') + ']').toEqual(keys)
+    }
+  }
+  const field = (id: string, key: string) => readFixtureStep(view, id, [key]).byKey.get(key) ?? ''
+  // Name and Type scopes: the Name field identifies the entity (a
+  // set-variable by its variable, a For by its range, a background
+  // command by its command); the Type field is the plain kind.
+  expect(field('set', 'name')).toBe('Set Variable: setpoint-marker')
+  expect(field('set', 'type')).toBe('Set Variable')
+  expect(field('set', 'arguments')).toContain('setpoint-marker')
+  expect(field('set', 'bindings')).toContain('source-marker')
+  expect(field('set', 'bindings')).not.toContain('setpoint-marker')
+  expect(field('for', 'name')).toBe('For loop-marker = 11..22')
+  expect(field('for', 'type')).toBe('For loop')
+  expect(field('for', 'arguments')).toContain('loop-marker')
+  expect(field('bg', 'name')).toBe('BG Command: Serial Send')
+  expect(field('bg', 'type')).toBe('Background interaction')
+  expect(field('bg', 'arguments')).toContain('tx-marker')
+  expect(field('bg', 'arguments')).not.toContain('bind-marker')
+  expect(field('bg', 'bindings')).toContain('bind-marker')
+  expect(field('bg', 'bindings')).not.toContain('tx-marker')
+  expect(field('output', 'name')).toBe('Output: output-marker')
+  expect(field('output', 'type')).toBe('Output')
+  expect(field('output', 'arguments')).toContain('page-marker')
+  expect(field('output', 'arguments')).not.toContain('output-marker')
+  expect(field('output', 'bindings')).not.toContain('page-marker')
+  expect(field('tool', 'name')).toBe('Power Set Output')
+  expect(field('tool', 'type')).toBe('Tool action (Power Set Output)')
+  expect(field('tool', 'target')).toContain('Supply-marker')
+  expect(field('tool', 'arguments')).not.toContain('volt-marker')
+  expect(field('tool', 'bindings')).toContain('volt-marker')
+  expect(field('tool', 'bindings')).not.toContain('2.5')
+  expect(field('message', 'target')).toBe('Message 2')
+  expect(field('message', 'arguments')).not.toContain('Message 2')
+  expect(field('background', 'name')).toBe('Background Worker ON')
+  expect(field('background', 'type')).toBe('Background')
+  expect(field('while', 'type')).toBe('While loop')
+  expect(field('string', 'type')).toBe('String Process')
+  // The overview title carries the command once, not again in the
+  // summary's command line.
+  const bgEntry = { step: steps.find(step => step.id === 'bg') as never, position: '7' }
+  const overview = overviewStepText(bgEntry, view, fixtureContext(view) as never)
+  expect(overview.title).toBe('7 · BG Command: Serial Send')
+  expect(overview.summary).not.toContain('Command: Serial Send')
+  expect(overview.summary).toContain('bind-marker')
+})
+
+test('reader names containing undefined and similar words are kept, missing names are not invented', () => {
+  const words = ['undefined-count', 'undefined', 'null-count', 'NaN-value', 'Infinity-value', 'true-value', 'false']
+  const steps: FixtureStep[] = [
+    ...words.map((word, index) => ({ type: 'for', id: 'for-' + index, variable: word,
+      range: { start: '0', stop: '3', step: '1' }, steps: [] })),
+    ...words.map((word, index) => ({ type: 'output', id: 'output-' + index, name: word,
+      page: 'Main', value: { source: 'literal', value: 1 } })),
+    { type: 'set-variable', id: 'set-undefined', variable: 'undefined-count',
+      value: { source: 'literal', value: 1 } },
+    { type: 'for', id: 'for-missing', variable: undefined, range: { start: '0', stop: '3', step: '1' }, steps: [] },
+    { type: 'for', id: 'for-empty', variable: '', range: { start: '0', stop: '3', step: '1' }, steps: [] },
+    { type: 'output', id: 'output-missing', name: undefined, page: 'Main',
+      value: { source: 'literal', value: 1 } },
+    { type: 'output', id: 'output-empty', name: '', page: 'Main',
+      value: { source: 'literal', value: 1 } },
+  ]
+  const view = fixtureView(steps)
+  const field = (id: string, key: string) => readFixtureStep(view, id, [key]).byKey.get(key) ?? ''
+  words.forEach((word, index) => {
+    expect(field('for-' + index, 'name')).toBe('For ' + word + ' = 0..3')
+    expect(field('output-' + index, 'name')).toBe('Output: ' + word)
+  })
+  expect(field('set-undefined', 'arguments')).toContain('undefined-count')
+  expect(field('for-missing', 'name')).toBe('For loop')
+  expect(field('for-missing', 'name')).not.toContain('undefined')
+  expect(field('for-empty', 'name')).toContain('= 0..3')
+  // Missing and empty output names both read as the plain type name;
+  // the duplicate-name suffix is the only addition.
+  expect(field('output-missing', 'name')).toMatch(/^Output \(Step \d+\)$/)
+  expect(field('output-empty', 'name')).toMatch(/^Output \(Step \d+\)$/)
+})
+
+test('reader numbers keep negative zero and mark integers beyond the safe range as approximate', () => {
+  const cases: [number, string][] = [
+    [-0, '-0'], [0, '0'], [Number.MAX_SAFE_INTEGER, '9007199254740991'],
+    [Number.MAX_SAFE_INTEGER + 1, '≈9007199254740992 (approximate)'],
+    [-Number.MAX_SAFE_INTEGER, '-9007199254740991'],
+    [-Number.MAX_SAFE_INTEGER - 1, '≈-9007199254740992 (approximate)'],
+    [18446744073709551615, '≈18446744073709552000 (approximate)'],
+    [-18446744073709551615, '≈-18446744073709552000 (approximate)'],
+    [0.1, '0.1'], [1e21, '≈1e+21 (approximate)'],
+  ]
+  const steps: FixtureStep[] = [
+    ...cases.map(([value], index) => ({ type: 'set-variable', id: 'number-' + index,
+      variable: 'x', value: { source: 'literal', value } })),
+    { type: 'wait', id: 'wait-huge', duration_ms: 18446744073709551615 },
+    { type: 'tool-action', id: 'voltage-huge', target: 'power-1', action: 'set-output',
+      arguments: { channel: 1, voltage: 18446744073709551615 } },
+  ]
+  const view = fixtureView(steps)
+  cases.forEach(([, expected], index) => {
+    const text = readFixtureStep(view, 'number-' + index, ['arguments']).byKey.get('arguments') ?? ''
+    expect(text).toContain('Fixed value ' + expected)
+    if (!expected.includes('approximate')) expect(text).not.toContain('≈')
+  })
+  expect(readFixtureStep(view, 'wait-huge', ['arguments']).byKey.get('arguments'))
+    .toContain('≈18446744073709552000 (approximate)')
+  expect(readFixtureStep(view, 'voltage-huge', ['arguments']).byKey.get('arguments'))
+    .toContain('Voltage: ≈18446744073709552000 (approximate) V')
+  expect(readFixtureStep(view, 'wait-huge', ['arguments'], 'zh-TW').byKey.get('arguments'))
+    .toContain('≈18446744073709552000（近似值）')
+})
+
+test('reader labels every known tool action and parameter in both languages, custom names stay recognizable', () => {
+  const actions: Record<string, string[]> = {
+    'meter-1': ['measure'],
+    'power-1': ['set-output', 'protection-status', 'measure', 'output-on', 'output-off'],
+    'serial-1': ['send', 'send-file', 'receive', 'query'],
+    'scope-1': ['channel-display', 'channel-scale', 'channel-offset', 'timebase-scale',
+      'timebase-position', 'trigger-edge', 'single-wait', 'measure', 'capture', 'screenshot', 'autoscale'],
+    'load-1': ['set-load', 'input-on', 'input-off', 'measure', 'input-state', 'readback', 'protection-status'],
+    'wavegen-1': ['set-output'],
+  }
+  const actionSteps: FixtureStep[] = Object.entries(actions).flatMap(([target, list]) =>
+    list.map(action => ({ type: 'tool-action', id: target + '-' + action, target, action, arguments: {} })))
+  const actionView = fixtureView(actionSteps)
+  for (const locale of ['en', 'zh-TW'] as const) {
+    for (const step of actionSteps) {
+      const name = readFixtureStep(actionView, step.id, ['name'], locale).byKey.get('name') ?? ''
+      expect(name, locale + ' ' + step.id).not.toContain(' / ')
+      expect(name).not.toContain(String(step.target))
+      expect(name).not.toContain(String(step.action))
+    }
+  }
+  expect(readFixtureStep(actionView, 'wavegen-1-set-output', ['name']).byKey.get('name'))
+    .toBe('Wavegen Set Output')
+  expect(readFixtureStep(actionView, 'wavegen-1-set-output', ['name'], 'zh-TW').byKey.get('name'))
+    .toBe('設定波形產生器輸出')
+  const customView = fixtureView([{ type: 'tool-action', id: 'custom', target: 'wavegen-1',
+    action: 'custom-action', arguments: { custom_flag: true } }])
+  expect(readFixtureStep(customView, 'custom', ['name']).byKey.get('name'))
+    .toBe('Wavegen / custom-action')
+  expect(readFixtureStep(customView, 'custom', ['arguments']).byKey.get('arguments'))
+    .toContain('custom_flag:')
+  const unknownView = fixtureView([
+    { type: 'bg-interaction', id: 'unknown-bg', background_id: 'bg-a', timeout_ms: null,
+      operation: { kind: 'custom-kind' } },
+    { type: 'background', id: 'unknown-background', background_id: 'bg-a',
+      action: 'custom-action', capture: false },
+    { type: 'string-process', id: 'unknown-process', operation: 'custom-operation',
+      arguments: { input: { source: 'literal', value: 'x' } } },
+  ])
+  expect(readFixtureStep(unknownView, 'unknown-bg', ['name']).byKey.get('name')).toBe('custom-kind')
+  expect(readFixtureStep(unknownView, 'unknown-background', ['name']).byKey.get('name'))
+    .toBe('custom-action')
+  expect(readFixtureStep(unknownView, 'unknown-process', ['arguments']).byKey.get('arguments'))
+    .toContain('custom-operation')
+
+  // Parameter inventory: universal quantities, then each tool-gated
+  // editor's keys. A custom action disables applicability filtering
+  // so every key is shown with its own label.
+  const samples: Record<string, unknown> = {
+    channel: 1, voltage: 1, current: 1, frequency: 1, amplitude: 1, resistance: 1, power: 1,
+    offset: -0.5, phase: 90, waveform: 'sine', duty_cycle: 50,
+    path: 'command.bin', tx_format: 'text', tx_value: 'AT', delimiter_format: 'text',
+    delimiter_value: 'END', receive_mode: 'single', max_bytes: 64, expected_bytes: 8,
+    idle_gap_ms: 10, fail_on_read_timeout: true, enable_rx_text: true,
+    source_channel: 1, channels: [1], on: true, off: true, query: true,
+    volts_per_division: 1, volts: 0, seconds_per_division: 1, seconds: 0, level: 0,
+    slope: 'positive', item: 'vpp', trigger_timeout_ms: 100, trigger_poll_interval_ms: 10,
+    points: 100, format: 'png', acquire_mode: 'normal',
+    vdrop: 1, mode: 'CC', range: 'auto', rise_slew: 1, fall_slew: 1,
+  }
+  const keyTool = (key: string) =>
+    ['path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value', 'receive_mode',
+      'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout', 'enable_rx_text'].includes(key)
+      ? 'serial-1'
+      : ['source_channel', 'channels', 'on', 'off', 'query', 'volts_per_division', 'volts',
+        'seconds_per_division', 'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms',
+        'trigger_poll_interval_ms', 'points', 'format', 'acquire_mode'].includes(key)
+        ? 'scope-1'
+        : ['vdrop', 'mode', 'range', 'rise_slew', 'fall_slew'].includes(key) ? 'load-1' : 'wavegen-1'
+  const keys = Object.keys(samples)
+  const paramView = fixtureView(keys.map(key => ({ type: 'tool-action', id: 'param-' + key,
+    target: keyTool(key), action: 'custom-action', arguments: { [key]: samples[key] } })))
+  for (const locale of ['en', 'zh-TW'] as const) {
+    for (const key of keys) {
+      const text = readFixtureStep(paramView, 'param-' + key, ['arguments'], locale)
+        .byKey.get('arguments') ?? ''
+      expect(text, locale + ' ' + key).not.toContain(key + ':')
+      expect(text.length).toBeGreaterThan(0)
+    }
+  }
+  const wavegen = fixtureView([{ type: 'tool-action', id: 'wavegen-set', target: 'wavegen-1',
+    action: 'set-output', arguments: { channel: 1, voltage: 3.3, frequency: 1000, amplitude: 2,
+      offset: -0.5, duty_cycle: 50, phase: 90, waveform: 'sine' } }])
+  const en = readFixtureStep(wavegen, 'wavegen-set', ['arguments']).byKey.get('arguments') ?? ''
+  for (const label of ['CH1', 'Voltage: 3.3 V', 'Frequency: 1000 Hz', 'Amplitude: 2',
+    'Offset: -0.5', 'Duty cycle: 50', 'Phase: 90', 'Waveform: sine'])
+    expect(en).toContain(label)
+  const zh = readFixtureStep(wavegen, 'wavegen-set', ['arguments'], 'zh-TW').byKey.get('arguments') ?? ''
+  for (const label of ['CH1', '電壓: 3.3 V', '頻率: 1000 Hz', '振幅: 2',
+    '偏移: -0.5', '工作週期: 50', '相位: 90', '波形: sine'])
+    expect(zh).toContain(label)
 })

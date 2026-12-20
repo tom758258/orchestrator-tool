@@ -523,6 +523,26 @@ export function useExamples(
     focusSideTab.current = true
     void transitionViewer('hidden').catch(e => { focusSideTab.current = false; fail(e) })
   }
+  // Called after a Locate has switched tab and scrolled its target into
+  // view. The docked reader is a fixed overlay: at wide widths the main
+  // column shrinks beside it, but at narrow widths it extends underneath,
+  // so a located step/tool can end up partly or fully covered. Collapse
+  // only when the target actually overlaps the reader (the side tab and
+  // the saved reading position restore it); a fully visible target and
+  // a detached/hidden reader are left alone. Chart Locate opens its
+  // settings dialog in the top layer above the reader, so it never
+  // collapses the reader behind that dialog.
+  function collapseIfObscuring(target: Locate) {
+    if (modeRef.current !== 'dock' || target.kind === 'chart') return
+    const dock = dockElement.current
+    const node = Array.from(document.querySelectorAll<HTMLElement>(`[data-example-${target.kind}]`))
+      .find(item => item.getAttribute(`data-example-${target.kind}`) === target.id)
+    if (!dock || !node) return
+    const covered = node.getBoundingClientRect()
+    const reader = dock.getBoundingClientRect()
+    if (Math.min(covered.right, reader.right) > Math.max(covered.left, reader.left) &&
+        Math.min(covered.bottom, reader.bottom) > Math.max(covered.top, reader.top)) collapseReader()
+  }
   const events = useRef({
     submit: (s: Submission) => {},
     viewer: (action: { action: string; epoch: number }) => {},
@@ -697,6 +717,7 @@ export function useExamples(
     runVersion: active ? state.version : null,
     trackSteps,
     trackTools,
+    collapseIfObscuring,
     identityForStep,
     followStep,
     exportTemplate,

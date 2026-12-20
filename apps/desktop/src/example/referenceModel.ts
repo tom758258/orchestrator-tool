@@ -116,6 +116,16 @@ const onOff = (ctx: Context, value: unknown) => ctx.t(value ? 'toolSetupEditor.o
 const enumText = (ctx: Context, labels: Record<string, string>, value: unknown) =>
   typeof value === 'string' && labels[value] ? ctx.t(labels[value]) : scalarText(ctx, value) ?? String(value)
 
+// Numbers keep negative zero, and a magnitude beyond the safe-integer
+// range is marked approximate: the stored integer may already have
+// lost precision when it was parsed as a JavaScript number, so the
+// printed digits must not be presented as exact.
+function numberText(ctx: Context, value: number): string {
+  if (Object.is(value, -0)) return '-0'
+  const text = String(value)
+  return Number.isFinite(value) && Math.abs(value) > Number.MAX_SAFE_INTEGER
+    ? ctx.t('example.approximateNumber', { value: text }) : text
+}
 // Scalars keep meaningful empty values (0, false, ''); null and empty
 // containers are handled by callers because their meaning depends on the
 // field. Returns null for objects and arrays.
@@ -123,14 +133,44 @@ function scalarText(ctx: Context, value: unknown): string | null {
   if (value === '') return ctx.t('example.emptyString')
   if (typeof value === 'boolean') return ctx.t(value ? 'inputValueEditor.true' : 'inputValueEditor.false')
   if (value === null) return ctx.t('inputValueEditor.null')
-  // String(-0) is '0'; the sign of a stored negative zero is part of
-  // the value the author set and must not be silently dropped.
-  if (typeof value === 'number') return Object.is(value, -0) ? '-0' : String(value)
+  if (typeof value === 'number') return numberText(ctx, value)
   if (typeof value === 'string') return value
   return null
 }
-const numText = (value: unknown) =>
-  typeof value === 'number' && Object.is(value, -0) ? '-0' : String(value)
+const numText = (ctx: Context, value: unknown) =>
+  typeof value === 'number' ? numberText(ctx, value) : String(value)
+const channelText = (ctx: Context, value: unknown) =>
+  value === 'all' ? ctx.t('app.all')
+    : value === '' || value === null || value === undefined ? ctx.t('example.emptyString')
+    : 'CH' + (typeof value === 'number' ? numberText(ctx, value) : String(value))
+// Serial TX data and RX delimiters are byte content: control
+// characters would otherwise be invisible or break the line, so each
+// one is shown bracketed ([CR], [LF], [TAB], [NUL], [DEL], or
+// [U+00XX] for the C1 range). A literal '[' is doubled so stored text
+// such as "[CR]" cannot be mistaken for a control character; every
+// other character, including a literal backslash and stored escape
+// notation such as \r, stays verbatim. Only the Serial content fields
+// use this form; author text is never rewritten.
+const CONTROL_NAMES = ['NUL', 'SOH', 'STX', 'ETX', 'EOT', 'ENQ', 'ACK', 'BEL', 'BS', 'TAB',
+  'LF', 'VT', 'FF', 'CR', 'SO', 'SI', 'DLE', 'DC1', 'DC2', 'DC3', 'DC4', 'NAK', 'SYN', 'ETB',
+  'CAN', 'EM', 'SUB', 'ESC', 'FS', 'GS', 'RS', 'US']
+function serialContentText(ctx: Context, value: unknown): string | null {
+  if (typeof value !== 'string') return scalarText(ctx, value)
+  if (value === '') return ctx.t('example.emptyString')
+  let text = ''
+  for (const char of value) {
+    const code = char.codePointAt(0)!
+    if (char === '[') text += '[['
+    else if (code < CONTROL_NAMES.length) text += '[' + CONTROL_NAMES[code] + ']'
+    else if (code === 0x7f) text += '[DEL]'
+    else if (code >= 0x80 && code <= 0x9f)
+      text += '[U+' + code.toString(16).toUpperCase().padStart(4, '0') + ']'
+    else if (code >= 0xd800 && code <= 0xdfff)
+      text += '[U+' + code.toString(16).toUpperCase().padStart(4, '0') + ']'
+    else text += char
+  }
+  return text
+}
 const isEmptyValue = (value: unknown) =>
   value === undefined || value === null ||
   (Array.isArray(value) && value.length === 0) ||
@@ -245,15 +285,80 @@ function backgroundName(ctx: Context, backgroundId: string): string {
   const tool = ctx.view?.template.tool_instances.find(item => item.id === background.tool_instance_id)
   return ctx.t('app.background') + ' ' + background.id + (tool ? ' · ' + toolName(ctx, tool) : '')
 }
+// The Type field is the step kind alone (a tool action adds its
+// action); variable names, loop ranges and command parameters belong
+// to Name or Arguments, never to Type.
+function stepTypeBaseText(ctx: Context, step: WorkflowStep): string {
+  const key = 'example.stepType.' + step.type
+  const label = ctx.t(key)
+  return label === key ? step.type : label
+}
+function commandText(ctx: Context, command: unknown): string {
+  return command === 'software-trigger' ? ctx.t('interactionEditor.softwareTrigger')
+    : command === 'serial-send' ? ctx.t('app.serialSend')
+    : command === 'serial-send-file' ? ctx.t('app.serialSendFile')
+    : typeof command === 'string' ? command : ''
+}
+// The step's readable name. Only a genuinely missing embedded value
+// (a loop variable or range bound, an action, an operation kind)
+// falls back to the type name; a stored name that merely contains
+// "undefined", "null" or similar words is a legitimate name and is
+// kept verbatim.
 function stepLabelText(ctx: Context, step: WorkflowStep): string {
+  if (step.type === 'tool-action') {
+    if (!step.action) return stepTypeBaseText(ctx, step)
+    const tool = ctx.view?.template.tool_instances.find(item => item.id === step.target)
+    if (tool?.tool === 'wavegen' && step.action === 'set-output')
+      return ctx.t('example.wavegenSetOutput')
+    const label = ctx.labelStep(step).trim()
+    if (label && label !== step.target + ' / ' + step.action) return label
+    // An unknown or custom action keeps its original name, qualified
+    // by the readable tool name instead of the instance id.
+    return tool ? toolName(ctx, tool) + ' / ' + step.action : step.action
+  }
+  if (step.type === 'bg-interaction') {
+    if (!step.operation?.kind) return stepTypeBaseText(ctx, step)
+    const raw = ctx.labelStep(step).trim()
+    // An unknown operation kind keeps its original name instead of
+    // the untranslated label key.
+    const label = raw === 'steps.interaction.' + step.operation.kind ? step.operation.kind : raw
+    if (step.operation.kind === 'command') {
+      const command = commandText(ctx, step.operation.command)
+      if (command) return ctx.t('example.nameWithCommand', { name: label, command })
+    }
+    return label || stepTypeBaseText(ctx, step)
+  }
+  if (step.type === 'background') {
+    if (!step.action) return stepTypeBaseText(ctx, step)
+    const label = ctx.labelStep(step).trim()
+    return label === 'steps.background.' + step.action ? step.action : label
+  }
+  if (step.type === 'while') return stepTypeBaseText(ctx, step)
+  if (step.type === 'for' &&
+      (step.variable === null || step.variable === undefined ||
+        step.range?.start === null || step.range?.start === undefined ||
+        step.range?.stop === null || step.range?.stop === undefined))
+    return stepTypeBaseText(ctx, step)
   const label = ctx.labelStep(step).trim()
-  return !label || label.includes('undefined') ? step.type : label
+  return label || stepTypeBaseText(ctx, step)
+}
+function stepTypeText(ctx: Context, step: WorkflowStep): string {
+  const base = stepTypeBaseText(ctx, step)
+  if (step.type !== 'tool-action') return base
+  const action = stepLabelText(ctx, step)
+  return action && action !== base
+    ? ctx.t('example.typeWithAction', { type: base, action }) : base
 }
 function stepName(ctx: Context, entry: StepEntry, disambiguate = false): string {
   const step = entry.step
   const label = stepLabelText(ctx, step)
-  const name = step.type === 'output' ? label + ': ' + step.name
-    : step.type === 'set-variable' ? label + ': ' + step.variable : label
+  // The Name field identifies the entity: an output by its output
+  // name, a set-variable by the variable it sets. The Type field
+  // stays the plain kind for both.
+  const name = step.type === 'output' && typeof step.name === 'string' && step.name !== ''
+    ? label + ': ' + step.name
+    : step.type === 'set-variable' && typeof step.variable === 'string' && step.variable !== ''
+      ? label + ': ' + step.variable : label
   if (!disambiguate) return name
   const duplicate = ctx.entries.some(other => other.step.id !== step.id && stepName(ctx, other) === name)
   return duplicate ? name + ' (' + ctx.t('example.stepPosition', { position: entry.position }) + ')' : name
@@ -265,13 +370,15 @@ function chartSourceName(ctx: Context, chart: Chart): string {
 function chartBaseName(ctx: Context, chart: Chart): string {
   const title = chart.title?.trim()
   if (title) return title
-  // An untitled chart is named by its source only when that source still
-  // resolves; a missing background is reported in the Source field, not
+  const source = chart.source
+    ? ctx.view?.template.backgrounds?.some(item => item.id === chart.source!.background_id)
+      ? backgroundName(ctx, chart.source.background_id) : ''
+    : chartSourceName(ctx, chart)
+  // An untitled chart identifies itself as untitled plus its source;
+  // a missing background is reported in the Source field, not
   // presented as the chart's title.
-  if (chart.source)
-    return ctx.view?.template.backgrounds?.some(item => item.id === chart.source!.background_id)
-      ? backgroundName(ctx, chart.source.background_id) : ctx.t('example.untitledChart')
-  return chartSourceName(ctx, chart) || ctx.t('example.untitledChart')
+  return source ? ctx.t('example.untitledChart') + ' (' + source + ')'
+    : ctx.t('example.untitledChart')
 }
 function chartName(ctx: Context, chart: Chart): string {
   const charts = ctx.view?.template.output_views?.charts ?? []
@@ -290,7 +397,7 @@ function fileText(ctx: Context, value: unknown): string {
   if (!path) return ctx.t('example.emptyString')
   const size = ctx.fileSizes?.[path]
   const name = size !== undefined || path.startsWith('resources/') ? path.split('/').at(-1)! : path
-  return size === undefined ? name : name + ' (' + ctx.t('example.byteCount', { count: size }) + ')'
+  return size === undefined ? name : name + ' (' + ctx.t(size === 1 ? 'example.byteCountOne' : 'example.byteCount', { count: numberText(ctx, size) }) + ')'
 }
 
 // Tool setup in the order it is stored, aligned with the setup editors'
@@ -361,7 +468,7 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
       if (setup.range_mode === 'auto') return [line(t('toolSetupEditor.rangeMode') + ': ' + t('toolSetupEditor.autoRange'))]
       if (setup.range_mode === 'manual') return [line(t('toolSetupEditor.rangeMode') + ': ' +
         (typeof setup.manual_range === 'number'
-          ? t('toolSetupEditor.manualRangeSummary', { value1: setup.manual_range, value2: unit })
+          ? t('toolSetupEditor.manualRangeSummary', { value1: numberText(ctx, setup.manual_range), value2: unit })
           : t('toolSetupEditor.manualRange2') + ' ' + t('toolSetupEditor.notSpecified')))]
       return choice('toolSetupEditor.rangeMode', {}, setup.range_mode)
     })
@@ -401,7 +508,7 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
       const channelLines = channels.flatMap(channel => {
         if (!isRecord(channel)) return setupGeneric('', channel, 1)
         const known = new Set(['channel', 'ovp_voltage', 'ocp', 'ocp_delay', 'ocp_delay_trigger'])
-        return [line(t('toolSetupEditor.channel') + ' ' + String(channel.channel ?? ''), 1),
+        return [line(t('toolSetupEditor.channel') + ' ' + (typeof channel.channel === 'number' ? numberText(ctx, channel.channel) : String(channel.channel ?? '')), 1),
           ...(isEmptyValue(channel.ovp_voltage) ? [] : [line(t('toolSetupEditor.oVPVoltageV') + ': ' + scalarText(ctx, channel.ovp_voltage), 2)]),
           ...(isEmptyValue(channel.ocp) ? [] : [line(t('toolSetupEditor.oCP') + ': ' +
             enumText(ctx, { on: 'toolSetupEditor.on', off: 'toolSetupEditor.off' }, channel.ocp), 2)]),
@@ -462,7 +569,7 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
         const known = new Set(['channel', 'coupling', 'probe_ratio', 'bandwidth_limit', 'invert', 'units'])
         const setting = (labelKey: string, value: unknown, format: (v: unknown) => string) =>
           isEmptyValue(value) ? [] : [line(t(labelKey) + ': ' + format(value), 2)]
-        return [line('CH' + String(channel.channel ?? ''), 1),
+        return [line(channelText(ctx, channel.channel), 1),
           ...setting('toolSetupEditor.inputCoupling', channel.coupling, v => String(v).toUpperCase()),
           ...setting('toolSetupEditor.probeRatio', channel.probe_ratio, v => scalarText(ctx, v) ?? ''),
           ...setting('toolSetupEditor.bandwidthLimit', channel.bandwidth_limit, v => onOff(ctx, v)),
@@ -521,7 +628,7 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     ({ label: t(labelKey), format: value => typeof value === 'boolean' ? onOff(ctx, value) : scalarText(ctx, value) })
   const serialKeys = ['path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value',
     'receive_mode', 'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout', 'enable_rx_text']
-  const scopesKeys = ['channels', 'on', 'off', 'volts_per_division', 'volts',
+  const scopesKeys = ['channels', 'on', 'off', 'query', 'volts_per_division', 'volts',
     'seconds_per_division', 'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms',
     'trigger_poll_interval_ms', 'points', 'format', 'acquire_mode']
   const loadKeys = ['vdrop', 'mode', 'range', 'rise_slew', 'fall_slew']
@@ -535,16 +642,14 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
   switch (key) {
     case 'channel':
       return { label: '', format: value => Array.isArray(value)
-        ? value.map(item => item === 'all' ? t('app.all')
-          : item === '' ? t('example.emptyString') : 'CH' + String(item)).join(', ')
-        : value === 'all' ? t('app.all')
-        : value === '' ? t('example.emptyString') : 'CH' + String(value) }
+        ? value.map(item => channelText(ctx, item)).join(', ') : channelText(ctx, value) }
     case 'source_channel':
       return { label: t('scopesActionEditor.sourceChannel'),
-        format: value => Array.isArray(value) ? value.map(item => 'CH' + String(item)).join(', ') : 'CH' + String(value) }
+        format: value => Array.isArray(value)
+          ? value.map(item => channelText(ctx, item)).join(', ') : channelText(ctx, value) }
     case 'channels':
       return { label: t('scopesActionEditor.channelsMode'),
-        format: value => Array.isArray(value) ? value.map(item => 'CH' + String(item)).join(', ')
+        format: value => Array.isArray(value) ? value.map(item => channelText(ctx, item)).join(', ')
           : enumText(ctx, { all: 'scopesActionEditor.all', displayed: 'scopesActionEditor.displayed' }, value) }
     case 'voltage':
       return { label: t(toolKind === 'electronicload' ? 'load.voltage' : 'app.voltage'), suffix: ' V' }
@@ -554,6 +659,12 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     // No unit is guessed for amplitude: its reference (peak, peak-to-peak
     // or RMS) is not part of the stored key.
     case 'amplitude': return { label: t('capability.amplitude') }
+    // Wavegen quantities; no unit is guessed for offset, phase or
+    // duty cycle either, matching the HTML export's labels.
+    case 'offset': return { label: t('example.offset') }
+    case 'phase': return { label: t('example.phase') }
+    case 'waveform': return { label: t('example.waveform') }
+    case 'duty_cycle': return { label: t('capability.duty_cycle') }
     case 'resistance': return { label: t('load.resistance'), suffix: ' Ω' }
     case 'power': return { label: t('load.power'), suffix: ' W' }
     case 'vdrop': return { label: t('load.vdrop'), suffix: ' V' }
@@ -568,11 +679,13 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     case 'tx_format':
       return choice('serialActionEditor.tXFormat',
         { text: 'serialActionEditor.textUTF8String', 'hex-byte': 'serialActionEditor.hexByteOneByte' })
-    case 'tx_value': return { label: t('serialActionEditor.tXValue') }
+    case 'tx_value':
+      return { label: t('serialActionEditor.tXValue'), format: value => serialContentText(ctx, value) }
     case 'delimiter_format':
       return choice('serialActionEditor.delimiterFormat',
         { text: 'serialActionEditor.text', hex: 'serialActionEditor.hexBytes' })
-    case 'delimiter_value': return { label: t('serialActionEditor.delimiterValue') }
+    case 'delimiter_value':
+      return { label: t('serialActionEditor.delimiterValue'), format: value => serialContentText(ctx, value) }
     case 'receive_mode':
       return { label: t('serialActionEditor.receiveMode'),
         format: value => enumText(ctx, {
@@ -589,6 +702,9 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     // is the same Display switch, not a raw boolean field.
     case 'off': return { label: t('scopesActionEditor.display'),
       format: value => typeof value === 'boolean' ? onOff(ctx, !value) : scalarText(ctx, value) }
+    case 'query': return { label: t('scopesActionEditor.display'),
+      format: value => value === true ? t('example.query')
+        : typeof value === 'boolean' ? onOff(ctx, value) : scalarText(ctx, value) }
     case 'volts_per_division': return { label: t('scopesActionEditor.voltsPerDivision'), suffix: ' V' }
     case 'volts': return { label: t('scopesActionEditor.offsetV') }
     case 'seconds_per_division': return { label: t('scopesActionEditor.secondsPerDivision'), suffix: ' s' }
@@ -630,10 +746,11 @@ function bindingText(ctx: Context, spec: ParamSpec | null, binding: unknown): st
 // Unknown keys are always retained so new data stays recognizable,
 // and an unknown tool/action/mode disables gating entirely.
 const KNOWN_PARAMS = new Set(['channel', 'source_channel', 'channels', 'voltage', 'current',
-  'frequency', 'amplitude', 'resistance', 'power', 'vdrop', 'mode', 'range', 'rise_slew',
+  'frequency', 'amplitude', 'offset', 'phase', 'waveform', 'duty_cycle',
+  'resistance', 'power', 'vdrop', 'mode', 'range', 'rise_slew',
   'fall_slew', 'path', 'tx_format', 'tx_value', 'delimiter_format', 'delimiter_value',
   'receive_mode', 'max_bytes', 'expected_bytes', 'idle_gap_ms', 'fail_on_read_timeout',
-  'enable_rx_text', 'on', 'off', 'volts_per_division', 'volts', 'seconds_per_division',
+  'enable_rx_text', 'on', 'off', 'query', 'volts_per_division', 'volts', 'seconds_per_division',
   'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms', 'trigger_poll_interval_ms',
   'points', 'format', 'acquire_mode'])
 function applicableParams(toolKind: string | undefined, action: string,
@@ -663,7 +780,7 @@ function applicableParams(toolKind: string | undefined, action: string,
     }
     case 'scopes': {
       const table: Record<string, string[]> = {
-        'channel-display': ['channel', 'on', 'off'],
+        'channel-display': ['channel', 'on', 'off', 'query'],
         'channel-scale': ['channel', 'volts_per_division'],
         'channel-offset': ['channel', 'volts'],
         'timebase-scale': ['seconds_per_division'],
@@ -708,6 +825,8 @@ function withParamDefaults(toolKind: string | undefined, action: string,
   }
   if (toolKind === 'scopes' && action === 'single-wait')
     defaults.push(['trigger_timeout_ms', 5000], ['trigger_poll_interval_ms', 100])
+  if (toolKind === 'scopes' && action === 'screenshot')
+    defaults.push(['format', 'png'])
   const missing = defaults.filter(([key]) => !(key in args) && !(key in bindings))
   return missing.length ? { ...args, ...Object.fromEntries(missing) } : args
 }
@@ -760,32 +879,36 @@ function processArgumentLines(ctx: Context, step: WorkflowStep): ReadableLine[] 
 }
 function argumentLines(ctx: Context, step: WorkflowStep, effective = true): ReadableLine[] {
   const t = ctx.t
+  // A missing or empty stored name reads as the empty-string marker,
+  // never as the word "undefined"; a stored name containing that word
+  // is kept verbatim by scalarText.
+  const nameText = (value: unknown) => scalarText(ctx, value) ?? t('example.emptyString')
   switch (step.type) {
     case 'tool-action': {
       const tool = ctx.view?.template.tool_instances.find(item => item.id === step.target)
       return parameterLines(ctx, tool?.tool, step.action, step.arguments ?? {}, step.bindings ?? {}, effective)
     }
     case 'wait':
-      return [line(t('app.durationMs') + ': ' + numText(step.duration_ms))]
+      return [line(t('app.durationMs') + ': ' + numText(ctx, step.duration_ms))]
     case 'for':
-      return [line(t('app.loopVariable') + ': ' + step.variable),
-        line(t('app.start') + ': ' + step.range.start),
-        line(t('app.stop').trim() + ': ' + step.range.stop),
-        line(t('app.step') + ': ' + step.range.step)]
+      return [line(t('app.loopVariable') + ': ' + nameText(step.variable)),
+        line(t('app.start') + ': ' + nameText(step.range?.start)),
+        line(t('app.stop').trim() + ': ' + nameText(step.range?.stop)),
+        line(t('app.step') + ': ' + nameText(step.range?.step))]
     case 'while':
       return [line(conditionText(ctx, step.left, step.operator, step.right)),
-        line(t('app.maxIterations') + ': ' + (step.max_iterations === null ? t('app.unlimited') : numText(step.max_iterations)))]
+        line(t('app.maxIterations') + ': ' + (step.max_iterations === null ? t('app.unlimited') : numText(ctx, step.max_iterations)))]
     case 'if':
       return [line(conditionText(ctx, step.left, step.operator, step.right))]
     case 'assert':
       return [line(conditionText(ctx, step.left, step.operator, step.right)),
         ...(step.message ? [line(t('app.failureMessage') + ': ' + step.message)] : [])]
     case 'set-variable':
-      return [line(t('app.variable') + ': ' + step.variable),
+      return [line(t('app.variable') + ': ' + nameText(step.variable)),
         line(t('example.source') + ': ' + sourceText(ctx, step.value))]
     case 'output': {
-      const lines = [...(effective ? [line(t('app.outputName') + ': ' + step.name)] : []),
-        line(t('app.pageName') + ': ' + step.page),
+      const lines = [...(effective ? [line(t('app.outputName') + ': ' + nameText(step.name))] : []),
+        line(t('app.pageName') + ': ' + nameText(step.page)),
         line(t('example.source') + ': ' + sourceText(ctx, step.value))]
       if (step.time_format?.kind === 'elapsed-time')
         lines.push(line(t('inputValueEditor.timeFormat') + ': ' + t('timeFormat.' + step.time_format.format)))
@@ -807,12 +930,17 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
             ' · ' + t('showMessageEditor.newlineAfterThisField') + ': ' + onOff(ctx, field.newline)))]
     }
     case 'string-process':
-    case 'array-process':
-      return [line(t('process.operation') + ': ' + t('process.operation.' + step.operation)),
+    case 'array-process': {
+      const operationLabel = t('process.operation.' + step.operation)
+      return [line(t('process.operation') + ': ' +
+          (operationLabel === 'process.operation.' + step.operation ? step.operation : operationLabel)),
         ...processArgumentLines(ctx, step)]
+    }
     case 'byte-process': {
       const operation = step.operation
-      return [line(t('process.operation') + ': ' + t('process.operation.' + operation.kind)),
+      const operationLabel = t('process.operation.' + operation.kind)
+      return [line(t('process.operation') + ': ' +
+          (operationLabel === 'process.operation.' + operation.kind ? operation.kind : operationLabel)),
         ...processArgumentLines(ctx, step),
         ...('byte_order' in operation ? [line(t('process.byteOrder') + ': ' +
           t(operation.byte_order === 'msb-first' ? 'process.msbFirst' : 'process.lsbFirst'))] : []),
@@ -826,8 +954,7 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
       const operation = step.operation
       const lines: ReadableLine[] = []
       if (operation.kind === 'command') {
-        const command = operation.command === 'software-trigger' ? t('interactionEditor.softwareTrigger')
-          : operation.command === 'serial-send' ? t('interactionEditor.send') : t('interactionEditor.sendFile')
+        const command = commandText(ctx, operation.command)
         lines.push(line(t('interactionEditor.command') + ': ' + command))
         if ('arguments' in operation)
           lines.push(...parameterLines(ctx, 'serial',
@@ -847,7 +974,7 @@ function argumentLines(ctx: Context, step: WorkflowStep, effective = true): Read
           : t('example.referenceUnavailable') + ': ' + operation.source_step)))
       }
       if (step.timeout_ms !== null && step.timeout_ms !== undefined)
-        lines.push(line(t('interactionEditor.stepTimeoutMs') + ': ' + numText(step.timeout_ms)))
+        lines.push(line(t('interactionEditor.stepTimeoutMs') + ': ' + numText(ctx, step.timeout_ms)))
       return lines
     }
     default: {
@@ -916,7 +1043,7 @@ function chartSourceLines(ctx: Context, chart: Chart): ReadableLine[] {
       ?.find(item => item.id === chart.source!.field)
     return [line(t('app.background') + ': ' + backgroundName(ctx, chart.source.background_id)),
       line(t('example.outputField') + ': ' + (measurement
-        ? 'CH' + measurement.channel + ' · ' + enumLabel(t, 'capability', measurement.item)
+        ? channelText(ctx, measurement.channel) + ' · ' + enumLabel(t, 'capability', measurement.item)
         : fieldLabels[chart.source.field]
           ? t(fieldLabels[chart.source.field]) : chart.source.field)),
       line(t('chartSettings.xAxis') + ': ' + t(chart.source.x_axis === 'elapsed' ? 'inputValueEditor.elapsedTime'
@@ -945,11 +1072,11 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
       ...(axis.title !== defaultTitle
         ? [line(t('chartSettings.title') + ': ' + (axis.title || t('example.emptyString')), 1)] : []),
       ...(numeric && axis.min !== null && axis.min !== undefined
-        ? [line(t('chartSettings.minimum') + ': ' + numText(axis.min), 1)] : []),
+        ? [line(t('chartSettings.minimum') + ': ' + numText(ctx, axis.min), 1)] : []),
       ...(numeric && axis.max !== null && axis.max !== undefined
-        ? [line(t('chartSettings.maximum') + ': ' + numText(axis.max), 1)] : []),
+        ? [line(t('chartSettings.maximum') + ': ' + numText(ctx, axis.max), 1)] : []),
       ...(numeric && axis.interval !== null && axis.interval !== undefined
-        ? [line(t('chartSettings.majorUnit') + ': ' + numText(axis.interval), 1)] : []),
+        ? [line(t('chartSettings.majorUnit') + ': ' + numText(ctx, axis.interval), 1)] : []),
       ...(axis.show_labels !== true
         ? [line(t('chartSettings.showLabels') + ': ' + onOff(ctx, axis.show_labels), 1)] : []),
       ...(axis.show_ticks !== true
@@ -976,28 +1103,28 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
           markers: 'chartSettings.markers', lines: 'chartSettings.lines', 'lines-markers': 'chartSettings.linesMarkers',
         }, chart.scatter.display), 1)] : []),
         ...(chart.scatter.display !== 'lines' && chart.scatter.marker_size !== 4
-          ? [line(t('chartSettings.markerSize') + ': ' + numText(chart.scatter.marker_size), 1)] : []),
+          ? [line(t('chartSettings.markerSize') + ': ' + numText(ctx, chart.scatter.marker_size), 1)] : []),
         ...(chart.scatter.display !== 'markers' && chart.scatter.line_width !== 2
-          ? [line(t('chartSettings.lineWidth') + ': ' + numText(chart.scatter.line_width), 1)] : []),
+          ? [line(t('chartSettings.lineWidth') + ': ' + numText(ctx, chart.scatter.line_width), 1)] : []),
         ...entriesOf(chart.scatter).filter(([key]) => !known.has(key))
           .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
       ])
     },
     line: () => chart.type !== 'line' ? [] : group(t('chartSettings.tab.Series'),
-      entriesOf(isRecord(chart.line) ? chart.line.series : undefined).flatMap(([output, series]) =>
+      entriesOf(isRecord(chart.line) ? chart.line.series : undefined).filter(([output]) => (chart.outputs ?? []).includes(output)).flatMap(([output, series]) =>
         isRecord(series) && series.markers === true
           ? [line(output + ': ' + t('chartSettings.linesMarkers'), 1)]
           : genericLines(ctx, output, isRecord(series)
             ? Object.fromEntries(entriesOf(series).filter(([key]) => key !== 'markers')) : series, 1))),
     marker_styles: () => group(t('chartSettings.style'),
-      entriesOf(chart.marker_styles).filter(([output]) =>
+      entriesOf(chart.marker_styles).filter(([output]) => (chart.outputs ?? []).includes(output) && (
         chart.type === 'line' ? isRecord(chart.line?.series?.[output]) &&
             (chart.line.series[output] as Record<string, unknown>).markers === true
           : chart.type === 'scatter' ? chart.scatter?.display !== 'lines'
           : chart.type === 'combo' ? isRecord(chart.combo?.series?.[output]) &&
               (chart.combo.series[output] as Record<string, unknown>).kind === 'line' &&
               (chart.combo.series[output] as Record<string, unknown>).markers === true
-          : false).flatMap(([output, style]) => {
+          : false)).flatMap(([output, style]) => {
         if (!isRecord(style)) return genericLines(ctx, output, style, 1)
         const known = new Set(['shape', 'size', 'fill_color', 'border_color'])
         const parts = [
@@ -1005,7 +1132,8 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
             circle: 'chartSettings.circle', square: 'chartSettings.square',
             diamond: 'chartSettings.diamond', triangle: 'chartSettings.triangle',
           }, style.shape)] : []),
-          ...(style.size !== undefined ? [t('chartSettings.markerSize') + ' ' + numText(style.size)] : []),
+          ...(style.size !== undefined && chart.type !== 'scatter'
+            ? [t('chartSettings.markerSize') + ' ' + numText(ctx, style.size)] : []),
           ...(style.fill_color ? [t('chartSettings.markerFill') + ' ' + style.fill_color] : []),
           ...(style.border_color ? [t('chartSettings.markerBorder') + ' ' + style.border_color] : []),
         ]
@@ -1014,7 +1142,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
             .flatMap(([key, value]) => genericLines(ctx, key, value, 2))]
       })),
     series_colors: () => chart.type === 'boxplot' ? [] : group(t('chartSettings.seriesColors'),
-      entriesOf(chart.series_colors).flatMap(([output, color]) => genericLines(ctx, output, color, 1))),
+      entriesOf(chart.series_colors).filter(([output]) => (chart.outputs ?? []).includes(output)).flatMap(([output, color]) => genericLines(ctx, output, color, 1))),
     show_legend: () => chart.type !== 'histogram' && chart.type !== 'boxplot' && chart.show_legend === false
       ? [line(t('chartSettings.showLegend') + ': ' + onOff(ctx, false))] : [],
     legend_position: () => chart.type !== 'histogram' && chart.type !== 'boxplot' &&
@@ -1057,8 +1185,7 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
       if (chart.type !== 'combo' || !isRecord(chart.combo)) return []
       const stored = isRecord(chart.combo.series) ? chart.combo.series : {}
       const series = group(t('chartSettings.tab.Series'),
-        [...(chart.outputs ?? []),
-          ...Object.keys(stored).filter(output => !(chart.outputs ?? []).includes(output))]
+        [...(chart.outputs ?? [])]
           .flatMap((output, index) => {
           const item = stored[output] ?? (index === 0
             ? { kind: 'column', axis: 'left', markers: false }
@@ -1069,24 +1196,29 @@ function chartSettingLines(ctx: Context, chart: Chart): ReadableLine[] {
             ...(item.markers ? [t('chartSettings.linesMarkers')] : [])]
           return [line(output + ': ' + parts.join(' · '), 1)]
         }))
-      return [...series, ...axisLines('chartSettings.rightYAxis', chart.combo.right_axis, '', false)]
+      const hasRight = (chart.outputs ?? []).some((output, index) => {
+        const item = stored[output]
+        return isRecord(item) ? item.axis === 'right' : index > 0
+      })
+      return [...series, ...(hasRight
+        ? axisLines('chartSettings.rightYAxis', chart.combo.right_axis, '', false) : [])]
     },
     histogram: () => {
       if (chart.type !== 'histogram' || !isRecord(chart.histogram)) return []
       const known = new Set(['mode', 'value', 'show_normal_curve', 'mean', 'std_dev'])
       const nested = [
-        ...(chart.histogram.mode !== 'auto' || chart.histogram.value !== null
+        ...(chart.histogram.mode !== 'auto'
           ? [line(t('chartSettings.bins') + ': ' + enumText(ctx, {
             auto: 'chartSettings.auto', count: 'chartSettings.count', width: 'chartSettings.width',
           }, chart.histogram.mode) +
             (chart.histogram.value !== null && chart.histogram.value !== undefined
-              ? ' ' + numText(chart.histogram.value) : ''), 1)] : []),
+              ? ' ' + numText(ctx, chart.histogram.value) : ''), 1)] : []),
         ...(chart.histogram.show_normal_curve
           ? [line(t('chartSettings.showNormalCurve') + ': ' + onOff(ctx, true), 1)] : []),
         ...(chart.histogram.mean !== null && chart.histogram.mean !== undefined
-          ? [line(t('chartSettings.mean') + ': ' + numText(chart.histogram.mean), 1)] : []),
+          ? [line(t('chartSettings.mean') + ': ' + numText(ctx, chart.histogram.mean), 1)] : []),
         ...(chart.histogram.std_dev !== null && chart.histogram.std_dev !== undefined
-          ? [line(t('chartSettings.stdDev') + ': ' + numText(chart.histogram.std_dev), 1)] : []),
+          ? [line(t('chartSettings.stdDev') + ': ' + numText(ctx, chart.histogram.std_dev), 1)] : []),
         ...entriesOf(chart.histogram).filter(([key]) => !known.has(key))
           .flatMap(([key, value]) => genericLines(ctx, key, value, 1)),
       ]
@@ -1155,7 +1287,7 @@ export function readableReference(content: ReferenceContent, view: ReferenceView
     return selected(entry.position + ' · ' + stepName(ctx, entry), {
       name: [line(stepName(ctx, entry, true))],
       position: [line(entry.position)],
-      type: [line(stepLabelText(ctx, step))],
+      type: [line(stepTypeText(ctx, step))],
       target: targetLines,
       arguments: args.length ? args : null,
       bindings: bindings?.length ? bindings : null,
@@ -1218,10 +1350,10 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
   let parts: string[]
   switch (step.type) {
     case 'wait':
-      parts = [numText(step.duration_ms) + ' ms']
+      parts = [numText(ctx, step.duration_ms) + ' ms']
       break
     case 'output':
-      parts = [step.name + ': ' + sourceText(ctx, step.value),
+      parts = [(scalarText(ctx, step.name) ?? ctx.t('example.emptyString')) + ': ' + sourceText(ctx, step.value),
         ...(step.page ? [ctx.t('app.pageName') + ': ' + step.page] : []),
         ...(step.time_format?.kind === 'elapsed-time'
           ? [ctx.t('inputValueEditor.timeFormat') + ': ' + ctx.t('timeFormat.' + step.time_format.format)]
@@ -1231,19 +1363,19 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
             : [])]
       break
     case 'set-variable':
-      parts = [step.variable + ': ' + sourceText(ctx, step.value)]
+      parts = [(scalarText(ctx, step.variable) ?? ctx.t('example.emptyString')) + ': ' + sourceText(ctx, step.value)]
       break
     case 'for':
       // A non-default increment changes what the loop does; the default
       // step of 1 stays implicit. Decimals keep their exact text, and
       // equality with 1 is exact: 1.0000000000000001 is a different
       // increment even though Number cannot tell it from 1.
-      parts = decimalIsOne(step.range.step) ? [] : [ctx.t('app.step') + ' ' + step.range.step]
+      parts = !step.range?.step || decimalIsOne(step.range.step) ? [] : [ctx.t('app.step') + ' ' + step.range.step]
       break
     case 'while':
       parts = [conditionText(ctx, step.left, step.operator, step.right),
         ctx.t('app.maxIterations') + ': ' +
-          (step.max_iterations === null ? ctx.t('app.unlimited') : numText(step.max_iterations))]
+          (step.max_iterations === null ? ctx.t('app.unlimited') : numText(ctx, step.max_iterations))]
       break
     case 'if':
       parts = [conditionText(ctx, step.left, step.operator, step.right)]
@@ -1275,6 +1407,13 @@ export function overviewStepText(entry: StepEntry, view: ReferenceView | undefin
     case 'background':
     case 'bg-interaction': {
       parts = argumentLines(ctx, step).map(item => item.text)
+      // The title already names a background command; the summary
+      // carries its parameters without repeating the command line.
+      if (step.type === 'bg-interaction' && step.operation?.kind === 'command') {
+        const operation = step.operation
+        parts = parts.filter(part => part !==
+          ctx.t('interactionEditor.command') + ': ' + commandText(ctx, operation.command))
+      }
       // Name the background only when it distinguishes this step (several
       // backgrounds, or a target that no longer resolves), matching the
       // tool-action rule; a single background needs no prefix.

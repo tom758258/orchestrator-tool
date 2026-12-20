@@ -2145,12 +2145,12 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "3.3 V",
         // References are readable text, not JSON dumps or raw step IDs.
         "Step 1",
-        "Duration: </span>1 ms",
+        "Duration (ms): </span>1",
         "1. Wait</strong> <span class=\"muted\">— 1 ms",
-        "2. Output Voltage</strong> <span class=\"muted\">— Fixed value 3.3 (page: Results)",
-        "Transport: </span>UART (COM port)",
+        "2. Output</strong> <span class=\"muted\">— Voltage: Fixed value 3.3, Page name: Results",
+        "Transport: </span>UART (COM Port)",
         "Baud Rate: </span>115200 baud",
-        "Serial &lt;Lab&gt; &amp; &quot;A&quot; (Serial · serial)",
+        "Serial &lt;Lab&gt; &amp; &quot;A&quot; · Serial (serial)",
         "Chart type: </span>Line",
         "Page: </span>Results",
         "Output field: </span>Voltage (Fixed value 3.3)",
@@ -2163,15 +2163,15 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
         "{&quot;mode&quot;: &quot;json&quot;}",
         // Branch and loop positions are shown once, never renumbered;
         // duplicate step names are disambiguated by position.
-        "Wait (step 1)",
-        "x = Fixed value 1 + Fixed value 2",
+        "Wait (Step 1)",
+        "x: Fixed value 1 + Fixed value 2",
         "the value of variable &quot;x&quot; &gt; Fixed value 0",
         "5.IF.1. Wait",
         "5.ELSE.1. Wait",
         "For i = 1..3",
         "6.1. Wait",
         "7.1. Wait",
-        "(no iteration limit)",
+        "Max iterations: Unlimited",
         "viewBox=\"0 0 400 300\"",
         "matrix(1 0.25 0.1 1 20 30)",
         "<ellipse",
@@ -2264,16 +2264,16 @@ fn html_export_readable_references_match_builtin_examples() {
     for expected in [
         "直流電壓",
         "自動量程",
-        "1 NPLC",
+        "NPLC：</span>1",
         "自動歸零：</span>開啟",
         "觸發模式：</span>軟體觸發",
         "1. 設定電源輸出",
-        "CH1、電壓設定值：2.5 V、電流上限：0.1 A",
+        "CH1、電壓：2.5 V、電流上限：0.1 A",
         "開啟電源輸出",
         "電表量測",
         "關閉電源輸出",
-        "5. 輸出 Voltage (V)</strong>",
-        "取第 3 步的量測值（頁面：DC Voltage）",
+        "5. 輸出</strong>",
+        "取第 3 步的量測值、頁面名稱：DC Voltage",
         "頁面：</span>DC Voltage",
         "輸出欄位：</span>Voltage (V)（取第 3 步的量測值）",
         "折線圖",
@@ -2305,13 +2305,13 @@ fn html_export_readable_references_match_builtin_examples() {
     for expected in [
         "DC Voltage",
         "Auto Range",
-        "1 NPLC",
+        "NPLC: </span>1",
         "Auto Zero: </span>On",
         "Trigger Mode: </span>Software Trigger",
-        "CH1, Voltage setpoint: 2.5 V, Current Limit: 0.1 A",
-        "5. Output Voltage (V)</strong>",
-        "the measurement value from step 3 (page: DC Voltage)",
-        "Output field: </span>Voltage (V) (the measurement value from step 3)",
+        "CH1, Voltage: 2.5 V, Current Limit: 0.1 A",
+        "5. Output</strong>",
+        "Voltage (V): measurement value from step 3, Page name: DC Voltage",
+        "Output field: </span>Voltage (V) (measurement value from step 3)",
         "Chart type: </span>Line",
     ] {
         assert!(basic_en.contains(expected), "missing {expected:?}");
@@ -2323,8 +2323,8 @@ fn html_export_readable_references_match_builtin_examples() {
         "Serial 傳送檔案",
         "檔案：</span>command.bin（4 個位元組）",
         "四個位元組",
-        "2. 輸出 Sent bytes</strong>",
-        "取第 1 步的已傳送位元組數（頁面：Serial TX）",
+        "2. 輸出</strong>",
+        "取第 1 步的已傳送位元組數、頁面名稱：Serial TX",
         "41 42 0D 0A",
     ] {
         assert!(serial_zh.contains(expected), "missing {expected:?}");
@@ -2337,8 +2337,8 @@ fn html_export_readable_references_match_builtin_examples() {
         "Serial Send File",
         "File: </span>command.bin (4 bytes)",
         "four sent bytes",
-        "2. Output Sent bytes</strong>",
-        "the bytes sent from step 1 (page: Serial TX)",
+        "2. Output</strong>",
+        "Sent bytes: bytes sent from step 1, Page name: Serial TX",
         "41 42 0D 0A",
     ] {
         assert!(serial_en.contains(expected), "missing {expected:?}");
@@ -3044,7 +3044,7 @@ fn html_export_bg_serial_bindings_tcp_setup_and_exact_for_step() {
     // Once from its definition, once as the bound source.
     assert_eq!(overview.matches("payload-data").count(), 2, "{overview}");
     // The exact increment differs from the default 1; +1.00 is it.
-    assert!(overview.contains("step 1.0000000000000001"), "{overview}");
+    assert!(overview.contains("Step 1.0000000000000001"), "{overview}");
     assert!(!overview.contains("step +1.00"), "{overview}");
     let tools: Vec<&str> = output.split("Tool reference").skip(1).collect();
     assert_eq!(tools.len(), 2, "{output}");
@@ -3320,13 +3320,14 @@ fn html_export_readable_reference_matrix_steps_and_overview() {
     let check = sections[7];
     assert!(!check.contains("Data sources"), "{check}");
     assert_eq!(check.matches("the value of variable").count(), 1, "{check}");
-    assert!(check.contains("Operator: </span>&gt;"), "{check}");
+    assert!(
+        check.contains("&quot;x&quot; &gt; Fixed value 0"),
+        "{check}"
+    );
     // Label and enumeration spot checks (editor wording, no raw keys).
     for expected in [
         "Receive Mode: </span>Until Delimiter",
         "RX Delimiter Format: </span>Hex Byte String",
-        "Expected RX Bytes: </span>4",
-        "Idle Gap (ms): </span>20",
         "Start Index: </span>Fixed value 7",
         "Append: Fixed value !",
         "Search: Fixed value PASS",
@@ -3335,22 +3336,14 @@ fn html_export_readable_reference_matrix_steps_and_overview() {
         "Number Format: </span>Unsigned",
         "Byte Index: Fixed value 1",
         "Byte Count: </span>Fixed value 2",
-        "Time Format",
         "Include Date: </span>On",
         "Include UTC Offset: </span>Off",
         "Vdrop: 1.2 V",
-        "Rise slew: 0.5 A/µs",
-        "Fall slew: 0.25 A/µs",
+        "Rise slew: 0.5",
+        "Fall slew: 0.25",
         "Range: Low",
-        "Source Channel: CH1, CH2",
         "Measurement Item: Vp-p",
-        "Acquire Mode: Current",
-        "Trigger Timeout (ms): 500",
-        "Poll Interval (ms): 10",
-        "Channels Mode: Displayed",
-        "Image Format: PNG",
         "Volts per Division: 0.5 V",
-        "Offset (V): 0.1",
         "Level (V): 1.5",
         "Slope: Positive",
         "Index: Fixed value 1",
@@ -3372,6 +3365,16 @@ fn html_export_readable_reference_matrix_steps_and_overview() {
         "rise_slew",
         "greater-than",
         "message-2",
+        // Stored residues from other modes/actions do not run and
+        // are not taught: delimiter-mode expected/idle values, and
+        // scopes parameters belonging to other actions.
+        "Expected RX Bytes",
+        "Idle Gap (ms)",
+        "Acquire Mode",
+        "Trigger Timeout (ms)",
+        "Channels Mode",
+        "Image Format",
+        "Offset (V)",
     ] {
         assert!(!output.contains(absent), "unexpected {absent:?}");
     }
@@ -3385,7 +3388,7 @@ fn html_export_readable_reference_matrix_steps_and_overview() {
         .next()
         .unwrap();
     assert!(
-        overview.contains("Voltage setpoint: the value of variable &quot;setpoint&quot;"),
+        overview.contains("Voltage: the value of variable &quot;setpoint&quot;"),
         "{overview}"
     );
     assert!(!overview.contains("9.9"), "{overview}");
@@ -3394,9 +3397,9 @@ fn html_export_readable_reference_matrix_steps_and_overview() {
         "{overview}"
     );
     assert!(!overview.contains("stored"), "{overview}");
-    assert!(overview.contains("Wait for completion: On"), "{overview}");
-    assert!(overview.contains("Wait for completion: Off"), "{overview}");
-    assert!(overview.contains("Simultaneous capture: Off"), "{overview}");
+    assert!(overview.contains("Wait for Completion: On"), "{overview}");
+    assert!(overview.contains("Wait for Completion: Off"), "{overview}");
+    assert!(overview.contains("Simultaneous Capture: Off"), "{overview}");
     assert!(
         overview.contains("Read Mode: Pop (remove data)"),
         "{overview}"
@@ -3585,7 +3588,7 @@ fn html_export_readable_reference_matrix_setup_and_charts() {
         "Hardware Trigger Delay (s): </span>0.001",
         "Sample Count: </span>1",
         "Buffer Drain Size (optional): </span>100",
-        "Manual Range: </span>3 A",
+        "Range Mode: </span>Manual 3 A",
         "Current Terminal (optional): </span>10 A terminal",
         // Electronic load protection and VON.
         "Software overcurrent protection: </span>On",
@@ -3643,7 +3646,8 @@ fn html_export_readable_reference_matrix_setup_and_charts() {
             "{absent} in {histogram_section}"
         );
     }
-    // The all-default scatter chart shows only its type and X source.
+    // The scatter chart's stored "Iteration" X title is custom (its
+    // X source is Current), so it stays; the rest is default.
     let scatter_section = output
         .split("Chart reference")
         .nth(1)
@@ -3655,7 +3659,6 @@ fn html_export_readable_reference_matrix_setup_and_charts() {
         "Show legend",
         "Show All Raw Data",
         "Zoom",
-        "X Axis",
         "Y Axis",
         "Marker size",
         "Histogram",
@@ -3667,6 +3670,11 @@ fn html_export_readable_reference_matrix_setup_and_charts() {
     }
     assert!(
         scatter_section.contains("Chart type: </span>XY Scatter"),
+        "{scatter_section}"
+    );
+    assert!(
+        scatter_section.contains("X Axis: </span><ul")
+            && scatter_section.contains("Title: </span>Iteration"),
         "{scatter_section}"
     );
 }
@@ -4248,31 +4256,31 @@ fn html_export_readable_reference_full_matrix() {
         "Offset: -0.5",
         "Phase: 90",
         "Waveform: sine",
-        "flag = Fixed value False",
-        "Fixed value 1000000000000000 (page: Results)",
-        "Fixed value 1e+21 (page: Results)",
-        "Fixed value 0.000001 (page: Results)",
-        "Fixed value 5e-7 (page: Results)",
-        "Fixed value 0 (page: Results)",
+        "flag: Fixed value False",
+        "Big1: Fixed value 1000000000000000, Page name: Results",
+        "Big2: Fixed value 1e+21, Page name: Results",
+        "Small: Fixed value 0.000001, Page name: Results",
+        "Small2: Fixed value 5e-7, Page name: Results",
+        "NegZero: Fixed value -0, Page name: Results",
         // Output overview carries the time format, scoped to the
         // overview section below.
-        "Time format: Seconds",
-        "Time format: Minutes:Seconds",
-        "Time format: Hours:Minutes:Seconds",
-        "Time format: Days (Decimal)",
-        "Include date: On, Include UTC offset: On",
-        "Include date: Off, Include UTC offset: Off",
-        "the result / transmitted data (hex) from step 8",
-        "the capture allowed flag from step 8",
-        "the input state from step 8",
-        "the active mode from step 8",
-        "the protection tripped flag from step 8",
-        "the over-voltage tripped flag from step 8",
-        "Mode: CC, Current: 1 A, Range: Auto",
+        "Time Format: Seconds",
+        "Time Format: Minutes:Seconds",
+        "Time Format: Hours:Minutes:Seconds",
+        "Time Format: Days (Decimal)",
+        "Include Date: On, Include UTC Offset: On",
+        "Include Date: Off, Include UTC Offset: Off",
+        "result / transmitted data (hex) from step 8",
+        "capture allowed flag from step 8",
+        "input state from step 8",
+        "active mode from step 8",
+        "protection tripped flag from step 8",
+        "over-voltage tripped flag from step 8",
+        "Mode: Constant Current (CC), Current: 1 A, Rise slew: 0.5, Fall slew: 0.25, Range: Auto",
         "custom_flag: True",
         "Channel: Fixed value CH1, CH2",
-        "Fixed value 100000000000000000000 (page: Results)",
-        "Fixed value 18446744073709551615 (page: Results)",
+        "Big3: Fixed value 100000000000000000000, Page name: Results",
+        "Big4: Fixed value 18446744073709551615, Page name: Results",
         "&lt;script&gt;alert(1)&lt;/script&gt;",
         "&lt;b&gt;note&lt;/b&gt;",
         "tx_format: text",
@@ -4297,7 +4305,7 @@ fn html_export_readable_reference_full_matrix() {
         "Type: Line",
         "Kind: Background data",
         "Mode: FIFO",
-        "Format: Seconds",
+        ">Format: </span>Seconds",
         "Baud Rate: 9600",
         "<script>alert",
         "<b>note</b>",
@@ -4313,20 +4321,20 @@ fn html_export_readable_reference_full_matrix() {
         .next()
         .unwrap();
     for expected in [
-        "the elapsed time (page: Results), Time format: Seconds",
-        "the current timestamp (page: Results), Include date: On",
-        "Background Capture ON</strong> <span class=\"muted\">— Background (Meters (meter-bg))</span>",
+        "Elapsed0: Elapsed time, Page name: Results, Time Format: Seconds",
+        "StampFull: Timestamp, Page name: Results, Include Date: On",
+        "Background Capture ON</strong> <span class=\"muted\">— Background bg-meter · Meters (meter-bg)</span>",
     ] {
         assert!(overview.contains(expected), "overview missing {expected:?}");
     }
     assert_eq!(
-        overview.matches("Simultaneous capture").count(),
+        overview.matches("Simultaneous Capture").count(),
         4,
         "{overview}"
     );
     // Derived data sources are not repeated as a Bindings section;
     // only the five steps with real bindings show one.
-    assert_eq!(output.matches("Data sources").count(), 5);
+    assert_eq!(output.matches("<dt>Bindings</dt>").count(), 5);
     // Duplicate selected fields render once. (Duplicate overview
     // roots are rejected by document validation.)
     let duplicate = output
@@ -4449,11 +4457,11 @@ fn html_export_readable_reference_full_matrix() {
     // visible names differ by chart id; foreground charts already
     // differ by page and outputs.
     for expected in [
-        "Plot (Background (Meters (meter-bg)) · plot-elapsed)",
-        "Plot (Background (Meters (meter-bg)) · plot-index)",
-        "Plot (Background (Meters (meter-bg)) · plot-stamp)",
-        "Plot (Background (Scopes (scope-bg)) · plot-freq)",
-        "Plot (Background (Scopes (scope-bg)) · plot-vpp)",
+        "Plot (Background bg-meter · Meters (meter-bg) · plot-elapsed)",
+        "Plot (Background bg-meter · Meters (meter-bg) · plot-index)",
+        "Plot (Background bg-meter · Meters (meter-bg) · plot-stamp)",
+        "Plot (Background bg-scope · Scopes (scope-bg) · plot-freq)",
+        "Plot (Background bg-scope · Scopes (scope-bg) · plot-vpp)",
         "Plot (Results · Voltage)",
         "Plot (Results · Current)",
         "Plot (Other · VoltageOther)",
@@ -4461,4 +4469,1694 @@ fn html_export_readable_reference_full_matrix() {
     ] {
         assert!(output.contains(expected), "missing {expected:?}");
     }
+}
+
+#[test]
+fn html_export_readable_reference_round4_matrix() {
+    // Fourth-round matrix: omitted execution defaults, stored
+    // residues from other modes, visible Serial control characters,
+    // nested background file information, process input types,
+    // single-field references for every step kind, -0, labels and
+    // units, and chart axis/series semantics for every chart type.
+    // Assertions are scoped to each step's own section or overview
+    // line, never to whole-document hits.
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    let lit = |value: Value| json!({"source":"literal","value":value});
+    let var = |name: &str| json!({"source":"variable","variable":name});
+    let all_controls: String = (0u8..=31).chain([127]).map(|byte| byte as char).collect();
+    let mut steps = json!([
+        {"type":"output","id":"out-voltage","name":"Voltage","page":"Results","value":lit(json!(3.3))},
+        {"type":"output","id":"out-current","name":"Current","page":"Results","value":lit(json!(0.5))},
+        {"type":"set-variable","id":"set-point","variable":"setpoint","value":lit(json!(3.3))},
+        // Omitted defaults (Core applies them) and residues.
+        {"type":"tool-action","id":"single-empty","target":"scope","action":"single-wait","arguments":{}},
+        {"type":"tool-action","id":"single-partial","target":"scope","action":"single-wait",
+            "arguments":{"trigger_timeout_ms":7000}},
+        {"type":"tool-action","id":"recv-empty","target":"serial","action":"receive","arguments":{}},
+        {"type":"tool-action","id":"recv-fixed","target":"serial","action":"receive",
+            "arguments":{"receive_mode":"fixed","expected_bytes":4,"max_bytes":777,
+                "idle_gap_ms":99,"delimiter_format":"text","delimiter_value":"ABC"}},
+        {"type":"tool-action","id":"recv-delim","target":"serial","action":"receive",
+            "arguments":{"receive_mode":"delimiter","delimiter_format":"text",
+                "delimiter_value":"\r\n","expected_bytes":44,"idle_gap_ms":55}},
+        {"type":"tool-action","id":"recv-idle","target":"serial","action":"receive",
+            "arguments":{"receive_mode":"idle","idle_gap_ms":20,
+                "delimiter_format":"text","delimiter_value":"XYZ","expected_bytes":33}},
+        {"type":"tool-action","id":"recv-single","target":"serial","action":"receive",
+            "arguments":{"receive_mode":"single","delimiter_value":"XYZ",
+                "expected_bytes":33,"idle_gap_ms":55}},
+        {"type":"tool-action","id":"query-empty","target":"serial","action":"query",
+            "arguments":{"tx_format":"text","tx_value":"AT\r\n",
+                "delimiter_format":"text","delimiter_value":"\r\n"}},
+        {"type":"tool-action","id":"query-fixed","target":"serial","action":"query",
+            "arguments":{"tx_format":"text","tx_value":"AT","receive_mode":"fixed",
+                "expected_bytes":2,"max_bytes":777}},
+        {"type":"tool-action","id":"shot-empty","target":"scope","action":"screenshot","arguments":{}},
+        {"type":"tool-action","id":"shot-bmp","target":"scope","action":"screenshot",
+            "arguments":{"format":"bmp","channel":1,"points":10}},
+        {"type":"tool-action","id":"autoscale-empty","target":"scope","action":"autoscale","arguments":{}},
+    ]);
+    steps.as_array_mut().unwrap().extend(
+        json!([
+            {"type":"tool-action","id":"load-cw","target":"load","action":"set-load",
+                "arguments":{"mode":"CW","power":20}},
+            {"type":"tool-action","id":"load-cc","target":"load","action":"set-load",
+                "arguments":{"mode":"CC","current":1,"range":"auto","rise_slew":0.5,
+                    "fall_slew":0.25}},
+            {"type":"tool-action","id":"load-led","target":"load","action":"set-load",
+                "arguments":{"mode":"CR-LED","resistance":10,"vdrop":1.2,"range":"low"}},
+            {"type":"tool-action","id":"power-set","target":"supply","action":"set-output",
+                "arguments":{"channel":1,"voltage":5,"current":0.2,"frequency":999,"custom_x":1},
+                "bindings":{"voltage":var("setpoint")}},
+            {"type":"tool-action","id":"power-measure","target":"supply","action":"measure",
+                "arguments":{"channel":1}},
+            {"type":"tool-action","id":"meter-measure","target":"meter","action":"measure",
+                "arguments":{"channel":1,"voltage":9}},
+            {"type":"tool-action","id":"scope-measure","target":"scope","action":"measure",
+                "arguments":{"channel":1,"item":"vpp","source_channel":[2],
+                    "acquire_mode":"current","trigger_timeout_ms":500,"format":"png",
+                    "points":10,"level":1,"slope":"positive","volts":1,"seconds":1,
+                    "channels":"all","on":true}},
+            {"type":"tool-action","id":"scope-display","target":"scope","action":"channel-display",
+                "arguments":{"channel":1,"on":true,"volts":9}},
+            {"type":"tool-action","id":"serial-send","target":"serial","action":"send",
+                "arguments":{"tx_format":"text","tx_value":"A\tB\u{0}C\\r\\n"}},
+            {"type":"tool-action","id":"serial-controls","target":"serial","action":"send",
+                "arguments":{"tx_format":"text","tx_value":all_controls}},
+            {"type":"tool-action","id":"fg-file","target":"serial","action":"send-file",
+                "arguments":{"path":"resources/command.bin"}},
+        ])
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned(),
+    );
+    steps.as_array_mut().unwrap().extend(json!([
+        {"type":"bg-interaction","id":"bg-file","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send-file",
+                "wait_for_completion":false,
+                "arguments":{"path":"resources/command.bin"}}},
+        {"type":"bg-interaction","id":"bg-send","background_id":"bg","timeout_ms":null,
+            "operation":{"kind":"command","command":"serial-send",
+                "wait_for_completion":true,
+                "arguments":{"tx_format":"text","tx_value":"X\rY\n"},
+                "bindings":{"tx_value":lit(json!("P\tQ"))}}},
+        {"type":"byte-process","id":"byte-number",
+            "operation":{"kind":"number-to-hex","byte_order":"lsb-first","number_format":"signed"},
+            "arguments":{"input":lit(json!(-2)),"byte_count":lit(json!(2))}},
+        {"type":"byte-process","id":"byte-text","operation":{"kind":"text-to-hex"},
+            "arguments":{"input":lit(json!("AB"))}},
+        {"type":"byte-process","id":"byte-hex-text","operation":{"kind":"hex-to-text"},
+            "arguments":{"input":lit(json!("4142"))}},
+        {"type":"byte-process","id":"byte-concat","operation":{"kind":"concat"},
+            "arguments":{"input":lit(json!("AA")),"append":lit(json!("01"))}},
+        {"type":"output","id":"out-negzero","name":"NegZero","page":"Results",
+            "value":lit(json!(-0.0))},
+        {"type":"output","id":"out-bigint","name":"BigInt","page":"Results",
+            "value":lit(json!(18446744073709551615_u64))},
+        // Single-field representatives, one per step kind.
+    ]).as_array().unwrap().iter().cloned());
+    steps.as_array_mut().unwrap().extend(
+        json!([
+            {"type":"wait","id":"rep-wait","duration_ms":250},
+            {"type":"if","id":"rep-if","operator":"greater-than","left":var("setpoint"),
+                "right":lit(json!(0)),
+                "then_steps":[{"type":"wait","id":"rep-if-then","duration_ms":1}],"else_steps":[]},
+            {"type":"for","id":"rep-for","variable":"i",
+                "range":{"start":"0","stop":"3","step":"1"},
+                "steps":[{"type":"wait","id":"rep-for-wait","duration_ms":1}]},
+            {"type":"while","id":"rep-while","operator":"less-than","left":var("setpoint"),
+                "right":lit(json!(10)),"max_iterations":5,
+                "steps":[{"type":"wait","id":"rep-while-wait","duration_ms":1}]},
+            {"type":"assert","id":"rep-assert","operator":"greater-than-or-equal",
+                "left":var("setpoint"),"right":lit(json!(0)),"message":"too low"},
+            {"type":"show-message","id":"rep-message","target":"message-1","fields":[
+                {"kind":"text","text":"Voltage: ","newline":true},
+                {"kind":"output","step_id":"out-voltage","pointer":"","newline":false}]},
+            {"type":"string-process","id":"rep-string","operation":"substring",
+                "arguments":{"input":lit(json!("STATUS:PASS")),
+                    "start_index":lit(json!(7)),"length":lit(json!(4))}},
+            {"type":"set-variable","id":"set-items","variable":"items","value":lit(json!([10, 20]))},
+        {"type":"array-process","id":"rep-array","operation":"get-item",
+                "arguments":{"input":var("items"),"index":lit(json!(1))}},
+            {"type":"background","id":"rep-background","background_id":"bg",
+                "action":"worker-on","capture":true},
+            {"type":"bg-interaction","id":"rep-buffer","background_id":"bg","timeout_ms":null,
+                "operation":{"kind":"get-buffer-data","read_mode":"pop",
+                    "selection":{"kind":"count","count":lit(json!(3))}}},
+        ])
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned(),
+    );
+    let axis = |title: &str, grid: bool| {
+        json!({"title":title,"min":null,"max":null,"interval":null,
+            "show_labels":true,"show_ticks":true,"show_major_grid":grid})
+    };
+    let chart = |id: &str, kind: &str, outputs: Value| {
+        json!({"id":id,"page":"Results","title":id,"outputs":outputs,"type":kind,
+            "scatter_x_output":null,
+            "scatter":{"display":"markers","marker_size":4.0,"line_width":2.0},
+            "line":{"series":{}},"marker_styles":{},"series_colors":{},
+            "show_legend":true,"legend_position":"top","image_background":"light",
+            "show_all_raw_data":false,"zoom":{"enabled":false,"show_slider":true},
+            "x_axis":axis("Iteration", false),"y_axis":axis("", true),
+            "combo":{"series":{},"right_axis":axis("", false)},
+            "histogram":{"mode":"auto","value":null,"show_normal_curve":false,
+                "mean":null,"std_dev":null},
+            "box_plot":{"show_outliers":true}})
+    };
+    let style = |shape: &str, size: u64| json!({"shape":shape,"size":size,"fill_color":null,"border_color":null});
+    let mut line = chart("c-line", "line", json!(["Voltage", "Current"]));
+    line["line"] = json!({"series":{"Voltage":{"markers":true},
+        "Current":{"markers":false},"Ghost":{"markers":true}}});
+    line["marker_styles"] = json!({"Voltage":style("square", 7),
+        "Current":style("diamond", 8),"Ghost":style("triangle", 9)});
+    line["series_colors"] = json!({"Voltage":"#111111","Current":"#222222","Ghost":"#333333"});
+    line["y_axis"] = axis("Volts", true);
+    let mut scatter_lines = chart("c-scatter-lines", "scatter", json!(["Voltage"]));
+    scatter_lines["scatter_x_output"] = json!("Current");
+    scatter_lines["scatter"] = json!({"display":"lines","marker_size":9,"line_width":3});
+    scatter_lines["marker_styles"] = json!({"Voltage":style("square", 7)});
+    scatter_lines["series_colors"] = json!({"Voltage":"#111111","Ghost":"#333333"});
+    let mut scatter_markers = chart("c-scatter-markers", "scatter", json!(["Voltage"]));
+    scatter_markers["scatter_x_output"] = json!("Current");
+    scatter_markers["scatter"] = json!({"display":"markers","marker_size":6,"line_width":9});
+    scatter_markers["marker_styles"] = json!({"Voltage":
+        {"shape":"diamond","size":99,"fill_color":"#444444","border_color":null}});
+    scatter_markers["x_axis"] = axis("Current", false);
+    let mut column = chart("c-column", "column", json!(["Voltage"]));
+    column["marker_styles"] = json!({"Voltage":style("square", 7)});
+    column["series_colors"] = json!({"Voltage":"#111111","Ghost":"#333333"});
+    column["legend_position"] = json!("bottom");
+    column["zoom"] = json!({"enabled":true,"show_slider":false});
+    let mut area = chart("c-area", "area", json!(["Voltage"]));
+    area["show_all_raw_data"] = json!(true);
+    area["line"] = json!({"series":{"Voltage":{"markers":true}}});
+    area["marker_styles"] = json!({"Voltage":style("square", 7)});
+    area["series_colors"] = json!({"Voltage":"#111111"});
+    area["zoom"] = json!({"enabled":true,"show_slider":true});
+    let mut bar = chart("c-bar", "bar", json!(["Voltage"]));
+    bar["x_axis"] = json!({"title":"Sample","min":0,"max":10,"interval":2,
+        "show_labels":false,"show_ticks":true,"show_major_grid":false});
+    bar["y_axis"] = json!({"title":"Volts","min":-1,"max":5,"interval":1,
+        "show_labels":true,"show_ticks":true,"show_major_grid":true});
+    bar["marker_styles"] = json!({"Voltage":style("square", 7)});
+    bar["series_colors"] = json!({"Voltage":"#111111","Ghost":"#333333"});
+    bar["zoom"] = json!({"enabled":true,"show_slider":false});
+    bar["legend_position"] = json!("right");
+    let mut combo_default = chart("c-combo-default", "combo", json!(["Voltage", "Current"]));
+    combo_default["combo"]["right_axis"] = axis("Amps", false);
+    combo_default["y_axis"] = axis("Volts", true);
+    combo_default["marker_styles"] =
+        json!({"Voltage":style("square", 7),"Current":style("diamond", 8)});
+    combo_default["series_colors"] = json!({"Voltage":"#111111","Current":"#222222"});
+    let mut combo_left = chart("c-combo-left", "combo", json!(["Voltage", "Current"]));
+    combo_left["combo"] = json!({"series":{
+        "Voltage":{"kind":"column","axis":"left","markers":false},
+        "Current":{"kind":"line","axis":"left","markers":true},
+        "Ghost":{"kind":"line","axis":"right","markers":true}},
+        "right_axis":axis("Amps", false)});
+    combo_left["marker_styles"] =
+        json!({"Voltage":style("square", 7),"Current":style("diamond", 8)});
+    let mut combo_partial = chart("c-combo-partial", "combo", json!(["Voltage", "Current"]));
+    combo_partial["combo"]["series"] =
+        json!({"Current":{"kind":"line","axis":"right","markers":true}});
+    combo_partial["marker_styles"] = json!({"Current":style("diamond", 8)});
+    let mut histogram = chart("c-histogram", "histogram", json!(["Voltage"]));
+    histogram["x_axis"] = json!({"title":"Iteration","min":0,"max":10,"interval":2,
+        "show_labels":true,"show_ticks":true,"show_major_grid":false});
+    histogram["y_axis"] = axis("Count", true);
+    histogram["histogram"] = json!({"mode":"auto","value":10,
+        "show_normal_curve":true,"mean":3.3,"std_dev":0.1});
+    histogram["series_colors"] = json!({"Voltage":"#111111","Current":"#222222"});
+    histogram["marker_styles"] = json!({"Voltage":style("square", 7)});
+    histogram["show_legend"] = json!(false);
+    let mut boxplot = chart("c-boxplot", "boxplot", json!(["Voltage", "Current"]));
+    boxplot["x_axis"] = json!({"title":"Iteration","min":0,"max":10,"interval":2,
+        "show_labels":true,"show_ticks":true,"show_major_grid":false});
+    boxplot["box_plot"] = json!({"show_outliers":false});
+    boxplot["series_colors"] = json!({"Voltage":"#111111"});
+    boxplot["marker_styles"] = json!({"Voltage":style("square", 7)});
+    boxplot["show_legend"] = json!(false);
+    let charts = json!([
+        line,
+        scatter_lines,
+        scatter_markers,
+        column,
+        area,
+        bar,
+        combo_default,
+        combo_left,
+        combo_partial,
+        histogram,
+        boxplot
+    ]);
+    let wire = json!({
+        "name":"Round4",
+        "tool_instances":[
+            {"id":"supply","tool":"powers","setup":{}},
+            {"id":"meter","tool":"meters","setup":{"measurement":"voltage-dc",
+                "range_mode":"auto","manual_range":null,"nplc":1,"auto_zero":"on",
+                "dcv_input_impedance":null,"current_terminal":null}},
+            {"id":"scope","tool":"scopes","setup":{}},
+            {"id":"serial","tool":"serial","setup":{"transport":"serial","baud":115200}},
+            {"id":"load","tool":"electronicload","setup":{}},
+            {"id":"bg-serial","tool":"serial","setup":{"transport":"serial","baud":9600}}
+        ],
+        "backgrounds":[{"id":"bg","tool_instance_id":"bg-serial","limit_count":null}],
+        "workflow":{"interaction":{"enabled":true,"max_active_command_status":4096,
+            "buffer":{"enabled":true,"mode":"fifo","overflow_policy":"fail-run"}},
+            "steps":steps},
+        "output_views":{"charts":charts.as_array().unwrap()[..8]}
+    });
+    write(&source.join("template.json"), &wire);
+    fs::create_dir_all(source.join("resources")).unwrap();
+    fs::write(
+        source.join("resources/command.bin"),
+        [0x41, 0x42, 0x0d, 0x0a],
+    )
+    .unwrap();
+    // Identities for every step, then components: one Arguments
+    // reference per step, overview roots for the default/file steps,
+    // the full single-field grid for representatives, chart
+    // settings, and one whole-workflow overview.
+    fn collect(steps: &[Value], ids: &mut Vec<String>) {
+        for step in steps {
+            ids.push(step["id"].as_str().unwrap().to_owned());
+            for branch in ["steps", "then_steps", "else_steps"] {
+                if let Some(children) = step[branch].as_array() {
+                    collect(children, ids);
+                }
+            }
+        }
+    }
+    let mut step_ids = Vec::new();
+    collect(wire["workflow"]["steps"].as_array().unwrap(), &mut step_ids);
+    let mut document = read(&source.join("document.json"));
+    document["identities"] = json!(
+        step_ids
+            .iter()
+            .map(|id| json!({"id":format!("step-{id}"),"kind":"step","target":id}))
+            .chain(
+                ["supply", "meter", "scope", "serial", "load", "bg-serial"]
+                    .iter()
+                    .map(|id| json!({"id":format!("tool-{id}"),"kind":"tool","target":id})),
+            )
+            .collect::<Vec<_>>()
+    );
+    let mut components: Vec<Value> = Vec::new();
+    for id in &step_ids {
+        components.push(component(
+            &format!("args-{id}"),
+            "step-reference",
+            json!({"identity":format!("step-{id}"),"fields":["arguments"],"note":""}),
+        ));
+    }
+    for id in ["bg-send"] {
+        components.push(component(
+            &format!("bind-{id}"),
+            "step-reference",
+            json!({"identity":format!("step-{id}"),"fields":["bindings"],"note":""}),
+        ));
+    }
+    let overview_roots = [
+        "single-empty",
+        "recv-empty",
+        "query-empty",
+        "fg-file",
+        "bg-file",
+        "bg-send",
+    ];
+    for id in overview_roots {
+        components.push(component(
+            &format!("ov-{id}"),
+            "workflow-overview",
+            json!({"roots":[format!("step-{id}")],"note":""}),
+        ));
+    }
+    // 14 step kinds x 6 fields, one field selected at a time.
+    let representatives = [
+        "power-set",
+        "rep-wait",
+        "out-voltage",
+        "set-point",
+        "rep-if",
+        "rep-for",
+        "rep-while",
+        "rep-assert",
+        "rep-message",
+        "rep-string",
+        "byte-number",
+        "rep-array",
+        "rep-background",
+        "bg-send",
+    ];
+    let fields = [
+        "name",
+        "position",
+        "type",
+        "target",
+        "arguments",
+        "bindings",
+    ];
+    for id in representatives {
+        for field in fields {
+            components.push(component(
+                &format!("single-{id}-{field}"),
+                "step-reference",
+                json!({"identity":format!("step-{id}"),"fields":[field],"note":""}),
+            ));
+        }
+    }
+    for chart in charts.as_array().unwrap() {
+        let id = chart["id"].as_str().unwrap();
+        components.push(component(
+            &format!("chart-{id}"),
+            "chart-reference",
+            json!({"chart_id":id,"fields":["settings"],"note":""}),
+        ));
+    }
+    components.push(component(
+        "tool-serial-ref",
+        "tool-reference",
+        json!({"identity":"tool-serial","fields":["setup"],"note":""}),
+    ));
+    components.push(component(
+        "overview-all",
+        "workflow-overview",
+        json!({"roots":[],"note":""}),
+    ));
+    document["components"] = json!(components);
+    write(&source.join("document.json"), &document);
+    let mut manifest = read(&source.join("manifest.json"));
+    manifest["required_tools"] = json!(["electronicload", "meters", "powers", "scopes", "serial"]);
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("round4-en.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    let step_sections: Vec<&str> = output
+        .split("Step reference")
+        .skip(1)
+        .map(|section| section.split("</section>").next().unwrap())
+        .collect();
+    let args = |id: &str| {
+        let index = step_ids.iter().position(|step| step == id).unwrap();
+        step_sections[index]
+    };
+    let bind = |id: &str| {
+        let index = step_ids.len() + ["bg-send"].iter().position(|b| *b == id).unwrap();
+        step_sections[index]
+    };
+    let overviews: Vec<&str> = output
+        .split("Workflow overview")
+        .skip(1)
+        .map(|section| section.split("</section>").next().unwrap())
+        .collect();
+    let overview =
+        |id: &str| overviews[overview_roots.iter().position(|root| *root == id).unwrap()];
+    let chart_sections: Vec<&str> = output
+        .split("Chart reference")
+        .skip(1)
+        .map(|section| section.split("</section>").next().unwrap())
+        .collect();
+    let chart_section = |id: &str| {
+        let index = charts
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|chart| chart["id"] == id)
+            .unwrap();
+        chart_sections[index]
+    };
+    // Omitted defaults appear in Arguments and in the overview line
+    // of the same step; explicit values are never overwritten.
+    for (id, expected) in [
+        (
+            "single-empty",
+            vec![
+                "Trigger Timeout (ms): </span>5000",
+                "Poll Interval (ms): </span>100",
+            ],
+        ),
+        (
+            "single-partial",
+            vec![
+                "Trigger Timeout (ms): </span>7000",
+                "Poll Interval (ms): </span>100",
+            ],
+        ),
+        (
+            "recv-empty",
+            vec![
+                "Receive Mode: </span>Single Read",
+                "Max RX Bytes (1–1048576): </span>1024",
+                "Fail on Read Timeout: </span>Off",
+                "Enable RX Text (UTF-8): </span>Off",
+            ],
+        ),
+        (
+            "query-empty",
+            vec![
+                "Receive Mode: </span>Until Delimiter",
+                "Max RX Bytes (1–1048576): </span>1024",
+                "TX Data: </span>AT[CR][LF]",
+            ],
+        ),
+        ("shot-empty", vec!["Image Format: </span>PNG"]),
+    ] {
+        for text in expected {
+            assert!(
+                args(id).contains(text),
+                "{id} arguments missing {text:?}: {}",
+                args(id)
+            );
+        }
+    }
+    for absent in ["CH9", "channel"] {
+        assert!(
+            !args("single-partial").contains(absent),
+            "{}",
+            args("single-partial")
+        );
+    }
+    assert!(
+        overview("single-empty").contains("Trigger Timeout (ms): 5000"),
+        "{}",
+        overview("single-empty")
+    );
+    assert!(
+        overview("single-empty").contains("Poll Interval (ms): 100"),
+        "{}",
+        overview("single-empty")
+    );
+    assert!(
+        overview("recv-empty").contains("Single Read"),
+        "{}",
+        overview("recv-empty")
+    );
+    assert!(
+        overview("recv-empty").contains("1024"),
+        "{}",
+        overview("recv-empty")
+    );
+    assert!(
+        overview("query-empty").contains("Until Delimiter"),
+        "{}",
+        overview("query-empty")
+    );
+    assert!(
+        overview("query-empty").contains("1024"),
+        "{}",
+        overview("query-empty")
+    );
+    // Autoscale omission is "not specified", not an invented default.
+    assert!(
+        !args("autoscale-empty").contains("Arguments"),
+        "{}",
+        args("autoscale-empty")
+    );
+    // Residues from other modes/actions are not taught; the
+    // effective parameters of the selected mode remain.
+    for (id, present, absent) in [
+        (
+            "recv-fixed",
+            vec![
+                "Fixed Length",
+                "Expected RX Bytes: </span>4",
+                "Fail on Read Timeout: </span>Off",
+            ],
+            vec!["777", "99", "ABC", "Max RX Bytes", "Idle Gap", "Delimiter"],
+        ),
+        (
+            "recv-delim",
+            vec![
+                "Until Delimiter",
+                "RX Delimiter: </span>[CR][LF]",
+                "Max RX Bytes (1–1048576): </span>1024",
+            ],
+            vec!["44", "55", "Expected RX Bytes", "Idle Gap"],
+        ),
+        (
+            "recv-idle",
+            vec![
+                "Idle Gap (ms): </span>20",
+                "Max RX Bytes (1–1048576): </span>1024",
+            ],
+            vec!["XYZ", "33", "Expected RX Bytes", "Delimiter"],
+        ),
+        (
+            "recv-single",
+            vec!["Single Read", "1024"],
+            vec![
+                "XYZ",
+                "33",
+                "55",
+                "Expected RX Bytes",
+                "Idle Gap",
+                "Delimiter",
+            ],
+        ),
+        (
+            "query-fixed",
+            vec!["Fixed Length", "Expected RX Bytes: </span>2"],
+            vec!["777", "Max RX Bytes"],
+        ),
+        (
+            "shot-bmp",
+            vec!["Image Format: </span>BMP"],
+            vec!["CH1", "Points"],
+        ),
+        (
+            "load-cw",
+            vec!["Mode: </span>Constant Power (CW)", "Power: </span>20 W"],
+            vec![
+                "Range",
+                "Current",
+                "Voltage",
+                "Resistance",
+                "Vdrop",
+                "slew",
+                "9",
+            ],
+        ),
+        (
+            "load-cc",
+            vec![
+                "Current: </span>1 A",
+                "Rise slew: </span>0.5",
+                "Fall slew: </span>0.25",
+            ],
+            vec!["A/µs", "Voltage", "Resistance", "Power", "Vdrop"],
+        ),
+        (
+            "load-led",
+            vec!["Resistance: </span>10 Ω", "Vdrop: </span>1.2 V"],
+            vec!["Current"],
+        ),
+        (
+            "power-set",
+            vec![
+                "Voltage: </span>5 V",
+                "Current Limit: </span>0.2 A",
+                "custom_x: </span>1",
+            ],
+            vec!["Frequency", "999"],
+        ),
+        ("power-measure", vec!["CH1"], vec!["Voltage", "Current"]),
+        (
+            "scope-measure",
+            vec!["Measurement Item: </span>Vp-p"],
+            vec![
+                "Source Channel",
+                "Acquire Mode",
+                "Trigger Timeout",
+                "Image Format",
+                "Points",
+                "Level",
+                "Slope",
+                "Offset",
+                "Position",
+                "Channels Mode",
+                "Display",
+            ],
+        ),
+        (
+            "scope-display",
+            vec!["Display: </span>On"],
+            vec!["Offset", "9"],
+        ),
+        (
+            "serial-send",
+            vec!["TX Data: </span>A[TAB]B[NUL]C\\r\\n"],
+            vec!["Receive Mode", "777", "command.bin", "File"],
+        ),
+    ] {
+        for text in present {
+            assert!(
+                args(id).contains(text),
+                "{id} missing {text:?}: {}",
+                args(id)
+            );
+        }
+        for text in absent {
+            assert!(
+                !args(id).contains(text),
+                "{id} unexpected {text:?}: {}",
+                args(id)
+            );
+        }
+    }
+    assert!(
+        !args("meter-measure").contains("Arguments"),
+        "{}",
+        args("meter-measure")
+    );
+    // Every C0 control and DEL is named; raw controls never reach
+    // the browser-visible text. Empty stays (empty), distinct from
+    // a literal backslash sequence (asserted above).
+    let controls = args("serial-controls");
+    for name in [
+        "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS", "TAB", "LF", "VT", "FF",
+        "CR", "SO", "SI", "DLE", "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB", "CAN", "EM",
+        "SUB", "ESC", "FS", "GS", "RS", "US", "DEL",
+    ] {
+        assert!(
+            controls.contains(&format!("[{name}]")),
+            "missing [{name}]: {controls}"
+        );
+    }
+    for raw in ['\r', '\u{0}', '\u{7}', '\u{1b}', '\u{7f}'] {
+        assert!(
+            !controls.contains(raw),
+            "raw control {raw:?} in {controls:?}"
+        );
+    }
+    // File information in foreground/background x overview/reference,
+    // Path bindings are not a Serial contract, so stored paths only.
+    assert!(
+        args("fg-file").contains("File: </span>command.bin (4 bytes)"),
+        "{}",
+        args("fg-file")
+    );
+    assert!(
+        overview("fg-file").contains("command.bin (4 bytes)"),
+        "{}",
+        overview("fg-file")
+    );
+    assert!(
+        args("bg-file").contains("File: </span>command.bin (4 bytes)"),
+        "{}",
+        args("bg-file")
+    );
+    assert!(
+        overview("bg-file").contains("Command: Serial Send File"),
+        "{}",
+        overview("bg-file")
+    );
+    assert!(
+        overview("bg-file").contains("command.bin (4 bytes)"),
+        "{}",
+        overview("bg-file")
+    );
+    assert!(
+        args("bg-send").contains("TX Data: </span>X[CR]Y[LF]"),
+        "{}",
+        args("bg-send")
+    );
+    assert!(
+        bind("bg-send").contains("TX Data: </span>Fixed value P[TAB]Q"),
+        "{}",
+        bind("bg-send")
+    );
+    assert!(
+        overview("bg-send").contains("Command: Serial Send"),
+        "{}",
+        overview("bg-send")
+    );
+    assert!(
+        overview("bg-send").contains("Fixed value P[TAB]Q"),
+        "{}",
+        overview("bg-send")
+    );
+    assert!(
+        !overview("bg-send").contains("X[CR]"),
+        "{}",
+        overview("bg-send")
+    );
+    // Process input labels name the input type per operation, in
+    // Arguments and in the overview summary alike.
+    let overview_all = overviews[overviews.len() - 1];
+    let overview_line = |needle: &str| {
+        overview_all
+            .split("<li><strong>")
+            .find(|line| line.contains(needle))
+            .unwrap_or_else(|| panic!("overview line {needle:?} in {overview_all}"))
+    };
+    for (id, label, absent) in [
+        (
+            "byte-number",
+            "Input Number: Fixed value -2",
+            "Input Hex String",
+        ),
+        (
+            "byte-text",
+            "Input String: Fixed value AB",
+            "Input Hex String",
+        ),
+        (
+            "byte-hex-text",
+            "Input Hex String: Fixed value 4142",
+            "Input Number",
+        ),
+        (
+            "byte-concat",
+            "Input Hex String: Fixed value AA",
+            "Input Number",
+        ),
+    ] {
+        assert!(
+            args(id).contains(&label.replace(": ", ": </span>")),
+            "{id}: {}",
+            args(id)
+        );
+        assert!(!args(id).contains(absent), "{id}: {}", args(id));
+        assert!(overview_line(label).contains(label), "{id} overview");
+    }
+    assert!(
+        args("byte-concat").contains("Append: </span>Fixed value 01"),
+        "{}",
+        args("byte-concat")
+    );
+    // -0 keeps its sign; the largest u64 stays exact.
+    assert!(
+        args("out-negzero").contains("Fixed value -0"),
+        "{}",
+        args("out-negzero")
+    );
+    assert!(
+        overview_line("NegZero").contains("Fixed value -0"),
+        "{}",
+        overview_line("NegZero")
+    );
+    assert!(
+        args("out-bigint").contains("18446744073709551615"),
+        "{}",
+        args("out-bigint")
+    );
+    // Single-field grid: each selected field alone gives only that
+    // field's row (or no row where the field does not apply).
+    let single_base = step_ids.len() + 1;
+    let single = |id: &str, field: &str| {
+        let index = single_base
+            + representatives.iter().position(|rep| *rep == id).unwrap() * fields.len()
+            + fields.iter().position(|name| *name == field).unwrap();
+        step_sections[index]
+    };
+    let field_labels = [
+        ("name", "Name"),
+        ("position", "Position"),
+        ("type", "Type"),
+        ("target", "Target"),
+        ("arguments", "Arguments"),
+        ("bindings", "Bindings"),
+    ];
+    // Fields that produce no row for a representative.
+    let no_row: &[(&str, &str)] = &[
+        ("rep-wait", "target"),
+        ("rep-wait", "bindings"),
+        ("out-voltage", "target"),
+        ("set-point", "target"),
+        ("rep-if", "target"),
+        ("rep-for", "target"),
+        ("rep-for", "bindings"),
+        ("rep-while", "target"),
+        ("rep-assert", "target"),
+        ("rep-string", "target"),
+        ("byte-number", "target"),
+        ("rep-array", "target"),
+        ("rep-background", "bindings"),
+    ];
+    for id in representatives {
+        for (field, label) in field_labels {
+            let section = single(id, field);
+            if no_row.contains(&(id, field)) {
+                assert!(!section.contains("<dt>"), "{id}/{field}: {section}");
+            } else {
+                assert_eq!(
+                    section.matches("<dt>").count(),
+                    1,
+                    "{id}/{field}: {section}"
+                );
+                assert!(
+                    section.contains(&format!("<dt>{label}</dt>")),
+                    "{id}/{field}: {section}"
+                );
+            }
+        }
+    }
+    // The three named alignments, plus the same rule for neighbours.
+    assert!(
+        single("set-point", "name").contains("Set Variable: setpoint"),
+        "{}",
+        single("set-point", "name")
+    );
+    assert!(
+        single("rep-for", "type").contains("For loop"),
+        "{}",
+        single("rep-for", "type")
+    );
+    assert!(
+        single("bg-send", "name").contains("BG Command: Serial Send"),
+        "{}",
+        single("bg-send", "name")
+    );
+    assert!(
+        single("out-voltage", "name").contains("Output: Voltage"),
+        "{}",
+        single("out-voltage", "name")
+    );
+    assert!(
+        single("power-set", "type").contains("Tool action (Power Set Output)"),
+        "{}",
+        single("power-set", "type")
+    );
+    assert!(
+        single("rep-wait", "arguments").contains("Duration (ms): </span>250"),
+        "{}",
+        single("rep-wait", "arguments")
+    );
+    assert!(
+        single("rep-background", "name").contains("Background Worker ON"),
+        "{}",
+        single("rep-background", "name")
+    );
+    // Chart axis semantics and series filtering per type.
+    let line = chart_section("c-line");
+    for present in ["Voltage", "Square", "#111111", "#222222", "Y Axis", "Volts"] {
+        assert!(line.contains(present), "line missing {present:?}: {line}");
+    }
+    for absent in ["Ghost", "Diamond", "Triangle", "#333333", "Iteration"] {
+        assert!(!line.contains(absent), "line unexpected {absent:?}: {line}");
+    }
+    let scatter_lines = chart_section("c-scatter-lines");
+    for present in [
+        "Display: </span>Lines",
+        "Line width: </span>3",
+        "#111111",
+        "Title: </span>Iteration",
+    ] {
+        assert!(
+            scatter_lines.contains(present),
+            "scatter-lines missing {present:?}: {scatter_lines}"
+        );
+    }
+    for absent in ["Marker size", "Square", "Ghost", "#333333"] {
+        assert!(
+            !scatter_lines.contains(absent),
+            "scatter-lines unexpected {absent:?}: {scatter_lines}"
+        );
+    }
+    let scatter_markers = chart_section("c-scatter-markers");
+    for present in ["Marker size: </span>6", "Diamond", "#444444"] {
+        assert!(
+            scatter_markers.contains(present),
+            "scatter-markers missing {present:?}: {scatter_markers}"
+        );
+    }
+    for absent in ["Line width", "99", "X Axis"] {
+        assert!(
+            !scatter_markers.contains(absent),
+            "scatter-markers unexpected {absent:?}: {scatter_markers}"
+        );
+    }
+    let column = chart_section("c-column");
+    for present in [
+        "#111111",
+        "Legend position: </span>Bottom",
+        "Enable zoom: </span>On",
+        "Show zoom slider: </span>Off",
+    ] {
+        assert!(
+            column.contains(present),
+            "column missing {present:?}: {column}"
+        );
+    }
+    for absent in ["Square", "Ghost", "#333333"] {
+        assert!(
+            !column.contains(absent),
+            "column unexpected {absent:?}: {column}"
+        );
+    }
+    let area = chart_section("c-area");
+    assert!(area.contains("#111111"), "{area}");
+    for absent in ["Square", "Show All Raw Data", ">Series:"] {
+        assert!(!area.contains(absent), "area unexpected {absent:?}: {area}");
+    }
+    // Bar: the stored X axis is drawn vertically (Y Axis heading,
+    // category title/bounds), the stored Y axis horizontally.
+    let bar = chart_section("c-bar");
+    let bar_y = bar
+        .split("Y Axis")
+        .nth(1)
+        .unwrap()
+        .split("X Axis")
+        .next()
+        .unwrap();
+    for present in [
+        "Title: </span>Sample",
+        "Minimum: </span>0",
+        "Maximum: </span>10",
+        "Major unit: </span>2",
+    ] {
+        assert!(bar_y.contains(present), "bar Y missing {present:?}: {bar}");
+    }
+    let bar_x = bar.split("X Axis").nth(1).unwrap();
+    for present in [
+        "Title: </span>Volts",
+        "Minimum: </span>-1",
+        "Maximum: </span>5",
+    ] {
+        assert!(bar_x.contains(present), "bar X missing {present:?}: {bar}");
+    }
+    for absent in ["Square", "Ghost", "Zoom"] {
+        assert!(!bar.contains(absent), "bar unexpected {absent:?}: {bar}");
+    }
+    // Combo default allocation and right-axis gating.
+    let combo_default = chart_section("c-combo-default");
+    for present in [
+        "Voltage",
+        "Column",
+        "Left Y Axis",
+        "Current",
+        "Line",
+        "Right Y Axis",
+        "Amps",
+        "Volts",
+        "#111111",
+        "#222222",
+    ] {
+        assert!(
+            combo_default.contains(present),
+            "combo-default missing {present:?}: {combo_default}"
+        );
+    }
+    for absent in ["Square", "Diamond"] {
+        assert!(
+            !combo_default.contains(absent),
+            "combo-default unexpected {absent:?}: {combo_default}"
+        );
+    }
+    let combo_left = chart_section("c-combo-left");
+    for present in ["Diamond", "Lines + markers"] {
+        assert!(
+            combo_left.contains(present),
+            "combo-left missing {present:?}: {combo_left}"
+        );
+    }
+    for absent in ["Ghost", "Square", "Amps", "Right Y Axis"] {
+        assert!(
+            !combo_left.contains(absent),
+            "combo-left unexpected {absent:?}: {combo_left}"
+        );
+    }
+    // A template saves at most 8 charts; the remaining chart types
+    // are exported in a second document with the same steps.
+    let mut wire = read(&source.join("template.json"));
+    wire["output_views"]["charts"] = json!(charts.as_array().unwrap()[8..]);
+    write(&source.join("template.json"), &wire);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let path = dir.path().join("round4-charts.html");
+    example.export_html(&path, false).unwrap();
+    let output = fs::read_to_string(&path).unwrap();
+    let chart_sections: Vec<&str> = output
+        .split("Chart reference")
+        .skip(1)
+        .map(|section| section.split("</section>").next().unwrap())
+        .collect();
+    let chart_section = |id: &str| {
+        let index = charts.as_array().unwrap()[8..]
+            .iter()
+            .position(|chart| chart["id"] == id)
+            .unwrap();
+        chart_sections[index + 8]
+    };
+    let combo_partial = chart_section("c-combo-partial");
+    for present in ["Voltage", "Column", "Left Y", "Current", "Diamond"] {
+        assert!(
+            combo_partial.contains(present),
+            "combo-partial missing {present:?}: {combo_partial}"
+        );
+    }
+    let histogram = chart_section("c-histogram");
+    for present in [
+        "Title: </span>Iteration",
+        "Show normal curve: </span>On",
+        "Mean: </span>3.3",
+        "#111111",
+    ] {
+        assert!(
+            histogram.contains(present),
+            "histogram missing {present:?}: {histogram}"
+        );
+    }
+    for absent in [
+        "Minimum",
+        "Maximum",
+        "Major unit",
+        "Count",
+        "Bins",
+        "#222222",
+        "Square",
+        "Show legend",
+    ] {
+        assert!(
+            !histogram.contains(absent),
+            "histogram unexpected {absent:?}: {histogram}"
+        );
+    }
+    let boxplot = chart_section("c-boxplot");
+    for present in ["Title: </span>Iteration", "Show outliers: </span>Off"] {
+        assert!(
+            boxplot.contains(present),
+            "boxplot missing {present:?}: {boxplot}"
+        );
+    }
+    for absent in [
+        "Minimum",
+        "Maximum",
+        "Major unit",
+        "#111111",
+        "Square",
+        "Series colors",
+        "Show legend",
+    ] {
+        assert!(
+            !boxplot.contains(absent),
+            "boxplot unexpected {absent:?}: {boxplot}"
+        );
+    }
+    // Omitted UART setup fields run with the Core defaults.
+    let tool_section = output
+        .split("Tool reference")
+        .nth(1)
+        .unwrap()
+        .split("</section>")
+        .next()
+        .unwrap();
+    for present in [
+        "Data Bits: </span>8",
+        "Parity: </span>None",
+        "Stop Bits: </span>1",
+        "Flow Control: </span>None",
+        "UART I/O Timeout (ms): </span>1000",
+    ] {
+        assert!(
+            tool_section.contains(present),
+            "setup missing {present:?}: {tool_section}"
+        );
+    }
+    // No raw snake_case keys in either language, except the
+    // deliberately unknown custom parameters kept verbatim.
+    let raw_keys = [
+        "tx_format",
+        "tx_value",
+        "delimiter_format",
+        "delimiter_value",
+        "receive_mode",
+        "max_bytes",
+        "expected_bytes",
+        "idle_gap_ms",
+        "fail_on_read_timeout",
+        "enable_rx_text",
+        "trigger_timeout_ms",
+        "trigger_poll_interval_ms",
+        "acquire_mode",
+        "source_channel",
+        "volts_per_division",
+        "seconds_per_division",
+        "rise_slew",
+        "fall_slew",
+        "byte_order",
+        "number_format",
+        "start_index",
+        "byte_count",
+        "byte_index",
+        "duration_ms",
+        "max_iterations",
+        "wait_for_completion",
+        "scatter_x_output",
+        "marker_styles",
+        "series_colors",
+        "show_legend",
+        "legend_position",
+        "image_background",
+        "show_all_raw_data",
+        "show_slider",
+        "x_axis",
+        "y_axis",
+        "right_axis",
+        "show_labels",
+        "show_ticks",
+        "show_major_grid",
+        "marker_size",
+        "line_width",
+        "show_normal_curve",
+        "std_dev",
+        "show_outliers",
+        "fill_color",
+        "border_color",
+        "background_id",
+        "tool_instance_id",
+        "source_step",
+        "step_id",
+    ];
+    for key in raw_keys {
+        assert!(!output.contains(key), "raw key {key} in en output");
+    }
+    assert!(output.contains("custom_x"), "unknown custom key kept");
+    assert!(!output.contains("A/µs"), "unbased slew unit in en output");
+    // Traditional Chinese: same semantics, localized labels.
+    manifest["language"] = json!("zh-TW");
+    write(&source.join("manifest.json"), &manifest);
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    let zh_path = dir.path().join("round4-zh.html");
+    example.export_html(&zh_path, false).unwrap();
+    let zh = fs::read_to_string(&zh_path).unwrap();
+    for expected in [
+        "設定變數：setpoint",
+        "For i = 0..3",
+        "背景命令",
+        "背景命令：Serial 傳送",
+        "傳送內容：</span>AT[CR][LF]",
+        "輸入數值：</span>固定值 -2",
+        "輸入字串：</span>固定值 AB",
+        "檔案：</span>command.bin（4 個位元組）",
+        "左 Y 軸",
+        "右 Y 軸",
+        "持續時間（ms）：</span>250",
+        "上升斜率：</span>0.5",
+    ] {
+        assert!(zh.contains(expected), "zh missing {expected:?}");
+    }
+    for key in raw_keys {
+        assert!(!zh.contains(key), "raw key {key} in zh output");
+    }
+    assert!(!zh.contains("A/µs"), "unbased slew unit in zh output");
+}
+
+/// Differential verification twin of the Desktop reader test in
+/// apps/desktop/tests/reference-differential.test.tsx: both sides
+/// render the same shared fixture probe by probe and must produce
+/// the same canonical text per locale (probes x 2 cells).
+/// Canonicalization only removes presentation format without
+/// semantics, identically on both sides; see the frontend test.
+/// Run with DIFF_DUMP=/tmp/rust.json to inspect actual output while
+/// reconciling the two sides.
+#[test]
+fn html_export_reference_differential() {
+    fn canonical_line(raw: &str) -> String {
+        let mut line = String::new();
+        for ch in raw.chars() {
+            match ch {
+                '\r' => line.push_str("<CR>"),
+                '\t' => line.push_str("<TAB>"),
+                ch if ch.is_control() => line.push_str(&format!("<U+{:04X}>", ch as u32)),
+                '：' => line.push(':'),
+                '（' => line.push('('),
+                '）' => line.push(')'),
+                '、' => line.push(','),
+                '／' => line.push('/'),
+                '；' => line.push(';'),
+                ch => line.push(ch),
+            }
+        }
+        let mut out = String::new();
+        let mut chars = line.chars().peekable();
+        while let Some(ch) = chars.next() {
+            out.push(ch);
+            if ch == ':' || ch == ',' {
+                while chars.peek() == Some(&' ') {
+                    chars.next();
+                }
+            }
+        }
+        let indent_len = out.len() - out.trim_start().len();
+        let (indent, body) = out.split_at(indent_len);
+        let body = body.trim_end();
+        let position = |text: &str| {
+            !text.is_empty()
+                && text
+                    .chars()
+                    .all(|ch| ch.is_ascii_digit() || ch == '.' || ch.is_ascii_uppercase())
+        };
+        let body = if let Some(rest) = body.strip_prefix("Step ").filter(|rest| position(rest)) {
+            rest.to_owned()
+        } else if let Some(rest) = body
+            .strip_prefix("第 ")
+            .and_then(|rest| rest.strip_suffix(" 步"))
+            .filter(|rest| position(rest))
+        {
+            rest.to_owned()
+        } else if let Some((head, tail)) = body.split_once(" · ")
+            && position(head)
+        {
+            format!("{head}. {tail}")
+        } else {
+            body.to_owned()
+        };
+        let body = body
+            .replace(" · ", ",")
+            .replace(" (", "(")
+            .replace("開啟(ON)", "開啟")
+            .replace("關閉(OFF)", "關閉");
+        let body = match body
+            .split_once("the value of variable \"")
+            .and_then(|(before, rest)| {
+                rest.split_once('"')
+                    .map(|(name, after)| format!("{before}Variable {name}{after}"))
+            }) {
+            Some(body) => body,
+            None => body,
+        };
+        let body = match body.split_once("變數「").and_then(|(before, rest)| {
+            rest.split_once("」的值")
+                .map(|(name, after)| format!("{before}變數 {name}{after}"))
+        }) {
+            Some(body) => body,
+            None => body,
+        };
+        let body = match body.strip_prefix("筆數:") {
+            Some(rest) => format!("Count(組數):{rest}"),
+            None => body,
+        };
+        let body = match body.as_str() {
+            "Kind:All" => "Get Mode:All".to_owned(),
+            "種類:全部" => "取得模式:全部".to_owned(),
+            _ => body,
+        };
+        let body = body.strip_suffix(':').unwrap_or(&body);
+        format!("{indent}{body}")
+    }
+    fn canonical(text: &str) -> String {
+        text.replace('\r', "<CR>")
+            .lines()
+            .map(canonical_line)
+            .filter(|line| !line.trim().is_empty())
+            // Overview summary segment order is presentation (stored
+            // order in the reader, editor rank in the export); the
+            // title stays first.
+            .map(|line| match line.split_once(" — ") {
+                Some((title, summary)) => {
+                    let mut segments: Vec<&str> = summary.split(',').collect();
+                    segments.sort();
+                    format!("{title} — {}", segments.join(","))
+                }
+                None => line,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    // Reference fields: field order is the author's selection and
+    // stays; within a field, parameter order is presentation (stored
+    // order in the reader, editor rank in the export), so sibling
+    // lines sort. Group headers one side prints and the other
+    // flattens away are format only; their children carry semantics.
+    fn canonical_fields(fields: &[(String, Vec<String>)]) -> String {
+        #[derive(Clone)]
+        struct Node {
+            text: String,
+            children: Vec<Node>,
+        }
+        const DROP_HEADERS: &[&str] = &[
+            "Arguments",
+            "參數",
+            "Range",
+            "範圍",
+            "Fields",
+            "欄位",
+            "Combo",
+            "組合圖",
+            "Selection",
+            "選取範圍",
+            "Box & Whisker",
+            "盒鬚圖",
+        ];
+        const DROP_LINES: &[&str] = &[
+            "Operation:BG Command",
+            "操作:背景命令",
+            "Operation:Get Latest",
+            "操作:取得最新資料",
+            "Operation:Wait Next",
+            "操作:等待下一筆",
+            "Operation:Get Buffer Data",
+            "操作:取得 Buffer 資料(Get Buffer Data)",
+            "Operation:Get Buffer Status",
+            "操作:取得 Buffer 狀態(Get Buffer Status)",
+            "Operation:Get Command Result",
+            "操作:取得命令結果",
+            "Kind:Count",
+            "種類:筆數",
+        ];
+        fn transform(nodes: Vec<Node>) -> Vec<Node> {
+            nodes
+                .into_iter()
+                .flat_map(|mut node| {
+                    node.children = transform(node.children);
+                    if DROP_LINES.contains(&node.text.as_str())
+                        || DROP_HEADERS.contains(&node.text.as_str())
+                    {
+                        node.children
+                    } else if (node.text.starts_with("Operation:")
+                        || node.text.starts_with("操作:"))
+                        && !node.children.is_empty()
+                    {
+                        let children = std::mem::take(&mut node.children);
+                        let mut rows = vec![node];
+                        rows.extend(children);
+                        rows
+                    } else {
+                        vec![node]
+                    }
+                })
+                .collect()
+        }
+        fn sort(nodes: &mut [Node]) {
+            for node in nodes.iter_mut() {
+                sort(&mut node.children);
+            }
+            nodes.sort_by(|a, b| a.text.cmp(&b.text));
+        }
+        fn emit(nodes: &[Node], depth: usize, out: &mut Vec<String>) {
+            for node in nodes {
+                out.push(format!("{}{}", "  ".repeat(depth), node.text));
+                emit(&node.children, depth + 1, out);
+            }
+        }
+        let mut out = Vec::new();
+        for (label, lines) in fields {
+            let mut roots: Vec<Node> = Vec::new();
+            // Stack of (depth, path) is avoided by rebuilding with an
+            // explicit parent stack of node pointers via recursion on
+            // (depth, text) rows.
+            let rows: Vec<(usize, String)> = lines
+                .iter()
+                .flat_map(|line| {
+                    line.replace('\r', "<CR>")
+                        .lines()
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+                .map(|line| canonical_line(&line))
+                .filter(|line| !line.trim().is_empty())
+                .map(|line| {
+                    let indent = line.len() - line.trim_start().len();
+                    (indent / 2, line.trim().to_owned())
+                })
+                .collect();
+            fn build(rows: &[(usize, String)], index: &mut usize, depth: usize) -> Vec<Node> {
+                let mut nodes: Vec<Node> = Vec::new();
+                while *index < rows.len() && rows[*index].0 >= depth {
+                    if rows[*index].0 > depth {
+                        // Deeper than expected: attach to the last node.
+                        let children = build(rows, index, rows[*index].0);
+                        if let Some(last) = nodes.last_mut() {
+                            last.children.extend(children);
+                        } else {
+                            nodes.extend(children);
+                        }
+                        continue;
+                    }
+                    let text = rows[*index].1.clone();
+                    *index += 1;
+                    let children = build(rows, index, depth + 1);
+                    nodes.push(Node { text, children });
+                }
+                nodes
+            }
+            let mut index = 0;
+            roots.extend(build(&rows, &mut index, 0));
+            let mut content = transform(roots);
+            if content.is_empty() {
+                continue;
+            }
+            sort(&mut content);
+            out.push(canonical_line(&format!("{label}:")));
+            emit(&content, 0, &mut out);
+        }
+        out.join("\n")
+    }
+    fn unescape(text: &str) -> String {
+        text.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&amp;", "&")
+    }
+    // HTML fragment to indented text lines: <li> starts a line at the
+    // current list depth, nested <ul> deepens, other tags are inline.
+    fn html_lines(html: &str) -> Vec<String> {
+        let mut lines: Vec<String> = Vec::new();
+        let mut current = String::new();
+        let mut depth = 0usize;
+        let mut rest = html;
+        let flush = |lines: &mut Vec<String>, current: &mut String, depth: usize| {
+            let text = unescape(current).trim().to_owned();
+            if !text.is_empty() {
+                lines.push(format!("{}{text}", "  ".repeat(depth)));
+            }
+            current.clear();
+        };
+        while let Some(open) = rest.find('<') {
+            current.push_str(&rest[..open]);
+            let Some(close) = rest[open..].find('>') else {
+                break;
+            };
+            let tag = &rest[open + 1..open + close];
+            let name = tag
+                .trim_start_matches('/')
+                .split([' ', '/'])
+                .next()
+                .unwrap_or("");
+            match (tag.starts_with('/'), name) {
+                (false, "ul") => {
+                    flush(&mut lines, &mut current, depth.saturating_sub(1));
+                    depth += 1;
+                }
+                (true, "ul") => {
+                    flush(&mut lines, &mut current, depth.saturating_sub(1));
+                    depth = depth.saturating_sub(1);
+                }
+                (false, "li") => flush(&mut lines, &mut current, depth.saturating_sub(1)),
+                (true, "li") => flush(&mut lines, &mut current, depth.saturating_sub(1)),
+                (false, "p") => flush(&mut lines, &mut current, depth.saturating_sub(1)),
+                (true, "p") => flush(&mut lines, &mut current, depth),
+                _ => {}
+            }
+            rest = &rest[open + close + 1..];
+        }
+        current.push_str(rest);
+        flush(&mut lines, &mut current, depth.saturating_sub(1));
+        lines
+    }
+    fn section_text(section: &str, kind: &str, single_root: bool) -> String {
+        if kind == "overview" {
+            let mut lines = html_lines(section);
+            // Drop the section heading line.
+            if !lines.is_empty() {
+                lines.remove(0);
+            }
+            if single_root {
+                lines.truncate(1);
+            }
+            return canonical(&lines.join("\n"));
+        }
+        let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+        let mut rest = section;
+        while let Some(dt) = rest.find("<dt>") {
+            let after = &rest[dt + 4..];
+            let Some(dt_end) = after.find("</dt>") else {
+                break;
+            };
+            let label = unescape(&after[..dt_end]);
+            let after = &after[dt_end + 5..];
+            let Some(dd) = after.find("<dd>") else { break };
+            let after = &after[dd + 4..];
+            let Some(dd_end) = after.find("</dd>") else {
+                break;
+            };
+            fields.push((label, html_lines(&after[..dd_end])));
+            rest = &after[dd_end + 5..];
+        }
+        if fields.is_empty() && section.contains("muted") {
+            return "UNAVAILABLE".to_owned();
+        }
+        canonical_fields(&fields)
+    }
+
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../apps/desktop/tests/fixtures/reference-differential.json"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+    fs::create_dir_all(source.join("resources")).unwrap();
+    for (path, content) in fixture["resources"].as_object().unwrap() {
+        fs::write(source.join(path), content.as_str().unwrap()).unwrap();
+    }
+    let probes = fixture["probes"].as_array().unwrap();
+    let charts = fixture["template"]["output_views"]["charts"]
+        .as_array()
+        .unwrap()
+        .clone();
+    let mut actual = serde_json::Map::new();
+    for (locale, language) in [("en", "en"), ("zh-TW", "zh-TW")] {
+        // A template saves at most 8 charts: export the chart probes
+        // in their legal group, everything else with the first group.
+        for group in 0..2 {
+            let group_charts: Vec<Value> = if group == 0 {
+                charts.iter().take(8).cloned().collect()
+            } else {
+                charts.iter().skip(8).cloned().collect()
+            };
+            let group_ids: Vec<&str> = group_charts
+                .iter()
+                .filter_map(|chart| chart["id"].as_str())
+                .collect();
+            let selected: Vec<&Value> = probes
+                .iter()
+                .filter(|probe| {
+                    if probe["kind"] == "chart" {
+                        group_ids.contains(&probe["target"].as_str().unwrap_or_default())
+                    } else {
+                        group == 0
+                    }
+                })
+                .collect();
+            let mut wire = fixture["template"].clone();
+            wire["output_views"]["charts"] = json!(group_charts);
+            write(&source.join("template.json"), &wire);
+            let mut document = read(&source.join("document.json"));
+            fn collect(steps: &[Value], ids: &mut Vec<String>) {
+                for step in steps {
+                    ids.push(step["id"].as_str().unwrap().to_owned());
+                    for branch in ["steps", "then_steps", "else_steps"] {
+                        if let Some(children) = step[branch].as_array() {
+                            collect(children, ids);
+                        }
+                    }
+                }
+            }
+            let mut step_ids = Vec::new();
+            collect(wire["workflow"]["steps"].as_array().unwrap(), &mut step_ids);
+            document["identities"] = json!(
+                step_ids
+                    .iter()
+                    .map(|id| json!({"id":format!("id-{id}"),"kind":"step","target":id}))
+                    .chain(
+                        wire["tool_instances"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|tool| {
+                                let id = tool["id"].as_str().unwrap();
+                                json!({"id":format!("id-{id}"),"kind":"tool","target":id})
+                            }),
+                    )
+                    .collect::<Vec<_>>()
+            );
+            document["components"] = json!(
+                selected
+                    .iter()
+                    .enumerate()
+                    .map(|(index, probe)| {
+                        let kind = probe["kind"].as_str().unwrap();
+                        let props = match kind {
+                            "overview" => json!({
+                                "roots": probe["target"].as_str()
+                                    .map(|target| vec![format!("id-{target}")])
+                                    .unwrap_or_default(),
+                                "note": ""
+                            }),
+                            "chart" => json!({
+                                "chart_id": probe["target"],
+                                "fields": probe["fields"],
+                                "note": ""
+                            }),
+                            _ => json!({
+                                "identity": format!("id-{}", probe["target"].as_str().unwrap()),
+                                "fields": probe["fields"],
+                                "note": ""
+                            }),
+                        };
+                        let component_kind = match kind {
+                            "overview" => "workflow-overview",
+                            "step" => "step-reference",
+                            "tool" => "tool-reference",
+                            _ => "chart-reference",
+                        };
+                        component(&format!("probe-{index}"), component_kind, props)
+                    })
+                    .collect::<Vec<_>>()
+            );
+            write(&source.join("document.json"), &document);
+            let mut manifest = read(&source.join("manifest.json"));
+            manifest["language"] = json!(language);
+            manifest["required_tools"] = json!([
+                "electronicload",
+                "meters",
+                "powers",
+                "scopes",
+                "serial",
+                "wavegen"
+            ]);
+            write(&source.join("manifest.json"), &manifest);
+            let example = Example::open(&source, Mode::Normal).unwrap();
+            let path = dir.path().join(format!("diff-{locale}-{group}.html"));
+            example.export_html(&path, false).unwrap();
+            let output = fs::read_to_string(&path).unwrap();
+            let sections: Vec<&str> = output
+                .split("<section class=\"reference\">")
+                .skip(1)
+                .map(|section| section.split("</section>").next().unwrap())
+                .collect();
+            assert_eq!(
+                sections.len(),
+                selected.len(),
+                "section count {locale} group {group}"
+            );
+            for (probe, section) in selected.iter().zip(&sections) {
+                let kind = probe["kind"].as_str().unwrap();
+                let text = section_text(section, kind, !probe["target"].is_null());
+                actual
+                    .entry(probe["id"].as_str().unwrap().to_owned())
+                    .or_insert_with(|| json!({}))[locale] = json!(text);
+            }
+        }
+    }
+    if let Ok(dump) = std::env::var("DIFF_DUMP") {
+        fs::write(
+            dump,
+            serde_json::to_string_pretty(&Value::Object(actual.clone())).unwrap(),
+        )
+        .unwrap();
+    }
+    let allowed: std::collections::HashMap<String, String> = fixture["allowedDifferences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["side"] == "rust")
+        .map(|entry| {
+            (
+                format!(
+                    "{}|{}",
+                    entry["probe"].as_str().unwrap(),
+                    entry["locale"].as_str().unwrap()
+                ),
+                entry["text"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let mut failures = Vec::new();
+    for probe in probes {
+        for locale in ["en", "zh-TW"] {
+            let id = probe["id"].as_str().unwrap();
+            let expected = allowed
+                .get(&format!("{id}|{locale}"))
+                .map(String::as_str)
+                .or_else(|| fixture["expected"][id][locale].as_str());
+            let got = actual[id][locale].as_str().unwrap_or_default();
+            match expected {
+                None => failures.push(format!("{id} {locale}: no expected text")),
+                Some(expected) if expected != got => failures.push(format!(
+                    "{id} {locale}:\n--- expected ---\n{expected}\n--- actual ---\n{got}"
+                )),
+                _ => {}
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }

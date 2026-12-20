@@ -88,6 +88,10 @@ export function Library({ close, openFile, useSource, current, createEditDisable
   const [category, setCategory] = useState('')
   const [level, setLevel] = useState('')
   const [rename, setRename] = useState<string | null>(null)
+  // Latest filter/selection values for the scan completion below, whose
+  // closure predates any change made while the scan was running.
+  const applied = useRef({ tool, category, level, selected })
+  applied.current = { tool, category, level, selected }
   const folder = folders.find(item => item.path === source)
   const allSources = source === null
   const scannedFolders = allSources ? folders : null
@@ -154,6 +158,17 @@ export function Library({ close, openFile, useSource, current, createEditDisable
       if (pending.current !== task) return
       summary.cancelled = task.cancelled
       pending.current = null
+      // Committing new scan results is the one point where options can
+      // disappear (rescan, source or language change, partial results
+      // after cancellation or failure). A filter or selection whose
+      // option is gone resets to "all"/none in the same commit, so the
+      // dropdowns and the list never disagree; options that still exist
+      // keep their applied value.
+      const current = applied.current
+      if (current.tool && !foundEntries.some(({ manifest }) => manifest.required_tools.includes(current.tool))) setTool('')
+      if (current.category && !foundEntries.some(({ manifest }) => manifest.category === current.category)) setCategory('')
+      if (current.level && !foundEntries.some(({ manifest }) => manifest.difficulty === current.level)) setLevel('')
+      if (current.selected && !foundEntries.some(entry => entry.key === current.selected)) setSelected('')
       setScan(summary)
       setEntries(foundEntries)
       setScanning(false)

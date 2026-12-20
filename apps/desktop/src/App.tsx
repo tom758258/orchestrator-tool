@@ -319,7 +319,16 @@ function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('tools')
   const [exampleLocation, setExampleLocation] = useState<(Locate & { sequence: number }) | null>(null)
   const exampleLocationSequence = useRef(0)
+  const exampleLocationRef = useRef<(Locate & { sequence: number }) | null>(null)
+  // Assigned after useExamples below; finishExampleLocation runs from
+  // child effects once the located target has been scrolled into view.
+  const collapseObscuredReader = useRef<((target: Locate) => void) | null>(null)
   const finishExampleLocation = useCallback((sequence: number) => {
+    const location = exampleLocationRef.current
+    if (location?.sequence === sequence) {
+      exampleLocationRef.current = null
+      collapseObscuredReader.current?.(location)
+    }
     setExampleLocation(current => current?.sequence === sequence ? null : current)
   }, [])
   // Loading an Example must not mount capability probes, even if Setup
@@ -799,7 +808,9 @@ function App() {
       setDeferSetup(false)
       setActiveTab('setup')
     } else setActiveTab('output')
-    setExampleLocation({ ...target, sequence: ++exampleLocationSequence.current })
+    const location = { ...target, sequence: ++exampleLocationSequence.current }
+    exampleLocationRef.current = location
+    setExampleLocation(location)
     void getCurrentWindow().setFocus?.().catch(() => {})
     return true
   }
@@ -824,6 +835,7 @@ function App() {
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
     }, navigateExample)
+  collapseObscuredReader.current = examples.collapseIfObscuring
   // Historical run metadata must not rewrite an active Example's Chart definitions.
   useEffect(() => {
     if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate || examples.active) return

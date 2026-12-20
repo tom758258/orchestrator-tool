@@ -2382,3 +2382,210 @@ test('Example side tab collapses and restores the reader', async () => {
   expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
   localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
+
+async function mountExampleLibraryFilters() {
+  const manifest = (id: string, title: string, required_tools: string[], category: string,
+    difficulty: string, language = 'en') =>
+    ({ id, title, description: '', category, difficulty, language, tags: [], required_tools })
+  const serial = manifest('serial-ex', 'Serial exercise', ['serial'], 'Communication', 'beginner')
+  const voltage = manifest('voltage-ex', 'Voltage exercise', ['powers'], 'Power', 'advanced')
+  const meters = manifest('meters-ex', 'Meters exercise', ['meters'], 'Communication', 'beginner')
+  const voltageZh = manifest('voltage-ex', 'Voltage exercise zh', ['powers'], '電源', 'advanced', 'zh-TW')
+  const entry = (item: typeof serial) => ({ path: `/examples/${item.id}.example`, manifest: item })
+  let folderEntries = [entry(serial), entry(voltage)]
+  let scanMode: 'ok' | 'fail' | 'pending' = 'ok'
+  let pendingScan = deferred<unknown>()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [serial, voltage, voltageZh]
+    if (command === 'example_library_scan') {
+      if (scanMode === 'fail') throw Error('Scan failed')
+      if (scanMode === 'pending') return pendingScan.promise
+      return { entries: folderEntries, warnings: [], warning_count: 0, skipped_links: 0, cancelled: false, limited: false }
+    }
+    if (command === 'example_library_cancel') return undefined
+    if (command === 'example_window') return false
+    return original(command, args)
+  })
+  const key = 'orchestrator.example-library.folders'
+  localStorage.setItem(key, JSON.stringify([{ name: 'Training', path: '/examples' }]))
+  await mount()
+  const dialog = await openExampleLibrary()
+  const select = (label: string) => dialog.getByLabelText<HTMLSelectElement>(label)
+  const choose = (label: string, value: string) => fireEvent.change(select(label), { target: { value } })
+  const click = async (name: string) => {
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name })))
+  }
+  const values = () => [select('Tool').value, select('Category').value, select('Difficulty').value]
+  return {
+    dialog, entry, serial, voltage, meters, select, choose, click, values,
+    setFolder: (entries: ReturnType<typeof entry>[]) => { folderEntries = entries },
+    setScanMode: (mode: typeof scanMode) => {
+      scanMode = mode
+      if (mode === 'pending') pendingScan = deferred<unknown>()
+    },
+    resolvePending: async (entries: ReturnType<typeof entry>[]) => {
+      await act(async () => pendingScan.resolve(
+        { entries, warnings: [], warning_count: 0, skipped_links: 0, cancelled: true, limited: false }))
+    },
+    cleanup: () => localStorage.removeItem(key),
+  }
+}
+
+test('Example Library rescan resets only the filters whose options disappeared', async () => {
+  const library = await mountExampleLibraryFilters()
+  const { dialog, entry, serial, voltage, meters, choose, click, values } = library
+  try {
+    await click('Training')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    fireEvent.click(dialog.getByRole('button', { name: /Serial exercise/ }))
+    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+
+    // The Serial example is removed before a same-source rescan: the tool
+    // filter and the selection reset, while the category and difficulty
+    // options that still exist keep their applied values.
+    library.setFolder([entry(voltage), entry(meters)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Meters exercise/ })
+    expect(values()).toEqual(['', 'Communication', 'beginner'])
+    expect(dialog.getByText('No example selected')).toBeTruthy()
+    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+
+    // Now the category and difficulty disappear instead; the tool option
+    // that remains must not be reset.
+    choose('Tool', 'powers')
+    library.setFolder([entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Voltage exercise/ })
+    expect(values()).toEqual(['powers', '', ''])
+
+    // An empty rescan resets every filter, and a later rescan does not
+    // resurrect the stale values.
+    library.setFolder([])
+    await click('Refresh')
+    await dialog.findByText('No matching examples.')
+    expect(values()).toEqual(['', '', ''])
+    library.setFolder([entry(serial), entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+    expect(values()).toEqual(['', '', ''])
+  } finally {
+    library.cleanup()
+  }
+})
+
+test('Example Library syncs filters across language, source, cancelled and failed scans', async () => {
+  const library = await mountExampleLibraryFilters()
+  const { dialog, entry, serial, voltage, meters, choose, click, values } = library
+  try {
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    // The zh-TW edition has no Serial/beginner option: both reset and the
+    // remaining example is listed instead of being filtered out.
+    choose('Language', 'zh-TW')
+    await dialog.findByRole('button', { name: /Voltage exercise zh/ })
+    expect(values()).toEqual(['', '', ''])
+    // Options that exist in the other edition keep their values.
+    choose('Tool', 'powers')
+    choose('Difficulty', 'advanced')
+    choose('Language', 'en')
+    await dialog.findByRole('button', { name: /Voltage exercise/ })
+    expect(values()).toEqual(['powers', '', 'advanced'])
+    expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
+
+    // Switching source deliberately starts from unfiltered results.
+    await click('Training')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(values()).toEqual(['', '', ''])
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+
+    // A cancelled scan commits partial results: the missing tool option
+    // resets, the category/difficulty present in the partial set stay.
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    library.setScanMode('pending')
+    await click('Refresh')
+    await click('Cancel Scan')
+    await library.resolvePending([entry(meters)])
+    await dialog.findByText('Scan cancelled. Partial results are shown.')
+    await dialog.findByRole('button', { name: /Meters exercise/ })
+    expect(values()).toEqual(['', 'Communication', 'beginner'])
+
+    // A failed scan commits no entries, so every filter resets; the next
+    // successful scan lists everything without resurrecting stale values.
+    choose('Tool', 'meters')
+    library.setScanMode('fail')
+    await click('Refresh')
+    await dialog.findByText(/Scan failed/)
+    expect(values()).toEqual(['', '', ''])
+    library.setScanMode('ok')
+    library.setFolder([entry(serial), entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+    expect(values()).toEqual(['', '', ''])
+  } finally {
+    library.cleanup()
+  }
+})
+
+test('Example Locate collapses the docked reader only when it covers the target', async () => {
+  const app = await mountSerialExample()
+  const stubRect = (element: Element, left: number, top: number, right: number, bottom: number) =>
+    vi.spyOn(element as HTMLElement, 'getBoundingClientRect').mockReturnValue(
+      { left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top,
+        toJSON: () => ({}) } as DOMRect)
+  const locate = async (kind: 'step' | 'tool', id: string) => {
+    await act(async () => exampleEvents.get('example-locate')!(
+      { payload: { version: app.current.version, target: { kind, id } } }))
+  }
+  const expand = async () => {
+    const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+    await act(async () => fireEvent.click(sideTab))
+    await screen.findByRole('button', { name: 'Undock' })
+    // Narrow-window geometry: the reader overlays x=280..700.
+    stubRect(document.querySelector('.ex-dock')!, 280, 0, 700, 680)
+  }
+  const expectCollapsed = async () => {
+    const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+    expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(sideTab))
+  }
+  await app.clickAction('Create Example')
+  await expand()
+  tab('Workflow')
+  const step = () => document.querySelector('[data-example-step="send"]')!
+  // Fully visible beside the reader: Locate must not collapse it.
+  stubRect(step(), 16, 100, 260, 160)
+  await locate('step', 'step-1')
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  // Partly covered: collapse to the side tab, keeping the reading state.
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  stubRect(step(), 200, 100, 400, 160)
+  await locate('step', 'step-1')
+  await expectCollapsed()
+  await expand()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  // Fully covered (the reported 700x680 geometry): collapse again.
+  tab('Workflow')
+  stubRect(step(), 319, 100, 562, 160)
+  await locate('step', 'step-1')
+  await expectCollapsed()
+  // Tool targets follow the same rule.
+  await expand()
+  tab('Setup')
+  stubRect(document.querySelector('[data-example-tool="serial"]')!, 319, 100, 562, 300)
+  await locate('tool', 'tool-1')
+  await expectCollapsed()
+  await expand()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
+})
