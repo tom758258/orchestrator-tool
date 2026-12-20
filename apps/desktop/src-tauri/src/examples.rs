@@ -290,6 +290,12 @@ pub(super) enum Change {
         template: String,
         approved: Vec<String>,
     },
+    #[serde(rename = "close-example")]
+    CloseExample {
+        template: String,
+        destination: Option<PathBuf>,
+        approved: Vec<String>,
+    },
     Clear,
     #[serde(rename = "replace-template")]
     ReplaceTemplate {
@@ -345,6 +351,7 @@ impl Session {
             Change::Apply { .. } => "apply",
             Change::Save { .. } => "save",
             Change::Extract { .. } => "extract",
+            Change::CloseExample { .. } => "close-example",
             Change::Clear => "clear",
             Change::ReplaceTemplate { .. } => "replace-template",
         };
@@ -360,6 +367,7 @@ impl Session {
                 | Change::OpenLibrary { .. }
                 | Change::LoadTemplate { .. }
                 | Change::Save { .. }
+                | Change::CloseExample { .. }
                 | Change::Clear
                 | Change::ReplaceTemplate { .. }
         );
@@ -369,6 +377,7 @@ impl Session {
                 | Change::OpenLibrary { .. }
                 | Change::LoadTemplate { .. }
                 | Change::Create { .. }
+                | Change::CloseExample { .. }
                 | Change::Clear
                 | Change::ReplaceTemplate { .. }
         );
@@ -470,6 +479,48 @@ impl Session {
                     .map_err(err)?;
                 return self.record_change(request, action, v);
             }
+            Change::CloseExample {
+                template,
+                destination,
+                approved,
+            } => {
+                let editor = self.editor()?;
+                self.replacement_template =
+                    if editor.current().has_execution_resources().map_err(err)?
+                        && !editor
+                            .execution_references(&template)
+                            .map_err(err)?
+                            .is_empty()
+                    {
+                        let destination = destination.ok_or("destination-required")?;
+                        let absolute = std::path::absolute(&destination).map_err(err)?;
+                        let parent = absolute.parent().ok_or("Choose a Template file")?;
+                        let workspace = editor.current().lease().path();
+                        if std::fs::canonicalize(parent)
+                            .map_err(err)?
+                            .starts_with(std::fs::canonicalize(workspace).map_err(err)?)
+                        {
+                            return Err(
+                                "Choose a location outside the current Example workspace".into()
+                            );
+                        }
+                        let revised = editor
+                            .revise(&template, editor.draft().map_err(err)?, &approved)
+                            .map_err(err)?;
+                        Some(
+                            revised
+                                .current()
+                                .standalone_template(Some(&destination))
+                                .map_err(err)?,
+                        )
+                    } else {
+                        None
+                    };
+                // The published snapshot supplies the permanent paths to the main
+                // window before its transaction unlocks. Keep the latest Run.
+                self.editor = None;
+                self.clipboard = None;
+            }
             Change::Clear => {
                 self.editor = None;
                 self.clipboard = None
@@ -486,7 +537,7 @@ impl Session {
                 self.clipboard = None;
             }
         }
-        if action != "load-template" {
+        if !matches!(action, "load-template" | "close-example") {
             self.replacement_template = None;
         }
         self.saved = saved;
@@ -1410,6 +1461,142 @@ mod tests {
             Some(text.as_str())
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap().trim_end(), text);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn close_example_keeps_the_current_template_resources_and_last_run() {
+        let mut session = Session::default();
+        let run = ActiveRun::default();
+        let runs = super::super::StoredRuns::default();
+        let opened = session
+            .change(
+                session.version,
+                Change::OpenLibrary {
+                    source: Source::BuiltIn {
+                        id: "serial-send-file".into(),
+                        language: "en".into(),
+                    },
+                },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        let stored = runs.begin(session.editor().unwrap().current().template().clone());
+        let workspace = session.editor().unwrap().current().lease().path();
+        let mut template: serde_json::Value =
+            serde_json::from_str(opened.template.as_deref().unwrap()).unwrap();
+        template["name"] = "Edited Workflow".into();
+        let original_files = template_resource_sources(&template.to_string()).unwrap();
+        assert!(!original_files.is_empty());
+        let original_bytes: Vec<_> = original_files
+            .iter()
+            .map(|path| std::fs::read(path).unwrap())
+            .collect();
+        let close = |template: &serde_json::Value, destination| Change::CloseExample {
+            template: template.to_string(),
+            destination,
+            approved: vec![],
+        };
+        let directory = super::super::unique_test_dir("close-example");
+        let path = directory.join("template.json");
+        run.register().unwrap();
+        assert!(
+            session
+                .change(
+                    opened.version,
+                    close(&template, Some(path.clone())),
+                    &run,
+                    &runs
+                )
+                .is_err()
+        );
+        assert!(!path.exists());
+        run.clear();
+        assert_eq!(
+            session
+                .change(opened.version, close(&template, None), &run, &runs)
+                .err()
+                .as_deref(),
+            Some("destination-required")
+        );
+        assert!(
+            session
+                .change(
+                    opened.version,
+                    close(&template, Some(workspace.join("template-copy.json"))),
+                    &run,
+                    &runs
+                )
+                .is_err()
+        );
+        std::fs::write(&path, b"existing").unwrap();
+        assert!(
+            session
+                .change(
+                    opened.version,
+                    close(&template, Some(path.clone())),
+                    &run,
+                    &runs
+                )
+                .is_err()
+        );
+        assert_eq!(session.version, opened.version);
+        assert!(session.editor.is_some());
+        assert!(workspace.is_dir());
+        assert_eq!(std::fs::read(&path).unwrap(), b"existing");
+        std::fs::remove_file(&path).unwrap();
+
+        let detached = session
+            .change(
+                opened.version,
+                close(&template, Some(path.clone())),
+                &run,
+                &runs,
+            )
+            .unwrap();
+        assert!(detached.draft.is_none());
+        assert!(detached.reading_id.is_none());
+        assert!(!workspace.exists());
+        assert!(std::sync::Arc::ptr_eq(&stored, &runs.get(1).unwrap()));
+        let standalone = detached.template.unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap().trim_end(),
+            standalone
+        );
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&standalone).unwrap()["name"],
+            "Edited Workflow"
+        );
+        let permanent_files = template_resource_sources(&standalone).unwrap();
+        assert_ne!(permanent_files, original_files);
+        assert_eq!(
+            permanent_files
+                .iter()
+                .map(|p| std::fs::read(p).unwrap())
+                .collect::<Vec<_>>(),
+            original_bytes
+        );
+
+        let reopened = session
+            .change(
+                detached.version,
+                Change::OpenLibrary {
+                    source: Source::BuiltIn {
+                        id: "serial-send-file".into(),
+                        language: "en".into(),
+                    },
+                },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        template["workflow"]["steps"] = serde_json::json!([]);
+        let detached = session
+            .change(reopened.version, close(&template, None), &run, &runs)
+            .unwrap();
+        assert!(detached.draft.is_none());
+        assert!(detached.template.is_none());
         std::fs::remove_dir_all(directory).unwrap();
     }
 

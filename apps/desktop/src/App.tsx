@@ -9,7 +9,7 @@ import StepPropertiesEditor from './StepPropertiesEditor'
 import { STEP_CATEGORIES, STEP_CATEGORY_KEYS, getStepPresets, createPresetStep, nextStepId, stepLabel as getStepLabel, type StepPreset, type StepPresetOption } from './stepPresets'
 import { useLivePreflight } from './useLivePreflight'
 import { tcpEndpointParts, formatTcpEndpoint, formatLiveResourceConfirmation, type ResourceIdentity, type LiveResourceCandidate, type VisaBackend } from './resourceFormatting'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { emitTo } from '@tauri-apps/api/event'
@@ -836,13 +836,14 @@ function App() {
       clearValidation()
     }, navigateExample)
   collapseObscuredReader.current = examples.collapseIfObscuring
-  // Historical run metadata must not rewrite an active Example's Chart definitions.
+  // A change in Example status does not reapply historical run metadata.
+  const exampleIsActive = useEffectEvent(() => examples.active)
   useEffect(() => {
-    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate || examples.active) return
+    if (!runWorkflowSnapshot || !displayedRun || saveChartsWithTemplate || exampleIsActive()) return
     setChartPanels(panels => reconcileRunChartPanels(
       panels, outputPages(runWorkflowSnapshot.workflow.steps), displayedRun.pages,
     ))
-  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate, examples.active])
+  }, [runWorkflowSnapshot, displayedRun, saveChartsWithTemplate])
   const chartDialogs = {
     owner: chartDialogOwner,
     claim: (owner: string) => {

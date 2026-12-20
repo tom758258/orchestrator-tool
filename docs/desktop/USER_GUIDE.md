@@ -49,5 +49,5 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Run Results](guide/results.md)
 - [Charts](guide/charts.md)
 - [Output Data and Export](guide/results-and-export.md)
-- [Templates and Preferences](guide/templates-and-settings.md), including the Example Library at the top right with search across sources, built-in Examples, Load Template Only, exporting to a separate HTML file and Workflow references
+- [Templates and Preferences](guide/templates-and-settings.md), including the Example Library at the top right, search across sources, built-in Examples, Load Template Only, closing an Example while keeping the Workflow, HTML export and Workflow references
 - [Troubleshooting and Safety](guide/troubleshooting.md)

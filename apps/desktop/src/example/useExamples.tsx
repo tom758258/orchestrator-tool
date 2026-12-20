@@ -18,6 +18,7 @@ import './example.css'
 const editor = 'example-editor',
   viewer = 'example-viewer'
 const filter = { filters: [{ name: 'Example', extensions: ['example'] }] }
+const templateFilter = { filters: [{ name: 'Template', extensions: ['json'] }] }
 const empty: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
 const cancelled = Symbol('cancelled')
 const canonical = (draft: WorkflowDraft) =>
@@ -268,10 +269,11 @@ export function useExamples(
         executionFingerprint(previous.draft) !== executionFingerprint(next.draft)
       // Rebase a clean Template only for internal workspace path changes.
       // Applying new execution bytes/keys is not a standalone Template save.
-      if (openExample || loadTemplate || (!templateDirty && !executionChanged)) markTemplate(updated)
+      if (openExample || loadTemplate || action === 'close-example' || (!templateDirty && !executionChanged)) markTemplate(updated)
     }
     if (openExample) await transitionViewer('dock').catch(fail)
-    if (loadTemplate || action === 'clear' || action === 'replace-template') await transitionViewer('hidden').catch(fail)
+    if (loadTemplate || action === 'clear' || action === 'replace-template' || action === 'close-example')
+      await transitionViewer('hidden').catch(fail)
   }
   async function flush(id: string) {
     if (!snapshot.current.draft || !(await child(editor, 'exists'))) return null
@@ -299,7 +301,9 @@ export function useExamples(
   // replacement releases the editor with its exact pending draft intact.
   async function transaction(
     task: (draft: Wire | null, path: string) => Promise<void>,
-    { submission, choose, replacing }: { submission?: Submission; choose?: () => Promise<string | null>; replacing?: boolean } = {},
+    { submission, choose, replacing, closingExample }: {
+      submission?: Submission; choose?: () => Promise<string | null>; replacing?: boolean; closingExample?: boolean
+    } = {},
   ) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
@@ -328,7 +332,8 @@ export function useExamples(
       if (s && !same(s.version, snapshot.current.version)) throw Error(t('stale'))
       let draft = s?.draft ?? null
       if (replacing && (dirty || draft || templateDirty) && !(await confirm(t('discardAll')))) throw cancelled
-      if (!submission && !replacing && draft) {
+      if (closingExample && (!snapshot.current.saved || draft) && !(await confirm(t('discardExampleOnClose')))) throw cancelled
+      if (!submission && !replacing && !closingExample && draft) {
         const buttons = { yes: t('apply'), no: t('discard'), cancel: t('cancel') }
         const result = await message(t('pending'), { buttons })
         if (result === buttons.no || result === 'No') {
@@ -403,7 +408,8 @@ export function useExamples(
       try {
         await change('save', { path, overwrite: false })
       } catch (e) {
-        if (String(e) !== 'destination-exists' || !(await confirm(t('overwrite') + '\n' + path))) throw e
+        if (String(e) !== 'destination-exists') throw e
+        if (!(await confirm(t('overwrite') + '\n' + path))) throw cancelled
         await change('save', { path, overwrite: true })
       }
     }
@@ -452,24 +458,41 @@ export function useExamples(
     })
   }
   async function loadFile() {
-    setLibrary(false)
-    await transaction(async (_, path) => change('open', { path }),
-      { choose: () => open({ ...filter, multiple: false }), replacing: true })
+    await transaction(async (_, path) => {
+      await change('open', { path })
+      closeLibrary()
+    }, { choose: () => open({ ...filter, multiple: false }), replacing: true })
   }
   async function useLibrarySource(source: ExampleSource, templateOnly: boolean) {
-    setLibrary(false)
     let destination: string | null = null
     await transaction(async () => {
       if (templateOnly) await change('load-template', { source, destination })
       else await change('open-library', { source })
+      closeLibrary()
     }, { replacing: true, choose: async () => {
       if (!templateOnly) return ''
       const info = await invoke<{ needs_destination: boolean; id: string }>('example_library_template', { source })
       if (!info.needs_destination) return ''
       await message(t('libraryPermanentResources'))
-      destination = await save({ defaultPath: info.id + '.json', filters: [{ name: 'Template', extensions: ['json'] }] })
+      destination = await save({ ...templateFilter, defaultPath: info.id + '.json' })
       return destination
     } })
+  }
+  async function closeExample() {
+    await transaction(async () => {
+      if (!workflow) throw Error(t('noTemplate'))
+      try {
+        // Resource discovery doesn't depend on which charts are saved.
+        await change('close-example', { template: JSON.stringify(workflow), destination: null, approved: [] })
+      } catch (problem) {
+        if (String(problem) !== 'destination-required') throw problem
+        await message(t('libraryPermanentResources'))
+        const destination = await save({ ...templateFilter, defaultPath: snapshot.current.draft!.manifest.id + '.json' })
+        if (!destination) throw cancelled
+        const template = current()
+        await change('close-example', { template, destination, approved: await approved(template) })
+      }
+    }, { closingExample: true })
   }
   async function exportHtml() {
     await transaction(async (draft, path) => {
@@ -480,9 +503,11 @@ export function useExamples(
       try {
         await change('export-html', { ...fields, overwrite: false })
       } catch (problem) {
-        if (String(problem) !== 'destination-exists' || !(await confirm(t('overwriteHtml') + '\n' + path))) throw problem
+        if (String(problem) !== 'destination-exists') throw problem
+        if (!(await confirm(t('overwriteHtml') + '\n' + path))) throw cancelled
         await change('export-html', { ...fields, overwrite: true })
       }
+      closeLibrary()
     }, { choose: () => save({
       filters: [{ name: 'HTML', extensions: ['html'] }],
       defaultPath: snapshot.current.draft!.manifest.id + '.html',
@@ -708,6 +733,20 @@ export function useExamples(
       </button>
     </div>
   )
+  const feedback = <>
+    {connectionError && <p role="alert">
+      <span>{connectionError}</span> <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+    </p>}
+    {recoveryError && <p role="alert">
+      <span>{recoveryError}</span> <button onClick={() => {
+        const resume = recovery.current
+        recovery.current = null
+        setRecoveryError('')
+        resume?.()
+      }}>{t('retry')}</button>
+    </p>}
+    {error && <p role="alert">{error}</p>}
+  </>
   return {
     header,
     dock,
@@ -730,31 +769,24 @@ export function useExamples(
     // exporting and replacing it are blocked.
     status: (disabled: boolean) => (
       <>
-        {library && <Library close={closeLibrary}
+        {library ? <Library close={closeLibrary} busy={busy}
+          feedback={connectionError || recoveryError || error ? feedback : undefined}
           openFile={() => void loadFile().catch(fail)}
           useSource={(source, templateOnly) => void useLibrarySource(source, templateOnly).catch(fail)}
           current={active ? { title: state.draft!.manifest.title, dirty, viewer: mode } : null}
           createEditDisabled={!ready || busy || !workflow || (!active && disabled)}
           saveDisabled={!ready || busy || disabled || !active}
           exportDisabled={!ready || busy || disabled}
-          continueDisabled={!active || mode === 'float'}
+          continueDisabled={busy || !active || mode === 'float'}
           replacementDisabled={!ready || busy || disabled || !workflow}
           onCreateEdit={() => { setLibrary(false); void create().catch(fail) }}
-          onSave={() => { setLibrary(false); void transaction((d) => commit(d, true)) }}
-          onExport={() => { setLibrary(false); void exportHtml().catch(fail) }}
-          onContinue={continueReading} />}
-        {connectionError && <p role="alert">
-          {connectionError} <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
-        </p>}
-        {recoveryError && <p role="alert">
-          {recoveryError} <button onClick={() => {
-            const resume = recovery.current
-            recovery.current = null
-            setRecoveryError('')
-            resume?.()
-          }}>{t('retry')}</button>
-        </p>}
-        {error && <p role="alert">{error}</p>}
+          onSave={() => void transaction(async (draft) => {
+            await commit(draft, true)
+            closeLibrary()
+          }).catch(fail)}
+          onExport={() => void exportHtml().catch(fail)}
+          onContinue={continueReading}
+          onCloseExample={() => void closeExample().catch(fail)} /> : feedback}
         {!!state.warnings.length && (
           <details>
             <summary>
