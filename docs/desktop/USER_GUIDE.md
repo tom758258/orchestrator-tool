@@ -49,5 +49,5 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Run Results](guide/results.md)
 - [Charts](guide/charts.md)
 - [Output Data and Export](guide/results-and-export.md)
-- [Templates and Preferences](guide/templates-and-settings.md), including the Example Library at the top right, search across sources, built-in Examples, Load Template Only, closing an Example while keeping the Workflow, HTML export, document languages, Workflow and Chart references with teaching titles and step summaries, and Auto Follow (on by default when an Example opens)
+- [Templates and Preferences](guide/templates-and-settings.md), including the Example Library at the top right, search across sources, built-in Examples, Load Template Only, closing an Example while keeping the Workflow, HTML export, document languages, Workflow and Chart references with teaching titles and step summaries, and Auto Follow for available references (on by default when an Example opens)
 - [Troubleshooting and Safety](guide/troubleshooting.md)

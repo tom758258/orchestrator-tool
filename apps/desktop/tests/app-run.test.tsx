@@ -222,9 +222,13 @@ test('locale changes preserve Template payload, active run, output data and Help
   localStorage.removeItem('orchestrator-tool.locale')
 })
 
-test('Charts creation settings filter Page by Ground and label each source', async () => {
+test('After the first run, Charts creation filters Page by Ground and labels each source', async () => {
   state.currentDraft = backgroundDraft(2)
   await mount()
+  tab('Output')
+  expect(screen.getByText('Run the Workflow to view its outputs.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '+ Add Chart' })).toBeNull()
+  tab('Workflow')
   fireEvent.click(runButton('Simulation'))
   await finish(31)
   tab('Output')
@@ -2485,11 +2489,20 @@ test('Auto Follow follows chart title and expansion by saved chart ID', async ()
   fireEvent.doubleClick(plot)
   expect(chapter('Later reading')).toBe('true')
 
-  // Identity is the saved Chart ID on the panel, independent of the
-  // save-with-template choice; a new unmatched chart moves nothing.
+  // Session-only charts remain operable, but their references are unavailable.
+  expect(screen.getByText('Reference unavailable: chart-b')).toBeTruthy()
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+  fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(chart(2).getByRole('button', { name: 'Collapse Chart 2' }))
+  fireEvent.click(chart(2).getByRole('button', { name: 'Expand Chart 2' }))
+  expect(chapter('Later reading')).toBe('true')
+
+  fireEvent.click(saveCharts)
+  expect(screen.queryByText('Reference unavailable: chart-b')).toBeNull()
+  expect(chapter('Later reading')).toBe('true')
   fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
   expect(chapter('Chart B teaching')).toBe('true')
-  fireEvent.click(saveCharts)
   readLater()
   fireEvent.click(charts().getByRole('button', { name: '+ Add Chart' }))
   fireEvent.click(chart(3).getByRole('button', { name: 'Chart 3' }))

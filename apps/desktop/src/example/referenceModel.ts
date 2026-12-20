@@ -1473,13 +1473,24 @@ export function overviewSections(view: ReferenceView | undefined | null, roots: 
       : { key: root, entry: entries[index] })
 }
 
+// Keep the whitespace definition aligned with the offline HTML renderer.
+const referenceWhitespace = /[\p{White_Space}\uFEFF]/u
+
+export function trimReferenceText(text?: string | null): string {
+  const value = text ?? ''
+  let start = 0
+  let end = value.length
+  while (start < end && referenceWhitespace.test(value[start])) start++
+  while (end > start && referenceWhitespace.test(value[end - 1])) end--
+  return value.slice(start, end)
+}
+
 // The reader shows one title per reference: the author's teaching
 // title when it has visible text, otherwise the localized component
 // name. Surrounding whitespace is not part of the title; the stored
 // value and the target's real name are never changed.
 export function teachingTitle(custom: string | undefined | null, fallback: string): string {
-  const title = custom?.trim()
-  return title ? title : fallback
+  return trimReferenceText(custom) || fallback
 }
 
 // Step summaries for the workflow overview, keyed by the current Step
@@ -1494,7 +1505,7 @@ export function stepSummaries(blocks: Block[], view: ReferenceView | undefined |
   const stepIds = new Set(stepEntries(view.template.workflow.steps).map(entry => entry.step.id))
   for (const { block } of flatten(blocks, true)) {
     if (block.content.type !== 'step-reference') continue
-    const summary = block.content.props.step_summary?.trim()
+    const summary = trimReferenceText(block.content.props.step_summary)
     if (!summary) continue
     const target = resolveTarget(view, 'step', block.content.props.identity)
     if (target && stepIds.has(target) && !summaries.has(target)) summaries.set(target, summary)

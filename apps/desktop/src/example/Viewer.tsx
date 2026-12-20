@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
-import { readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, teachingTitle, type ReadableContext, type StepEntry } from './referenceModel'
+import { readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, teachingTitle, trimReferenceText, type ReadableContext, type StepEntry } from './referenceModel'
 import { GraphicView } from './graphicView'
 import {
   children,
@@ -225,7 +225,7 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
     body = configuration
     if (c.type === 'chart-reference') {
       const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
-      const expectedText = c.props.expected_text?.trim() ? c.props.expected_text : undefined
+      const expectedText = trimReferenceText(c.props.expected_text) ? c.props.expected_text : undefined
       body = <>{configuration}
         {(expectedText || file) && <section><strong>{t('expectedResult')}</strong>
           {expectedText && <p style={{ whiteSpace: 'pre-wrap' }}>{expectedText}</p>}
@@ -235,7 +235,7 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   }
   return <section className="ex-panel">
     <strong style={{ whiteSpace: 'pre-wrap' }}>{teachingTitle(c.props.teaching_title, t(c.type))}</strong>
-    {c.props.note.trim() && <p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p>}
+    {trimReferenceText(c.props.note) && <p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p>}
     {body}
   </section>
 }
@@ -475,14 +475,16 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   // opt-out during this same opening turns it off; editing, collapsing,
   // docking and detaching restore that stored choice unchanged.
   const autoFollow = reading.autoFollow !== false
-  const followMatches = (kind: Locate['kind'] | undefined, identity: string | undefined) =>
-    flatten(blocks, true).filter(({ block }) => {
+  const followMatches = (kind: Locate['kind'] | undefined, identity: string | undefined) => {
+    if (kind === 'chart' && !view.references?.template.output_views?.charts.some(chart => chart.id === identity)) return []
+    return flatten(blocks, true).filter(({ block }) => {
       const c = block.content
       return kind === 'chart'
         ? c.type === 'chart-reference' && c.props.chart_id === identity
         : c.type === (kind === 'tool' ? 'tool-reference' : 'step-reference') &&
           'identity' in c.props && c.props.identity === identity
     })
+  }
   const matches = followMatches(reading.followKind, reading.followIdentity)
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))

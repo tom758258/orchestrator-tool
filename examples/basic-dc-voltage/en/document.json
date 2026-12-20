@@ -844,7 +844,7 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add a Line chart sourced from Voltage (V), and enable Save charts with template if the Chart definition should be kept."
+                        "text": "Run in Simulation. Verify that all five steps succeed, including turning the output off, and check for one Voltage (V) value on the DC Voltage page in Output. The reading is not guaranteed to equal 2.5 V."
                       }
                     ]
                   },
@@ -852,7 +852,7 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Run and verify: five steps succeed, DC Voltage holds one value, the Chart shows the same value, output-off succeeded, and the reading is not guaranteed to equal 2.5 V."
+                        "text": "In Output, open Charts after the run. Select Foreground and the DC Voltage page, then choose + Add Chart. In the Chart card, select Voltage (V). In Settings → General, choose Line and apply. Verify that the chart uses the same value. Enable Save charts with template to keep the chart definition."
                       }
                     ]
                   }

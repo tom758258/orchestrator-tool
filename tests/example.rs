@@ -2314,7 +2314,7 @@ fn html_export_teaching_titles_summaries_and_legacy_round_trip() {
         step_ref(
             "blank-ref",
             wait.clone(),
-            json!({"teaching_title":" \t\n ","step_summary":"   "})
+            json!({"teaching_title":" \u{0085}\u{feff} ","step_summary":"\u{0085}\u{feff} "})
         ),
         step_ref(
             "wait-ref",
@@ -2353,7 +2353,7 @@ fn html_export_teaching_titles_summaries_and_legacy_round_trip() {
             "scoped",
             "workflow-overview",
             json!({
-            "roots":["step-branch"],"teaching_title":"","note":"  "})
+            "roots":["step-branch"],"teaching_title":"\u{feff}","note":" \u{0085}\u{feff} "})
         ),
         step_ref(
             "inside-ref",
@@ -2437,6 +2437,7 @@ fn html_export_teaching_titles_summaries_and_legacy_round_trip() {
         assert!(html.contains(escaped), "missing {escaped}");
     }
     assert!(!html.contains("<now>"));
+    assert!(!html.contains(['\u{0085}', '\u{feff}']));
     // Exactly one title each: blank titles fall back, custom titles
     // replace the localized component name.
     // Seven step references have no custom title (blank, later and the

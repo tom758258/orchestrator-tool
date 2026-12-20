@@ -132,10 +132,8 @@ export function useExamples(
   function followTarget(kind: Locate['kind'], id: string | null) {
     const identity = !id ? undefined
       : kind === 'chart'
-        // The panel keeps its saved Chart ID even while saving charts
-        // with the Template is off; identity matching does not depend
-        // on that persistence choice.
-        ? (charts.some(chart => chart.persistentId === id) ? id : undefined)
+        // Session-only charts are absent from the reader's reference view.
+        ? (includeCharts && charts.some(chart => chart.persistentId === id) ? id : undefined)
         : identityRef.current.find(item => item.kind === kind && item.target === id)?.id
     if (!snapshot.current.draft || !identity || modeRef.current === 'hidden') return
     const request: FollowRequest = { version: snapshot.current.version, kind, identity, sequence: ++followSequence.current }

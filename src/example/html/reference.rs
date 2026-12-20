@@ -120,7 +120,7 @@ impl<'a> References<'a> {
         for block in blocks.iter().filter(|block| visible(block)) {
             match &block.content {
                 ComponentContent::StepReference(props) => {
-                    let summary = props.step_summary.as_deref().map(str::trim);
+                    let summary = props.step_summary.as_deref().map(trim_reference_text);
                     if let Some(summary) = summary.filter(|summary| !summary.is_empty())
                         && let Some(target) = self.target(&props.identity, IdentityKind::Step)
                         && self.steps.contains_key(target)
@@ -2830,11 +2830,16 @@ fn step_bindings(step: &Value) -> Value {
     }
 }
 
+// Keep the whitespace definition aligned with the Desktop reference reader.
+fn trim_reference_text(text: &str) -> &str {
+    text.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}')
+}
+
 // One title per reference: the author's teaching title when it has
 // visible text, otherwise the localized component name.
 fn teaching_title<'a>(custom: Option<&'a str>, fallback: &'a str) -> &'a str {
     custom
-        .map(str::trim)
+        .map(trim_reference_text)
         .filter(|title| !title.is_empty())
         .unwrap_or(fallback)
 }
@@ -2848,7 +2853,7 @@ fn open(out: &mut impl Write, title: &str) -> io::Result<()> {
 }
 
 fn note(out: &mut impl Write, note: &str) -> io::Result<()> {
-    if !note.trim().is_empty() {
+    if !trim_reference_text(note).is_empty() {
         write!(out, "<p>{}</p>", escape(note))?;
     }
     Ok(())
@@ -4065,7 +4070,7 @@ impl<W: Write> Renderer<'_, W> {
         let expected_text = p
             .expected_text
             .as_deref()
-            .filter(|text| !text.trim().is_empty());
+            .filter(|text| !trim_reference_text(text).is_empty());
         if expected_text.is_some() || p.expected_image.is_some() {
             let label = tr(zh, "Expected result", "預期結果");
             write!(self.out, "<div><strong>{label}</strong>")?;

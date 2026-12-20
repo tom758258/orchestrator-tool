@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useText, isImage } from './bridge'
 import { find, make, place, referenceFieldOrder, validExampleLanguage, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
-import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, teachingTitle, type ReadableContext, type StepEntry } from './referenceModel'
+import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, trimReferenceText, type ReadableContext, type StepEntry } from './referenceModel'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
@@ -312,16 +312,15 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           // note, configuration or overview, expected result. The
           // localized component name is not author content, so only a
           // custom title is converted.
-          const customTitle = teachingTitle(c.props.teaching_title, '')
+          const customTitle = trimReferenceText(c.props.teaching_title)
           const text = [customTitle || undefined,
-            c.props.note.trim() ? c.props.note : undefined,
+            trimReferenceText(c.props.note) ? c.props.note : undefined,
             // The summary is author content; converting the reference
             // must not silently drop it even though the detailed
             // reader view does not repeat it.
-            c.type === 'step-reference' && c.props.step_summary?.trim()
-              ? c.props.step_summary.trim() : undefined,
+            c.type === 'step-reference' ? trimReferenceText(c.props.step_summary) : undefined,
             ...configuration,
-            c.type === 'chart-reference' && c.props.expected_text?.trim() ? c.props.expected_text : undefined]
+            c.type === 'chart-reference' && trimReferenceText(c.props.expected_text) ? c.props.expected_text : undefined]
             .filter(Boolean).join('\n')
           change(d => {
             const target = find(d, block.id)

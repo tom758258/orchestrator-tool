@@ -1995,7 +1995,15 @@ test('Auto Follow matches tool and chart identities and skips hidden references'
     heading('Chart first'), chartFirst,
     heading('Chart second'), chartSecond,
   ]
-  const view = { draft, version: s.version }
+  const chart = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'shared-chart' }
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [],
+      workflow: { interaction: { enabled: false, max_active_command_status: 4096,
+        buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } }, steps: [] },
+      output_views: { charts: [chartPanelToSavedChart(chart)] } },
+    identities: [],
+  }
+  const view = { draft, version: s.version, references }
   const request = (sequence: number, kind: 'step' | 'tool' | 'chart', identity: string) =>
     ({ version: s.version, kind, identity, sequence })
   const mounted = render(<Viewer view={view} />)
@@ -2254,7 +2262,8 @@ test('teaching titles replace the component name and author notes precede select
   // Blank or absent titles and notes fall back or disappear entirely,
   // and an empty field selection leaves no empty list.
   step.content.props.teaching_title = ' \t\n '
-  step.content.props.note = '  \n '
+  step.content.props.note = '  \n\u0085\uFEFF '
+  chart.content.props.expected_text = '\u0085\uFEFF'
   step.content.props.fields = []
   tool.content.props.teaching_title = ''
   delete chart.content.props.teaching_title
@@ -2263,20 +2272,25 @@ test('teaching titles replace the component name and author notes precede select
   const blankText = mounted.container.textContent ?? ''
   for (const fallback of ['Step reference', 'Tool reference', 'Chart reference', 'Workflow overview'])
     expect(blankText).toContain(fallback)
-  expect(Array.from(mounted.container.querySelectorAll('.ex-panel p'))
-    .every(node => node.textContent?.trim())).toBe(true)
+  expect(blankText).not.toMatch(/[\u0085\uFEFF]/)
+  expect(blankText).not.toContain('Expected result')
   expect(mounted.container.querySelectorAll('.ex-panel dl')).toHaveLength(2)
   // Every reference type x absent/empty/whitespace/padded title.
   const fallbacks = ['Step reference', 'Tool reference', 'Chart reference', 'Workflow overview']
   const propsList = [step.content.props, tool.content.props, chart.content.props, overview.content.props]
   for (const [index, props] of propsList.entries()) {
-    for (const variant of [undefined, '', ' \t\n\u00a0\u3000', '  Padded title  ']) {
+    const variants = [
+      [undefined, fallbacks[index]], ['', fallbacks[index]],
+      [' \t\n\u00a0\u3000', fallbacks[index]], ['\u0085\uFEFF', fallbacks[index]],
+      ['\u0085Padded title\uFEFF', 'Padded title'],
+    ]
+    for (const [variant, expected] of variants) {
       if (variant === undefined) delete props.teaching_title
       else props.teaching_title = variant
       mounted.rerender(<Viewer view={{ ...view }} />)
       const titles = Array.from(mounted.container.querySelectorAll('.ex-panel > strong'))
         .map(node => node.textContent)
-      expect(titles[index]).toBe(variant?.trim() ? 'Padded title' : fallbacks[index])
+      expect(titles[index]).toBe(expected)
     }
     delete props.teaching_title
   }
@@ -2317,8 +2331,8 @@ test('workflow overview shows the first visible valid step summary under each st
   draft.document.components = [
     hiddenPanel,
     hiddenSelf,
-    ref('step-a', '   '),
-    ref('step-a', '  First visible summary  '),
+    ref('step-a', '\u0085\uFEFF'),
+    ref('step-a', '\uFEFFFirst visible summary\u0085'),
     ref('step-a', 'Later summary'),
     column,
     ref('step-branch', 'Branch summary'),
