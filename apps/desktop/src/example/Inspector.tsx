@@ -1,5 +1,6 @@
+import { useId, useState } from 'react'
 import { useText, isImage } from './bridge'
-import { find, make, place, referenceFieldOrder, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
+import { find, make, place, referenceFieldOrder, validExampleLanguage, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
 import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, type ReadableContext, type StepEntry } from './referenceModel'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
@@ -7,6 +8,40 @@ import RichEditor from './RichEditor'
 import { clampGraphicNumber, clampGraphicRadius, findGraphic, graphicNodeLocked, type GraphicCanvasProps } from './graphic'
 
 export type Change = (fn: (draft: Draft) => void, group?: string) => void
+
+function DocumentLanguage({ language, change }: { language: string; change: Change }) {
+  const t = useText()
+  const id = useId()
+  const [editing, setEditing] = useState(false)
+  const preset = language === 'en' || language === 'zh-TW'
+  const custom = editing || !preset
+  const invalid = custom && !validExampleLanguage(language)
+  return <>
+    <label>{t('language')}
+      <select data-example-history value={custom ? 'custom' : language} aria-describedby={id} onChange={event => {
+        const next = event.target.value
+        setEditing(false)
+        change(d => { d.manifest.language = next === 'custom' ? '' : next })
+      }}>
+        <option value="en">English</option>
+        <option value="zh-TW">繁體中文</option>
+        <option value="custom">{t('customLanguage')}</option>
+      </select>
+    </label>
+    <p id={id} className="ex-field-help">{t('help.document.language')}</p>
+    {custom && <>
+      <label>{t('languageCode')}
+        <input data-example-history aria-invalid={invalid} aria-describedby={id + '-code'} value={language}
+          onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+          onChange={event => {
+            const value = event.target.value
+            change(d => { d.manifest.language = value }, 'metaLanguage')
+          }} />
+      </label>
+      <p id={id + '-code'} className="ex-field-help">{t(invalid ? 'invalidLanguage' : 'help.languageCode')}</p>
+    </>}
+  </>
+}
 
 function TableEditor({ table, onChange }: { table: Table; onChange: (table: Table, cell?: string) => void }) {
   const t = useText()
@@ -67,6 +102,7 @@ function TableEditor({ table, onChange }: { table: Table; onChange: (table: Tabl
           {t('addColumn')}
         </button>
       </div>
+      <p className="ex-field-help">{t('help.table')}</p>
       <table>
         <tbody>
           <tr>
@@ -115,7 +151,7 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
   switch (c.type) {
     case 'heading':
     case 'code-block':
-      return (
+      return <>
         <textarea
           data-example-history
           aria-label={t(c.type)}
@@ -123,7 +159,8 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
           value={c.props.text}
           onChange={(e) => patch({ text: e.target.value }, 'text')}
         />
-      )
+        <p className="ex-field-help">{t(c.type === 'heading' ? 'help.headingText' : 'help.codeText')}</p>
+      </>
     case 'table':
       return <TableEditor table={c.props} onChange={patch} />
     case 'rich-text':
@@ -139,6 +176,8 @@ export function Inline({ block, change }: { block: Block; change: Change }) {
 export function Inspector({ draft, block, change, references, graphicSelection = [] }: { draft: Draft; block?: Block; change: Change; references?: ReferenceView | null; graphicSelection?: string[] }) {
   const t = useText()
   const { t: translate } = useI18n()
+  const helpId = useId()
+  const help = (key: string) => <p className="ex-field-help">{t('help.' + key)}</p>
   const input = (
     name: string,
     value: string | number | undefined,
@@ -146,34 +185,39 @@ export function Inspector({ draft, block, change, references, graphicSelection =
     options?: string[],
     type = 'text',
     disabled = false,
+    hint: string | null = name,
   ) => (
-    <label key={name}>
-      {t(name)}
-      {options ? (
-        <select data-example-history disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
-          {options.map((k) => (
-            <option key={k} value={k}>
-              {k.includes('/') || /^\d+$/.test(k) ? k : t(k || 'auto')}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          data-example-history
-          type={type}
-          disabled={disabled}
-          step={type === 'number' ? 'any' : undefined}
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
-    </label>
+    <div className="ex-field" key={name}>
+      <label>
+        {t(name)}
+        {options ? (
+          <select data-example-history aria-describedby={hint ? helpId + hint : undefined} disabled={disabled} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
+            {options.map((k) => (
+              <option key={k} value={k}>
+                {k.includes('/') || /^\d+$/.test(k) ? k : t(k || 'auto')}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            data-example-history
+            aria-describedby={hint ? helpId + hint : undefined}
+            type={type}
+            disabled={disabled}
+            step={type === 'number' ? 'any' : undefined}
+            value={value ?? ''}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
+      </label>
+      {hint && <p id={helpId + hint} className="ex-field-help">{t('help.' + hint)}</p>}
+    </div>
   )
-  const number = (name: string, value: number | undefined, fn: (v: number | undefined) => void, disabled = false) =>
-    input(name, value, (v) => fn(v === '' ? undefined : Number(v)), undefined, 'number', disabled)
-  const color = (name: string, value: string | undefined, fn: (v: string | undefined) => void) => (
+  const number = (name: string, value: number | undefined, fn: (v: number | undefined) => void, disabled = false, hint: string | null = name) =>
+    input(name, value, (v) => fn(v === '' ? undefined : Number(v)), undefined, 'number', disabled, hint)
+  const color = (name: string, value: string | undefined, fn: (v: string | undefined) => void, hint = name) => (
     <div key={name} className="ex-color">
-      {input(name, value ?? '#334155', fn, undefined, 'color')}
+      {input(name, value ?? '#334155', fn, undefined, 'color', false, hint)}
       <button onClick={() => fn(undefined)}>{t('reset')}</button>
     </div>
   )
@@ -184,7 +228,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
     return (
       <>
         {(['title', 'id', 'author', 'description', 'category', 'language', 'difficulty', 'cover'] as const).map(
-          (field) =>
+          (field) => field === 'language' ? <DocumentLanguage key={field} language={m.language} change={change} /> :
             input(
               field,
               m[field],
@@ -198,12 +242,13 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 : field === 'difficulty'
                   ? ['beginner', 'intermediate', 'advanced']
                   : undefined,
+              'text', false, 'document.' + field,
             ),
         )}
         {input('tags', m.tags.join(','), (v) =>
           change((d) => {
             d.manifest.tags = v ? v.split(',') : []
-          }, 'tags'),
+          }, 'tags'), undefined, 'text', false, 'document.tags',
         )}
       </>
     )
@@ -229,6 +274,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
         <input data-example-history type="checkbox" checked={p.visible !== false} onChange={(e) => common('visible', e.target.checked)} />
         {t('visible')}
       </label>
+      {help('visible')}
       {(c.type === 'step-reference' || c.type === 'tool-reference' || c.type === 'chart-reference' || c.type === 'workflow-overview') && (() => {
         const kind = c.type === 'tool-reference' ? 'tool' : c.type === 'chart-reference' ? 'chart' : 'step'
         const readable: ReadableContext = {
@@ -280,10 +326,13 @@ export function Inspector({ draft, block, change, references, graphicSelection =
               {!choices.some(item => item.id === current) && <option value={current} disabled>{t('referenceUnavailable')}: {c.type === 'chart-reference' ? current : formerTarget(references, kind === 'tool' ? 'tool' : 'step', current)}</option>}
               {choices.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
             </select></label>
-            <fieldset><legend>{t('referenceFields')}</legend>{fields.map(field => <label key={field}><input data-example-history type="checkbox" checked={c.props.fields.includes(field)} onChange={e => prop('fields', fields.filter(value => value === field ? e.target.checked : c.props.fields.includes(value)))} />{t(field)}</label>)}</fieldset>
+            {help('relink')}
+            {c.type === 'chart-reference' && choices.length === 0 && <p className="ex-field-help">{t('noChartReferenceTarget')}</p>}
+            <fieldset><legend>{t('referenceFields')}</legend>{fields.map(field => <label key={field}><input data-example-history type="checkbox" checked={c.props.fields.includes(field)} onChange={e => prop('fields', fields.filter(value => value === field ? e.target.checked : c.props.fields.includes(value)))} />{t(field)}</label>)}{help('referenceFields')}</fieldset>
           </>}
           <label>{t('authorNote')}<textarea data-example-history value={c.props.note} onChange={e => prop('note', e.target.value)} /></label>
-          {c.type === 'chart-reference' && <><label>{t('expectedResult')}<textarea data-example-history value={c.props.expected_text ?? ''} onChange={e => prop('expected_text', e.target.value)} /></label>{input('expectedImage', c.props.expected_image, v => prop('expected_image', v || undefined), ['', ...images])}</>}
+          {help('authorNote')}
+          {c.type === 'chart-reference' && <><label>{t('expectedResult')}<textarea data-example-history value={c.props.expected_text ?? ''} onChange={e => prop('expected_text', e.target.value)} /></label>{help('expectedResult')}{input('expectedImage', c.props.expected_image, v => prop('expected_image', v || undefined), ['', ...images])}</>}
           <button type="button" onClick={convert}>{t('convertToText')}</button>
           <button type="button" onClick={() => change(d => place(d, block.id))}>{t('removeReference')}</button>
         </>
@@ -291,7 +340,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
       {c.type === 'heading' && (
         <>
           {input('level', c.props.level, (v) => prop('level', Number(v)), ['1', '2', '3'])}
-          {input('alignment', c.props.alignment, (v) => prop('alignment', v), ['left', 'center', 'right', 'justify'])}
+          {input('alignment', c.props.alignment, (v) => prop('alignment', v), ['left', 'center', 'right', 'justify'], 'text', false, 'headingAlignment')}
           {number('font_size', c.props.font_size, (v) => prop('font_size', v))}
           {color('color', c.props.color, (v) => prop('color', v))}
         </>
@@ -300,7 +349,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
         <>
           {input('asset', c.props.asset, (v) => prop('asset', v), images)}
           {input('caption', c.props.caption, (v) => prop('caption', v))}
-          {input('alignment', c.props.alignment, (v) => prop('alignment', v), ['start', 'center', 'end', 'stretch'])}
+          {input('alignment', c.props.alignment, (v) => prop('alignment', v), ['start', 'center', 'end', 'stretch'], 'text', false, 'imageAlignment')}
           <label>
             <input
               data-example-history
@@ -310,6 +359,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
             />
             {t('preserve')}
           </label>
+          {help('preserve')}
         </>
       )}
       {c.type === 'file-attachment' && (
@@ -319,7 +369,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
         </>
       )}
       {c.type === 'code-block' && input('language', c.props.language, (v) => prop('language', v))}
-      {(c.type === 'callout' || c.type === 'panel') && input('title', c.props.title, (v) => prop('title', v))}
+      {(c.type === 'callout' || c.type === 'panel') && input('title', c.props.title, (v) => prop('title', v), undefined, 'text', false, 'componentTitle')}
       {c.type === 'callout' &&
         input('tone', c.props.tone, (v) => prop('tone', v), ['information', 'tip', 'warning', 'danger'])}
       {'gap' in c.props && number('gap', c.props.gap, (v) => prop('gap', v ?? 0))}
@@ -342,11 +392,12 @@ export function Inspector({ draft, block, change, references, graphicSelection =
             />
           </label>
         ))}
+      {c.type === 'row' && c.props.widths.length > 0 && help('ratio')}
       {c.type === 'grid' && number('columns', c.props.columns, (v) => prop('columns', v ?? 1))}
       {c.type === 'divider' && (
         <>
           {number('thickness', c.props.thickness, (v) => prop('thickness', v ?? 1))}
-          {input('color', c.props.color, (v) => prop('color', v), undefined, 'color')}
+          {input('color', c.props.color, (v) => prop('color', v), undefined, 'color', false, 'dividerColor')}
         </>
       )}
       {c.type === 'spacer' && number('size', c.props.size, (v) => prop('size', v ?? 0))}
@@ -371,13 +422,13 @@ export function Inspector({ draft, block, change, references, graphicSelection =
             fn(entry.object)
           }, 'object-' + selected.id + '-' + part)
         }
-        const bounded = (name: string, value: number, min: number, max: number, fn: (v: number) => void, disabled = false) =>
-          number(name, value, (v) => fn(clampGraphicNumber(v ?? value, min, max, value)), disabled)
-        const geometryNumber = (name: string, value: number, min: number, max: number, fn: (v: number) => void) =>
-          bounded(name, value, min, max, fn, geometryLocked)
-        const paintColor = (name: string, value: string | undefined, fn: (v: string | undefined) => void) => (
+        const bounded = (name: string, value: number, min: number, max: number, fn: (v: number) => void, disabled = false, hint = name) =>
+          number(name, value, (v) => fn(clampGraphicNumber(v ?? value, min, max, value)), disabled, hint)
+        const geometryNumber = (name: string, value: number, min: number, max: number, fn: (v: number) => void, hint = name) =>
+          bounded(name, value, min, max, fn, geometryLocked, hint)
+        const paintColor = (name: string, value: string | undefined, fn: (v: string | undefined) => void, hint = name) => (
           <div key={name} className="ex-color">
-            {input(name, value?.slice(0, 7) ?? '#93c5fd', (v) => fn(v + (value?.length === 9 ? value.slice(7) : '')), undefined, 'color')}
+            {input(name, value?.slice(0, 7) ?? '#93c5fd', (v) => fn(v + (value?.length === 9 ? value.slice(7) : '')), undefined, 'color', false, hint)}
             <button onClick={() => fn(undefined)}>{t('reset')}</button>
           </div>
         )
@@ -395,6 +446,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
               <option value="annotation">{t('annotation')}</option>
             </select>
           </label>
+          {help('graphicMode')}
           {bounded('graphicWidth', canvas.width, 10, 100000, (v) => patchCanvas((props) => { props.width = v }, 'width'))}
           {bounded('graphicHeight', canvas.height, 10, 100000, (v) => patchCanvas((props) => { props.height = v }, 'height'))}
           <label>{t('graphicBackground')}
@@ -412,6 +464,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
               {images.map((key) => <option key={key} value={key}>{key}</option>)}
             </select>
           </label>
+          {help('graphicBackground')}
           {canvas.background && <>
             <label>{t('graphicFit')}
               <select data-example-history value={canvas.background.fit} disabled={canvas.background.locked}
@@ -424,11 +477,13 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 <option value="stretch">{t('stretch')}</option>
               </select>
             </label>
+            {help('graphicFit')}
             <label>
               <input data-example-history type="checkbox" checked={canvas.background.locked}
                 onChange={(e) => patchCanvas((props) => { if (props.background) props.background.locked = e.target.checked }, 'background-locked')} />
               {t('graphicBackgroundLocked')}
             </label>
+            {help('graphicBackgroundLocked')}
           </>}
           {selected && <>
             <h4>{t('graphicShape-' + selected.shape.type)}</h4>
@@ -438,11 +493,13 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 onChange={(e) => patchObject((o) => { o.visible = e.target.checked }, 'visible')} />
               {t('visible')}
             </label>
+            {help('graphicVisible')}
             <label>
               <input data-example-history type="checkbox" checked={selected.locked}
                 onChange={(e) => patchObject((o) => { o.locked = e.target.checked }, 'locked')} />
               {t('graphicLock')}
             </label>
+            {help('graphicLock')}
             {geometryNumber('graphicX', selected.transform[4], -1000000, 1000000, (v) => patchObject((o) => { o.transform[4] = v }, 'x'))}
             {geometryNumber('graphicY', selected.transform[5], -1000000, 1000000, (v) => patchObject((o) => { o.transform[5] = v }, 'y'))}
             {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse' || selected.shape.type === 'image') && <>
@@ -452,19 +509,19 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 if ('width' in o.shape.props) o.shape.props.width = v
                 if (o.shape.type === 'rectangle')
                   o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
-              }, 'width'))}
+              }, 'width'), 'graphicObjectWidth')}
               {geometryNumber('height', selected.shape.props.height, 0.01, 100000, (v) => patchObject((o) => {
                 if ('height' in o.shape.props) o.shape.props.height = v
                 if (o.shape.type === 'rectangle')
                   o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, o.shape.props.radius)
-              }, 'height'))}
+              }, 'height'), 'graphicObjectHeight')}
             </>}
             {selected.shape.type === 'rectangle' && geometryNumber('radius', selected.shape.props.radius, 0,
               Math.min(selected.shape.props.width, selected.shape.props.height) / 2,
               (v) => patchObject((o) => {
                 if (o.shape.type === 'rectangle')
                   o.shape.props.radius = clampGraphicRadius(o.shape.props.width, o.shape.props.height, v)
-              }, 'radius'))}
+              }, 'radius'), 'graphicRadius')}
             {(selected.shape.type === 'rectangle' || selected.shape.type === 'ellipse') && <>
               {paintColor('graphicFill', selected.shape.props.paint.fill, (v) => patchObject((o) => {
                 if (o.shape.type === 'rectangle' || o.shape.type === 'ellipse') o.shape.props.paint.fill = v
@@ -477,7 +534,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                 (v) => patchObject((o) => {
                   if ((o.shape.type === 'rectangle' || o.shape.type === 'ellipse') && o.shape.props.paint.stroke)
                     o.shape.props.paint.stroke.width = v
-                }, 'stroke-width'))}
+                }, 'stroke-width'), false, 'graphicStrokeWidth')}
             </>}
             {(selected.shape.type === 'line' || selected.shape.type === 'arrow' || selected.shape.type === 'freehand') && <>
               {paintColor('graphicStroke', selected.shape.props.stroke.color, (v) => patchObject((o) => {
@@ -487,7 +544,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
               {bounded('thickness', selected.shape.props.stroke.width, 0.01, 100000, (v) => patchObject((o) => {
                 if (o.shape.type === 'line' || o.shape.type === 'arrow' || o.shape.type === 'freehand')
                   o.shape.props.stroke.width = v
-              }, 'stroke-width'))}
+              }, 'stroke-width'), false, 'graphicStrokeWidth')}
             </>}
             {selected.shape.type === 'arrow' && geometryNumber('graphicHeadSize', selected.shape.props.head_size, 0.01, 100000,
               (v) => patchObject((o) => { if (o.shape.type === 'arrow') o.shape.props.head_size = v }, 'head'))}
@@ -495,24 +552,26 @@ export function Inspector({ draft, block, change, references, graphicSelection =
               (v) => patchObject((o) => { if (o.shape.type === 'image') o.shape.props.asset = v }, 'asset'), images)}
             {selected.shape.type === 'text' && <>
               {geometryNumber('width', selected.shape.props.width, 0.01, 100000,
-                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.width = v }, 'width'))}
+                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.width = v }, 'width'), 'graphicTextWidth')}
               {geometryNumber('font_size', selected.shape.props.font_size, 0.01, 100000,
-                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.font_size = v }, 'font-size'))}
+                (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.font_size = v }, 'font-size'), 'graphicFontSize')}
               {paintColor('color', selected.shape.props.color,
-                (v) => patchObject((o) => { if (o.shape.type === 'text' && v) o.shape.props.color = v }, 'color'))}
+                (v) => patchObject((o) => { if (o.shape.type === 'text' && v) o.shape.props.color = v }, 'color'), 'graphicTextColor')}
               {input('alignment', selected.shape.props.alignment,
                 (v) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.alignment = v }, 'alignment'),
-                ['left', 'center', 'right', 'justify'])}
+                ['left', 'center', 'right', 'justify'], 'text', false, 'graphicTextAlignment')}
               <label>
                 <input data-example-history type="checkbox" checked={selected.shape.props.bold}
                   onChange={(e) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.bold = e.target.checked }, 'bold')} />
                 {t('bold')}
               </label>
+              {help('bold')}
               <label>
                 <input data-example-history type="checkbox" checked={selected.shape.props.italic}
                   onChange={(e) => patchObject((o) => { if (o.shape.type === 'text') o.shape.props.italic = e.target.checked }, 'italic')} />
                 {t('italic')}
               </label>
+              {help('italic')}
             </>}
           </>}
         </>
@@ -534,16 +593,17 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           <details key={field}>
             <summary>{t(field)}</summary>
             {(['top', 'right', 'bottom', 'left'] as const).map((side) =>
-              number(side, edges[side], (v) => common(field, { ...edges, [side]: v ?? 0 }, side)),
+              number(side, edges[side], (v) => common(field, { ...edges, [side]: v ?? 0 }, side), false, null),
             )}
+            {help(field)}
           </details>
         )
       })}
       <details>
         <summary>{t('border')}</summary>
-        {number('width', border.width, (v) => common('border', { ...border, width: v ?? 0 }, 'width'))}
-        {number('radius', border.radius, (v) => common('border', { ...border, radius: v ?? 0 }, 'radius'))}
-        {input('color', border.color, (v) => common('border', { ...border, color: v }, 'color'), undefined, 'color')}
+        {number('width', border.width, (v) => common('border', { ...border, width: v ?? 0 }, 'width'), false, 'borderWidth')}
+        {number('radius', border.radius, (v) => common('border', { ...border, radius: v ?? 0 }, 'radius'), false, 'borderRadius')}
+        {input('color', border.color, (v) => common('border', { ...border, color: v }, 'color'), undefined, 'color', false, 'borderColor')}
         <button onClick={() => common('border', undefined)}>{t('reset')}</button>
       </details>
     </>

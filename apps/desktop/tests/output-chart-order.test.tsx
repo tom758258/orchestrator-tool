@@ -3,8 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import OutputCharts, { LiveMonitors } from '../src/OutputCharts'
-import ExampleCharts from '../src/example/ExampleCharts'
-import type { WorkflowDraft } from '../src/templateDraft'
 import { addBackgroundChartPanel, addChartPanel, chartPanelToSavedChart, savedChartsToPanels } from '../src/chartPanels'
 import type { ChartPanel } from '../src/chartPanels'
 import type { BackgroundConfig, OutputStep, RunPageMetadata } from '../src/workflow'
@@ -76,6 +74,39 @@ test('saved mixed-source Charts retain their order when restored', () => {
     .toEqual(['Chart 1', 'Chart 2', 'Chart 3', 'Chart 4'])
 })
 
+test('a saved Background Chart selects a Capture Dataset when the current source becomes compatible again', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  const ipc = vi.mocked(invoke)
+  ipc.mockClear().mockResolvedValueOnce({
+    datasets: [{ id: 'capture-1', background_id: 'background-1', tool_kind: 'meters', row_count: 1 }],
+    workers: [], rows: [], monitor: [],
+  }).mockResolvedValueOnce({
+    total_count: 1, visible_count: 1, returned_count: 1, sampled: false, raw_limit: 100, raw_limit_exceeded: false,
+    domain: { min: 0, max: 1 }, points: [{ x: 0, value: 1, sample_index: 1, timestamp_utc: '2026-01-01T00:00:00Z', elapsed_s: 0, unit: 'V' }],
+  })
+  const panels = addBackgroundChartPanel([], 'background-1')
+  const view = (currentDraftBackgrounds: BackgroundConfig[]) => <OutputCharts runId={7} pages={[]} metadata={[]}
+    backgrounds={backgrounds} currentDraftBackgrounds={currentDraftBackgrounds} toolKinds={{ 'meter-1': 'meters' }}
+    panels={panels} onPanelsChange={() => {}} chartData={new Map()} running={false}
+    onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
+    exampleActive draftPages={[]} selections={new Map()} />
+  const { rerender } = render(view([{ ...backgrounds[0], tool_instance_id: 'meter-2' }]))
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith('get_background_output', expect.anything()))
+  fireEvent.click(screen.getByRole('button', { name: 'Source settings' }))
+  const capture = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Capture Dataset' })
+  expect(capture.value).toBe('')
+  expect(ipc).not.toHaveBeenCalledWith('get_background_chart_series', expect.anything())
+
+  rerender(view(backgrounds))
+  await screen.findByRole('option', { name: /capture-1/ })
+  expect(capture.value).toBe('capture-1')
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith('get_background_chart_series', expect.objectContaining({
+    runId: 7, backgroundId: 'background-1', datasetId: 'capture-1',
+  })))
+  expect(await screen.findByRole('img', { name: 'Chart plot' })).toBeTruthy()
+})
+
 test('Serial Live Monitor follows new RX until manually scrolled up, then resumes at the bottom', async () => {
   let rxHex = '41'
   vi.mocked(invoke).mockImplementation(async command => {
@@ -138,7 +169,7 @@ test('Last Run edits a saved Example Chart using current definitions, without ch
         backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
         panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
         onSavingChange={() => {}} saveChartsWithTemplate={include} onSaveChartsWithTemplateChange={setInclude}
-        definitionPages={include ? [{ name: 'Main', outputs: currentOutputs }] : undefined}
+        exampleActive draftPages={[{ name: 'Main', outputs: currentOutputs }]}
         selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
     </>
@@ -168,24 +199,17 @@ test('Last Run edits a saved Example Chart using current definitions, without ch
   expect(saved()).toMatchObject({ id: 'chart-a', outputs: ['Current'] })
 })
 
-// Both real edit surfaces receive the same definition, but historical
-// metadata contains only Voltage. It must not determine a saved selection.
 const definitionOutput = (id: string, name: string, page: string): OutputStep => ({
   type: 'output', id, name, page, value: { source: 'literal', value: 1 },
 })
-const definitionWorkflow = (steps: OutputStep[]): WorkflowDraft => ({
-  name: 'Chart repair', tool_instances: [],
-  workflow: { steps, interaction: { enabled: false, max_active_command_status: 4096,
-    buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } } },
-})
 
-test.each(['template', 'last run'] as const)('Saved Example Histogram uses the first valid selected Output in %s settings', (entry) => {
+test('Saved Example Histogram uses the first valid selected Output in Chart Settings', () => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
   const voltage = definitionOutput('voltage', 'Voltage', 'Main')
   const current = definitionOutput('current', 'Current', 'Main')
   const renamed = { ...voltage, name: 'NewVoltage' }
-  const customTitle = entry === 'last run' ? 'Custom X' : 'Iteration'
+  const customTitle = 'Custom X'
   function View({ outputs }: { outputs: OutputStep[] }) {
     const [panels, setPanels] = useState<ChartPanel[]>(() => {
       const panel = addChartPanel([], 'Main', ['Voltage', 'Current'])[0]
@@ -193,20 +217,16 @@ test.each(['template', 'last run'] as const)('Saved Example Histogram uses the f
         outputs: ['Voltage', 'Current'], xAxis: { ...panel.xAxis, title: customTitle } }]
     })
     return <>
-      <ExampleCharts workflow={definitionWorkflow(outputs)} panels={panels} include onInclude={() => {}}
-        onChange={setPanels} disabled={false} isBusy={() => false} onLocated={() => {}} />
       <OutputCharts runId={7} pages={[pages[0]]} metadata={[metadata[0]]}
         backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
         panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
         onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
-        definitionPages={[{ name: 'Main', outputs }]} selections={new Map()} />
+        exampleActive draftPages={[{ name: 'Main', outputs }]} selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
     </>
   }
   const { rerender } = render(<View outputs={[voltage, current]} />)
-  const chart = () => entry === 'template'
-    ? within(screen.getByRole('heading', { name: 'Teaching Chart' }).closest('section')!)
-    : within(screen.getByRole('region', { name: 'Chart 1' }))
+  const chart = () => within(screen.getByRole('region', { name: 'Chart 1' }))
   const settings = () => within(screen.getByRole('dialog', { name: 'Chart Settings' }))
   const open = () => fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
   const choose = (value: string) => fireEvent.change(settings().getByRole('combobox', { name: 'Chart type' }), { target: { value } })
@@ -229,7 +249,7 @@ test.each(['template', 'last run'] as const)('Saved Example Histogram uses the f
   expect(settings().queryByText('Voltage')).toBeNull()
   apply()
   expect(saved()).toMatchObject({ id: 'chart-a', type: 'histogram', outputs: ['Current'],
-    x_axis: { title: entry === 'template' ? 'Current' : customTitle } })
+    x_axis: { title: customTitle } })
   expect(savedChartsToPanels([saved()])[0]).toMatchObject({ persistentId: 'chart-a', outputs: ['Current'], type: 'histogram' })
 
   // No selected Output remains. Do not substitute an unselected one.
@@ -248,10 +268,10 @@ test.each(['template', 'last run'] as const)('Saved Example Histogram uses the f
   choose('histogram')
   apply()
   expect(saved()).toMatchObject({ id: 'chart-a', type: 'histogram', outputs: ['NewVoltage'],
-    x_axis: { title: entry === 'template' ? 'NewVoltage' : customTitle } })
+    x_axis: { title: customTitle } })
 })
 
-test('Template Chart Reassign keeps an insufficient Combo repairable and preserves its ID', () => {
+test('Output can reassign a saved Combo to a new Page without using historical data', () => {
   const single = definitionOutput('single', 'Single value', 'Single')
   const a = definitionOutput('pair-a', 'First', 'Pair')
   const b = definitionOutput('pair-b', 'Second', 'Pair')
@@ -260,13 +280,18 @@ test('Template Chart Reassign keeps an insufficient Combo repairable and preserv
     const [panels, setPanels] = useState<ChartPanel[]>(() => [{ ...addChartPanel([], 'Main', ['Voltage'])[0],
       title: 'Combo repair', type: 'combo', outputs: ['Voltage', 'Current'], persistentId: 'combo-a' }])
     return <>
-      <ExampleCharts workflow={definitionWorkflow(outputs)} panels={panels} include onInclude={() => {}}
-        onChange={setPanels} disabled={false} isBusy={() => false} onLocated={() => {}} />
+      <OutputCharts runId={7} pages={[pages[0]]} metadata={[metadata[0]]}
+        backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
+        panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
+        onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
+        exampleActive draftPages={[...new Set(outputs.map(output => output.page))].map(name => ({
+          name, outputs: outputs.filter(output => output.page === name),
+        }))} selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
     </>
   }
   const { rerender } = render(<View outputs={[remaining, single, a, b]} />)
-  const chart = () => within(screen.getByRole('heading', { name: 'Combo repair' }).closest('section')!)
+  const chart = () => within(screen.getByRole('region', { name: 'Chart 1' }))
   const source = () => chart().getByLabelText<HTMLSelectElement>('Reassign source')
   const saved = () => JSON.parse(screen.getByLabelText('Saved Chart').textContent!)[0]
   const before = saved()
@@ -274,14 +299,16 @@ test('Template Chart Reassign keeps an insufficient Combo repairable and preserv
   // supply two Outputs either. Pair is the only legal replacement.
   expect(Array.from(source().options).map(option => option.value)).toEqual(['', 'Pair'])
   rerender(<View outputs={[single]} />)
-  expect(source().disabled).toBe(true)
-  expect(source().options[0].text).toContain('No available sources')
+  expect(chart().queryByLabelText('Reassign source')).toBeNull()
+  expect(chart().getByRole('button', { name: 'Remove Chart 1' })).toBeTruthy()
   expect(saved()).toEqual(before)
   rerender(<View outputs={[single, a, b]} />)
   expect(Array.from(source().options).map(option => option.value)).toEqual(['', 'Pair'])
   fireEvent.change(source(), { target: { value: 'Pair' } })
   expect(saved()).toMatchObject({ id: 'combo-a', type: 'combo', page: 'Pair', outputs: ['First', 'Second'] })
   expect(chart().queryByLabelText('Reassign source')).toBeNull()
+  expect(chart().getByText('The Last Run does not contain all selected Chart data.')).toBeTruthy()
+  expect(chart().queryByRole('img')).toBeNull()
   expect(chart().getByRole<HTMLInputElement>('checkbox', { name: 'First' }).checked).toBe(true)
   expect(chart().getByRole<HTMLInputElement>('checkbox', { name: 'Second' }).checked).toBe(true)
   expect(savedChartsToPanels([saved()])[0]).toMatchObject({ persistentId: 'combo-a', page: 'Pair', type: 'combo', outputs: ['First', 'Second'] })

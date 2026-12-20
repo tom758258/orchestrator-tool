@@ -53,10 +53,10 @@ test('contents follows visible headings and maintains hierarchy through nested l
   nested.content.props.level = 3
   children(group).push(nested)
   assert.deepEqual(
-    headings([top, group]).map((h) => [h.id, h.number, h.parents]),
+    headings([top, group]).map((h) => [h.id, h.parents]),
     [
-      [top.id, '1', []],
-      [nested.id, '1.1', [top.id]],
+      [top.id, []],
+      [nested.id, [top.id]],
     ],
   )
   group.common = { visible: false }
@@ -131,13 +131,14 @@ test('undo and redo keep the correct file across grouped text edits, renaming an
   assert.equal(references(candidate, 'assets/B.PNG').length, 4)
 })
 
-test('heading numbers use actual parents even when levels are skipped and revisited', () => {
+test('headings use actual parents even when levels are skipped and revisited', () => {
   const blocks = [1, 3, 2, 3, 3, 1, 3, 2].map((level) => {
     const b = make('heading')
     b.content.props.level = level
     return b
   })
-  assert.deepEqual(headings(blocks).map((h) => h.number), ['1', '1.1', '1.2', '1.2.1', '1.2.2', '2', '2.1', '2.2'])
+  assert.deepEqual(headings(blocks).map(h => h.parents), [[], [blocks[0].id], [blocks[0].id],
+    [blocks[0].id, blocks[2].id], [blocks[0].id, blocks[2].id], [], [blocks[5].id], [blocks[5].id]])
   assert.deepEqual(headings(blocks).map((h) => h.parents.length), [0, 1, 1, 2, 2, 0, 1, 1])
 })
 test('applying newly introduced Workflow dependencies cannot restore an obsolete teaching draft', () => {

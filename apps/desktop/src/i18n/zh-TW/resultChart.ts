@@ -1,4 +1,6 @@
 export default {
+  "resultChart.sourceUnavailable": "此頁面已沒有足夠的數值輸出可供圖表使用。",
+  "resultChart.chooseAvailablePage": "選擇可用的頁面",
   "resultChart.noCompatibleRunData": "上次執行不包含所有選取的圖表資料。",
   "resultChart.outputs": "輸出",
   "resultChart.waitingForRunToFinish": "等待執行結束",

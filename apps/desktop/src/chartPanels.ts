@@ -37,6 +37,8 @@ export const backgroundAxisTitle = (axis: BackgroundChartSource['x_axis']) =>
 
 export type ChartPanel = {
   page: string
+  // Reassigned foreground charts keep using the draft page between runs and save-option changes.
+  usesDraftPage?: boolean
   source?: BackgroundChartSource
   id: number
   persistentId?: string

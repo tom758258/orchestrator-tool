@@ -305,7 +305,7 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
               <option value="">{t('libraryAllTools')}</option>
               {toolOptions.map(value => <option key={value} value={value}>{value}</option>)}
             </select></label>
-            {!source && <label>{t('language')} <select value={edition} onChange={event => { setSelected(''); setEdition(event.target.value); setCategory('') }}>
+            {!source && <label>{t('builtInLanguage')} <select value={edition} onChange={event => { setSelected(''); setEdition(event.target.value); setCategory('') }}>
               <option value="en">English</option><option value="zh-TW">繁體中文</option>
             </select></label>}
             <button type="button" className="action-button" disabled={scanning} onClick={() => setRefresh(value => value + 1)}>{t('libraryRefresh')}</button>

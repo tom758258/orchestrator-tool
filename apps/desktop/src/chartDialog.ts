@@ -9,7 +9,7 @@ export type ChartDialogs = {
 export const ChartDialogsContext = createContext<ChartDialogs | null>(null)
 
 // Existing standalone chart views retain their local behavior. In App's
-// Output, all three settings entry points share one synchronous claim.
+// Output, Chart Settings and Source Settings share one synchronous claim.
 export function useChartDialog(owner: string) {
   const dialogs = useContext(ChartDialogsContext)
   const [localOpen, setLocalOpen] = useState(false)
