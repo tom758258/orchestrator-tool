@@ -16,7 +16,7 @@ const CHART_SERIES_CHUNK_ROWS = 25_000
 const EMPTY_DATA = createPageChartData()
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
 
-export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs, definitionPages, locate }: {
+export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs, definitionPages, templateDefinition = false, locate }: {
   runId: number | null
   revision: number
   rowCount: number
@@ -31,6 +31,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   outputs: OutputStep[]
   definitionOutputs?: OutputStep[]
   definitionPages?: { name: string; outputs: OutputStep[] }[]
+  templateDefinition?: boolean
   locate?: { id: number; sequence: number }
   running: boolean
   changeSettings?: ChartChangeSettings | null
@@ -194,7 +195,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
             (panel.type === 'scatter' && panel.scatterXOutput !== null && !scatterXNames.includes(panel.scatterXOutput)))
         return createPortal(<ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange}
           charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={definitionOutputs ?? outputs}
-          templateDefinition={definitionOutputs !== undefined}
+          templateDefinition={templateDefinition}
           expandRequest={locate?.id === panel.id ? locate.sequence : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
@@ -216,9 +217,9 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
               <input type={panel.type === 'histogram' ? 'radio' : 'checkbox'}
                 name={panel.type === 'histogram' ? `histogram-output-${panel.id}` : undefined}
                 checked={panel.outputs.includes(name)}
-                disabled={definitionOutputs !== undefined && panel.type !== 'histogram' && panel.outputs.includes(name) && !canRemoveChartOutput(panel, name, editNames)}
+                disabled={templateDefinition && panel.type !== 'histogram' && panel.outputs.includes(name) && !canRemoveChartOutput(panel, name, editNames)}
                 onChange={event => onPanelsChange(panels.map(item => item.id === panel.id
-                  ? changeChartOutput(item, name, event.target.checked, definitionOutputs === undefined ? undefined : editNames) : item))} />
+                  ? changeChartOutput(item, name, event.target.checked, templateDefinition ? editNames : undefined) : item))} />
               {name}
             </label>)}
             {definitionOutputs !== undefined && panel.outputs.filter(name => !editNames.includes(name)).map(name => <div key={name}>

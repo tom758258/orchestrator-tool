@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false, definitionPages, locate, onLocated }: {
+  isEditingLocked = () => false, definitionPages: draftPages, locate, onLocated }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -144,6 +144,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   onLocated?: (sequence: number) => void
 }) {
   const { t } = useI18n()
+  const definitionPages = saveChartsWithTemplate ? draftPages : undefined
   const [selectedSource, setSelectedSource] = useState('')
   const [selectedGround, setSelectedGround] = useState<'foreground' | 'background' | null>(null)
   // Keep source-specific loaders mounted once, while placing every Chart in panel order.
@@ -193,16 +194,15 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
     : backgroundSources.length ? 'background' : 'foreground')
   const availableSources = ground === 'foreground' ? foregroundSources : backgroundSources
   const selected = availableSources.find(source => source.key === selectedSource) ?? availableSources[0]
-  // Keep saved charts with removed or moved pages reachable for repair or removal.
+  // A chart may refer to a page that was added or removed after the Last Run.
   const chartPages = [...pages]
-  if (definitionPages !== undefined) {
-    for (const panel of panels) {
-      if (!panel.source && !chartPages.some(page => page.name === panel.page)) {
-        chartPages.push({ name: panel.page, outputs: [] })
-      }
+  for (const panel of panels) {
+    if (!panel.source && !chartPages.some(page => page.name === panel.page)) {
+      chartPages.push({ name: panel.page, outputs: [] })
     }
   }
-  const visiblePanels = panels.filter(panel => panel.source ? runId !== null : chartPages.some(page => page.name === panel.page))
+  const runPageNames = new Set(pages.map(page => page.name))
+  const visiblePanels = runId === null ? panels.filter(panel => !panel.source) : panels
   const locatedPanel = locate && visiblePanels.find(panel => panel.persistentId === locate.id)
   const expandRequest = locatedPanel ? locate?.sequence : undefined
   useEffect(() => {
@@ -266,8 +266,10 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
       </div>)}
     </div>
     {chartPages.map(page => {
-      const pageMetadata = metadata.find(item => item.name === page.name)
-      const definitionOutputs = definitionPages?.find(item => item.name === page.name)?.outputs
+      const hasRunPage = runPageNames.has(page.name)
+      const pageMetadata = hasRunPage ? metadata.find(item => item.name === page.name) : undefined
+      const editPages = hasRunPage ? definitionPages : draftPages
+      const definitionOutputs = editPages?.find(item => item.name === page.name)?.outputs
       const matchesRun = (name: string) => definitionPages === undefined || page.outputs.some(output =>
         output.name === name && definitionOutputs?.some(current =>
           current.id === output.id && current.name === name && JSON.stringify(current.value) === JSON.stringify(output.value)))
@@ -276,8 +278,9 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
         ? page.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
         : pageMetadata?.timestamp_outputs ?? []
       return <ResultChart key={page.name} runId={runId} page={page.name} outputs={page.outputs}
-        definitionOutputs={definitionPages === undefined ? undefined : definitionOutputs ?? []}
-        definitionPages={definitionPages} locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined}
+        definitionOutputs={hasRunPage && editPages === undefined ? undefined : definitionOutputs ?? []}
+        definitionPages={editPages} templateDefinition={definitionPages !== undefined}
+        locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined}
         revision={pageMetadata?.revision ?? 0} rowCount={pageMetadata?.row_count ?? 0}
         numericNames={numericNames} timestampNames={timestampNames.filter(matchesRun)}
         panels={panels} onPanelsChange={updatePanels} chartData={chartData} portalSlots={chartSlots} running={running}
