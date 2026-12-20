@@ -2642,13 +2642,13 @@ test('Example Library syncs filters across language, source, cancelled and faile
     choose('Difficulty', 'beginner')
     // The zh-TW edition has no Serial/beginner option: both reset and the
     // remaining example is listed instead of being filtered out.
-    choose('Language', 'zh-TW')
+    choose('Built-in Example language', 'zh-TW')
     await dialog.findByRole('button', { name: /Voltage exercise zh/ })
     expect(values()).toEqual(['', '', ''])
     // Options that exist in the other edition keep their values.
     choose('Tool', 'powers')
     choose('Difficulty', 'advanced')
-    choose('Language', 'en')
+    choose('Built-in Example language', 'en')
     await dialog.findByRole('button', { name: /Voltage exercise/ })
     expect(values()).toEqual(['powers', '', 'advanced'])
     expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
