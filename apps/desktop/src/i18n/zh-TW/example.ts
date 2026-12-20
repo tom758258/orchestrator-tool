@@ -294,6 +294,7 @@ export default {
   'example.libraryInSeparateWindow': '已在獨立視窗開啟',
   'example.librarySaveExample': '儲存範例…',
   'example.libraryCloseExample': '關閉範例',
+  'example.libraryCloseWindowsFailed': '無法關閉範例視窗。請重試以完成關閉。',
   'example.librarySelected': '已選取範例',
   'example.libraryNoSelection': '尚未選取範例',
   'example.libraryFilters': '篩選',

@@ -2340,6 +2340,9 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
   await app.clickAction('Create Example')
   const original = vi.mocked(invoke).getMockImplementation()!
   let rejectDestination = true
+  const failedCloses = new Set(['example-viewer', 'example-editor'])
+  const closeAttempts: string[] = []
+  let published = 0
   vi.mocked(invoke).mockImplementation(async (command, args) => {
     if (command === 'example_built_ins') return [{
       id: 'other', title: 'Other exercise', description: 'A different lesson', category: 'Communication',
@@ -2350,9 +2353,17 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
       if (change.action === 'close-example') {
         if (!change.destination) throw 'destination-required'
         if (rejectDestination) throw Error('Could not publish resources')
+        published += 1
         const text = change.template.replace(/\/workspace\/\d+\/send\.bin/, '/permanent/send.bin')
         return { version: { session: 2, revision: app.current.version.revision + 1 },
           draft: null, template: text, saved: true, warnings: [] }
+      }
+    }
+    if (command === 'example_window') {
+      const { label, action } = args as { label: string; action: string }
+      if (action === 'close') {
+        closeAttempts.push(label)
+        if (failedCloses.delete(label)) throw Error('Could not close ' + label)
       }
     }
     return original(command, args)
@@ -2416,13 +2427,24 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
   expect(dialog.getByRole('alert').textContent).toMatch(/Could not publish resources/)
   expect(active.getByText('Training')).toBeTruthy()
   rejectDestination = false
+  const savesAtRetry = vi.mocked(save).mock.calls.length + 1
   await closeExample()
-  expect(dialog.queryByRole('region', { name: 'In Use' })).toBeNull()
-  expect(dialog.getByRole('button', { name: 'Create Example from Current Template' })).toBeTruthy()
-  expect(dialog.getByRole('button', { name: /Other exercise/ }).getAttribute('aria-pressed')).toBe('true')
-  for (const label of ['example-viewer', 'example-editor']) {
-    expect(invoke).toHaveBeenCalledWith('example_window', expect.objectContaining({ label, action: 'close' }))
+  const create = dialog.getByRole<HTMLButtonElement>('button', { name: 'Create Example from Current Template' })
+  const retry = async (label: string) => {
+    expect(dialog.getByRole('alert').textContent).toContain('Could not close ' + label)
+    expect(create.disabled).toBe(true)
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Close' }).disabled).toBe(true)
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Retry' })))
   }
+  await retry('example-viewer')
+  await retry('example-editor')
+  expect(dialog.queryByRole('region', { name: 'In Use' })).toBeNull()
+  expect(create.disabled).toBe(false)
+  expect(dialog.queryByRole('alert')).toBeNull()
+  expect(dialog.getByRole('button', { name: /Other exercise/ }).getAttribute('aria-pressed')).toBe('true')
+  expect(closeAttempts).toEqual(['example-viewer', 'example-viewer', 'example-editor', 'example-editor'])
+  expect(published).toBe(1)
+  expect(save).toHaveBeenCalledTimes(savesAtRetry)
   expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
   fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
   expect((await savedDraft()).workflow.steps[0]).toMatchObject({ arguments: { path: '/permanent/send.bin' } })

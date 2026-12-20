@@ -270,7 +270,6 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
           </div>
         </section>
       )}
-      <div className="ex-library-feedback" tabIndex={feedback ? 0 : undefined}>{feedback}</div>
       <div className="ex-library-body" inert={busy}>
         <aside>
           <h3>{t('librarySources')}</h3>
@@ -369,6 +368,7 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
         <button type="button" className="action-button action-button-primary" disabled={scanning || !selectedEntry || replacementDisabled}
           onClick={() => selectedEntry && useSource(selectedEntry.source, false)}>{t('libraryOpenExample')}</button>
       </section>
+      <div className="ex-library-feedback" tabIndex={feedback ? 0 : undefined}>{feedback}</div>
     </dialog>
   )
 }

@@ -10,7 +10,7 @@ use orchestrator_tool::example::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -485,37 +485,41 @@ impl Session {
                 approved,
             } => {
                 let editor = self.editor()?;
-                self.replacement_template =
-                    if editor.current().has_execution_resources().map_err(err)?
-                        && !editor
-                            .execution_references(&template)
-                            .map_err(err)?
-                            .is_empty()
+                let workspace =
+                    std::fs::canonicalize(editor.current().lease().path()).map_err(err)?;
+                // A Send File path can refer to this workspace even if it
+                // differs from the path the editor originally installed.
+                let uses_workspace = template_resource_sources(&template)
+                    .map_err(err)?
+                    .iter()
+                    .filter(|path| Path::new(path).is_absolute())
+                    .any(|path| {
+                        std::fs::canonicalize(path).is_ok_and(|path| path.starts_with(&workspace))
+                    });
+                self.replacement_template = if uses_workspace {
+                    let destination = destination.ok_or("destination-required")?;
+                    let absolute = std::path::absolute(&destination).map_err(err)?;
+                    let parent = absolute.parent().ok_or("Choose a Template file")?;
+                    if std::fs::canonicalize(parent)
+                        .map_err(err)?
+                        .starts_with(&workspace)
                     {
-                        let destination = destination.ok_or("destination-required")?;
-                        let absolute = std::path::absolute(&destination).map_err(err)?;
-                        let parent = absolute.parent().ok_or("Choose a Template file")?;
-                        let workspace = editor.current().lease().path();
-                        if std::fs::canonicalize(parent)
-                            .map_err(err)?
-                            .starts_with(std::fs::canonicalize(workspace).map_err(err)?)
-                        {
-                            return Err(
-                                "Choose a location outside the current Example workspace".into()
-                            );
-                        }
-                        let revised = editor
-                            .revise(&template, editor.draft().map_err(err)?, &approved)
-                            .map_err(err)?;
-                        Some(
-                            revised
-                                .current()
-                                .standalone_template(Some(&destination))
-                                .map_err(err)?,
-                        )
-                    } else {
-                        None
-                    };
+                        return Err(
+                            "Choose a location outside the current Example workspace".into()
+                        );
+                    }
+                    let revised = editor
+                        .revise(&template, editor.draft().map_err(err)?, &approved)
+                        .map_err(err)?;
+                    Some(
+                        revised
+                            .current()
+                            .standalone_template(Some(&destination))
+                            .map_err(err)?,
+                    )
+                } else {
+                    None
+                };
                 // The published snapshot supplies the permanent paths to the main
                 // window before its transaction unlocks. Keep the latest Run.
                 self.editor = None;
@@ -1493,10 +1497,20 @@ mod tests {
             .iter()
             .map(|path| std::fs::read(path).unwrap())
             .collect();
+        let original = Path::new(&original_files[0]);
+        let alias = original
+            .parent()
+            .unwrap()
+            .join(".")
+            .join(original.file_name().unwrap());
+        let alias = alias.to_str().unwrap();
+        assert_ne!(alias, original_files[0]);
+        assert_eq!(std::fs::read(alias).unwrap(), original_bytes[0]);
+        template["workflow"]["steps"][0]["arguments"]["path"] = alias.into();
         let close = |template: &serde_json::Value, destination| Change::CloseExample {
             template: template.to_string(),
             destination,
-            approved: vec![],
+            approved: vec![alias.to_owned()],
         };
         let directory = super::super::unique_test_dir("close-example");
         let path = directory.join("template.json");
@@ -1546,6 +1560,22 @@ mod tests {
         assert!(workspace.is_dir());
         assert_eq!(std::fs::read(&path).unwrap(), b"existing");
         std::fs::remove_file(&path).unwrap();
+        assert!(
+            session
+                .change(
+                    opened.version,
+                    Change::CloseExample {
+                        template: template.to_string(),
+                        destination: Some(path.clone()),
+                        approved: vec![],
+                    },
+                    &run,
+                    &runs,
+                )
+                .is_err()
+        );
+        assert!(!path.exists());
+        assert!(workspace.is_dir());
 
         let detached = session
             .change(

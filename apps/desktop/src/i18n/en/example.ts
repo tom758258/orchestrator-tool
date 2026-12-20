@@ -295,6 +295,7 @@ export default {
   'example.libraryInSeparateWindow': 'Already open in a separate window',
   'example.librarySaveExample': 'Save Example…',
   'example.libraryCloseExample': 'Close Example',
+  'example.libraryCloseWindowsFailed': 'Could not close an Example window. Retry to finish closing it.',
   'example.librarySelected': 'Selected Example',
   'example.libraryNoSelection': 'No example selected',
   'example.libraryFilters': 'Filters',

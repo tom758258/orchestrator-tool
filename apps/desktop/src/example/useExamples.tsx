@@ -190,7 +190,7 @@ export function useExamples(
       }
       display(next)
     })
-    viewerQueue.current = task.catch(fail)
+    viewerQueue.current = task.catch(() => {})
     return task
   }
   useEffect(() => {
@@ -213,6 +213,12 @@ export function useExamples(
     if (paths.length && !(await confirm(t('import') + '\n\n' + paths.join('\n')))) throw cancelled
     return paths
   }
+  function waitForRetry(problem: string) {
+    return new Promise<void>((resolve) => {
+      recovery.current = resolve
+      setRecoveryError(problem)
+    })
+  }
   async function recoverChange(request: string, action: string, previous: Snapshot, failure: unknown) {
     // A rejected reply may have followed a successful disk write or revision
     // change. Keep the transaction locked until the authoritative receipt
@@ -231,10 +237,7 @@ export function useExamples(
             same(receipt.before, previous.version) && same(receipt.after, recovered.version)) return recovered
         if (same(recovered.version, previous.version)) throw failure
       }
-      await new Promise<void>((resolve) => {
-        recovery.current = resolve
-        setRecoveryError(problem)
-      })
+      await waitForRetry(problem)
     }
   }
   async function change(action: string, fields: object = {}) {
@@ -272,7 +275,7 @@ export function useExamples(
       if (openExample || loadTemplate || action === 'close-example' || (!templateDirty && !executionChanged)) markTemplate(updated)
     }
     if (openExample) await transitionViewer('dock').catch(fail)
-    if (loadTemplate || action === 'clear' || action === 'replace-template' || action === 'close-example')
+    if (loadTemplate || action === 'clear' || action === 'replace-template')
       await transitionViewer('hidden').catch(fail)
   }
   async function flush(id: string) {
@@ -357,7 +360,7 @@ export function useExamples(
         } catch {
           /* Storage may be disabled. */
         }
-        if (!snapshot.current.draft) await child(editor, 'close').catch(fail)
+        if (!snapshot.current.draft && !closingExample) await child(editor, 'close').catch(fail)
       }
       // A completion enables immediate retry. Publish the new render
       // (including App's workflow busy flag) before notifying the editor.
@@ -491,6 +494,18 @@ export function useExamples(
         if (!destination) throw cancelled
         const template = current()
         await change('close-example', { template, destination, approved: await approved(template) })
+      }
+      // The session change and any file writes have already committed.
+      // Complete the window cleanup before unlocking and retry only the failed action.
+      for (const closeWindow of [() => transitionViewer('hidden'), () => child(editor, 'close')]) {
+        for (;;) {
+          try {
+            await closeWindow()
+            break
+          } catch (problem) {
+            await waitForRetry(t('libraryCloseWindowsFailed') + ' ' + String(problem))
+          }
+        }
       }
     }, { closingExample: true })
   }
