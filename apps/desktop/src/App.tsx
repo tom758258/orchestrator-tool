@@ -839,6 +839,7 @@ function App() {
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
     }, navigateExample)
+  const savedExampleChartDraft = examples.active && saveChartsWithTemplate ? workflowDraft : null
   collapseObscuredReader.current = examples.collapseIfObscuring
   // A change in Example status does not reapply historical run metadata.
   const exampleIsActive = useEffectEvent(() => examples.active)
@@ -3043,10 +3044,10 @@ function App() {
               {displayedRun?.status === 'stopped' && <p role="status">{t("app.runStopped")}</p>}
               {runWorkflowSnapshot && <OutputCharts key={`charts-${displayedRun?.run_id ?? 'starting'}`} runId={displayedRun?.run_id ?? null}
                 pages={runPages} metadata={displayedRun?.pages ?? []} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
-                currentDraftBackgrounds={examples.active && workflowDraft
-                  ? (workflowDraft.backgrounds ?? []).filter(background => workflowDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
+                currentDraftBackgrounds={savedExampleChartDraft
+                  ? (savedExampleChartDraft.backgrounds ?? []).filter(background => savedExampleChartDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
                   : workflowDraft?.backgrounds ?? null}
-                definitionPages={examples.active && workflowDraft ? outputPages(workflowDraft.workflow.steps) : undefined}
+                definitionPages={savedExampleChartDraft ? outputPages(savedExampleChartDraft.workflow.steps) : undefined}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}

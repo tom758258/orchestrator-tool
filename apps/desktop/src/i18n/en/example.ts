@@ -97,7 +97,7 @@ export default {
   'example.autoFollow': "Auto Follow",
   'example.otherReferences': "Other references",
   'example.noReferenceTarget': "Add a matching Step or Tool in the main window first.",
-  'example.noChartReferenceTarget': 'Run the Workflow, add a Chart in Output and select Save charts with template.',
+  'example.noChartReferenceTarget': 'Run the Workflow, add or repair a Chart in Output and select Save charts with template.',
   'example.overviewRoots': "Workflow sections",
   'example.overviewAll': "Select no sections to show the whole Workflow.",
   'example.relink': "Relink target",

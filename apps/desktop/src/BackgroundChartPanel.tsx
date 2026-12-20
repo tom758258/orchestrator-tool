@@ -98,7 +98,7 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
   }
   useEffect(() => {
     if (activeDatasetId === null && available.length > 0) selectDataset(available.at(-1)!.id)
-  }, [activeDatasetId, datasets, source.background_id, source.field])
+  }, [activeDatasetId, datasets, matchesRun, source.background_id, source.field])
   const minimum = (chartSupportsZoom(panel.type) ? range?.min : undefined) ?? panel.xAxis.min
   const maximum = (chartSupportsZoom(panel.type) ? range?.max : undefined) ?? panel.xAxis.max
   // Backend validates a finite query. Open bounds are represented by finite numeric extremes.

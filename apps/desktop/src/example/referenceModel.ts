@@ -1,4 +1,5 @@
-import { allWorkflowSteps, type WorkflowStep } from '../workflow.ts'
+import { allWorkflowSteps, outputPages, type WorkflowStep } from '../workflow.ts'
+import { definitionNumericNames, minimumChartOutputs } from '../chartPanels.ts'
 import type { WorkflowDraft } from '../templateDraft'
 import type { Translate } from '../i18n/index.ts'
 import { enumLabel } from '../i18n/presentation.ts'
@@ -65,11 +66,30 @@ export function formerTarget(view: ReferenceView | undefined | null, kind: 'step
 export function referenceTargets(view: ReferenceView | undefined | null, kind: Locate['kind'], readable?: ReadableContext) {
   if (!view) return []
   const ctx = readable && makeContext(view, readable)
-  if (kind === 'chart') return (view.template.output_views?.charts ?? [])
-    .filter(chart => !!chart.id).map((chart, index) => ({
-      id: chart.id!,
-      label: ctx ? chartName(ctx, chart) : chart.title || ('Chart ' + (index + 1)),
-    }))
+  if (kind === 'chart') {
+    const { template } = view
+    const pages = outputPages(template.workflow.steps)
+    return (template.output_views?.charts ?? []).flatMap((chart, index) => {
+      if (!chart.id) return []
+      const { source } = chart
+      if (source) {
+        const background = template.backgrounds?.find(item => item.id === source.background_id)
+        if (!background || !template.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial')) return []
+        const measurements = background.scopes_measurements ?? []
+        if (!(measurements.length ? measurements.some(item => item.id === source.field) : source.field === 'value')) return []
+      } else {
+        const page = pages.find(item => item.name === chart.page)
+        if (!page || chart.outputs.length < minimumChartOutputs(chart.type) ||
+            (chart.type === 'histogram' && chart.outputs.length !== 1)) return []
+        const names = definitionNumericNames(page.outputs)
+        if (!chart.outputs.every(name => names.includes(name))) return []
+        const scatterX = chart.type === 'scatter' ? chart.scatter_x_output : null
+        if (scatterX !== null && !names.includes(scatterX) &&
+            !page.outputs.some(output => output.name === scatterX && output.value.source === 'timestamp')) return []
+      }
+      return [{ id: chart.id, label: ctx ? chartName(ctx, chart) : chart.title || ('Chart ' + (index + 1)) }]
+    })
+  }
   const identities = new Map(view.identities.filter(identity => identity.kind === kind && !!identity.target)
     .map(identity => [identity.target, identity.id]))
   const targets = kind === 'step'

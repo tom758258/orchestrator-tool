@@ -74,6 +74,39 @@ test('saved mixed-source Charts retain their order when restored', () => {
     .toEqual(['Chart 1', 'Chart 2', 'Chart 3', 'Chart 4'])
 })
 
+test('a saved Background Chart selects a Capture Dataset when the current source becomes compatible again', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open') }
+  const ipc = vi.mocked(invoke)
+  ipc.mockClear().mockResolvedValueOnce({
+    datasets: [{ id: 'capture-1', background_id: 'background-1', tool_kind: 'meters', row_count: 1 }],
+    workers: [], rows: [], monitor: [],
+  }).mockResolvedValueOnce({
+    total_count: 1, visible_count: 1, returned_count: 1, sampled: false, raw_limit: 100, raw_limit_exceeded: false,
+    domain: { min: 0, max: 1 }, points: [{ x: 0, value: 1, sample_index: 1, timestamp_utc: '2026-01-01T00:00:00Z', elapsed_s: 0, unit: 'V' }],
+  })
+  const panels = addBackgroundChartPanel([], 'background-1')
+  const view = (currentDraftBackgrounds: BackgroundConfig[]) => <OutputCharts runId={7} pages={[]} metadata={[]}
+    backgrounds={backgrounds} currentDraftBackgrounds={currentDraftBackgrounds} toolKinds={{ 'meter-1': 'meters' }}
+    panels={panels} onPanelsChange={() => {}} chartData={new Map()} running={false}
+    onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
+    definitionPages={[]} selections={new Map()} />
+  const { rerender } = render(view([{ ...backgrounds[0], tool_instance_id: 'meter-2' }]))
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith('get_background_output', expect.anything()))
+  fireEvent.click(screen.getByRole('button', { name: 'Source settings' }))
+  const capture = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Capture Dataset' })
+  expect(capture.value).toBe('')
+  expect(ipc).not.toHaveBeenCalledWith('get_background_chart_series', expect.anything())
+
+  rerender(view(backgrounds))
+  await screen.findByRole('option', { name: /capture-1/ })
+  expect(capture.value).toBe('capture-1')
+  await waitFor(() => expect(ipc).toHaveBeenCalledWith('get_background_chart_series', expect.objectContaining({
+    runId: 7, backgroundId: 'background-1', datasetId: 'capture-1',
+  })))
+  expect(await screen.findByRole('img', { name: 'Chart plot' })).toBeTruthy()
+})
+
 test('Serial Live Monitor follows new RX until manually scrolled up, then resumes at the bottom', async () => {
   let rxHex = '41'
   vi.mocked(invoke).mockImplementation(async command => {

@@ -7,11 +7,11 @@ import { I18nProvider, useI18n } from '../src/i18n/I18nProvider'
 import { emitTo } from '@tauri-apps/api/event'
 import { confirm, message } from '@tauri-apps/plugin-dialog'
 import { Viewer } from '../src/example/Viewer'
-import { make, readingKey, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
+import { make, readingKey, renameAsset, unpack, type ReferenceView, type Snapshot, type Rich } from '../src/example/model'
 import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 import { clipboardMarker } from '../src/example/clipboard'
-import { addChartPanel, chartPanelToSavedChart } from '../src/chartPanels'
+import { addBackgroundChartPanel, addChartPanel, chartPanelToSavedChart } from '../src/chartPanels'
 import { readableReference, overviewStepText } from '../src/example/referenceModel'
 import { translate } from '../src/i18n'
 import { stepLabel } from '../src/stepPresets'
@@ -60,6 +60,64 @@ const snapshot = (): Snapshot => ({
   },
 })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+test('Chart Reference offers saved Charts with valid sources and preserves an existing unavailable target', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const chart = make('chart-reference')
+  if (chart.content.type !== 'chart-reference') throw Error('Expected Chart Reference')
+  chart.common = { name: 'Original teaching' }
+  chart.content.props.chart_id = 'chart-voltage'
+  draft.document.components = [chart]
+  const panels = addChartPanel(addChartPanel([], 'Main', ['Voltage']), 'Main', ['Current'])
+  const charts = panels.map((panel, index) => chartPanelToSavedChart({ ...panel,
+    persistentId: index === 0 ? 'chart-voltage' : 'chart-current', title: index === 0 ? 'Measured voltage' : 'Measured current',
+  }))
+  charts.push(chartPanelToSavedChart({ ...addBackgroundChartPanel(panels, 'capture', 'frequency').at(-1)!,
+    persistentId: 'chart-capture', title: 'Captured frequency',
+  }))
+  const references = (names: string[], measurement = 'renamed-frequency'): ReferenceView => ({
+    identities: [],
+    template: {
+      name: 'Example', tool_instances: [{ id: 'scope', tool: 'scopes', setup: {} }],
+      backgrounds: [{ id: 'capture', tool_instance_id: 'scope', live_monitor: false, limit_count: null,
+        scopes_measurements: [{ id: measurement, channel: 1, item: 'frequency' }] }],
+      workflow: {
+        interaction: { enabled: false, max_active_command_status: 1, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: names.map((name, index) => ({
+          id: `output-${index}`, type: 'output', name, page: 'Main', value: { source: 'literal', value: 1 },
+        })),
+      }, output_views: { charts },
+    },
+  })
+  let current = { ...initial, draft: { ...draft, document: JSON.stringify(draft.document) }, reference_view: references(['Renamed voltage']) }
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+  })
+  render(<Editor initial={current} />)
+  const relink = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Relink target' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Original teaching' }))
+  expect(relink().value).toBe('chart-voltage')
+  expect([...relink().options].map(option => [option.value, option.disabled])).toEqual([['chart-voltage', true]])
+  click('＋ Chart reference')
+  expect(screen.getByRole('alert').textContent).toMatch(/Run the Workflow.*Chart.*Output/)
+
+  const updateSources = async (names: string[], measurement?: string) => {
+    current = { ...current, reference_view: references(names, measurement) }
+    await act(async () => handlers.get('example-references')!({ payload: current.version }))
+  }
+  await updateSources(['Renamed voltage', 'Current'])
+  expect([...relink().options].map(option => [option.value, option.disabled]))
+    .toEqual([['chart-voltage', true], ['chart-current', false]])
+  click('＋ Chart reference')
+  expect(relink().value).toBe('chart-current')
+  await updateSources(['Voltage', 'Current'], 'frequency')
+  click('Original teaching')
+  expect(relink().value).toBe('chart-voltage')
+  expect([...relink().options].map(option => [option.value, option.disabled]))
+    .toEqual([['chart-voltage', false], ['chart-current', false], ['chart-capture', false]])
+})
 
 test.each([['en', 'ja'], ['ja', 'zh-TW']])('editor keeps the saved document language (%s) and validates custom codes', async (language, nextLanguage) => {
   const initial = snapshot()

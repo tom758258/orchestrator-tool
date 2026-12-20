@@ -97,7 +97,7 @@ export default {
   'example.autoFollow': "自動跟隨",
   'example.otherReferences': "其他引用",
   'example.noReferenceTarget': "請先在主視窗新增對應的步驟或工具。",
-  'example.noChartReferenceTarget': '請先執行工作流程，於輸出頁面新增圖表，並勾選「將圖表儲存於範本」。',
+  'example.noChartReferenceTarget': '請先執行工作流程，於輸出頁面新增或修復圖表，並勾選「將圖表儲存於範本」。',
   'example.overviewRoots': "流程區段",
   'example.overviewAll': "未選擇區段時顯示完整工作流程。",
   'example.relink': "重新連結目標",
