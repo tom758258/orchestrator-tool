@@ -4775,13 +4775,11 @@ fn html_export_readable_reference_round4_matrix() {
             json!({"identity":format!("step-{id}"),"fields":["arguments"],"note":""}),
         ));
     }
-    for id in ["bg-send"] {
-        components.push(component(
-            &format!("bind-{id}"),
-            "step-reference",
-            json!({"identity":format!("step-{id}"),"fields":["bindings"],"note":""}),
-        ));
-    }
+    components.push(component(
+        "bind-bg-send",
+        "step-reference",
+        json!({"identity":"step-bg-send","fields":["bindings"],"note":""}),
+    ));
     let overview_roots = [
         "single-empty",
         "recv-empty",
