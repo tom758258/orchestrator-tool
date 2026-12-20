@@ -14,9 +14,10 @@ type ChartSeriesResponse = { run_id: number; page: string; start_row: number; ro
 
 const CHART_SERIES_CHUNK_ROWS = 25_000
 const EMPTY_DATA = createPageChartData()
+const EMPTY_OUTPUTS: OutputStep[] = []
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
 
-export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs, definitionPages, templateDefinition = false, locate }: {
+export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, draftPages, editDraft = false, templateDefinition = false, locate }: {
   runId: number | null
   revision: number
   rowCount: number
@@ -29,8 +30,8 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   numericNames: string[]
   timestampNames: string[]
   outputs: OutputStep[]
-  definitionOutputs?: OutputStep[]
-  definitionPages?: { name: string; outputs: OutputStep[] }[]
+  draftPages?: { name: string; outputs: OutputStep[] }[]
+  editDraft?: boolean
   templateDefinition?: boolean
   locate?: { id: number; sequence: number }
   running: boolean
@@ -42,33 +43,48 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   const [dataVersion, setDataVersion] = useState(0)
   const [statistical, setStatistical] = useState<Record<number, StatisticalState>>({})
   const scatterXNames = useMemo(() => [...numericNames, ...timestampNames], [numericNames, timestampNames])
-  const editNames = definitionOutputs === undefined ? numericNames : definitionNumericNames(definitionOutputs)
-  const editTimestampNames = definitionOutputs === undefined ? timestampNames : definitionOutputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
+  const draftOutputs = draftPages?.find(item => item.name === page)?.outputs ?? EMPTY_OUTPUTS
+  const draftNumericNames = definitionNumericNames(draftOutputs)
+  const draftTimestampNames = draftOutputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
   const waitingForRunData = runId === null || (running && rowCount === 0)
-  const localPanels = useMemo(() => panels.filter(panel => !panel.source && panel.page === page), [panels, page])
-  const loadingPanels = useMemo(() => localPanels.filter(panel =>
-    runId !== null && (!running || chartSupportsLive(panel.type))), [localPanels, running, runId])
+  const chartViews = useMemo(() => {
+    const matchesDraft = (name: string) => draftOutputs.some(current => current.name === name &&
+      outputs.some(output => output.id === current.id && output.name === name &&
+        JSON.stringify(current.value) === JSON.stringify(output.value)))
+    const compatibleNames = numericNames.filter(matchesDraft)
+    const compatibleScatterX = [...compatibleNames, ...timestampNames.filter(matchesDraft)]
+    return panels.filter(panel => !panel.source && panel.page === page).map(panel => {
+      const usesDraft = editDraft || panel.usesDraftPage === true
+      const plotNames = usesDraft ? compatibleNames : numericNames
+      const selectedOutputs = panel.outputs.filter(name => plotNames.includes(name))
+      const unavailableRunData = usesDraft && (selectedOutputs.length !== panel.outputs.length ||
+        (panel.type === 'scatter' && panel.scatterXOutput !== null && !compatibleScatterX.includes(panel.scatterXOutput)))
+      return { panel, usesDraft, plotNames, selectedOutputs, unavailableRunData }
+    })
+  }, [panels, page, editDraft, outputs, draftOutputs, numericNames, timestampNames])
+  const requestedNames = useMemo(() => runId === null ? [] : [...new Set(chartViews
+    .filter(({ panel, unavailableRunData }) => !unavailableRunData && (!running || chartSupportsLive(panel.type)))
+    .flatMap(({ panel }) => chartRawOutputs(panel)))].filter(name => scatterXNames.includes(name)),
+  [chartViews, running, runId, scatterXNames])
   const data = useMemo(() => {
-    if (!loadingPanels.some(panel => chartRawOutputs(panel).some(name => scatterXNames.includes(name)))) return null
+    if (requestedNames.length === 0) return null
     let local = chartData.get(page)
     if (!local) {
       local = createPageChartData()
       chartData.set(page, local)
     }
     return local
-  }, [chartData, page, loadingPanels, scatterXNames, dataVersion])
-  const requestedNames = useMemo(() => [...new Set(loadingPanels.flatMap(chartRawOutputs))]
-    .filter(name => scatterXNames.includes(name)), [loadingPanels, scatterXNames])
+  }, [chartData, page, requestedNames, dataVersion])
   const requestedKey = useMemo(() => JSON.stringify([...requestedNames].sort()), [requestedNames])
   const latestRowCountRef = useRef(rowCount)
   latestRowCountRef.current = rowCount
   const [loadGeneration, setLoadGeneration] = useState(0)
   const loaderActiveRef = useRef<object | null>(null)
-  const statisticalRequests = useMemo(() => runId === null ? [] : localPanels.filter(panel =>
-    !running && panel.outputs.every(name => numericNames.includes(name)))
-    .map(panel => ({ panel, key: statisticalRequestKey(runId, panel) }))
+  const statisticalRequests = useMemo(() => runId === null || running ? [] : chartViews
+    .filter(({ panel, selectedOutputs, unavailableRunData }) => !unavailableRunData && selectedOutputs.length === panel.outputs.length)
+    .map(({ panel }) => ({ panel, key: statisticalRequestKey(runId, panel) }))
     .filter((item): item is { panel: ChartPanel; key: string } => item.key !== null),
-  [localPanels, numericNames, runId, running])
+  [chartViews, runId, running])
   const statisticalKey = JSON.stringify(statisticalRequests.map(({ panel, key }) => [panel.id, key]))
 
   useEffect(() => {
@@ -169,11 +185,10 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   }, [runId, page, requestedKey, revision, rowCount, chartData])
 
   return <div className="result-chart-page">
-      {localPanels.map((panel) => {
+      {chartViews.map(({ panel, usesDraft, plotNames, selectedOutputs, unavailableRunData }) => {
         const target = portalSlots.get(panel.id)
         if (!target) return null
         const waiting = running && !chartSupportsLive(panel.type)
-        const selectedOutputs = panel.outputs.filter(name => numericNames.includes(name))
         const visiblePanel = selectedOutputs.length === panel.outputs.length ? panel : { ...panel, outputs: selectedOutputs }
         const xOutput = panel.type === 'scatter'
           ? outputs.find(output => output.name === panel.scatterXOutput) : undefined
@@ -186,15 +201,14 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
           (data !== null && data.commonLength(chartRequiredOutputs(visiblePanel)) >= rowCount))
         const enoughOutputs = panel.type !== 'combo' || selectedOutputs.length >= 2
         const required = minimumChartOutputs(panel.type)
-        const needsPage = definitionOutputs !== undefined && editNames.length < required
-        const alternatePages = needsPage ? (definitionPages ?? []).map(item => ({
+        const editNames = usesDraft ? draftNumericNames : numericNames
+        const editTimestampNames = usesDraft ? draftTimestampNames : timestampNames
+        const needsPage = usesDraft && editNames.length < required
+        const alternatePages = needsPage ? (draftPages ?? []).map(item => ({
           name: item.name, names: definitionNumericNames(item.outputs),
         })).filter(item => item.names.length >= required) : []
-        const unavailableRunData = definitionOutputs !== undefined &&
-          (selectedOutputs.length !== panel.outputs.length ||
-            (panel.type === 'scatter' && panel.scatterXOutput !== null && !scatterXNames.includes(panel.scatterXOutput)))
         return createPortal(<ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange}
-          charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={definitionOutputs ?? outputs}
+          charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={usesDraft ? draftOutputs : outputs}
           templateDefinition={templateDefinition}
           expandRequest={locate?.id === panel.id ? locate.sequence : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
@@ -207,7 +221,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
               if (!next) return
               const title = panel.type === 'histogram' && panel.xAxis.title === panel.outputs[0] ? next.names[0]
                 : panel.type === 'scatter' && panel.xAxis.title === (panel.scatterXOutput ?? 'Iteration') ? 'Iteration' : panel.xAxis.title
-              onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, page: next.name,
+              onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, page: next.name, usesDraftPage: true,
                 outputs: next.names.slice(0, required), scatterXOutput: null, xAxis: { ...item.xAxis, title } } : item))
             }}>
               <option value="">{t("resultChart.chooseAvailablePage")}</option>
@@ -222,7 +236,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
                   ? changeChartOutput(item, name, event.target.checked, templateDefinition ? editNames : undefined) : item))} />
               {name}
             </label>)}
-            {definitionOutputs !== undefined && panel.outputs.filter(name => !editNames.includes(name)).map(name => <div key={name}>
+            {usesDraft && panel.outputs.filter(name => !editNames.includes(name)).map(name => <div key={name}>
               <span>{name} ({t('example.referenceUnavailable')})</span>{' '}
               {panel.type !== 'histogram' && <button type="button" onClick={() => onPanelsChange(panels.map(item => item.id === panel.id
                 ? { ...item, outputs: item.outputs.filter(output => output !== name) } : item))}>{t('chartPanelView.remove')}</button>}
@@ -239,7 +253,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
                 ? <p role="alert">{t("resultChart.couldNotPrepareChart")}{statisticState.error}</p>
                 : !analysisReady ? <p role="status">{t("resultChart.preparingChartData")}</p> : (
             <ChartPlot panel={visiblePanel}
-              data={data ?? EMPTY_DATA} numericNames={numericNames} charts={plots.current}
+              data={data ?? EMPTY_DATA} numericNames={plotNames} charts={plots.current}
               statistical={isStatistical ? statisticState?.response : undefined}
               changeSettings={changeSettings} fitData={fitData} xTimeFormat={xTimeFormat} />
           )}

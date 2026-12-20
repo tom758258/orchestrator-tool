@@ -840,6 +840,7 @@ function App() {
       clearValidation()
     }, navigateExample)
   const exampleChartDraft = examples.active ? workflowDraft : null
+  const chartDraft = examples.active || chartPanels.some(panel => panel.usesDraftPage) ? workflowDraft : null
   collapseObscuredReader.current = examples.collapseIfObscuring
   // A change in Example status does not reapply historical run metadata.
   const exampleIsActive = useEffectEvent(() => examples.active)
@@ -3047,7 +3048,7 @@ function App() {
                 currentDraftBackgrounds={exampleChartDraft && saveChartsWithTemplate
                   ? (exampleChartDraft.backgrounds ?? []).filter(background => exampleChartDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
                   : workflowDraft?.backgrounds ?? null}
-                definitionPages={exampleChartDraft ? outputPages(exampleChartDraft.workflow.steps) : undefined}
+                draftPages={chartDraft ? outputPages(chartDraft.workflow.steps) : undefined} exampleActive={examples.active}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}

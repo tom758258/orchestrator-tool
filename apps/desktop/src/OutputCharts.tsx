@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false, definitionPages: draftPages, locate, onLocated }: {
+  isEditingLocked = () => false, draftPages, exampleActive = false, locate, onLocated }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -139,12 +139,14 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   saveChartsWithTemplate: boolean; onSaveChartsWithTemplateChange: (checked: boolean) => void
   selections: BackgroundChartSelections
   isEditingLocked?: () => boolean
-  definitionPages?: { name: string; outputs: OutputStep[] }[]
+  draftPages?: { name: string; outputs: OutputStep[] }[]
+  exampleActive?: boolean
   locate?: { id: string; sequence: number } | null
   onLocated?: (sequence: number) => void
 }) {
   const { t } = useI18n()
-  const definitionPages = saveChartsWithTemplate ? draftPages : undefined
+  const templateDefinition = exampleActive && saveChartsWithTemplate
+  const definitionPages = templateDefinition ? draftPages : undefined
   const [selectedSource, setSelectedSource] = useState('')
   const [selectedGround, setSelectedGround] = useState<'foreground' | 'background' | null>(null)
   // Keep source-specific loaders mounted once, while placing every Chart in panel order.
@@ -268,21 +270,15 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
     {chartPages.map(page => {
       const hasRunPage = runPageNames.has(page.name)
       const pageMetadata = hasRunPage ? metadata.find(item => item.name === page.name) : undefined
-      const editPages = hasRunPage ? definitionPages : draftPages
-      const definitionOutputs = editPages?.find(item => item.name === page.name)?.outputs
-      const matchesRun = (name: string) => definitionPages === undefined || page.outputs.some(output =>
-        output.name === name && definitionOutputs?.some(current =>
-          current.id === output.id && current.name === name && JSON.stringify(current.value) === JSON.stringify(output.value)))
-      const numericNames = foregroundChartNames(panels, page, pageMetadata, running).filter(matchesRun)
+      const numericNames = foregroundChartNames(panels, page, pageMetadata, running)
       const timestampNames = running && (pageMetadata?.row_count ?? 0) === 0
         ? page.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
         : pageMetadata?.timestamp_outputs ?? []
       return <ResultChart key={page.name} runId={runId} page={page.name} outputs={page.outputs}
-        definitionOutputs={hasRunPage && editPages === undefined ? undefined : definitionOutputs ?? []}
-        definitionPages={editPages} templateDefinition={definitionPages !== undefined}
+        draftPages={draftPages} editDraft={templateDefinition || !hasRunPage} templateDefinition={templateDefinition}
         locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined}
         revision={pageMetadata?.revision ?? 0} rowCount={pageMetadata?.row_count ?? 0}
-        numericNames={numericNames} timestampNames={timestampNames.filter(matchesRun)}
+        numericNames={numericNames} timestampNames={timestampNames}
         panels={panels} onPanelsChange={updatePanels} chartData={chartData} portalSlots={chartSlots} running={running}
         onSavingChange={onSavingChange} changeSettings={changeSettings} fitData={fitData} />
     })}

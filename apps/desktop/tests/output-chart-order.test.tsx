@@ -90,7 +90,7 @@ test('a saved Background Chart selects a Capture Dataset when the current source
     backgrounds={backgrounds} currentDraftBackgrounds={currentDraftBackgrounds} toolKinds={{ 'meter-1': 'meters' }}
     panels={panels} onPanelsChange={() => {}} chartData={new Map()} running={false}
     onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
-    definitionPages={[]} selections={new Map()} />
+    exampleActive draftPages={[]} selections={new Map()} />
   const { rerender } = render(view([{ ...backgrounds[0], tool_instance_id: 'meter-2' }]))
   await waitFor(() => expect(ipc).toHaveBeenCalledWith('get_background_output', expect.anything()))
   fireEvent.click(screen.getByRole('button', { name: 'Source settings' }))
@@ -169,7 +169,7 @@ test('Last Run edits a saved Example Chart using current definitions, without ch
         backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
         panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
         onSavingChange={() => {}} saveChartsWithTemplate={include} onSaveChartsWithTemplateChange={setInclude}
-        definitionPages={include ? [{ name: 'Main', outputs: currentOutputs }] : undefined}
+        exampleActive draftPages={[{ name: 'Main', outputs: currentOutputs }]}
         selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
     </>
@@ -221,7 +221,7 @@ test('Saved Example Histogram uses the first valid selected Output in Chart Sett
         backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
         panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
         onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
-        definitionPages={[{ name: 'Main', outputs }]} selections={new Map()} />
+        exampleActive draftPages={[{ name: 'Main', outputs }]} selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>
     </>
   }
@@ -284,7 +284,7 @@ test('Output can reassign a saved Combo to a new Page without using historical d
         backgrounds={[]} currentDraftBackgrounds={[]} toolKinds={{}}
         panels={panels} onPanelsChange={setPanels} chartData={new Map()} running={false}
         onSavingChange={() => {}} saveChartsWithTemplate onSaveChartsWithTemplateChange={() => {}}
-        definitionPages={[...new Set(outputs.map(output => output.page))].map(name => ({
+        exampleActive draftPages={[...new Set(outputs.map(output => output.page))].map(name => ({
           name, outputs: outputs.filter(output => output.page === name),
         }))} selections={new Map()} />
       <output aria-label="Saved Chart">{JSON.stringify(panels.map(chartPanelToSavedChart))}</output>

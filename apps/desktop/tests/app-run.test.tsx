@@ -1810,6 +1810,12 @@ test('Example Charts use Output after Run, preserve IDs and scroll without openi
   let session = 0
   let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_last_run_chart_series') {
+      const { runId, page, outputs, startRow } = args as { runId: number; page: string; outputs: string[]; startRow: number }
+      return { run_id: runId, page, start_row: startRow, row_count: 1,
+        series: Object.fromEntries(outputs.map(name => [name, [runId === 89 ? 2 : 1]])) }
+    }
+    if (command === 'save_chart_png') return undefined
     if (command === 'example_snapshot') return current
     if (command === 'example_references') return undefined
     if (command === 'example_window') return false
@@ -1852,13 +1858,13 @@ test('Example Charts use Output after Run, preserve IDs and scroll without openi
   expect(runCalls()).toHaveLength(0)
   expect(within(screen.getByText('Teaching chart A').closest('section')!).getByText('Chart A')).toBeTruthy()
 
-  const run = async (id: number) => {
+  const run = async (id: number, outputNames = ['Voltage', 'Current']) => {
     state.run = deferred<RunMetadataDto>()
     tab('Workflow')
     fireEvent.click(runButton('Simulation'))
     const result = metadata(id)
-    result.pages[0].numeric_outputs.push('Current')
-    result.pages[0].output_names.push('Current')
+    result.pages[0].numeric_outputs = outputNames
+    result.pages[0].output_names = outputNames
     await act(async () => state.run.resolve(result))
     tab('Output')
   }
@@ -2002,9 +2008,33 @@ test('Example Charts use Output after Run, preserve IDs and scroll without openi
   expect(invoke).not.toHaveBeenCalledWith('get_last_run_chart_series', expect.objectContaining({ page: 'Revised Results' }))
 
   fireEvent.click(saveCharts())
+  tab('Workflow')
+  fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Auxiliary' } })
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out-b$/ }))
+  fireEvent.change(screen.getByLabelText('Page name'), { target: { value: 'Results' } })
+  fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'Voltage' } })
+  tab('Output')
+  fireEvent.change(chart(2).getByLabelText('Reassign source'), { target: { value: 'Results' } })
+  expect(chart(2).getByText('Page: Results')).toBeTruthy()
+  expect(chart(2).getByText('The Last Run does not contain all selected Chart data.')).toBeTruthy()
+  expect(chart(2).queryByRole('img')).toBeNull()
+  const exportReassigned = () => chart(2).getByRole<HTMLButtonElement>('button', { name: 'Export PNG' })
+  expect(exportReassigned().disabled).toBe(true)
+  expect(chart(1).getByRole('checkbox', { name: 'Current' })).toBeTruthy()
+
+  await run(89, ['Voltage'])
+  await waitFor(() => expect(chart(2).getByRole('img', { name: 'scatter chart' })).toBeTruthy())
+  expect(invoke).toHaveBeenCalledWith('get_last_run_chart_series', expect.objectContaining({
+    runId: 89, page: 'Results', outputs: ['Voltage'],
+  }))
+  expect(exportReassigned().disabled).toBe(false)
+  vi.mocked(save).mockResolvedValueOnce('reassigned.png')
+  await act(async () => fireEvent.click(exportReassigned()))
+  expect(invoke).toHaveBeenCalledWith('save_chart_png', expect.objectContaining({ destinationPath: 'reassigned.png' }))
+
   fireEvent.click(chart(2).getByRole('button', { name: 'Remove Chart 2' }))
   expect(settings().getByText('Charts: 2 / 8')).toBeTruthy()
-  expect(settings().queryByText('Page: Revised Results')).toBeNull()
+  expect(settings().queryByRole('region', { name: 'Chart 3' })).toBeNull()
 }, 20_000)
 
 test('Example Background Chart source changes keep the Last Run Dataset and query range compatible', async () => {
