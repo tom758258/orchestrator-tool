@@ -38,12 +38,12 @@ function SourceSettingsDialog({ children, onClose }: { children: ReactNode; onCl
 }
 
 export default function BackgroundChartPanel({ panel, panels, onPanelsChange, runId, backgrounds, validBackgrounds, datasets,
-  running, selections, onSavingChange, definitionBackgrounds, expandRequest }: {
+  running, selections, onSavingChange, definitionBackgrounds, expandRequest, onFollowChart }: {
   panel: ChartPanel; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
   runId: number; backgrounds: BackgroundConfig[]; validBackgrounds: BackgroundConfig[]
   datasets: BackgroundDataset[]; running: boolean; definitionBackgrounds?: BackgroundConfig[]
   selections: BackgroundChartSelections; onSavingChange: (saving: boolean) => void
-  expandRequest?: number
+  expandRequest?: number; onFollowChart?: (persistentId: string) => void
 }) {
   const { t } = useI18n()
   const source = panel.source!
@@ -133,7 +133,8 @@ export default function BackgroundChartPanel({ panel, panels, onPanelsChange, ru
   return <ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange} charts={charts.current}
     numericNames={['value']} running={running} hasRows={(series?.total_count ?? 0) > 0}
     rawLimit={series?.raw_limit} canExport={!!activeDatasetId && !waiting && !error && !!series?.returned_count && !series.raw_limit_exceeded}
-    onSavingChange={onSavingChange} onSourceSettings={sourceSettings.open} expandRequest={expandRequest}>
+    onSavingChange={onSavingChange} onSourceSettings={sourceSettings.open} expandRequest={expandRequest}
+    onFollow={onFollowChart && panel.persistentId ? () => onFollowChart(panel.persistentId!) : undefined}>
     {sourceSettings.active && <SourceSettingsDialog onClose={sourceSettings.close}>
     <div className="result-chart-source-info source-settings-source">
       <strong>{t("backgroundChartPanel.dataSource")}</strong>

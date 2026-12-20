@@ -1847,7 +1847,12 @@ test('Step Reference follows current identity while keeping author notes and exp
   expect(screen.queryByRole('button', { name: 'Go to Workflow Step' })).toBeNull()
 })
 
-test('Auto Follow is opt-in and selects visible references without following stale revisions', () => {
+// B01/B02/B05/B12/B15: Auto Follow now defaults on for a fresh opening
+// (the old test asserted opt-in), an explicit opt-out stops it without
+// queueing, re-enabling does not replay, and stale session/revision or
+// unmatched requests never move the reader. A future-revision request is
+// held only until its own revision arrives.
+test('Auto Follow defaults on and selects visible references without following stale revisions', () => {
   const s = snapshot()
   const draft = unpack(s.draft!)
   const first = make('step-reference')
@@ -1863,37 +1868,288 @@ test('Auto Follow is opt-in and selects visible references without following sta
   Object.assign(secondHeading.content.props, { text: 'Second reference' })
   draft.document.components = [hidden, firstHeading, first, secondHeading, second]
   const view = { draft, version: s.version }
-  const request = (sequence: number, identity = 'step-a', version = s.version) => ({ version, identity, sequence })
+  const request = (sequence: number, identity = 'step-a', version = s.version) =>
+    ({ version, kind: 'step' as const, identity, sequence })
   const mounted = render(<Viewer view={view} />)
   const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
-  expect(toggle.checked).toBe(false)
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  expect(toggle.checked).toBe(true)
   mounted.rerender(<Viewer view={view} follow={request(1)} />)
+  const choices = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
+  expect(Array.from(choices().options).map(option => option.value)).toEqual(['', first.id, second.id])
+  expect(chapter('First reference')).toBe('true')
+  fireEvent.change(choices(), { target: { value: second.id } })
+  expect(chapter('Second reference')).toBe('true')
+
+  // Opting out stops following and does not queue the missed request:
+  // turning it back on must not replay sequence 2.
+  fireEvent.click(toggle)
+  expect(toggle.checked).toBe(false)
+  mounted.rerender(<Viewer view={view} follow={request(2)} />)
+  expect(chapter('Second reference')).toBe('true')
   expect(screen.queryByLabelText('Other references')).toBeNull()
   fireEvent.click(toggle)
-  mounted.rerender(<Viewer view={view} follow={request(2)} />)
-  const choices = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
-  expect(Array.from(choices.options).map(option => option.value)).toEqual(['', first.id, second.id])
-  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
-  expect(chapter('First reference')).toBe('true')
-  fireEvent.change(choices, { target: { value: second.id } })
   expect(chapter('Second reference')).toBe('true')
-  mounted.rerender(<Viewer view={view} follow={request(3, 'unknown', { ...s.version, revision: 0 })} />)
+  mounted.rerender(<Viewer view={view} follow={request(3)} />)
+  expect(chapter('First reference')).toBe('true')
+
+  // Stale revision, unknown identity, and stale session leave the
+  // reading position where it is; unknown also clears the switcher.
+  mounted.rerender(<Viewer view={view} follow={request(4, 'unknown', { ...s.version, revision: 0 })} />)
   expect(screen.getByLabelText('Other references')).toBeTruthy()
-  mounted.rerender(<Viewer view={view} follow={request(4, 'unknown')} />)
+  expect(chapter('First reference')).toBe('true')
+  mounted.rerender(<Viewer view={view} follow={request(5, 'unknown')} />)
   expect(screen.queryByLabelText('Other references')).toBeNull()
+  expect(chapter('First reference')).toBe('true')
 
   const nextVersion = { ...s.version, revision: s.version.revision + 1 }
-  const pending = request(5, 'step-a', nextVersion)
+  const pending = request(6, 'step-a', nextVersion)
   mounted.rerender(<Viewer view={view} follow={pending} />)
   expect(screen.queryByLabelText('Other references')).toBeNull()
   mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={pending} />)
   expect(screen.getByLabelText('Other references')).toBeTruthy()
   expect(chapter('First reference')).toBe('true')
-  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(6, 'unknown', nextVersion)} />)
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(7, 'unknown', nextVersion)} />)
   mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={pending} />)
   expect(screen.queryByLabelText('Other references')).toBeNull()
-  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(7, 'step-a', { ...nextVersion, session: 0 })} />)
+  mounted.rerender(<Viewer view={{ ...view, version: nextVersion }} follow={request(8, 'step-a', { ...nextVersion, session: 0 })} />)
   expect(screen.queryByLabelText('Other references')).toBeNull()
+  expect(chapter('First reference')).toBe('true')
+  mounted.unmount()
+})
+
+// B01/B03/B15 at the reading-session layer: a stored explicit opt-out is
+// restored for the same opening (collapse/dock/detach remounts), a stored
+// session without the field defaults on, and a new reading session (a new
+// successful opening) defaults on again. Existing tests only checked
+// search/position restoration, never the follow choice.
+test('Auto Follow choice is restored within one opening and defaults on for a new session', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const view = { draft, version: s.version }
+  const stored = (extra: object) => JSON.stringify(
+    { query: '', anchor: '', offset: 0, collapsed: [], toc: true, ...extra })
+  const keys = ['follow-a', 'follow-b', 'follow-c'].map(id => readingKey(id))
+  try {
+    localStorage.setItem(keys[0], stored({ autoFollow: false }))
+    localStorage.setItem(keys[1], stored({}))
+    const first = render(<Viewer readingId="follow-a" view={view} />)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    first.unmount()
+    const legacy = render(<Viewer readingId="follow-b" view={view} />)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+    legacy.unmount()
+    const restored = render(<Viewer readingId="follow-b" view={view} />)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    restored.unmount()
+    const reopened = render(<Viewer readingId="follow-c" view={view} />)
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+    reopened.unmount()
+  } finally {
+    keys.forEach(key => localStorage.removeItem(key))
+  }
+})
+
+// B04/B06/B12: Tool and Chart references follow by their own identity
+// (Tool identity / saved Chart ID), never by a same-named Step identity.
+// Hidden references are skipped, the first visible match wins, the
+// switcher reaches the others, and preview never follows or queues.
+test('Auto Follow matches tool and chart identities and skips hidden references', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const heading = (text: string) => {
+    const block = make('heading')
+    Object.assign(block.content.props, { text })
+    return block
+  }
+  const stepRef = (identity: string) => {
+    const block = make('step-reference')
+    if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+    block.content.props.identity = identity
+    return block
+  }
+  const toolRef = (identity: string, hidden = false) => {
+    const block = make('tool-reference')
+    if (block.content.type !== 'tool-reference') throw Error('Expected Tool Reference')
+    block.content.props.identity = identity
+    if (hidden) block.common = { visible: false }
+    return block
+  }
+  const chartRef = (chartId: string) => {
+    const block = make('chart-reference')
+    if (block.content.type !== 'chart-reference') throw Error('Expected Chart Reference')
+    block.content.props.chart_id = chartId
+    return block
+  }
+  const toolFirst = toolRef('shared'), toolSecond = toolRef('shared')
+  const chartFirst = chartRef('shared-chart'), chartSecond = chartRef('shared-chart')
+  draft.document.components = [
+    heading('Step collision'), stepRef('shared'),
+    heading('Tool first'), toolRef('shared', true), toolFirst,
+    heading('Tool second'), toolSecond,
+    heading('Step chart collision'), stepRef('shared-chart'),
+    // A reference under a hidden parent is not a visible match either.
+    { ...make('panel'), common: { visible: false },
+      content: { type: 'panel', props: { title: '', children: [chartRef('shared-chart')] } } },
+    heading('Chart first'), chartFirst,
+    heading('Chart second'), chartSecond,
+  ]
+  const chart = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'shared-chart' }
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [],
+      workflow: { interaction: { enabled: false, max_active_command_status: 4096,
+        buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } }, steps: [] },
+      output_views: { charts: [chartPanelToSavedChart(chart)] } },
+    identities: [],
+  }
+  const view = { draft, version: s.version, references }
+  const request = (sequence: number, kind: 'step' | 'tool' | 'chart', identity: string) =>
+    ({ version: s.version, kind, identity, sequence })
+  const mounted = render(<Viewer view={view} />)
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  const choices = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
+
+  mounted.rerender(<Viewer view={view} follow={request(1, 'tool', 'shared')} />)
+  expect(chapter('Tool first')).toBe('true')
+  expect(Array.from(choices().options).map(option => option.value)).toEqual(['', toolFirst.id, toolSecond.id])
+  expect(Array.from(choices().options).map(option => option.textContent))
+    .toEqual(['Other references', 'Tool reference 1', 'Tool reference 2'])
+  fireEvent.change(choices(), { target: { value: toolSecond.id } })
+  expect(chapter('Tool second')).toBe('true')
+
+  mounted.rerender(<Viewer view={view} follow={request(2, 'chart', 'shared-chart')} />)
+  expect(chapter('Chart first')).toBe('true')
+  expect(Array.from(choices().options).map(option => option.value)).toEqual(['', chartFirst.id, chartSecond.id])
+  expect(Array.from(choices().options).map(option => option.textContent))
+    .toEqual(['Other references', 'Chart reference 1', 'Chart reference 2'])
+  fireEvent.change(choices(), { target: { value: chartSecond.id } })
+  expect(chapter('Chart second')).toBe('true')
+
+  mounted.rerender(<Viewer view={view} follow={request(3, 'step', 'shared')} />)
+  expect(chapter('Step collision')).toBe('true')
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+
+  mounted.rerender(<Viewer view={view} follow={request(4, 'tool', 'missing')} />)
+  expect(chapter('Step collision')).toBe('true')
+
+  // Preview ignores the request and marks it seen, so leaving preview
+  // with the same request does not jump either.
+  mounted.rerender(<Viewer preview view={view} follow={request(5, 'tool', 'shared')} />)
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(chapter('Step collision')).toBe('true')
+  mounted.rerender(<Viewer view={view} follow={request(5, 'tool', 'shared')} />)
+  expect(chapter('Step collision')).toBe('true')
+  mounted.unmount()
+})
+
+// B07/B09/B14 in the detached reader: a follow event moves the reader,
+// a stale-session event does not, and reader navigation (Go to Tool)
+// only asks the main window to move without moving the reader itself.
+test('detached reader follows current-session events and keeps its place on reader navigation', async () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = (text: string) => {
+    const block = make('heading')
+    Object.assign(block.content.props, { text })
+    return block
+  }
+  const tool = make('tool-reference')
+  if (tool.content.type !== 'tool-reference') throw Error('Expected Tool Reference')
+  tool.content.props.identity = 'tool-a'
+  tool.content.props.fields = ['name']
+  draft.document.components = [heading('Tool teaching'), tool, heading('Later reading')]
+  s.draft!.document = JSON.stringify(draft.document)
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [{ id: 'supply', tool: 'powers', setup: {} }],
+      workflow: { interaction: { enabled: false, max_active_command_status: 4096,
+          buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } }, steps: [] } },
+    identities: [{ id: 'tool-a', kind: 'tool', target: 'supply' }],
+  }
+  const current = { ...s, reference_view: references }
+  const located: unknown[] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return current
+    if (command === 'example_locate') located.push(args)
+  })
+  const mounted = render(<I18nProvider windowLabel="example-viewer"><Child editor={false} /></I18nProvider>)
+  try {
+    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+    expect(toggle.checked).toBe(true)
+    const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+    fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+    expect(chapter('Later reading')).toBe('true')
+    await act(async () => handlers.get('example-follow')!({
+      payload: { version: { session: 0, revision: 1 }, kind: 'tool', identity: 'tool-a', sequence: 1 },
+    }))
+    expect(chapter('Later reading')).toBe('true')
+    await act(async () => handlers.get('example-follow')!({
+      payload: { version: s.version, kind: 'tool', identity: 'tool-a', sequence: 2 },
+    }))
+    expect(chapter('Tool teaching')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+    click('Go to Tool Settings')
+    await waitFor(() => expect(located).toEqual([
+      { version: s.version, target: { kind: 'tool', id: 'tool-a' } },
+    ]))
+    expect(chapter('Later reading')).toBe('true')
+    expect(toggle.checked).toBe(true)
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem('example-reading-session-test-reading')
+  }
+})
+
+
+// B07/B08: reading step 5 and navigating from the teaching (detailed
+// reference or overview) to step 3 only asks the main window to move;
+// the reader stays on step 5 with follow still enabled. The main-window
+// side of this direction is covered in app-run.test.tsx.
+test('reader navigation to an earlier step keeps the current reading chapter', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const heading = (text: string) => {
+    const block = make('heading')
+    Object.assign(block.content.props, { text })
+    return block
+  }
+  const stepRef = (identity: string) => {
+    const block = make('step-reference')
+    if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+    block.content.props.identity = identity
+    block.content.props.fields = ['name']
+    return block
+  }
+  const overview = make('workflow-overview')
+  if (overview.content.type !== 'workflow-overview') throw Error('Expected Workflow Overview')
+  overview.content.props.roots = ['step-3']
+  draft.document.components = [
+    heading('Overview'), overview,
+    heading('Step 3 teaching'), stepRef('step-3'),
+    heading('Step 5 teaching'), stepRef('step-5'),
+  ]
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [],
+      workflow: { interaction: { enabled: false, max_active_command_status: 4096,
+          buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [{ type: 'wait', id: 's3', duration_ms: 3 }, { type: 'wait', id: 's5', duration_ms: 5 }] } },
+    identities: [
+      { id: 'step-3', kind: 'step', target: 's3' },
+      { id: 'step-5', kind: 'step', target: 's5' },
+    ],
+  }
+  const locate = vi.fn()
+  render(<Viewer view={{ draft, version: s.version, references, locate }} />)
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  fireEvent.click(screen.getByRole('button', { name: 'Step 5 teaching' }))
+  expect(chapter('Step 5 teaching')).toBe('true')
+  fireEvent.click(screen.getAllByRole('button', { name: 'Go to Workflow Step' })[0])
+  expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-3' })
+  expect(chapter('Step 5 teaching')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: /^Go to Workflow Step: / }))
+  expect(locate).toHaveBeenCalledTimes(2)
+  expect(chapter('Step 5 teaching')).toBe('true')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
 })
 
 test('Workflow Overview keeps selected sections in current Workflow order, including nested branches and unavailable roots', () => {
@@ -1951,6 +2207,302 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
 })
 
+
+
+// A01-A04, A10: custom teaching titles replace the localized component
+// name (exactly one title), blank titles fall back per language, and
+// the teaching order is title, author note, selected fields,
+// navigation, expected result. Existing tests only checked that notes
+// and fields appear somewhere.
+test('teaching titles replace the component name and author notes precede selected fields', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const step = make('step-reference'), tool = make('tool-reference')
+  const chart = make('chart-reference'), overview = make('workflow-overview')
+  if (step.content.type !== 'step-reference' || tool.content.type !== 'tool-reference' ||
+      chart.content.type !== 'chart-reference' || overview.content.type !== 'workflow-overview')
+    throw Error('Expected references')
+  Object.assign(step.content.props, { identity: 'step-a', fields: ['name'], note: 'Step why',
+    teaching_title: 'Set <the> supply & "check" it' })
+  Object.assign(tool.content.props, { identity: 'tool-a', fields: ['name'], note: 'Tool why',
+    teaching_title: 'Meet the supply' })
+  Object.assign(chart.content.props, { chart_id: 'chart-a', fields: ['title'], note: 'Chart why',
+    teaching_title: 'Read the chart', expected_text: 'A flat line' })
+  Object.assign(overview.content.props, { roots: [], note: 'Overview why', teaching_title: 'The whole flow' })
+  draft.document.components = [step, tool, chart, overview]
+  const panel = { ...addChartPanel([], 'Main', ['Voltage'])[0], persistentId: 'chart-a', title: 'Voltage chart' }
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [{ id: 'supply', tool: 'powers', setup: {} }],
+      output_views: { charts: [chartPanelToSavedChart(panel)] },
+      workflow: { interaction: { enabled: false, max_active_command_status: 4096,
+          buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+        steps: [{ type: 'wait', id: 'w1', duration_ms: 10 },
+          { type: 'output', id: 'o1', name: 'Voltage', page: 'Main', value: { source: 'literal', value: 3 } }] } },
+    identities: [{ id: 'step-a', kind: 'step', target: 'w1' }, { id: 'tool-a', kind: 'tool', target: 'supply' }],
+  }
+  const locate = vi.fn()
+  const view = { draft, version: s.version, references, locate }
+  const mounted = render(<Viewer view={view} />)
+  const text = mounted.container.textContent ?? ''
+  for (const title of ['Set <the> supply & "check" it', 'Meet the supply', 'Read the chart', 'The whole flow'])
+    expect(text).toContain(title)
+  for (const fallback of ['Step reference', 'Tool reference', 'Chart reference', 'Workflow overview'])
+    expect(text).not.toContain(fallback)
+  const order = ['Set <the> supply', 'Step why', 'Name', 'Go to Workflow Step',
+    'Meet the supply', 'Tool why', 'Powers', 'Go to Tool Settings',
+    'Read the chart', 'Chart why', 'Voltage chart', 'Go to Chart', 'Expected result', 'A flat line',
+    'The whole flow', 'Overview why', '1 · Wait']
+  const positions = order.map(part => text.indexOf(part))
+  expect(positions.every((position, index) => position >= 0 && (index === 0 || position > positions[index - 1]))).toBe(true)
+  click('Go to Tool Settings')
+  expect(locate).toHaveBeenCalledWith({ kind: 'tool', id: 'tool-a' })
+  click('Go to Chart')
+  expect(locate).toHaveBeenCalledWith({ kind: 'chart', id: 'chart-a' })
+
+  // Blank or absent titles and notes fall back or disappear entirely,
+  // and an empty field selection leaves no empty list.
+  step.content.props.teaching_title = ' \t\n '
+  step.content.props.note = '  \n\u0085\uFEFF '
+  chart.content.props.expected_text = '\u0085\uFEFF'
+  step.content.props.fields = []
+  tool.content.props.teaching_title = ''
+  delete chart.content.props.teaching_title
+  delete overview.content.props.teaching_title
+  mounted.rerender(<Viewer view={{ ...view }} />)
+  const blankText = mounted.container.textContent ?? ''
+  for (const fallback of ['Step reference', 'Tool reference', 'Chart reference', 'Workflow overview'])
+    expect(blankText).toContain(fallback)
+  expect(blankText).not.toMatch(/[\u0085\uFEFF]/)
+  expect(blankText).not.toContain('Expected result')
+  expect(mounted.container.querySelectorAll('.ex-panel dl')).toHaveLength(2)
+  // Every reference type x absent/empty/whitespace/padded title.
+  const fallbacks = ['Step reference', 'Tool reference', 'Chart reference', 'Workflow overview']
+  const propsList = [step.content.props, tool.content.props, chart.content.props, overview.content.props]
+  for (const [index, props] of propsList.entries()) {
+    const variants = [
+      [undefined, fallbacks[index]], ['', fallbacks[index]],
+      [' \t\n\u00a0\u3000', fallbacks[index]], ['\u0085\uFEFF', fallbacks[index]],
+      ['\u0085Padded title\uFEFF', 'Padded title'],
+    ]
+    for (const [variant, expected] of variants) {
+      if (variant === undefined) delete props.teaching_title
+      else props.teaching_title = variant
+      mounted.rerender(<Viewer view={{ ...view }} />)
+      const titles = Array.from(mounted.container.querySelectorAll('.ex-panel > strong'))
+        .map(node => node.textContent)
+      expect(titles[index]).toBe(expected)
+    }
+    delete props.teaching_title
+  }
+  mounted.unmount()
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} /></I18nProvider>)
+  for (const fallback of ['步驟引用', '工具引用', '圖表引用', '流程概覽'])
+    expect(zh.container.textContent).toContain(fallback)
+})
+
+// A05-A09, A14: the overview summary comes from the first visible,
+// resolving, non-blank Step Reference in document order; hidden
+// parents, blank and unresolved references never supply one, and the
+// detailed reference does not repeat it.
+test('workflow overview shows the first visible valid step summary under each step', () => {
+  const s = snapshot()
+  const draft = unpack(s.draft!)
+  const ref = (identity: string, summary?: string) => {
+    const block = make('step-reference')
+    if (block.content.type !== 'step-reference') throw Error('Expected Step Reference')
+    block.content.props.identity = identity
+    block.content.props.fields = ['name']
+    if (summary !== undefined) block.content.props.step_summary = summary
+    return block
+  }
+  const hiddenPanel = make('panel')
+  if (hiddenPanel.content.type !== 'panel') throw Error('Expected Panel')
+  hiddenPanel.common = { visible: false }
+  hiddenPanel.content.props.children = [ref('step-a', 'Hidden summary')]
+  const column = make('column')
+  if (column.content.type !== 'column') throw Error('Expected Column')
+  column.content.props.children = [ref('step-inside', 'Nested summary')]
+  const overview = make('workflow-overview'), scoped = make('workflow-overview')
+  if (overview.content.type !== 'workflow-overview' || scoped.content.type !== 'workflow-overview')
+    throw Error('Expected Workflow Overview')
+  scoped.content.props.roots = ['step-branch']
+  const hiddenSelf = ref('step-a', 'Self-hidden summary')
+  hiddenSelf.common = { visible: false }
+  draft.document.components = [
+    hiddenPanel,
+    hiddenSelf,
+    ref('step-a', '\u0085\uFEFF'),
+    ref('step-a', '\uFEFFFirst visible summary\u0085'),
+    ref('step-a', 'Later summary'),
+    column,
+    ref('step-branch', 'Branch summary'),
+    ref('step-other', 'Else summary'),
+    ref('step-loop', 'Loop summary'),
+    ref('step-nested', 'Inside loop summary'),
+    ref('step-gone', 'Deleted summary'),
+    ref('step-unknown', 'Unknown summary'),
+    overview,
+    scoped,
+  ]
+  const wait = (id: string): import('../src/workflow').WorkflowStep => ({ type: 'wait', id, duration_ms: 10 })
+  const steps: import('../src/workflow').WorkflowStep[] = [
+    wait('a'),
+    { id: 'branch', type: 'if', left: { source: 'literal', value: 1 }, operator: 'equal',
+      right: { source: 'literal', value: 1 }, then_steps: [wait('inside')], else_steps: [wait('other')] },
+    { id: 'loop', type: 'for', variable: 'i', range: { start: '0', stop: '1', step: '1' }, steps: [wait('nested')] },
+    wait('gone'),
+  ]
+  const identities: ReferenceView['identities'] = [
+    { id: 'step-a', kind: 'step', target: 'a' },
+    { id: 'step-branch', kind: 'step', target: 'branch' },
+    { id: 'step-inside', kind: 'step', target: 'inside' },
+    { id: 'step-other', kind: 'step', target: 'other' },
+    { id: 'step-loop', kind: 'step', target: 'loop' },
+    { id: 'step-nested', kind: 'step', target: 'nested' },
+    // The original Step was deleted and a new Step reuses its ID; the
+    // tombstone must not bind the deleted summary to the new Step.
+    { id: 'step-gone', kind: 'step', deleted_target: 'gone' },
+    { id: 'step-new', kind: 'step', target: 'gone' },
+  ]
+  const template = { name: 'Example', tool_instances: [], workflow: {
+    interaction: { enabled: false, max_active_command_status: 4096,
+      buffer: { enabled: false, mode: 'fifo' as const, overflow_policy: 'fail-run' as const } },
+    steps,
+  } }
+  const locate = vi.fn()
+  const view = { draft, version: s.version, references: { template, identities }, locate }
+  const mounted = render(<Viewer view={view} />)
+  const text = mounted.container.textContent ?? ''
+  expect(text.match(/First visible summary/g)).toHaveLength(1)
+  for (const absent of ['Hidden summary', 'Self-hidden summary', 'Later summary', 'Deleted summary', 'Unknown summary'])
+    expect(text).not.toContain(absent)
+  for (const present of ['Nested summary', 'Branch summary', 'Else summary', 'Loop summary', 'Inside loop summary'])
+    expect(text).toContain(present)
+  // The summary sits below the clickable Step name, which still navigates.
+  const firstItem = Array.from(mounted.container.querySelectorAll('li'))
+    .find(item => item.textContent?.includes('First visible summary'))!
+  expect(firstItem.querySelector(':scope > button')?.textContent).toContain('1 · Wait')
+  expect(firstItem.querySelector(':scope > p')?.textContent).toBe('First visible summary')
+  fireEvent.click(firstItem.querySelector(':scope > button')!)
+  expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
+  // The summary is searchable teaching text.
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'First visible summary' } })
+  click('Search')
+  expect(screen.getByText('1 / 1')).toBeTruthy()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } })
+  // A Step without any summary keeps the plain overview entry.
+  const plainItem = Array.from(mounted.container.querySelectorAll('li'))
+    .find(item => item.textContent?.includes('4 · Wait'))!
+  expect(plainItem.querySelector(':scope > p')).toBeNull()
+  // The scoped overview repeats only its own branch summaries.
+  expect(text.match(/Branch summary/g)).toHaveLength(2)
+  expect(text.match(/Nested summary/g)).toHaveLength(2)
+
+  // Moving and renaming (identity target change) keeps the summary.
+  const movedSteps = [steps[1], steps[2], steps[3], wait('a-renamed')]
+  const movedIdentities = identities.map(identity =>
+    identity.id === 'step-a' ? { ...identity, target: 'a-renamed' } : identity)
+  mounted.rerender(<Viewer view={{ ...view,
+    references: { template: { ...template, workflow: { ...template.workflow, steps: movedSteps } },
+      identities: movedIdentities } }} />)
+  const movedItem = Array.from(mounted.container.querySelectorAll('li'))
+    .find(item => item.textContent?.includes('First visible summary'))!
+  expect(movedItem.querySelector(':scope > button')?.textContent).toContain('4 · Wait')
+
+  // Deleting the Step removes the summary even though a new Step with
+  // the same position and name exists under a fresh identity.
+  const deletedIdentities = movedIdentities.map(identity =>
+    identity.id === 'step-a' ? { id: 'step-a', kind: 'step' as const, deleted_target: 'a-renamed' } : identity)
+    .concat({ id: 'step-recreated', kind: 'step', target: 'a-renamed' })
+  mounted.rerender(<Viewer view={{ ...view,
+    references: { template: { ...template, workflow: { ...template.workflow, steps: movedSteps } },
+      identities: deletedIdentities } }} />)
+  expect(mounted.container.textContent).not.toContain('First visible summary')
+  expect(mounted.container.textContent).toContain('Reference unavailable: a-renamed')
+})
+
+// A11: teaching title and step summary edit in the Inspector, appear
+// in Preview, survive Apply, undo/redo, and clearing them omits the
+// fields from the submitted document.
+test('editor edits teaching title and step summary through preview, apply and undo', async () => {
+  const initial = snapshot()
+  const draft = unpack(initial.draft!)
+  const step = make('step-reference'), overview = make('workflow-overview')
+  if (step.content.type !== 'step-reference' || overview.content.type !== 'workflow-overview')
+    throw Error('Expected references')
+  step.common = { name: 'Step teaching' }
+  step.content.props.identity = 'step-a'
+  draft.document.components = [step, overview]
+  const references: ReferenceView = {
+    template: { name: 'Example', tool_instances: [], workflow: {
+      interaction: { enabled: false, max_active_command_status: 4096,
+        buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } },
+      steps: [{ type: 'wait', id: 'w1', duration_ms: 10 }],
+    } },
+    identities: [{ id: 'step-a', kind: 'step', target: 'w1' }],
+  }
+  initial.reference_view = references
+  initial.draft = { ...draft, document: JSON.stringify(draft.document) }
+  let submitted: Snapshot['draft'] = null
+  let request = ''
+  let current = initial
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return current
+    if (command === 'example_submit') {
+      const submission = args as { draft: Snapshot['draft']; request: string }
+      submitted = submission.draft
+      request = submission.request
+      current = { ...current, draft: submitted, version: { ...current.version, revision: current.version.revision + 1 } }
+    }
+  })
+  vi.stubGlobal('requestAnimationFrame', () => 0)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  render(<Editor initial={initial} />)
+  await screen.findByRole('button', { name: 'Apply' })
+  click('Step teaching')
+  const title = () => screen.getByLabelText<HTMLInputElement>('Teaching title')
+  const summary = () => screen.getByLabelText<HTMLTextAreaElement>('Step summary')
+  expect(title().value).toBe('')
+  expect(summary().value).toBe('')
+  fireEvent.change(title(), { target: { value: 'Wait for the supply' } })
+  fireEvent.change(summary(), { target: { value: 'Let the output settle' } })
+  click('Preview')
+  expect(screen.getByText('Wait for the supply')).toBeTruthy()
+  expect(screen.getByText('Let the output settle')).toBeTruthy()
+  click('Edit Example')
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  const appliedStep = unpack(submitted!).document.components[0]
+  if (appliedStep.content.type !== 'step-reference') throw Error('Expected Step Reference')
+  expect(appliedStep.content.props.teaching_title).toBe('Wait for the supply')
+  expect(appliedStep.content.props.step_summary).toBe('Let the output settle')
+  await act(async () => handlers.get('example-finish')!(
+    { payload: { request, version: current.version, completed: true, reset: false } }))
+  click('Undo')
+  expect(summary().value).toBe('')
+  click('Undo')
+  expect(title().value).toBe('')
+  click('Redo')
+  click('Redo')
+  expect(title().value).toBe('Wait for the supply')
+  expect(summary().value).toBe('Let the output settle')
+  // Converting the overview keeps the summary under its Step.
+  click('Workflow overview')
+  click('Convert to text')
+  expect(screen.getByText('1 · Wait — 10 ms')).toBeTruthy()
+  expect(screen.getByText('Let the output settle')).toBeTruthy()
+  click('Undo')
+  click('Step teaching')
+  // Clearing both fields omits them from the document entirely.
+  fireEvent.change(title(), { target: { value: '' } })
+  fireEvent.change(summary(), { target: { value: '' } })
+  submitted = null
+  click('Apply')
+  await waitFor(() => expect(submitted).not.toBeNull())
+  expect(submitted!.document).not.toContain('teaching_title')
+  expect(submitted!.document).not.toContain('step_summary')
+})
 
 test('Step Reference Bindings includes buffer Count and message output references independently of Arguments', () => {
   const s = snapshot()
@@ -2127,7 +2679,8 @@ test('Reference editing follows current order and Convert preserves selected con
   full.common = { name: 'Whole workflow teaching' }
   scoped.common = { name: 'Selected workflow teaching' }
   missing.common = { name: 'Missing teaching' }
-  Object.assign(step.content.props, { identity: 'step-a', fields: ['name', 'position', 'bindings'], note: 'Step author note' })
+  Object.assign(step.content.props, { identity: 'step-a', fields: ['name', 'position', 'bindings'], note: 'Step author note',
+    teaching_title: 'Read the buffer', step_summary: 'Read the buffer purpose' })
   Object.assign(tool.content.props, { identity: 'tool-a', fields: ['setup', 'tool', 'name', 'name'], note: 'Tool author note' })
   Object.assign(chart.content.props, { chart_id: 'chart-a', fields: ['settings', 'source', 'title', 'title'], expected_image: 'assets/result.png', expected_text: 'Expected voltage', note: 'Chart author note' })
   full.content.props.note = 'Full author note'
@@ -2221,6 +2774,11 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(stepText).not.toContain('"variable"')
   expect(stepText).not.toContain('Arguments:')
   expect(stepText).toContain('Step author note')
+  // Convert keeps the teaching order and preserves the summary as
+  // author content instead of dropping it with the reference.
+  expect(stepText.indexOf('Read the buffer')).toBeLessThan(stepText.indexOf('Step author note'))
+  expect(stepText.indexOf('Step author note')).toBeLessThan(stepText.indexOf('Read the buffer purpose'))
+  expect(stepText.indexOf('Read the buffer purpose')).toBeLessThan(stepText.indexOf('Name:'))
   expect(textOf(tool.id)).toContain('Supply A · Powers')
   expect(textOf(tool.id)).not.toContain('power-a')
   expect(textOf(tool.id)).toContain('OVP Voltage (V): 5')

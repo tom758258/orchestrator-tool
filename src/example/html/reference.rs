@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use super::{Renderer, escape};
+use super::{Renderer, escape, visible};
 use crate::example::{Result, model::*};
 
 // Offline HTML references present the same readable semantics as the Desktop
@@ -25,6 +25,8 @@ pub(super) struct References<'a> {
     steps: BTreeMap<&'a str, Step<'a>>,
     identities: BTreeMap<&'a str, &'a Identity>,
     file_sizes: BTreeMap<String, u64>,
+    // Author step summaries for the overview, keyed by current Step ID.
+    summaries: BTreeMap<String, String>,
 }
 
 fn items(value: &Value) -> &[Value] {
@@ -71,7 +73,12 @@ fn paren(zh: bool, text: &str) -> String {
 }
 
 impl<'a> References<'a> {
-    pub(super) fn new(wire: &'a Value, identities: &'a [Identity], root: &std::path::Path) -> Self {
+    pub(super) fn new(
+        wire: &'a Value,
+        identities: &'a [Identity],
+        components: &'a [Component],
+        root: &std::path::Path,
+    ) -> Self {
         let mut steps = BTreeMap::new();
         index(items(&wire["workflow"]["steps"]), "", &mut steps);
         // Packaged Send File payloads can show their size, matching the
@@ -94,11 +101,41 @@ impl<'a> References<'a> {
                 file_sizes.insert(path.to_owned(), metadata.len());
             }
         }
-        Self {
+        let mut references = Self {
             wire,
             steps,
             identities: identities.iter().map(|i| (i.id.as_str(), i)).collect(),
             file_sizes,
+            summaries: BTreeMap::new(),
+        };
+        references.collect_summaries(components);
+        references
+    }
+
+    // Same selection as the Desktop reader: in document order, the
+    // first visible Step Reference that still resolves to the Step and
+    // carries a non-blank summary supplies it. Hidden subtrees and
+    // unresolved identities never do.
+    fn collect_summaries(&mut self, blocks: &'a [Component]) {
+        for block in blocks.iter().filter(|block| visible(block)) {
+            match &block.content {
+                ComponentContent::StepReference(props) => {
+                    let summary = props.step_summary.as_deref().map(trim_reference_text);
+                    if let Some(summary) = summary.filter(|summary| !summary.is_empty())
+                        && let Some(target) = self.target(&props.identity, IdentityKind::Step)
+                        && self.steps.contains_key(target)
+                    {
+                        self.summaries
+                            .entry(target.to_owned())
+                            .or_insert_with(|| summary.to_owned());
+                    }
+                }
+                ComponentContent::Column(props) => self.collect_summaries(&props.children),
+                ComponentContent::Row(props) => self.collect_summaries(&props.children),
+                ComponentContent::Grid(props) => self.collect_summaries(&props.children),
+                ComponentContent::Panel(props) => self.collect_summaries(&props.children),
+                _ => {}
+            }
         }
     }
 
@@ -2793,12 +2830,30 @@ fn step_bindings(step: &Value) -> Value {
     }
 }
 
+// Keep the whitespace definition aligned with the Desktop reference reader.
+fn trim_reference_text(text: &str) -> &str {
+    text.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}')
+}
+
+// One title per reference: the author's teaching title when it has
+// visible text, otherwise the localized component name.
+fn teaching_title<'a>(custom: Option<&'a str>, fallback: &'a str) -> &'a str {
+    custom
+        .map(trim_reference_text)
+        .filter(|title| !title.is_empty())
+        .unwrap_or(fallback)
+}
+
 fn open(out: &mut impl Write, title: &str) -> io::Result<()> {
-    write!(out, "<section class=\"reference\"><strong>{title}</strong>")
+    write!(
+        out,
+        "<section class=\"reference\"><strong class=\"ref-title\">{}</strong>",
+        escape(title)
+    )
 }
 
 fn note(out: &mut impl Write, note: &str) -> io::Result<()> {
-    if !note.is_empty() {
+    if !trim_reference_text(note).is_empty() {
         write!(out, "<p>{}</p>", escape(note))?;
     }
     Ok(())
@@ -2832,6 +2887,12 @@ fn tree(
     )?;
     if !summary.is_empty() {
         write!(out, " <span class=\"muted\">— {}</span>", escape(&summary))?;
+    }
+    if let Some(author_summary) = step["id"]
+        .as_str()
+        .and_then(|id| references.summaries.get(id))
+    {
+        write!(out, "<p>{}</p>", escape(author_summary))?;
     }
     for (branch, suffix) in branches(step) {
         let children = items(&step[branch]);
@@ -3309,7 +3370,14 @@ fn chart_settings(chart: &Value, zh: bool) -> Value {
 impl<W: Write> Renderer<'_, W> {
     pub(super) fn step(&mut self, p: &StepReference) -> Result<()> {
         let zh = self.zh;
-        open(&mut self.out, tr(zh, "Step reference", "步驟引用"))?;
+        open(
+            &mut self.out,
+            teaching_title(
+                p.teaching_title.as_deref(),
+                tr(zh, "Step reference", "步驟引用"),
+            ),
+        )?;
+        note(&mut self.out, &p.note)?;
         if let Some(entry) = self.references.step(&p.identity) {
             let step = entry.value;
             let mut rows: Vec<(String, String)> = Vec::new();
@@ -3589,14 +3657,20 @@ impl<W: Write> Renderer<'_, W> {
                 )
             )?;
         }
-        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn overview(&mut self, p: &WorkflowOverview) -> Result<()> {
         let zh = self.zh;
-        open(&mut self.out, tr(zh, "Workflow overview", "流程概覽"))?;
+        open(
+            &mut self.out,
+            teaching_title(
+                p.teaching_title.as_deref(),
+                tr(zh, "Workflow overview", "流程概覽"),
+            ),
+        )?;
+        note(&mut self.out, &p.note)?;
         write!(self.out, "<ul class=\"ref-tree\">")?;
         if p.roots.is_empty() {
             let steps = items(&self.references.wire["workflow"]["steps"]);
@@ -3646,14 +3720,20 @@ impl<W: Write> Renderer<'_, W> {
             }
         }
         write!(self.out, "</ul>")?;
-        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn tool(&mut self, p: &ToolReference) -> Result<()> {
         let zh = self.zh;
-        open(&mut self.out, tr(zh, "Tool reference", "工具引用"))?;
+        open(
+            &mut self.out,
+            teaching_title(
+                p.teaching_title.as_deref(),
+                tr(zh, "Tool reference", "工具引用"),
+            ),
+        )?;
+        note(&mut self.out, &p.note)?;
         let tool = self
             .references
             .target(&p.identity, IdentityKind::Tool)
@@ -3865,14 +3945,20 @@ impl<W: Write> Renderer<'_, W> {
                 )
             )?;
         }
-        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }
 
     pub(super) fn chart(&mut self, p: &ChartReference) -> Result<()> {
         let zh = self.zh;
-        open(&mut self.out, tr(zh, "Chart reference", "圖表引用"))?;
+        open(
+            &mut self.out,
+            teaching_title(
+                p.teaching_title.as_deref(),
+                tr(zh, "Chart reference", "圖表引用"),
+            ),
+        )?;
+        note(&mut self.out, &p.note)?;
         let charts = items(&self.references.wire["output_views"]["charts"]);
         if let Some(chart) = charts.iter().find(|chart| chart["id"] == p.chart_id) {
             let mut rows: Vec<(String, String)> = Vec::new();
@@ -3981,10 +4067,14 @@ impl<W: Write> Renderer<'_, W> {
                 escape(&self.references.unavailable_text(&p.chart_id, zh))
             )?;
         }
-        if p.expected_text.is_some() || p.expected_image.is_some() {
+        let expected_text = p
+            .expected_text
+            .as_deref()
+            .filter(|text| !trim_reference_text(text).is_empty());
+        if expected_text.is_some() || p.expected_image.is_some() {
             let label = tr(zh, "Expected result", "預期結果");
             write!(self.out, "<div><strong>{label}</strong>")?;
-            if let Some(text) = &p.expected_text {
+            if let Some(text) = expected_text {
                 write!(self.out, "<p>{}</p>", escape(text))?;
             }
             if let Some(key) = &p.expected_image {
@@ -3992,7 +4082,6 @@ impl<W: Write> Renderer<'_, W> {
             }
             write!(self.out, "</div>")?;
         }
-        note(&mut self.out, &p.note)?;
         write!(self.out, "</section>")?;
         Ok(())
     }

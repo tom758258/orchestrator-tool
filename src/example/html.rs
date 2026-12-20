@@ -38,7 +38,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:.3em 0;background:#f4f7fa
 .reference ul{margin:.2em 0;padding-inline-start:1.25rem}
 .reference .ref-fields,.reference .ref-tree{list-style:none;padding-inline-start:0}
 .reference .ref-fields ul{padding-inline-start:1rem}
-.ref-key{font-weight:600}
+.ref-key{font-weight:600}.ref-title{white-space:pre-wrap}
 @media(max-width:660px){.layout{grid-template-columns:minmax(0,1fr)!important}}
 ";
 
@@ -75,7 +75,12 @@ pub(super) fn export(example: &Example, path: &Path, overwrite: bool) -> Result<
             remaining: MAX_HTML,
         },
         root: &root,
-        references: reference::References::new(&wire, &example.document.identities, &root),
+        references: reference::References::new(
+            &wire,
+            &example.document.identities,
+            &example.document.components,
+            &root,
+        ),
         images: BTreeMap::new(),
         cache_remaining: IMAGE_CACHE,
         zh: example

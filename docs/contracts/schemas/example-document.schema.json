@@ -132,6 +132,16 @@
         "chart_id": {
           "type": "string"
         },
+        "teaching_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "fields": {
           "type": "array",
           "items": {
@@ -1426,6 +1436,16 @@
         "identity": {
           "type": "string"
         },
+        "teaching_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "fields": {
           "type": "array",
           "items": {
@@ -1434,6 +1454,16 @@
         },
         "note": {
           "type": "string"
+        },
+        "step_summary": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1655,6 +1685,16 @@
         "identity": {
           "type": "string"
         },
+        "teaching_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "fields": {
           "type": "array",
           "items": {
@@ -1680,6 +1720,16 @@
           "items": {
             "type": "string"
           }
+        },
+        "teaching_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "note": {
           "type": "string"

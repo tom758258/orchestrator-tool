@@ -12,12 +12,12 @@ import { chartPng } from './chartPng'
 import { useChartDialog } from './chartDialog'
 
 export default function ChartPanelView({ panel, panels, onPanelsChange, charts, numericNames, timestampNames = [],
-  outputs = [], running, hasRows, canExport, onSavingChange, children, rawLimit, onSourceSettings, templateDefinition = false, expandRequest }: {
+  outputs = [], running, hasRows, canExport, onSavingChange, children, rawLimit, onSourceSettings, templateDefinition = false, expandRequest, onFollow }: {
   panel: ChartPanel; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
   charts: Map<number, EChartsType>; numericNames: string[]; timestampNames?: string[]; outputs?: OutputStep[]
   running: boolean; hasRows: boolean; canExport: boolean; onSavingChange: (saving: boolean) => void
   children: ReactNode; rawLimit?: number; onSourceSettings?: () => void; templateDefinition?: boolean
-  expandRequest?: number
+  expandRequest?: number; onFollow?: () => void
 }) {
   const { t } = useI18n()
   const settings = useChartDialog(`result:${panel.id}`)
@@ -37,7 +37,7 @@ export default function ChartPanelView({ panel, panels, onPanelsChange, charts, 
     } catch (reason) { setFeedback(uiMessage("chartPanelView.couldNotSaveChartImageDiagnostic", { error: String(reason) })) }
     finally { savingRef.current = false; setSaving(false); onSavingChange(false) }
   }
-  return <Collapsible title={t("chartPanelView.chart", { value1: number })} className="result-chart-panel" expandRequest={expandRequest} actions={<div className="result-chart-panel-actions">
+  return <Collapsible title={t("chartPanelView.chart", { value1: number })} className="result-chart-panel" expandRequest={expandRequest} onActivate={onFollow} actions={<div className="result-chart-panel-actions">
     <button className="action-button" type="button" disabled={saving || !canExport} onClick={() => void saveImage()}>{t("chartPanelView.exportPNG")}</button>
     <button className="action-button" type="button" disabled={saving || settings.occupied} onClick={settings.open}>{t("chartPanelView.settings")}</button>
     {onSourceSettings && <button className="action-button" type="button" disabled={saving || settings.occupied}

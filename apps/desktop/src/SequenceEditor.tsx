@@ -25,7 +25,7 @@ type SequenceEditorProps = {
   runResults: readonly StepSummaryDto[] | null
   formatMeasurement: (output: unknown) => string | null
   selectedStepIds: readonly string[]
-  onSelectStep: (stepId: string, modifiers?: { ctrlKey: boolean; shiftKey: boolean }) => void
+  onSelectStep: (stepId: string, modifiers?: { ctrlKey: boolean; shiftKey: boolean }, options?: { follow?: boolean }) => void
   onReorderSteps: (ids: string[], parentId: string | null, index: number, branch?: StepBranch | null) => void
   validationIssue?: { step_id: string | null; message: string } | null
   stepLabel: (step: WorkflowStep) => string
@@ -304,7 +304,8 @@ function SequenceEditor({
     if (!drag.started && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 5) {
       drag.started = true
       suppressClickRef.current = true
-      if (!selectedStepIds.includes(drag.id)) onSelectStep(drag.id)
+      // Selecting only to start a reorder is not a reading activation.
+      if (!selectedStepIds.includes(drag.id)) onSelectStep(drag.id, undefined, { follow: false })
       setDraggingIds(drag.ids)
       startScrollTimer()
     }

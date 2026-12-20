@@ -12,7 +12,11 @@ export type { GraphicCanvasProps, GraphicObject, GraphicShape } from './graphic.
 export type Identity = { id: string; kind: 'step' | 'tool'; target?: string | null; deleted_target?: string | null }
 export type ReferenceView = { template: WorkflowDraft; identities: Identity[] }
 export type Locate = { kind: 'step' | 'tool' | 'chart'; id: string }
-export type FollowRequest = { version: Version; identity: string; sequence: number }
+// A follow request is emitted only for a user's own activation in the main
+// window (Step selection, Tool/Chart title or expand), never for reader
+// navigation or programmatic expansion/selection. `identity` is the Step or
+// Tool identity, or the saved Chart ID for charts.
+export type FollowRequest = { version: Version; kind: Locate['kind']; identity: string; sequence: number }
 export type Version = { session: number; revision: number }
 export type Asset = { token: number; size: number; binding: number | null }
 export type ExecutionReferences = Record<string, string[]>
@@ -106,10 +110,12 @@ export const registry = {
   panel: () => ({ title: '', children: [] as Block[] }),
   divider: () => ({ color: '#94a3b8', thickness: 1 }),
   spacer: () => ({ size: 24 }),
-  'step-reference': () => ({ identity: '', fields: [...referenceFieldOrder['step-reference']], note: '' }),
-  'workflow-overview': () => ({ roots: [] as string[], note: '' }),
-  'tool-reference': () => ({ identity: '', fields: [...referenceFieldOrder['tool-reference']], note: '' }),
-  'chart-reference': (): { chart_id: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: [...referenceFieldOrder['chart-reference']], note: '' }),
+  'step-reference': (): { identity: string; teaching_title?: string; fields: string[]; note: string; step_summary?: string } =>
+    ({ identity: '', fields: [...referenceFieldOrder['step-reference']], note: '' }),
+  'workflow-overview': (): { roots: string[]; teaching_title?: string; note: string } => ({ roots: [], note: '' }),
+  'tool-reference': (): { identity: string; teaching_title?: string; fields: string[]; note: string } =>
+    ({ identity: '', fields: [...referenceFieldOrder['tool-reference']], note: '' }),
+  'chart-reference': (): { chart_id: string; teaching_title?: string; fields: string[]; note: string; expected_image?: string; expected_text?: string } => ({ chart_id: '', fields: [...referenceFieldOrder['chart-reference']], note: '' }),
   'graphic-canvas': (): GraphicCanvasProps => defaultGraphicCanvas(),
 }
 export type Kind = keyof typeof registry

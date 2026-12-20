@@ -5,7 +5,7 @@ import type { Translate } from '../i18n/index.ts'
 import { enumLabel } from '../i18n/presentation.ts'
 import { curatedResultFields, COMPARISON_OPERATORS, EXPRESSION_OPERATORS } from '../inputValue.ts'
 import { toolTypeLabel } from '../toolInstanceLabel.ts'
-import { referenceFieldOrder, type Block, type Identity, type ReferenceView, type Locate } from './model.ts'
+import { flatten, referenceFieldOrder, type Block, type Identity, type ReferenceView, type Locate } from './model.ts'
 
 // Only explicit Workflow operations establish continuity. A matching ID
 // cannot revive a tombstone. The caller supplies identity -> new target
@@ -1471,6 +1471,46 @@ export function overviewSections(view: ReferenceView | undefined | null, roots: 
     .map(({ root, index }) => index < 0
       ? { key: root, unavailable: formerTarget(view, 'step', root) }
       : { key: root, entry: entries[index] })
+}
+
+// Keep the whitespace definition aligned with the offline HTML renderer.
+const referenceWhitespace = /[\p{White_Space}\uFEFF]/u
+
+export function trimReferenceText(text?: string | null): string {
+  const value = text ?? ''
+  let start = 0
+  let end = value.length
+  while (start < end && referenceWhitespace.test(value[start])) start++
+  while (end > start && referenceWhitespace.test(value[end - 1])) end--
+  return value.slice(start, end)
+}
+
+// The reader shows one title per reference: the author's teaching
+// title when it has visible text, otherwise the localized component
+// name. Surrounding whitespace is not part of the title; the stored
+// value and the target's real name are never changed.
+export function teachingTitle(custom: string | undefined | null, fallback: string): string {
+  return trimReferenceText(custom) || fallback
+}
+
+// Step summaries for the workflow overview, keyed by the current Step
+// ID. In document order, the first visible Step Reference that still
+// resolves to the Step and carries a non-blank summary supplies it;
+// hidden subtrees, unresolved (deleted) identities and blank summaries
+// never do, so a recreated Step with the same name or position cannot
+// inherit a summary through anything but its own identity.
+export function stepSummaries(blocks: Block[], view: ReferenceView | undefined | null): Map<string, string> {
+  const summaries = new Map<string, string>()
+  if (!view) return summaries
+  const stepIds = new Set(stepEntries(view.template.workflow.steps).map(entry => entry.step.id))
+  for (const { block } of flatten(blocks, true)) {
+    if (block.content.type !== 'step-reference') continue
+    const summary = trimReferenceText(block.content.props.step_summary)
+    if (!summary) continue
+    const target = resolveTarget(view, 'step', block.content.props.identity)
+    if (target && stepIds.has(target) && !summaries.has(target)) summaries.set(target, summary)
+  }
+  return summaries
 }
 
 export function isReference(block: Block) {

@@ -2229,6 +2229,362 @@ fn html_export_uses_the_complete_example_model_and_publishes_atomically() {
     assert_eq!(fs::read_to_string(&cli).unwrap(), output);
 }
 
+// A01-A09, A12-A14 (HTML/model layer): teaching titles and step
+// summaries escape author text, blank titles fall back to the
+// localized component name, presentation order matches the reader,
+// summary selection skips hidden/blank/deleted references, and legacy
+// documents without the new fields round-trip with them omitted.
+#[test]
+fn html_export_teaching_titles_summaries_and_legacy_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = complete_source(dir.path());
+
+    // Legacy document: no new fields anywhere, pack/unpack is unchanged.
+    let legacy = Example::open(&source, Mode::Strict).unwrap();
+    let legacy_json = serde_json::to_value(&legacy.document).unwrap();
+    assert!(!legacy_json.to_string().contains("teaching_title"));
+    assert!(!legacy_json.to_string().contains("step_summary"));
+    let archive = dir.path().join("legacy.example");
+    legacy.pack(&archive, false).unwrap();
+    let unpacked = dir.path().join("legacy-unpacked");
+    Example::open(&archive, Mode::Strict)
+        .unwrap()
+        .unpack(&unpacked)
+        .unwrap();
+    assert_eq!(
+        fs::read(source.join("document.json")).unwrap(),
+        fs::read(unpacked.join("document.json")).unwrap()
+    );
+
+    let template_path = source.join("template.json");
+    let mut wire = read(&template_path);
+    wire["workflow"]["steps"].as_array_mut().unwrap().extend([
+        json!({"type":"if","id":"branch",
+            "left":{"source":"literal","value":1},"operator":"equal",
+            "right":{"source":"literal","value":1},
+            "then_steps":[{"type":"wait","id":"inside","duration_ms":5}],
+            "else_steps":[{"type":"wait","id":"other","duration_ms":6}]}),
+        json!({"type":"for","id":"loop","variable":"i",
+            "range":{"start":"1","stop":"3","step":"1"},
+            "steps":[{"type":"wait","id":"nested","duration_ms":7}]}),
+    ]);
+    write(&template_path, &wire);
+
+    let document_path = source.join("document.json");
+    let mut document = read(&document_path);
+    let identity = |document: &Value, target: &str| {
+        document["identities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["target"] == target)
+            .unwrap()["id"]
+            .clone()
+    };
+    let wait = identity(&document, "wait");
+    let tool = identity(&document, "serial");
+    document["identities"].as_array_mut().unwrap().extend([
+        json!({"id":"step-branch","kind":"step","target":"branch"}),
+        json!({"id":"step-inside","kind":"step","target":"inside"}),
+        json!({"id":"step-other","kind":"step","target":"other"}),
+        json!({"id":"step-loop","kind":"step","target":"loop"}),
+        json!({"id":"step-nested","kind":"step","target":"nested"}),
+        json!({"id":"step-gone","kind":"step","deleted_target":"wait"}),
+    ]);
+    let step_ref = |id: &str, identity: Value, extra: Value| {
+        let mut props = json!({"identity":identity,"fields":["name"],"note":""});
+        props.as_object_mut().unwrap().extend(
+            extra
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
+        component(id, "step-reference", props)
+    };
+    let mut hidden = component(
+        "hidden-panel",
+        "panel",
+        json!({"children":[step_ref("hidden-ref", wait.clone(),
+            json!({"step_summary":"Hidden purpose"}))]}),
+    );
+    hidden["common"] = json!({"visible":false});
+    document["components"] = json!([
+        hidden,
+        step_ref(
+            "blank-ref",
+            wait.clone(),
+            json!({"teaching_title":" \u{0085}\u{feff} ","step_summary":"\u{0085}\u{feff} "})
+        ),
+        step_ref(
+            "wait-ref",
+            wait.clone(),
+            json!({
+            "teaching_title":"Wait <now> & \"settle\" 'please'\n第二行",
+            "note":"Why <wait>",
+            "step_summary":"Let it <settle> & read"})
+        ),
+        step_ref(
+            "later-ref",
+            wait.clone(),
+            json!({"step_summary":"Later purpose"})
+        ),
+        component(
+            "tool-ref",
+            "tool-reference",
+            json!({
+            "identity":tool,"teaching_title":"Meet <Serial>","fields":["name"],"note":"Tool why"})
+        ),
+        component(
+            "chart-ref",
+            "chart-reference",
+            json!({
+            "chart_id":"chart-1","teaching_title":"Read <chart>","fields":["title"],
+            "note":"Chart why","expected_text":"Flat <line>",
+            "expected_image":"assets/pixel.png"})
+        ),
+        component(
+            "overview",
+            "workflow-overview",
+            json!({
+            "roots":[],"teaching_title":"Whole <flow>","note":"Overview why"})
+        ),
+        component(
+            "scoped",
+            "workflow-overview",
+            json!({
+            "roots":["step-branch"],"teaching_title":"\u{feff}","note":" \u{0085}\u{feff} "})
+        ),
+        step_ref(
+            "inside-ref",
+            json!("step-inside"),
+            json!({"step_summary":"Inside branch"})
+        ),
+        step_ref(
+            "branch-ref",
+            json!("step-branch"),
+            json!({"step_summary":"Branch purpose"})
+        ),
+        step_ref(
+            "other-ref",
+            json!("step-other"),
+            json!({"step_summary":"Else purpose"})
+        ),
+        step_ref(
+            "loop-ref",
+            json!("step-loop"),
+            json!({"step_summary":"Loop purpose"})
+        ),
+        step_ref(
+            "nested-ref",
+            json!("step-nested"),
+            json!({"step_summary":"Nested purpose"})
+        ),
+        step_ref(
+            "gone-ref",
+            json!("step-gone"),
+            json!({
+            "teaching_title":"Gone <step>","note":"Still explained",
+            "step_summary":"Deleted purpose"})
+        ),
+    ]);
+    write(&document_path, &document);
+
+    let example = Example::open(&source, Mode::Normal).unwrap();
+    // Unused optional fields are omitted from the serialized model;
+    // used ones keep their exact author text.
+    let serialized = serde_json::to_value(&example.document).unwrap();
+    let props_of = |id: &str| {
+        serialized["components"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .unwrap()["content"]["props"]
+            .clone()
+    };
+    assert!(props_of("blank-ref").get("teaching_title").is_some());
+    assert!(props_of("tool-ref").get("step_summary").is_none());
+    assert_eq!(
+        props_of("wait-ref")["step_summary"],
+        "Let it <settle> & read"
+    );
+
+    // New fields survive pack and reopening unchanged.
+    let teaching_archive = dir.path().join("teaching.example");
+    example.pack(&teaching_archive, false).unwrap();
+    assert_eq!(
+        Example::open(&teaching_archive, Mode::Normal)
+            .unwrap()
+            .document,
+        example.document
+    );
+
+    let html_path = dir.path().join("teaching.html");
+    example.export_html(&html_path, false).unwrap();
+    let html = fs::read_to_string(&html_path).unwrap();
+    // Author text is escaped, never raw markup.
+    for escaped in [
+        "Wait &lt;now&gt; &amp; &quot;settle&quot; &#39;please&#39;\n第二行",
+        "Why &lt;wait&gt;",
+        "Meet &lt;Serial&gt;",
+        "Read &lt;chart&gt;",
+        "Whole &lt;flow&gt;",
+        "Gone &lt;step&gt;",
+        "Let it &lt;settle&gt; &amp; read",
+        "Flat &lt;line&gt;",
+    ] {
+        assert!(html.contains(escaped), "missing {escaped}");
+    }
+    assert!(!html.contains("<now>"));
+    assert!(!html.contains(['\u{0085}', '\u{feff}']));
+    // Exactly one title each: blank titles fall back, custom titles
+    // replace the localized component name.
+    // Seven step references have no custom title (blank, later and the
+    // five summary carriers); each shows the fallback exactly once.
+    assert_eq!(html.matches("Step reference").count(), 7);
+    assert_eq!(html.matches("Workflow overview").count(), 1);
+    assert!(!html.contains("Tool reference"));
+    assert!(!html.contains("Chart reference"));
+    // Teaching order: title, note, fields, expected result and image.
+    let order = [
+        "Wait &lt;now&gt;",
+        "Why &lt;wait&gt;",
+        "<dt>Name</dt>",
+        "Meet &lt;Serial&gt;",
+        "Tool why",
+        "Read &lt;chart&gt;",
+        "Chart why",
+        "Expected Voltage",
+        "Expected result",
+        "Flat &lt;line&gt;",
+        "<img",
+        "Whole &lt;flow&gt;",
+        "Overview why",
+        "1. Wait",
+        "Let it &lt;settle&gt;",
+    ];
+    // Search sequentially so earlier references and the cover image do
+    // not satisfy a later position.
+    let mut positions = Vec::new();
+    let mut from = 0;
+    for part in order {
+        let at = html[from..]
+            .find(part)
+            .map(|offset| from + offset)
+            .unwrap_or_else(|| panic!("missing {part} after {from}"));
+        positions.push(at);
+        from = at + part.len();
+    }
+    // Summary selection: first visible valid non-blank wins; hidden,
+    // later and deleted summaries never appear, and the detailed
+    // reference does not repeat the chosen summary.
+    assert_eq!(html.matches("Let it &lt;settle&gt; &amp; read").count(), 1);
+    for absent in ["Hidden purpose", "Later purpose", "Deleted purpose"] {
+        assert!(!html.contains(absent), "unexpected {absent}");
+    }
+    for present in ["Branch purpose", "Inside branch", "Else purpose"] {
+        assert_eq!(
+            html.matches(present).count(),
+            2,
+            "{present} in both overviews"
+        );
+    }
+    for present in ["Loop purpose", "Nested purpose"] {
+        assert_eq!(html.matches(present).count(), 1, "{present}");
+    }
+    // The unavailable reference keeps its title, note and warning.
+    assert!(html.contains("Still explained"));
+    assert!(html.contains("Reference unavailable: wait"));
+    // Blank notes leave no empty paragraph (the only one is the
+    // manifest description in the page header).
+    assert_eq!(html.matches("<p></p>").count(), 1);
+    assert!(!html.contains("<p>  </p>"));
+
+    // The same document in Traditional Chinese falls back to the
+    // localized names and keeps custom titles.
+    let manifest_path = source.join("manifest.json");
+    let mut manifest = read(&manifest_path);
+    manifest["language"] = json!("zh-TW");
+    write(&manifest_path, &manifest);
+    let zh_path = dir.path().join("teaching-zh.html");
+    Example::open(&source, Mode::Normal)
+        .unwrap()
+        .export_html(&zh_path, false)
+        .unwrap();
+    let zh = fs::read_to_string(&zh_path).unwrap();
+    assert_eq!(zh.matches("步驟引用").count(), 7);
+    assert_eq!(zh.matches("流程概覽").count(), 1);
+    assert!(zh.contains("Whole &lt;flow&gt;"));
+    assert!(zh.contains("預期結果"));
+
+    // Every reference type x absent/empty/whitespace/custom title in
+    // one export: three fallbacks and one custom title per type.
+    manifest["language"] = json!("en");
+    write(&manifest_path, &manifest);
+    let mut components = Vec::new();
+    for (kind, base) in [
+        (
+            "step-reference",
+            json!({"identity":wait,"fields":[],"note":""}),
+        ),
+        (
+            "tool-reference",
+            json!({"identity":tool,"fields":[],"note":""}),
+        ),
+        (
+            "chart-reference",
+            json!({"chart_id":"chart-1","fields":[],"note":""}),
+        ),
+        ("workflow-overview", json!({"roots":[],"note":""})),
+    ] {
+        for (suffix, title) in [
+            ("absent", None),
+            ("empty", Some("")),
+            ("blank", Some(" \t\n\u{00a0}\u{3000}")),
+            ("custom", Some("Custom title")),
+        ] {
+            let mut props = base.clone();
+            if let Some(title) = title {
+                props["teaching_title"] = json!(if suffix == "custom" {
+                    format!("Custom {kind}")
+                } else {
+                    title.to_owned()
+                });
+            }
+            components.push(component(&format!("{kind}-{suffix}"), kind, props));
+        }
+    }
+    document["components"] = Value::Array(components);
+    write(&document_path, &document);
+    let matrix_path = dir.path().join("teaching-matrix.html");
+    Example::open(&source, Mode::Normal)
+        .unwrap()
+        .export_html(&matrix_path, false)
+        .unwrap();
+    let matrix = fs::read_to_string(&matrix_path).unwrap();
+    for fallback in [
+        "Step reference",
+        "Tool reference",
+        "Chart reference",
+        "Workflow overview",
+    ] {
+        assert_eq!(matrix.matches(fallback).count(), 3, "{fallback}");
+    }
+    for kind in [
+        "step-reference",
+        "tool-reference",
+        "chart-reference",
+        "workflow-overview",
+    ] {
+        assert_eq!(
+            matrix.matches(&format!("Custom {kind}")).count(),
+            1,
+            "{kind}"
+        );
+    }
+}
+
 #[test]
 fn html_export_readable_references_match_builtin_examples() {
     let dir = tempfile::tempdir().unwrap();
@@ -2279,21 +2635,27 @@ fn html_export_readable_references_match_builtin_examples() {
         "折線圖",
         "可能與 Powers 的 2.5 V 設定值不同",
         "請確認關閉輸出步驟成功",
+        "第 1 步：設定電源（先設定、還不供電）",
+        "決定通道 1 要輸出的電壓與電流上限，但還不開啟輸出。",
+        "把第 3 步的讀值寫入 DC Voltage 頁面的 Voltage (V) 欄位。",
     ] {
         assert!(basic_zh.contains(expected), "missing {expected:?}");
     }
     // Powers has no initial setup, so its reference has no settings area;
     // no raw IDs or JSON keys appear anywhere in the generated references.
-    let chart_zh = basic_zh.split("圖表引用").nth(1).unwrap();
+    let chart_zh = basic_zh
+        .split("圖表：DC Voltage 讀值從哪裡來")
+        .nth(1)
+        .unwrap();
     assert!(
         chart_zh.contains("輸出欄位：</span>Voltage (V)（取第 3 步的量測值）"),
         "{chart_zh}"
     );
     let powers = basic_zh
-        .split("工具引用")
+        .split("工具分工：Powers 電源（supply）")
         .nth(1)
         .unwrap()
-        .split("工具引用")
+        .split("工具分工：Meters 電表（meter）")
         .next()
         .unwrap();
     assert!(!powers.contains("<dt>設定</dt>"), "{powers}");
@@ -2313,6 +2675,9 @@ fn html_export_readable_references_match_builtin_examples() {
         "Voltage (V): measurement value from step 3, Page name: DC Voltage",
         "Output field: </span>Voltage (V) (measurement value from step 3)",
         "Chart type: </span>Line",
+        "Step 1: Set the supply (set first, no power yet)",
+        "Decide channel 1&#39;s voltage and current limit without turning the output on.",
+        "Write step 3&#39;s reading into the Voltage (V) field on the DC Voltage page.",
     ] {
         assert!(basic_en.contains(expected), "missing {expected:?}");
     }
@@ -2326,6 +2691,9 @@ fn html_export_readable_references_match_builtin_examples() {
         "2. 輸出</strong>",
         "取第 1 步的已傳送位元組數、頁面名稱：Serial TX",
         "41 42 0D 0A",
+        "第 1 步：傳送檔案 command.bin",
+        "讀取封裝內的 command.bin，傳送其四個位元組。",
+        "把第 1 步的傳送位元組數寫入 Serial TX 頁面的 Sent bytes 欄位。",
     ] {
         assert!(serial_zh.contains(expected), "missing {expected:?}");
     }
@@ -2340,6 +2708,9 @@ fn html_export_readable_references_match_builtin_examples() {
         "2. Output</strong>",
         "Sent bytes: bytes sent from step 1, Page name: Serial TX",
         "41 42 0D 0A",
+        "Step 1: Send the file command.bin",
+        "Read the bundled command.bin and send its four bytes.",
+        "Write step 1&#39;s sent-byte count into the Sent bytes field on the Serial TX page.",
     ] {
         assert!(serial_en.contains(expected), "missing {expected:?}");
     }
@@ -4337,11 +4708,13 @@ fn html_export_readable_reference_full_matrix() {
     assert_eq!(output.matches("<dt>Bindings</dt>").count(), 5);
     // Duplicate selected fields render once. (Duplicate overview
     // roots are rejected by document validation.)
+    // The author note precedes the fields, so take the whole section
+    // that carries it.
     let duplicate = output
-        .split("&lt;b&gt;note&lt;/b&gt;")
-        .next()
+        .split("<section class=\"reference\">")
+        .find(|section| section.contains("&lt;b&gt;note&lt;/b&gt;"))
         .unwrap()
-        .rsplit("Step reference")
+        .split("</section>")
         .next()
         .unwrap();
     assert_eq!(duplicate.matches("<dt>Name</dt>").count(), 1, "{duplicate}");

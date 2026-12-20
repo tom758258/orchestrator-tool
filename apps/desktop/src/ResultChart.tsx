@@ -17,7 +17,7 @@ const EMPTY_DATA = createPageChartData()
 const EMPTY_OUTPUTS: OutputStep[] = []
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
 
-export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, draftPages, editDraft = false, templateDefinition = false, locate }: {
+export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, draftPages, editDraft = false, templateDefinition = false, locate, onFollowChart }: {
   runId: number | null
   revision: number
   rowCount: number
@@ -33,7 +33,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   draftPages?: { name: string; outputs: OutputStep[] }[]
   editDraft?: boolean
   templateDefinition?: boolean
-  locate?: { id: number; sequence: number }
+  locate?: { id: number; sequence: number }; onFollowChart?: (persistentId: string) => void
   running: boolean
   changeSettings?: ChartChangeSettings | null
   fitData?: boolean
@@ -211,6 +211,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
           charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={usesDraft ? draftOutputs : outputs}
           templateDefinition={templateDefinition}
           expandRequest={locate?.id === panel.id ? locate.sequence : undefined}
+          onFollow={onFollowChart && panel.persistentId ? () => onFollowChart(panel.persistentId!) : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
           <fieldset className="result-chart-outputs" disabled={waiting}>

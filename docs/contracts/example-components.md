@@ -31,10 +31,10 @@ and responsive; only Graphic Canvas uses free coordinates.
 | panel | optional title, children; style via common |
 | divider | thickness, color |
 | spacer | size |
-| step-reference | identity (Step persistent ID), fields (name/position/type/target/arguments/bindings), note |
-| workflow-overview | roots (unique Step identities; empty means entire workflow), note |
-| tool-reference | identity (Tool persistent ID), fields (name/tool/setup), note |
-| chart-reference | chart_id (explicit saved Chart ID), fields (title/source/settings), note, optional expected_image/expected_text |
+| step-reference | identity (Step persistent ID), optional teaching_title, fields (name/position/type/target/arguments/bindings), note, optional step_summary |
+| workflow-overview | roots (unique Step identities; empty means entire workflow), optional teaching_title, note |
+| tool-reference | identity (Tool persistent ID), optional teaching_title, fields (name/tool/setup), note |
+| chart-reference | chart_id (explicit saved Chart ID), optional teaching_title, fields (title/source/settings), note, optional expected_image/expected_text |
 | graphic-canvas | mode, width, height, optional background, objects |
 
 Rich text blocks are tagged with type and props. A paragraph has alignment
@@ -46,6 +46,24 @@ whitespace, control characters or backslashes. Core parses the URL (including
 host and port) without network access; links are not remote assets or automatic
 fetches.
 No raw HTML or arbitrary JSON editor tree is accepted.
+
+The four reference types accept an optional `teaching_title`. Readers show
+exactly one title: a non-blank `teaching_title` replaces the localized
+component name, while an omitted, empty or whitespace-only value keeps the
+localized name. It never renames the referenced Tool, Step or Chart and does
+not change the heading hierarchy. A step-reference also accepts an optional
+`step_summary`: the workflow overview shows it under the Step name, taken in
+document order from the first visible, still-resolving step-reference for
+that Step whose summary is non-blank; the detailed reference does not repeat
+it. References present in teaching order — title, author note, the selected
+fields or overview, navigation (Desktop only), then a chart's expected
+result and image — omitting unfilled parts.
+
+Both fields are optional and omitted when unused, so documents written
+before they existed keep opening and round-tripping unchanged. Because
+objects reject unknown fields, an older version may be unable to open a
+document that uses `teaching_title` or `step_summary`; there is no
+save-as-older-version or format conversion.
 
 ## Graphic Canvas
 

@@ -222,9 +222,13 @@ test('locale changes preserve Template payload, active run, output data and Help
   localStorage.removeItem('orchestrator-tool.locale')
 })
 
-test('Charts creation settings filter Page by Ground and label each source', async () => {
+test('After the first run, Charts creation filters Page by Ground and labels each source', async () => {
   state.currentDraft = backgroundDraft(2)
   await mount()
+  tab('Output')
+  expect(screen.getByText('Run the Workflow to view its outputs.')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '+ Add Chart' })).toBeNull()
+  tab('Workflow')
   fireEvent.click(runButton('Simulation'))
   await finish(31)
   tab('Output')
@@ -1152,6 +1156,38 @@ test('the final Foreground Chart can be removed without any result rows', () => 
 })
 
 
+
+// B06 at the chart title component: title and user expansion activate
+// exactly once, collapse and programmatic expandRequest never do.
+// Existing ChartPanelView coverage had no activation callback at all.
+test('Chart title and expansion activate follow once, collapse and programmatic expansion do not', () => {
+  const panels = addChartPanel([], 'Results', ['Voltage'])
+  const onFollow = vi.fn()
+  const view = (expandRequest?: number) => <ChartPanelView panel={panels[0]} panels={panels}
+    onPanelsChange={() => {}} charts={new Map()} numericNames={['Voltage']} running={false}
+    hasRows canExport={false} onSavingChange={() => {}} expandRequest={expandRequest}
+    onFollow={onFollow}>{null}</ChartPanelView>
+  const mounted = render(view())
+  const title = screen.getByRole<HTMLButtonElement>('button', { name: 'Chart 1' })
+  expect(title.type).toBe('button')
+  title.focus()
+  expect(document.activeElement).toBe(title)
+  fireEvent.click(title)
+  expect(onFollow).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Chart 1' }))
+  expect(onFollow).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Chart 1' }))
+  expect(onFollow).toHaveBeenCalledTimes(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Chart 1' }))
+  fireEvent.click(title)
+  expect(screen.getByRole('button', { name: 'Collapse Chart 1' })).toBeTruthy()
+  expect(onFollow).toHaveBeenCalledTimes(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Chart 1' }))
+  mounted.rerender(view(1))
+  expect(screen.getByRole('button', { name: 'Collapse Chart 1' })).toBeTruthy()
+  expect(onFollow).toHaveBeenCalledTimes(3)
+})
+
 test('Foreground Output Page picker identifies the selected page and keeps export scoped to it', async () => {
   state.currentDraft = structuredClone(draft)
   state.currentDraft.workflow.steps.push({
@@ -1250,7 +1286,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
   expect(runCalls()).toHaveLength(0)
 })
 
-async function mountSerialExample() {
+async function mountSerialExample(components: unknown[] = []) {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   localStorage.removeItem('orchestrator-tool.theme')
   state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
@@ -1260,7 +1296,7 @@ async function mountSerialExample() {
   const original = vi.mocked(invoke).getMockImplementation()!
   const file = { token: 1, size: 3, binding: 1 }
   const wire = { manifest: { title: 'Training', id: 'training' }, files: { 'resources/send.bin': file },
-    document: JSON.stringify({ version: 1, identities: exampleIdentities(state.currentDraft), components: [] }) }
+    document: JSON.stringify({ version: 1, identities: exampleIdentities(state.currentDraft), components }) }
   let current = {
     version: { session: 1, revision: 1 }, draft: wire, reading_id: crypto.randomUUID(),
     template: JSON.stringify(state.currentDraft), saved: false, warnings: [],
@@ -1333,6 +1369,311 @@ async function mountSerialExample() {
   }
 }
 
+
+// B02/B04/B05/B07-B11/B13/B14: only the user's own Step selection and
+// Tool title/expand activations follow. Reader navigation, tab switches,
+// parameter edits, general field expansion, drag-reorder selection,
+// validation-error location and run progress must not move the reader.
+// Existing coverage had no Tool follow and only Step follow by default-off
+// opt-in, so none of these directions were exercised together.
+test('Auto Follow follows main-window activations only and reader navigation keeps its place', async () => {
+  const heading = (id: string, text: string) => ({ id, content: { type: 'heading', props: { level: 1, text, alignment: 'left' } } })
+  const app = await mountSerialExample([
+    heading('h-start', 'Start here'),
+    { id: 'overview', content: { type: 'workflow-overview', props: { roots: ['step-1'], note: '' } } },
+    heading('h-step', 'Step teaching'),
+    { id: 'ref-step', content: { type: 'step-reference', props: { identity: 'step-1', fields: ['name'], note: '' } } },
+    heading('h-tool', 'Tool teaching'),
+    { id: 'ref-tool', content: { type: 'tool-reference', props: { identity: 'tool-1', fields: ['name'], note: '' } } },
+    heading('h-later', 'Later reading'),
+  ])
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  await app.clickAction('Create Example')
+  await app.clickAction('Show Example')
+  expect(toggle().checked).toBe(true)
+
+  tab('Workflow')
+  const stepCard = () => screen.getByRole('button', { name: /Step .*?, send$/ })
+  fireEvent.click(stepCard())
+  expect(chapter('Step teaching')).toBe('true')
+
+  // Reverse navigation: the main window selects the Step, the reader
+  // stays on the later chapter and follow remains enabled (B07/B08).
+  readLater()
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Workflow Step' }))
+  expect(stepCard().getAttribute('aria-pressed')).toBe('true')
+  expect(chapter('Later reading')).toBe('true')
+  expect(toggle().checked).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: /^Go to Workflow Step: / }))
+  expect(chapter('Later reading')).toBe('true')
+
+  // Tool title activation follows; it is a real button, so keyboard
+  // activation takes the same path. Tab switching alone does not (B04/B10).
+  tab('Setup')
+  expect(chapter('Later reading')).toBe('true')
+  const toolTitle = () => screen.getByRole<HTMLButtonElement>('button', { name: 'serial' })
+  expect(toolTitle().type).toBe('button')
+  toolTitle().focus()
+  expect(document.activeElement).toBe(toolTitle())
+  fireEvent.click(toolTitle())
+  expect(chapter('Tool teaching')).toBe('true')
+
+  // Collapsing never follows; expanding does. A title activation on the
+  // collapsed card expands it and follows as a single activation.
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse serial' }))
+  expect(chapter('Tool teaching')).toBe('true')
+  readLater()
+  fireEvent.click(screen.getByRole('button', { name: 'Expand serial' }))
+  expect(chapter('Tool teaching')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse serial' }))
+  readLater()
+  fireEvent.click(toolTitle())
+  expect(screen.getByRole('button', { name: 'Collapse serial' })).toBeTruthy()
+  expect(chapter('Tool teaching')).toBe('true')
+
+  // Reverse navigation to the Tool expands it programmatically without
+  // bouncing the reader back (B09).
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse serial' }))
+  readLater()
+  fireEvent.click(screen.getByRole('button', { name: 'Go to Tool Settings' }))
+  expect(screen.getByRole('tab', { name: 'Setup' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByRole('button', { name: 'Collapse serial' })).toBeTruthy()
+  expect(chapter('Later reading')).toBe('true')
+
+  // Parameter edits and general field expansion stay quiet (B10).
+  fireEvent.change(screen.getByLabelText('Baud Rate'), { target: { value: '9600' } })
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Background Streaming' }))
+  expect(chapter('Later reading')).toBe('true')
+
+  // Drag-reorder selection is sorting, not a reading activation (B10).
+  tab('Workflow')
+  fireEvent.click(stepCard(), { ctrlKey: true })
+  expect(stepCard().getAttribute('aria-pressed')).toBe('false')
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    pointerId: number
+    constructor(type: string, init: PointerEventInit) { super(type, init); this.pointerId = init.pointerId ?? 1 }
+  })
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true, value: () => screen.getByRole('list', { name: 'Root steps' }),
+  })
+  const handle = screen.getByRole('button', { name: 'Drag send to reorder' })
+  Object.assign(handle, { setPointerCapture: vi.fn(), hasPointerCapture: () => false, releasePointerCapture: vi.fn() })
+  fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 10, clientY: 10 })
+  fireEvent.pointerMove(handle, { pointerId: 1, clientX: 20, clientY: 50 })
+  fireEvent.pointerUp(handle, { pointerId: 1, clientX: 20, clientY: 50 })
+  fireEvent.click(handle)
+  expect(stepCard().getAttribute('aria-pressed')).toBe('true')
+  expect(chapter('Later reading')).toBe('true')
+
+  // Validation-error location and run progress do not follow (B11).
+  const originalInvoke = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'validate_workflow_draft') throw { message: 'Invalid send', step_id: 'send' }
+    return originalInvoke(command, args)
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+  await screen.findByText(/Validation failed: Invalid send/)
+  expect(chapter('Later reading')).toBe('true')
+  vi.mocked(invoke).mockImplementation(originalInvoke)
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  await act(async () => progressChannel().onmessage(
+    { type: 'progress-batch', run: metadata(41, 'running'), completed_step_ids: ['send'] }))
+  expect(chapter('Later reading')).toBe('true')
+  await finish(41)
+  expect(chapter('Later reading')).toBe('true')
+
+  // Turning follow off stops both Step and Tool; turning it back on
+  // follows the next activation again (B02).
+  fireEvent.click(toggle())
+  tab('Setup')
+  fireEvent.click(toolTitle())
+  expect(chapter('Later reading')).toBe('true')
+  tab('Workflow')
+  fireEvent.click(stepCard())
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(toggle())
+  fireEvent.click(stepCard())
+  expect(chapter('Step teaching')).toBe('true')
+
+  // A collapsed reader does not reopen or queue the missed Tool
+  // activation; continuing restores the same chapter and choice (B13).
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
+  tab('Setup')
+  fireEvent.click(toolTitle())
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await app.clickAction('Show Example')
+  expect(chapter('Step teaching')).toBe('true')
+  expect(toggle().checked).toBe(true)
+
+  // Detached: each activation emits exactly one follow event, collapse
+  // emits none, and docking restores the reader state (B14). The float
+  // reader's own movement is covered in example.test.tsx.
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  vi.mocked(emitTo).mockClear()
+  const followEvents = () => vi.mocked(emitTo).mock.calls.filter(([, event]) => event === 'example-follow')
+  fireEvent.click(toolTitle())
+  expect(followEvents()).toEqual([
+    ['example-viewer', 'example-follow',
+      { version: app.current.version, kind: 'tool', identity: 'tool-1', sequence: expect.any(Number) }],
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse serial' }))
+  expect(followEvents()).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Expand serial' }))
+  expect(followEvents()).toHaveLength(2)
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(chapter('Step teaching')).toBe('true')
+  expect(toggle().checked).toBe(true)
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
+}, 20000)
+
+
+// B01/B03/B15: only a successful opening resets Auto Follow to on.
+// Browsing the library, cancelling the file picker, a failed replacement,
+// applying an edit, collapsing/continuing and undock/dock all preserve an
+// explicit opt-out. Closing stops following, loading only a Template does
+// not enable teaching, and reopening (here from the built-in library)
+// defaults on again. No existing test crossed these state boundaries.
+test('Auto Follow resets only on a successful Example opening', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockResolvedValue(undefined)
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = structuredClone(draft)
+  loaded.tool_instances = [{ id: 'powers-1', tool: 'powers', setup: {} }]
+  loaded.workflow.steps = [{ type: 'wait', id: 'pause', duration_ms: 10 }]
+  const heading = (id: string, text: string) => ({ id, content: { type: 'heading', props: { level: 1, text, alignment: 'left' } } })
+  const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    heading('h-step', 'Step teaching'),
+    { id: 'ref-step', content: { type: 'step-reference', props: { identity: 'step-1', fields: ['name'], note: '' } } },
+    heading('h-later', 'Later reading'),
+  ] })
+  let session = 0, revision = 0, failOpen = false, viewerEpoch: number | false = false
+  let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
+  const wire = { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' },
+    files: {}, document }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_snapshot') return current
+    if (command === 'example_references' || command === 'example_dependencies') return command === 'example_dependencies' ? [] : undefined
+    if (command === 'example_built_ins') return [{ id: 'demo', title: 'Demo exercise', category: '', description: '',
+      language: 'en', tags: [], difficulty: 'beginner', required_tools: [] }]
+    if (command === 'example_library_template') return { needs_destination: false, id: 'demo' }
+    if (command === 'example_window') {
+      const { label, action, epoch } = args as { label: string; action: string; epoch?: number }
+      if (label !== 'example-viewer') return false
+      if (action === 'open') { if (viewerEpoch === false) viewerEpoch = epoch!; return viewerEpoch }
+      if (action === 'close') { viewerEpoch = false; return true }
+      if (action === 'exists') return viewerEpoch
+      return false
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change, request } = args as { change: { action: string; template?: string; draft?: typeof wire }; request: string }
+    if ((change.action === 'open' || change.action === 'open-library') && failOpen) throw Error('Invalid Example')
+    if (change.action === 'extract') return current
+    const replacing = ['open', 'open-library', 'load-template', 'close-example'].includes(change.action)
+    if (replacing) session++
+    revision++
+    const teaching = change.action === 'open' || change.action === 'open-library' || change.action === 'apply'
+    current = { version: { session, revision }, reading_id: teaching ? (change.action === 'apply' ? current.reading_id : request) : null,
+      template: change.template ?? JSON.stringify(loaded), saved: change.action !== 'apply', warnings: [],
+      draft: teaching ? (change.draft ?? wire) : null }
+    return current
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  tab('Workflow')
+  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+  const closeLibrary = async () => {
+    const dialog = await openExampleLibrary()
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  }
+
+  vi.mocked(open).mockResolvedValue('demo.example')
+  await chooseExampleFile()
+  await waitFor(() => expect(toggle().checked).toBe(true))
+  fireEvent.click(toggle())
+  readLater()
+
+  // Browsing, cancelling and a failed replacement keep the opt-out.
+  await closeLibrary()
+  expect(toggle().checked).toBe(false)
+  vi.mocked(open).mockResolvedValueOnce(null)
+  await chooseExampleFile()
+  await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
+  await closeLibrary()
+  expect(toggle().checked).toBe(false)
+  failOpen = true
+  vi.mocked(open).mockResolvedValueOnce('bad.example')
+  await chooseExampleFile()
+  await screen.findByText(/Invalid Example/)
+  expect(toggle().checked).toBe(false)
+  expect(chapter('Later reading')).toBe('true')
+  failOpen = false
+
+  // A successful switch to another Example defaults on again.
+  const beforeSwitch = session
+  vi.mocked(open).mockResolvedValueOnce('other.example')
+  await chooseExampleFile()
+  await waitFor(() => expect(session).toBe(beforeSwitch + 1))
+  await waitFor(() => expect(toggle().checked).toBe(true))
+  fireEvent.click(toggle())
+  readLater()
+
+  // Applying an edit, collapse/continue and undock/dock preserve it.
+  const beforeApply = revision
+  await act(async () => exampleEvents.get('example-submit')!({
+    payload: { version: current.version, action: 'apply', request: 'apply-follow', draft: current.draft },
+  }))
+  await waitFor(() => expect(revision).toBe(beforeApply + 1))
+  await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
+  expect(toggle().checked).toBe(false)
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
+  const library = await openExampleLibrary()
+  await act(async () => fireEvent.click(library.getByRole('button', { name: 'Continue Reading' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  expect(toggle().checked).toBe(false)
+  expect(chapter('Later reading')).toBe('true')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undock' })))
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(toggle().checked).toBe(false)
+  expect(chapter('Later reading')).toBe('true')
+
+  // Closing stops following entirely; ordinary Step selection is quiet.
+  const closing = await openExampleLibrary()
+  await act(async () => fireEvent.click(closing.getByRole('button', { name: 'Close Example' })))
+  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  tab('Workflow')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, pause$/ }))
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+
+  // Loading only the Template does not enable teaching (B01).
+  let dialog = await openExampleLibrary()
+  fireEvent.click(await dialog.findByRole('button', { name: /Demo exercise/ }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Load Template Only' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+
+  // Reopening from the built-in library defaults on again (B01/B15).
+  dialog = await openExampleLibrary()
+  fireEvent.click(await dialog.findByRole('button', { name: /Demo exercise/ }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Open Example' })))
+  await waitFor(() => expect(toggle().checked).toBe(true))
+  if (current.reading_id) localStorage.removeItem('example-reading-session-' + current.reading_id)
+}, 20000)
+
 test('Example main retries a failed listener before opening windows and updates both native titles', async () => {
   rejectListener.add('example-submit')
   const app = await mountSerialExample()
@@ -1361,6 +1702,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await app.clickAction('Create Example')
   await app.clickAction('Show Example')
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
   fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
   const original = vi.mocked(invoke).getMockImplementation()!
   let loseOpen = true
@@ -1407,7 +1749,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
   localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
 
@@ -2037,6 +2379,153 @@ test('Example Charts use Output after Run, preserve IDs and scroll without openi
   expect(settings().queryByRole('region', { name: 'Chart 3' })).toBeNull()
 }, 20_000)
 
+
+// B06/B09/B10/B12 for charts: title/expand follow by saved Chart ID to
+// the first visible reference (switcher reaches the second), collapse,
+// chart settings/output edits and plot operations do not, an unmatched
+// new chart does not move the reader, and reader navigation expands the
+// chart programmatically without bouncing back. Existing Example Chart
+// coverage exercised locate only, never forward follow.
+test('Auto Follow follows chart title and expansion by saved chart ID', async () => {
+  resultCharts.real = true
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  vi.mocked(emitTo).mockResolvedValue(undefined)
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = structuredClone(draft)
+  loaded.workflow.steps = [
+    { id: 'out-a', type: 'output', name: 'Voltage', page: 'Results', value: { source: 'literal', value: 1 } },
+    { id: 'out-b', type: 'output', name: 'Current', page: 'Results', value: { source: 'literal', value: 2 } },
+  ]
+  const initialChart = chartPanelToSavedChart(addChartPanel([], 'Results', ['Voltage'])[0])
+  loaded.output_views = { charts: [
+    { ...initialChart, id: 'chart-a', title: 'Chart A' },
+    { ...initialChart, id: 'chart-b', title: 'Chart B' },
+  ] }
+  const heading = (id: string, text: string) => ({ id, content: { type: 'heading', props: { level: 1, text, alignment: 'left' } } })
+  const chartRef = (id: string, chartId: string) => ({ id, content: { type: 'chart-reference',
+    props: { chart_id: chartId, fields: ['title'], note: '' } } })
+  const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    heading('h-a1', 'Chart A first'), chartRef('ref-a1', 'chart-a'),
+    heading('h-a2', 'Chart A second'), chartRef('ref-a2', 'chart-a'),
+    heading('h-b', 'Chart B teaching'), chartRef('ref-b', 'chart-b'),
+    heading('h-later', 'Later reading'),
+  ] })
+  let session = 0, revision = 0
+  let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_last_run_chart_series') {
+      const { runId, page, outputs, startRow } = args as { runId: number; page: string; outputs: string[]; startRow: number }
+      return { run_id: runId, page, start_row: startRow, row_count: 1,
+        series: Object.fromEntries(outputs.map(name => [name, [1]])) }
+    }
+    if (command === 'example_snapshot') return current
+    if (command === 'example_references') return undefined
+    if (command === 'example_window') return false
+    if (command === 'example_dependencies') return []
+    if (command !== 'example_change') return original(command, args)
+    const { change, request } = args as { change: { action: string; template?: string }; request: string }
+    if (change.action === 'open') session++
+    current = { version: { session, revision: ++revision }, reading_id: request,
+      template: change.template ?? JSON.stringify(loaded), saved: true, warnings: [],
+      draft: { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' },
+        files: {}, document } }
+    return current
+  })
+  await mount()
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+  vi.mocked(open).mockResolvedValue('demo.example')
+  await chooseExampleFile()
+  await waitFor(() => expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true))
+  readLater()
+
+  // No run yet: reader navigation keeps the existing prompt and place.
+  fireEvent.click(screen.getAllByRole('button', { name: 'Go to Chart' })[0])
+  expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
+  expect(screen.getByText('Run the Workflow to view its outputs.')).toBeTruthy()
+  expect(chapter('Later reading')).toBe('true')
+
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  const result = metadata(87)
+  result.pages[0].numeric_outputs = ['Voltage', 'Current']
+  result.pages[0].output_names = ['Voltage', 'Current']
+  await act(async () => state.run.resolve(result))
+  tab('Output')
+  const charts = () => within(screen.getByRole('region', { name: 'Charts' }))
+  const chart = (number: number) => within(charts().getByRole('region', { name: `Chart ${number}` }))
+
+  fireEvent.click(chart(1).getByRole('button', { name: 'Chart 1' }))
+  expect(chapter('Chart A first')).toBe('true')
+  const choices = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Other references' })
+  expect(Array.from(choices.options).map(option => option.value)).toEqual(['', 'ref-a1', 'ref-a2'])
+  fireEvent.change(choices, { target: { value: 'ref-a2' } })
+  expect(chapter('Chart A second')).toBe('true')
+  fireEvent.click(chart(1).getByRole('button', { name: 'Collapse Chart 1' }))
+  expect(chapter('Chart A second')).toBe('true')
+  readLater()
+  fireEvent.click(chart(1).getByRole('button', { name: 'Expand Chart 1' }))
+  expect(chapter('Chart A first')).toBe('true')
+  fireEvent.click(chart(1).getByRole('button', { name: 'Collapse Chart 1' }))
+  readLater()
+  fireEvent.click(chart(1).getByRole('button', { name: 'Chart 1' }))
+  expect(chart(1).getByRole('button', { name: 'Collapse Chart 1' })).toBeTruthy()
+  expect(chapter('Chart A first')).toBe('true')
+
+  // Chart settings, output selection and plot operations stay quiet.
+  readLater()
+  fireEvent.click(chart(1).getByRole('button', { name: 'Settings' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Chart Settings' }))
+  fireEvent.change(dialog.getByLabelText('Chart title'), { target: { value: 'Edited A' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Apply' }))
+  expect(chapter('Later reading')).toBe('true')
+  const saveCharts = charts().getByRole<HTMLInputElement>('checkbox', { name: 'Save charts with template' })
+  fireEvent.click(saveCharts)
+  fireEvent.click(chart(1).getByRole('checkbox', { name: 'Current' }))
+  const plot = chart(1).getByRole('img', { name: 'line chart' })
+  fireEvent.wheel(plot, { deltaY: -100 })
+  fireEvent.pointerDown(plot, { clientX: 10, clientY: 10 })
+  fireEvent.pointerMove(plot, { clientX: 40, clientY: 10 })
+  fireEvent.doubleClick(plot)
+  expect(chapter('Later reading')).toBe('true')
+
+  // Session-only charts remain operable, but their references are unavailable.
+  expect(screen.getByText('Reference unavailable: chart-b')).toBeTruthy()
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+  fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(chart(2).getByRole('button', { name: 'Collapse Chart 2' }))
+  fireEvent.click(chart(2).getByRole('button', { name: 'Expand Chart 2' }))
+  expect(chapter('Later reading')).toBe('true')
+
+  fireEvent.click(saveCharts)
+  expect(screen.queryByText('Reference unavailable: chart-b')).toBeNull()
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
+  expect(chapter('Chart B teaching')).toBe('true')
+  readLater()
+  fireEvent.click(charts().getByRole('button', { name: '+ Add Chart' }))
+  fireEvent.click(chart(3).getByRole('button', { name: 'Chart 3' }))
+  expect(chapter('Later reading')).toBe('true')
+  expect(screen.queryByLabelText('Other references')).toBeNull()
+
+  // Turning follow off stops charts too; re-enabling follows again (B02).
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
+  expect(chapter('Later reading')).toBe('true')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
+  expect(chapter('Chart B teaching')).toBe('true')
+  readLater()
+
+  // Reader navigation expands the chart without bouncing back (B09).
+  fireEvent.click(chart(1).getByRole('button', { name: 'Collapse Chart 1' }))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Go to Chart' })[0])
+  expect(chart(1).getByRole('button', { name: 'Collapse Chart 1' })).toBeTruthy()
+  expect(chapter('Later reading')).toBe('true')
+  if (current.reading_id) localStorage.removeItem('example-reading-session-' + current.reading_id)
+}, 20000)
+
 test('Example Background Chart source changes keep the Last Run Dataset and query range compatible', async () => {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   vi.mocked(emitTo).mockResolvedValue(undefined)
@@ -2050,7 +2539,9 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   const initialChart = chartPanelToSavedChart(addBackgroundChartPanel([], 'background-1')[0])
   loaded.output_views = { charts: [{ ...initialChart, id: 'chart-a', title: 'Capture chart' }] }
   const document = JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [
+    { id: 'h-capture', content: { type: 'heading', props: { level: 1, text: 'Capture teaching', alignment: 'left' } } },
     { id: 'ref-a', content: { type: 'chart-reference', props: { chart_id: 'chart-a', fields: ['source'], note: 'Teaching capture chart' } } },
+    { id: 'h-later', content: { type: 'heading', props: { level: 1, text: 'Later reading', alignment: 'left' } } },
   ] })
   let template = JSON.stringify(loaded)
   let current: Snapshot = { version: { session: 0, revision: 0 }, template: null, draft: null, saved: true, warnings: [] }
@@ -2119,6 +2610,17 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   const chartDialog = () => within(screen.getByRole('dialog', { name: 'Chart Settings' }))
   const chartTitle = () => chartDialog().getByLabelText<HTMLInputElement>('Chart title')
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-1', datasetId: 'a-2' }))
+  // B06 for a Background Chart: title/expand follow by saved Chart ID,
+  // collapse does not. Foreground plumbing is covered separately above.
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+  fireEvent.click(chart().getByRole('button', { name: 'Chart 1' }))
+  expect(chapter('Capture teaching')).toBe('true')
+  fireEvent.click(chart().getByRole('button', { name: 'Collapse Chart 1' }))
+  expect(chapter('Capture teaching')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
+  fireEvent.click(chart().getByRole('button', { name: 'Expand Chart 1' }))
+  expect(chapter('Capture teaching')).toBe('true')
   // Reader navigation must preserve the settings dialog and its draft.
   fireEvent.click(chart().getByRole('button', { name: 'Settings' }))
   fireEvent.change(chartTitle(), { target: { value: 'Unapplied capture title' } })
@@ -2791,6 +3293,7 @@ test('Example Locate collapses the docked reader only when it covers the target'
   }
   await app.clickAction('Create Example')
   await expand()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
   tab('Workflow')
   const step = () => document.querySelector('[data-example-step="send"]')!
   // Fully visible beside the reader: Locate must not collapse it.
@@ -2805,6 +3308,7 @@ test('Example Locate collapses the docked reader only when it covers the target'
   await expectCollapsed()
   await expand()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
   // Fully covered (the reported 700x680 geometry): collapse again.
   tab('Workflow')
   stubRect(step(), 319, 100, 562, 160)

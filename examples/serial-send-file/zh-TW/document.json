@@ -19,18 +19,18 @@
   ],
   "components": [
     {
-      "id": "payload",
+      "id": "scenario",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "查看內含檔案",
+          "text": "情境與目標",
           "alignment": "left"
         }
       }
     },
     {
-      "id": "purpose",
+      "id": "scenario-text",
       "content": {
         "type": "rich-text",
         "props": {
@@ -41,7 +41,120 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "選擇 Simulation（模擬），並設定 Serial 執行檔。範例內含四個位元組。你可以另存附件以檢查其內容。"
+                    "text": "有時你需要把一個已知內容的檔案，透過序列通訊（Serial）原封不動傳送出去，例如送出一組指令位元組。手動操作時你要選好檔案、確認傳輸設定、傳送，再核對到底送出了多少。這個範例把傳送與記錄寫成 Workflow，由調度器呼叫 Serial 工具代為完成。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "學完這個範例，你能看懂封裝資源如何被傳送、傳送位元組數如何流到結果欄位，並能修改欄位、最後從空白 Workflow 重建同類流程。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "全程使用 Simulation（模擬）：Serial 工具以模擬模式執行，不連接實體序列埠。開始前，請在工具設定中指定 Serial 執行檔，並選擇 Simulation。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "roles",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "roles-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Serial 工具負責傳送；調度器負責排序、把傳送結果寫入輸出欄位。傳送採前景方式：傳送步驟在 Workflow 執行當下直接送出並等待完成，傳送了多少位元組會成為該步的回傳資料，供下一步使用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "要傳送的 command.bin 已封裝在範例套件內（resources/command.bin），執行時讀的是封裝內容；即使當初作者編輯用的原始檔案已不存在，也能照常傳送。若你選擇「僅載入 Template」而不要教學文件，Desktop 會請你指定永久位置保存執行資源，資源資料夾須與 Template JSON 放在一起，之後才能獨立執行。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "serial-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "工具分工：Serial（serial）",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Serial 的 Setup 是傳輸方式與速度：範例初始值為序列傳輸（serial）、鮑率 115200，在工具設定中調整。執行環境（Simulation 與執行檔路徑）同樣在工具設定中指定；要傳送哪個檔案則寫在 Workflow 第 1 步。"
+        }
+      }
+    },
+    {
+      "id": "payload",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "查看傳送內容",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "payload-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "範例內含四個位元組。你可以另存下方附件以檢查其內容；實際傳送的就是這些位元組，不多也不少。"
                   }
                 ]
               }
@@ -71,27 +184,55 @@
       }
     },
     {
-      "id": "serial-setup",
+      "id": "bytes-text",
       "content": {
-        "type": "tool-reference",
+        "type": "rich-text",
         "props": {
-          "identity": "tool-serial",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "Template 使用前景序列傳輸。請在模擬模式執行。"
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "四個位元組依序是 41、42、0D、0A，也就是英文字母 A、B，加上回車（CR，回到行首）與換行（LF，移到下一行）兩個控制字元。先知道內容，執行後才能核對傳送數量是否合理。"
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     },
     {
-      "id": "run",
+      "id": "overview-heading",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "傳送與驗證",
+          "text": "流程概覽：兩個步驟",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "流程概覽：傳送後保存數量",
+          "note": "先看每一步的目的，再往下讀逐步教學。點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟或點選工具標題時，閱讀器會跟隨到對應教學。"
+        }
+      }
+    },
+    {
+      "id": "steps-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "逐步教學",
           "alignment": "left"
         }
       }
@@ -102,22 +243,295 @@
         "type": "step-reference",
         "props": {
           "identity": "step-send-command",
+          "teaching_title": "第 1 步：傳送檔案 command.bin",
           "fields": [
-            "name",
+            "position",
             "target",
             "arguments"
           ],
-          "note": "即使原始編輯檔案已不存在，傳送檔案仍會讀取封裝內的位元組。"
+          "note": "Send File 讀取封裝內容並在前景傳送，即使原始編輯檔案已不存在也一樣。完成後回傳資料包含傳送位元組數（bytes_written），下一步就取用這個數字。",
+          "step_summary": "讀取封裝內的 command.bin，傳送其四個位元組。"
         }
       }
     },
     {
-      "id": "workflow",
+      "id": "step-2",
       "content": {
-        "type": "workflow-overview",
+        "type": "step-reference",
         "props": {
-          "roots": [],
-          "note": "在 Serial TX 輸出中確認傳送四個位元組。使用載入為 Template 並指定永久位置，即可在關閉範例後繼續執行。"
+          "identity": "step-publish-count",
+          "teaching_title": "第 2 步：保存結果到 Sent bytes",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "這是輸出步驟：資料來源選取第 1 步回傳的 /bytes_written，寫入 Serial TX 頁面的 Sent bytes 欄位。之後在結果看到的數字就來自這個欄位。",
+          "step_summary": "把第 1 步的傳送位元組數寫入 Serial TX 頁面的 Sent bytes 欄位。"
+        }
+      }
+    },
+    {
+      "id": "run-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行與判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認 Serial 已指定執行檔並選擇 Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行 Workflow，等待兩個步驟依序完成。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在結果的 Serial TX 頁面查看 Sent bytes，預期值為 4。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認兩個步驟都成功，沒有錯誤訊息。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Sent bytes 為 4，只證明 Serial 工具回報傳送了四個位元組；它不能證明接收端已收到、更不能證明接收端已正確處理。這個範例不讀取回應（沒有 RX 步驟），也不繪製圖表。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "常見異常先檢查這幾處："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "步驟一開始就失敗：多半是執行檔未指定，或未選擇 Simulation，先回工具設定確認。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "找不到要傳送的檔案：若你曾用「僅載入 Template」，確認執行資源資料夾仍與 Template JSON 放在一起、位置未被移動。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sent bytes 不是 4：先看第 1 步的結果與錯誤訊息，確認傳送的檔案內容是否仍是那四個位元組。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與還原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習只修改你自己的工作流程，官方範例維持原始設定。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "練習，改欄位名稱：操作——把第 2 步欄位名稱 Sent bytes 改為自訂名稱（例如 Bytes sent practice）後重新執行。預期——Serial TX 頁面以新名稱顯示數值 4，傳送內容不變。還原——欄位名稱改回 Sent bytes。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "關閉範例後，用空白 Workflow 依序重建，核對關鍵設定、步驟順序與資料來源："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Serial 工具實例，指定執行檔並選擇 Simulation；Setup 設為序列傳輸、範例初始值鮑率 115200。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "準備 command.bin，內容為四個位元組 41 42 0D 0A（A、B、回車、換行），並讓它成為範例或 Template 的執行資源。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "加入傳送檔案步驟，指向 resources/command.bin。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "加入輸出步驟，資料來源選取第 1 步的 /bytes_written，頁面填 Serial TX，欄位填 Sent bytes。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行後核對：兩步成功、Sent bytes 為 4；這不證明接收端已收到或處理。不需要 RX 步驟或圖表。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limits",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "information",
+          "title": "限制提醒",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "本範例只驗證模擬傳送的操作與判讀：傳送位元組數不保證接收端成功，也不代表已驗證任何實體序列埠或接收設備。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }
