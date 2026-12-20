@@ -50,12 +50,55 @@ vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { ty
 
 const { state, draft, backgroundDraft, metadata, deferred, tab, runButton, snapshot, runCalls, progressChannel, mount, selectLive, finish, previousRun, savedDraft } = createAppRunFixture()
 
-async function chooseExampleFile() {
-  for (const name of ['Load Example', 'Open Example File…']) {
-    const button = await screen.findByRole<HTMLButtonElement>('button', { name })
-    await waitFor(() => expect(button.disabled).toBe(false))
-    await act(async () => fireEvent.click(button))
+const exampleLibraryButton = () =>
+  screen.getByRole<HTMLButtonElement>('button', { name: /^Example Library(, Unsaved example)?$/ })
+
+async function openExampleLibrary() {
+  const button = exampleLibraryButton()
+  await waitFor(() => expect(button.disabled).toBe(false))
+  await act(async () => fireEvent.click(button))
+  return within(await screen.findByRole('dialog', { name: 'Example Library' }))
+}
+
+const exampleActionLabels: Record<string, string> = {
+  'Create Example': 'Create Example from Current Template',
+  'Edit Example': 'Edit Example',
+  'Save Example': 'Save Example…',
+  'Show Example': 'Continue Reading',
+  'Export HTML…': 'Export HTML…',
+}
+
+async function clickExampleAction(name: string) {
+  const sideTab = name === 'Show Example' ? screen.queryByRole<HTMLButtonElement>('button', { name }) : null
+  if (sideTab) {
+    await act(async () => fireEvent.click(sideTab))
+    return
   }
+  const dialog = await openExampleLibrary()
+  const button = dialog.getByRole<HTMLButtonElement>('button', { name: exampleActionLabels[name] })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  await act(async () => fireEvent.click(button))
+}
+
+async function expectCurrentExample(title: string) {
+  const dialog = await openExampleLibrary()
+  const current = within(dialog.getByRole('region', { name: 'In Use' }))
+  expect(current.getByText(new RegExp(title))).toBeTruthy()
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+}
+
+async function expectNoCurrentExample() {
+  const dialog = await openExampleLibrary()
+  expect(dialog.queryByRole('region', { name: 'In Use' })).toBeNull()
+  expect(dialog.getByRole('button', { name: 'Create Example from Current Template' })).toBeTruthy()
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+}
+
+async function chooseExampleFile() {
+  const dialog = await openExampleLibrary()
+  const button = dialog.getByRole<HTMLButtonElement>('button', { name: 'Open Example File…' })
+  await waitFor(() => expect(button.disabled).toBe(false))
+  await act(async () => fireEvent.click(button))
 }
 
 test.each(['Simulation', 'Live'] as const)('Error Queue stays disabled for every instance through %s workflow cleanup', async mode => {
@@ -405,9 +448,9 @@ test.each([false, true])('overlapping chart PNG exports keep application actions
   await mount()
   if (withExample) {
     vi.mocked(open).mockResolvedValue('demo.example')
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(false))
+    await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
     await chooseExampleFile()
-    await screen.findByRole('button', { name: 'Edit Example' })
+    await expectCurrentExample('Demo')
   }
   fireEvent.click(runButton('Simulation'))
   await finish(23)
@@ -460,6 +503,19 @@ test.each([false, true])('overlapping chart PNG exports keep application actions
   }
   expectBusy(true)
   await expectLocateBlocked()
+  if (withExample) {
+    // Editing and reading the in-use Example stay available during the
+    // export; saving, exporting and replacing it do not.
+    const dialog = await openExampleLibrary()
+    const current = within(dialog.getByRole('region', { name: 'In Use' }))
+    expect(current.getByRole<HTMLButtonElement>('button', { name: 'Continue Reading' }).disabled).toBe(false)
+    expect(current.getByRole<HTMLButtonElement>('button', { name: 'Edit Example' }).disabled).toBe(false)
+    expect(current.getByRole<HTMLButtonElement>('button', { name: 'Save Example…' }).disabled).toBe(true)
+    expect(current.getByRole<HTMLButtonElement>('button', { name: 'Export HTML…' }).disabled).toBe(true)
+    expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Open Example File…' }).disabled).toBe(true)
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+    expect(document.activeElement).toBe(exampleLibraryButton())
+  }
   await act(async () => first.resolve())
   await chart(1).findByText('Chart image saved successfully.')
   expectBusy(true)
@@ -1171,20 +1227,21 @@ test('Example creation requires approval and a failed replacement leaves the cur
   })
   await mount()
   const action = async (name: string) => {
+    if (name in exampleActionLabels) return clickExampleAction(name)
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
   vi.mocked(confirm).mockResolvedValueOnce(false)
   await action('Create Example')
   expect(changes).toEqual([])
   await action('Create Example')
-  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
   vi.mocked(open).mockResolvedValue('invalid.example')
   await chooseExampleFile()
   expect(screen.getByText(/Invalid Example/)).toBeTruthy()
-  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
   await action('Save Example')
   expect(changes).toEqual(['create', 'open', 'save'])
-  expect(screen.queryByText(/Training \*/)).toBeNull()
+  expect(screen.queryByText('Examples *')).toBeNull()
   expect(runCalls()).toHaveLength(0)
 })
 
@@ -1251,6 +1308,7 @@ async function mountSerialExample() {
   render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
   const clickAction = async (name: string) => {
+    if (name in exampleActionLabels) return clickExampleAction(name)
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
@@ -1258,7 +1316,7 @@ async function mountSerialExample() {
     await act(async () => exampleEvents.get('example-submit')!({
       payload: { version: current.version, action: 'apply', request, draft: next },
     }))
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(false))
+    await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
   }
   return {
     clickAction, apply, file, wire,
@@ -1274,7 +1332,7 @@ test('Example main retries a failed listener before opening windows and updates 
   rejectListener.add('example-submit')
   const app = await mountSerialExample()
   await screen.findByText(/Registration failed/)
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Example' }).disabled).toBe(true)
+  expect(exampleLibraryButton().disabled).toBe(true)
   await app.clickAction('Retry')
   await app.clickAction('Create Example')
   await app.apply(app.wire, 'after-retry')
@@ -1340,7 +1398,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await app.clickAction('Undock')
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
-  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
@@ -1387,7 +1445,7 @@ test('Example file selection excludes concurrent Apply and exports the confirmed
     request: expect.any(String),
   })
   expect(screen.queryByText('Template *')).toBeNull()
-  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
 })
 
 test('failed Template preparation or replacement preserves the active Example until a successful retry', async () => {
@@ -1414,7 +1472,7 @@ test('failed Template preparation or replacement preserves the active Example un
   vi.mocked(open).mockResolvedValue('replacement.json')
   await app.clickAction('Open Template')
   expect(screen.getByText(/Serial file check failed/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+  await expectCurrentExample('Training')
   expect(app.current).toBe(before)
   expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({
     change: expect.objectContaining({ action: 'replace-template' }),
@@ -1432,7 +1490,7 @@ test('failed Template preparation or replacement preserves the active Example un
   for (const action of ['New Template', 'Open Template']) {
     await app.clickAction(action)
     expect(screen.getByText(/Example replacement rejected/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Edit Example' })).toBeTruthy()
+    await expectCurrentExample('Training')
     expect(app.current).toBe(before)
     // The active Template is still the original one, including its Send File.
     await app.clickAction('Save Template')
@@ -1446,7 +1504,7 @@ test('failed Template preparation or replacement preserves the active Example un
   rejectReplacement = false
   await app.clickAction('Open Template')
   expect(screen.getByText(/missing replacement\.bin/)).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  await expectNoCurrentExample()
   expect(invoke).toHaveBeenCalledWith('example_change', expect.objectContaining({
     version: before.version, change: { action: 'replace-template', run_id: null },
   }))
@@ -1478,7 +1536,7 @@ test('a lost Template replacement response recovers the committed empty Example 
   await app.clickAction('Open Template')
   expect(committed).toBe(true)
   expect(screen.queryByText(/Replacement response lost/)).toBeNull()
-  expect(screen.getByRole('button', { name: 'Create Example' })).toBeTruthy()
+  await expectNoCurrentExample()
   expect((await savedDraft()).name).toBe('Recovered replacement')
 })
 
@@ -1508,34 +1566,34 @@ test('committed Example replies recover without replaying writes, including a te
     return recovered
   })
   await app.clickAction('Create Example')
-  expect(screen.getByText(/Training \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
   lost = 'apply'
   const changed = { ...app.wire, manifest: { ...app.wire.manifest, title: 'Applied Example' } }
   await app.apply(changed, 'lost-apply')
-  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
+  await expectCurrentExample('Applied Example \\*')
   expect(emitTo).toHaveBeenCalledWith('example-editor', 'example-finish',
     expect.objectContaining({ request: 'lost-apply', completed: true, version: app.current.version }))
   lost = 'save'
   rejected = 'save'
   await app.clickAction('Save Example')
   expect(screen.getByText(/Write rejected/)).toBeTruthy()
-  expect(screen.getByText(/Applied Example \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
   rejected = ''
   snapshotUnavailable = true
   await app.clickAction('Save Example')
   await screen.findByText(/Snapshot temporarily unavailable/)
-  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(true)
+  expect(exampleLibraryButton().disabled).toBe(true)
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
   snapshotUnavailable = false
   await app.clickAction('Retry')
-  expect(screen.queryByText(/Applied Example \*/)).toBeNull()
+  expect(screen.queryByText('Examples *')).toBeNull()
   lost = 'extract'
   await app.clickAction('Save Template')
   expect(screen.queryByText('Template *')).toBeNull()
   lost = 'open'
   vi.mocked(open).mockResolvedValue('other.example')
   await chooseExampleFile()
-  expect(screen.getByText('Example Recovered Example')).toBeTruthy()
+  await expectCurrentExample('Recovered Example')
   expect(screen.queryByText(/Committed reply lost/)).toBeNull()
   expect(writes.map(w => w.action)).toEqual(['create', 'apply', 'save', 'save', 'extract', 'open'])
   expect(new Set(writes.map(w => w.request)).size).toBe(writes.length)
@@ -1604,19 +1662,19 @@ test('Example applies do not mark changed execution resources as a saved standal
   expect(extracts()).toHaveLength(before + 1)
   expect(app.current.draft.files['resources/send.bin'].token).toBe(3)
   expect(screen.queryByText('Template *')).toBeNull()
-  expect(screen.getByText(/Teaching only \*/)).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
   pending(null)
   vi.mocked(emitTo).mockImplementation(async () => {})
   await clickAction('Show Example')
   await clickAction('Undock')
   expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('false'))
+  await screen.findByRole('button', { name: 'Show Example' })
   expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
   await clickAction('Show Example')
   await clickAction('Undock')
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
-  expect(screen.getByRole('button', { name: 'Show Example' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(runCalls()).toHaveLength(0)
@@ -1652,10 +1710,11 @@ test('loading an Example defers tool queries until Setup and protects a removed 
   vi.mocked(invoke).mockClear()
   vi.mocked(open).mockResolvedValue('demo.example')
   const click = async (name: string) => {
+    if (name in exampleActionLabels) return clickExampleAction(name)
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
   await chooseExampleFile()
-  await screen.findByRole('button', { name: 'Edit Example' })
+  await expectCurrentExample('Demo')
   await click('Edit Example')
   const queries = () => vi.mocked(invoke).mock.calls.map(([name]) => name)
     .filter(name => /capabilities|error_queue|preflight|run_workflow|list_resources|get_tool_status/.test(name))
@@ -1760,11 +1819,12 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   await mount()
   vi.mocked(open).mockResolvedValue('demo.example')
   const click = async (name: string) => {
+    if (name in exampleActionLabels) return clickExampleAction(name)
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
   await chooseExampleFile()
-  await screen.findByRole('button', { name: 'Edit Example' })
+  await expectCurrentExample('Demo')
   tab('Output')
   const settings = () => within(screen.getByRole('region', { name: 'Template Chart settings' }))
   const chart = (name: string) => within(settings().getByRole('heading', { name }).closest('section')!)
@@ -1824,8 +1884,8 @@ test('Example Chart definitions work before Run, preserve IDs and do not replay 
   // A cross-window Locate must also respect an in-flight Example transaction.
   const destination = deferred<string | null>()
   vi.mocked(save).mockReturnValueOnce(destination.promise)
-  fireEvent.click(screen.getByRole('button', { name: 'Save Example' }))
-  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Example' }).disabled).toBe(true))
+  await clickExampleAction('Save Example')
+  await waitFor(() => expect(exampleLibraryButton().disabled).toBe(true))
   await locate(step.id, { session, revision }, 'step')
   await locate('chart-a')
   expect(screen.getByRole('tab', { name: 'Output' }).getAttribute('aria-selected')).toBe('true')
@@ -1970,11 +2030,12 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await mount()
   vi.mocked(open).mockResolvedValue('demo.example')
   const action = async (name: string) => {
+    if (name in exampleActionLabels) return clickExampleAction(name)
     await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(false))
     await act(async () => fireEvent.click(screen.getByRole('button', { name })))
   }
   await chooseExampleFile()
-  await screen.findByRole('button', { name: 'Edit Example' })
+  await expectCurrentExample('Demo')
   tab('Workflow')
   fireEvent.click(runButton('Simulation'))
   await waitFor(() => expect(runCalls()).toHaveLength(1))
@@ -2062,7 +2123,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await waitFor(() => expect(queries().at(-1)).toMatchObject({ backgroundId: 'background-2', datasetId: 'b-1', query: { range: null } }))
   await chart().findByRole('region', { name: 'Data summary' })
   expect(chart().queryByRole('alert')).toBeNull()
-  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
+  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/Background: Background background-2/)).toBeTruthy()
   fireEvent.doubleClick(chart().getByRole('img', { name: 'line chart' }))
   await waitFor(() => expect(queries().at(-1)?.query.range).toEqual({ min: 1, max: 2 }))
   fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch2_vpp' } })
@@ -2097,7 +2158,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   await chooseExampleFile()
   tab('Output')
   expect((definition().getByLabelText('Source') as HTMLSelectElement).value).toBe('background-2')
-  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/"background_id": "background-2"/)).toBeTruthy()
+  expect(within(screen.getByText('Teaching capture chart').closest('section')!).getByText(/Background: Background background-2/)).toBeTruthy()
   fireEvent.change(definition().getByLabelText('Measurement'), { target: { value: 'ch1_frequency_2' } })
   await action('Save Example')
   expect((JSON.parse(template) as WorkflowDraft).output_views!.charts[0]).toMatchObject({ id: 'chart-a', source: { field: 'ch1_frequency_2' } })
@@ -2152,7 +2213,7 @@ test('Example Library searches overlapping sources and loads the selected standa
   localStorage.removeItem(key)
   try {
     await mount()
-    await click('Load Example')
+    await click('Example Library')
     expect(await screen.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
     vi.mocked(open).mockResolvedValueOnce(folder)
     await click('Add Folder…')
@@ -2161,7 +2222,7 @@ test('Example Library searches overlapping sources and loads the selected standa
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Training' } })
     await click('Apply')
     await click('Close')
-    await click('Load Example')
+    await click('Example Library')
     await click('Training')
     await screen.findByRole('button', { name: /Serial exercise/ })
     fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
@@ -2179,7 +2240,7 @@ test('Example Library searches overlapping sources and loads the selected standa
     expect(fromNested).toBeTruthy()
     fireEvent.click(fromNested!)
     vi.mocked(save).mockResolvedValueOnce('permanent.json')
-    await click('Load as Template')
+    await click('Load Template Only')
     expect(installed).toMatchObject({
       version: { session: 0, revision: 0 },
       change: { action: 'load-template', source, destination: 'permanent.json' },
@@ -2220,7 +2281,7 @@ test('Example Library cancels an aggregate scan and ignores a superseded folder 
   localStorage.setItem(key, JSON.stringify(folders))
   try {
     await mount()
-    click('Load Example')
+    click('Example Library')
     await screen.findByRole('button', { name: 'All Sources' })
     click('All Sources')
     await waitFor(() => expect(scanned).toEqual(['/first']))
@@ -2245,4 +2306,286 @@ test('Example Library cancels an aggregate scan and ignores a superseded folder 
   } finally {
     localStorage.removeItem(key)
   }
+})
+
+test('Example Library keeps in-use actions on A while B is selected', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [{
+      id: 'other', title: 'Other exercise', description: 'A different lesson', category: 'Communication',
+      difficulty: 'beginner', language: 'en', tags: [], required_tools: ['serial'],
+    }]
+    return original(command, args)
+  })
+  const selectOther = async () => {
+    const dialog = await openExampleLibrary()
+    fireEvent.click(await dialog.findByRole('button', { name: /Other exercise/ }))
+    const selected = within(dialog.getByRole('region', { name: 'Selected Example' }))
+    expect(selected.getByText('Other exercise')).toBeTruthy()
+    expect(selected.getByRole<HTMLButtonElement>('button', { name: 'Load Template Only' }).disabled).toBe(false)
+    expect(selected.getByRole<HTMLButtonElement>('button', { name: 'Open Example' }).disabled).toBe(false)
+    const current = within(dialog.getByRole('region', { name: 'In Use' }))
+    expect(current.getByText(/Training \*/)).toBeTruthy()
+    return current
+  }
+  // Exporting from the in-use section targets A, not the selected B.
+  const current = await selectOther()
+  await act(async () => fireEvent.click(current.getByRole('button', { name: 'Export HTML…' })))
+  expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'training.html' }))
+  expect(invoke).toHaveBeenCalledWith('example_change', expect.objectContaining({
+    change: expect.objectContaining({ action: 'export-html' }),
+  }))
+  expect(screen.getByText('Examples *')).toBeTruthy()
+  // Saving likewise still targets A after selecting B again.
+  const reopened = await selectOther()
+  await act(async () => fireEvent.click(reopened.getByRole('button', { name: 'Save Example…' })))
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'training.example' }))
+  await waitFor(() => expect(screen.queryByText('Examples *')).toBeNull())
+  expect(runCalls()).toHaveLength(0)
+})
+
+test('Example side tab collapses and restores the reader', async () => {
+  const app = await mountSerialExample()
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  await app.clickAction('Create Example')
+  const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+  await act(async () => fireEvent.click(sideTab))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  // Continue Reading while docked must not collapse the reader.
+  await clickExampleAction('Show Example')
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Collapse' })))
+  const collapsedTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+  await waitFor(() => expect(document.activeElement).toBe(collapsedTab))
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await act(async () => fireEvent.click(collapsedTab))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  // No side tab while the reader is in its separate window; closing that
+  // window brings the tab back.
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  const dialog = await openExampleLibrary()
+  const current = within(dialog.getByRole('region', { name: 'In Use' }))
+  expect(current.getByRole<HTMLButtonElement>('button', { name: 'Already open in a separate window' }).disabled).toBe(true)
+  fireEvent(screen.getByRole('dialog', { name: 'Example Library' }), new Event('cancel', { bubbles: true, cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  expect(document.activeElement).toBe(exampleLibraryButton())
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'hide', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
+})
+
+async function mountExampleLibraryFilters() {
+  const manifest = (id: string, title: string, required_tools: string[], category: string,
+    difficulty: string, language = 'en') =>
+    ({ id, title, description: '', category, difficulty, language, tags: [], required_tools })
+  const serial = manifest('serial-ex', 'Serial exercise', ['serial'], 'Communication', 'beginner')
+  const voltage = manifest('voltage-ex', 'Voltage exercise', ['powers'], 'Power', 'advanced')
+  const meters = manifest('meters-ex', 'Meters exercise', ['meters'], 'Communication', 'beginner')
+  const voltageZh = manifest('voltage-ex', 'Voltage exercise zh', ['powers'], '電源', 'advanced', 'zh-TW')
+  const entry = (item: typeof serial) => ({ path: `/examples/${item.id}.example`, manifest: item })
+  let folderEntries = [entry(serial), entry(voltage)]
+  let scanMode: 'ok' | 'fail' | 'pending' = 'ok'
+  let pendingScan = deferred<unknown>()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [serial, voltage, voltageZh]
+    if (command === 'example_library_scan') {
+      if (scanMode === 'fail') throw Error('Scan failed')
+      if (scanMode === 'pending') return pendingScan.promise
+      return { entries: folderEntries, warnings: [], warning_count: 0, skipped_links: 0, cancelled: false, limited: false }
+    }
+    if (command === 'example_library_cancel') return undefined
+    if (command === 'example_window') return false
+    return original(command, args)
+  })
+  const key = 'orchestrator.example-library.folders'
+  localStorage.setItem(key, JSON.stringify([{ name: 'Training', path: '/examples' }]))
+  await mount()
+  const dialog = await openExampleLibrary()
+  const select = (label: string) => dialog.getByLabelText<HTMLSelectElement>(label)
+  const choose = (label: string, value: string) => fireEvent.change(select(label), { target: { value } })
+  const click = async (name: string) => {
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name })))
+  }
+  const values = () => [select('Tool').value, select('Category').value, select('Difficulty').value]
+  return {
+    dialog, entry, serial, voltage, meters, select, choose, click, values,
+    setFolder: (entries: ReturnType<typeof entry>[]) => { folderEntries = entries },
+    setScanMode: (mode: typeof scanMode) => {
+      scanMode = mode
+      if (mode === 'pending') pendingScan = deferred<unknown>()
+    },
+    resolvePending: async (entries: ReturnType<typeof entry>[]) => {
+      await act(async () => pendingScan.resolve(
+        { entries, warnings: [], warning_count: 0, skipped_links: 0, cancelled: true, limited: false }))
+    },
+    cleanup: () => localStorage.removeItem(key),
+  }
+}
+
+test('Example Library rescan resets only the filters whose options disappeared', async () => {
+  const library = await mountExampleLibraryFilters()
+  const { dialog, entry, serial, voltage, meters, choose, click, values } = library
+  try {
+    await click('Training')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    fireEvent.click(dialog.getByRole('button', { name: /Serial exercise/ }))
+    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+
+    // The Serial example is removed before a same-source rescan: the tool
+    // filter and the selection reset, while the category and difficulty
+    // options that still exist keep their applied values.
+    library.setFolder([entry(voltage), entry(meters)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Meters exercise/ })
+    expect(values()).toEqual(['', 'Communication', 'beginner'])
+    expect(dialog.getByText('No example selected')).toBeTruthy()
+    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+
+    // Now the category and difficulty disappear instead; the tool option
+    // that remains must not be reset.
+    choose('Tool', 'powers')
+    library.setFolder([entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Voltage exercise/ })
+    expect(values()).toEqual(['powers', '', ''])
+
+    // An empty rescan resets every filter, and a later rescan does not
+    // resurrect the stale values.
+    library.setFolder([])
+    await click('Refresh')
+    await dialog.findByText('No matching examples.')
+    expect(values()).toEqual(['', '', ''])
+    library.setFolder([entry(serial), entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+    expect(values()).toEqual(['', '', ''])
+  } finally {
+    library.cleanup()
+  }
+})
+
+test('Example Library syncs filters across language, source, cancelled and failed scans', async () => {
+  const library = await mountExampleLibraryFilters()
+  const { dialog, entry, serial, voltage, meters, choose, click, values } = library
+  try {
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    // The zh-TW edition has no Serial/beginner option: both reset and the
+    // remaining example is listed instead of being filtered out.
+    choose('Language', 'zh-TW')
+    await dialog.findByRole('button', { name: /Voltage exercise zh/ })
+    expect(values()).toEqual(['', '', ''])
+    // Options that exist in the other edition keep their values.
+    choose('Tool', 'powers')
+    choose('Difficulty', 'advanced')
+    choose('Language', 'en')
+    await dialog.findByRole('button', { name: /Voltage exercise/ })
+    expect(values()).toEqual(['powers', '', 'advanced'])
+    expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
+
+    // Switching source deliberately starts from unfiltered results.
+    await click('Training')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(values()).toEqual(['', '', ''])
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+
+    // A cancelled scan commits partial results: the missing tool option
+    // resets, the category/difficulty present in the partial set stay.
+    choose('Tool', 'serial')
+    choose('Category', 'Communication')
+    choose('Difficulty', 'beginner')
+    library.setScanMode('pending')
+    await click('Refresh')
+    await click('Cancel Scan')
+    await library.resolvePending([entry(meters)])
+    await dialog.findByText('Scan cancelled. Partial results are shown.')
+    await dialog.findByRole('button', { name: /Meters exercise/ })
+    expect(values()).toEqual(['', 'Communication', 'beginner'])
+
+    // A failed scan commits no entries, so every filter resets; the next
+    // successful scan lists everything without resurrecting stale values.
+    choose('Tool', 'meters')
+    library.setScanMode('fail')
+    await click('Refresh')
+    await dialog.findByText(/Scan failed/)
+    expect(values()).toEqual(['', '', ''])
+    library.setScanMode('ok')
+    library.setFolder([entry(serial), entry(voltage)])
+    await click('Refresh')
+    await dialog.findByRole('button', { name: /Serial exercise/ })
+    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+    expect(values()).toEqual(['', '', ''])
+  } finally {
+    library.cleanup()
+  }
+})
+
+test('Example Locate collapses the docked reader only when it covers the target', async () => {
+  const app = await mountSerialExample()
+  const stubRect = (element: Element, left: number, top: number, right: number, bottom: number) =>
+    vi.spyOn(element as HTMLElement, 'getBoundingClientRect').mockReturnValue(
+      { left, top, right, bottom, width: right - left, height: bottom - top, x: left, y: top,
+        toJSON: () => ({}) } as DOMRect)
+  const locate = async (kind: 'step' | 'tool', id: string) => {
+    await act(async () => exampleEvents.get('example-locate')!(
+      { payload: { version: app.current.version, target: { kind, id } } }))
+  }
+  const expand = async () => {
+    const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+    await act(async () => fireEvent.click(sideTab))
+    await screen.findByRole('button', { name: 'Undock' })
+    // Narrow-window geometry: the reader overlays x=280..700.
+    stubRect(document.querySelector('.ex-dock')!, 280, 0, 700, 680)
+  }
+  const expectCollapsed = async () => {
+    const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+    expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(sideTab))
+  }
+  await app.clickAction('Create Example')
+  await expand()
+  tab('Workflow')
+  const step = () => document.querySelector('[data-example-step="send"]')!
+  // Fully visible beside the reader: Locate must not collapse it.
+  stubRect(step(), 16, 100, 260, 160)
+  await locate('step', 'step-1')
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
+  // Partly covered: collapse to the side tab, keeping the reading state.
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
+  stubRect(step(), 200, 100, 400, 160)
+  await locate('step', 'step-1')
+  await expectCollapsed()
+  await expand()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  // Fully covered (the reported 700x680 geometry): collapse again.
+  tab('Workflow')
+  stubRect(step(), 319, 100, 562, 160)
+  await locate('step', 'step-1')
+  await expectCollapsed()
+  // Tool targets follow the same rule.
+  await expand()
+  tab('Setup')
+  stubRect(document.querySelector('[data-example-tool="serial"]')!, 319, 100, 562, 300)
+  await locate('tool', 'tool-1')
+  await expectCollapsed()
+  await expand()
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })

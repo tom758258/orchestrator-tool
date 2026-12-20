@@ -50,8 +50,26 @@ function filterLibrary(entries: readonly Entry[], search: string, tool: string, 
       .some(field => field.toLocaleLowerCase().includes(term))))
 }
 
-type Props = { close: () => void; openFile: () => void; useSource: (source: ExampleSource, templateOnly: boolean) => void }
-export function Library({ close, openFile, useSource }: Props) {
+export type CurrentExample = { title: string; dirty: boolean; viewer: 'dock' | 'float' | 'hidden' }
+type Props = {
+  close: () => void
+  openFile: () => void
+  useSource: (source: ExampleSource, templateOnly: boolean) => void
+  // The in-use Example (A) and its actions are independent of the entry
+  // selected in the list below (B); selecting B never retargets them.
+  current: CurrentExample | null
+  createEditDisabled: boolean
+  saveDisabled: boolean
+  exportDisabled: boolean
+  continueDisabled: boolean
+  replacementDisabled: boolean
+  onCreateEdit: () => void
+  onSave: () => void
+  onExport: () => void
+  onContinue: () => void
+}
+export function Library({ close, openFile, useSource, current, createEditDisabled, saveDisabled,
+  exportDisabled, continueDisabled, replacementDisabled, onCreateEdit, onSave, onExport, onContinue }: Props) {
   const t = useText()
   const { locale, t: translate } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -70,6 +88,10 @@ export function Library({ close, openFile, useSource }: Props) {
   const [category, setCategory] = useState('')
   const [level, setLevel] = useState('')
   const [rename, setRename] = useState<string | null>(null)
+  // Latest filter/selection values for the scan completion below, whose
+  // closure predates any change made while the scan was running.
+  const applied = useRef({ tool, category, level, selected })
+  applied.current = { tool, category, level, selected }
   const folder = folders.find(item => item.path === source)
   const allSources = source === null
   const scannedFolders = allSources ? folders : null
@@ -136,6 +158,17 @@ export function Library({ close, openFile, useSource }: Props) {
       if (pending.current !== task) return
       summary.cancelled = task.cancelled
       pending.current = null
+      // Committing new scan results is the one point where options can
+      // disappear (rescan, source or language change, partial results
+      // after cancellation or failure). A filter or selection whose
+      // option is gone resets to "all"/none in the same commit, so the
+      // dropdowns and the list never disagree; options that still exist
+      // keep their applied value.
+      const current = applied.current
+      if (current.tool && !foundEntries.some(({ manifest }) => manifest.required_tools.includes(current.tool))) setTool('')
+      if (current.category && !foundEntries.some(({ manifest }) => manifest.category === current.category)) setCategory('')
+      if (current.level && !foundEntries.some(({ manifest }) => manifest.difficulty === current.level)) setLevel('')
+      if (current.selected && !foundEntries.some(entry => entry.key === current.selected)) setSelected('')
       setScan(summary)
       setEntries(foundEntries)
       setScanning(false)
@@ -188,59 +221,108 @@ export function Library({ close, openFile, useSource }: Props) {
 
   const displayed = filterLibrary(entries, query, tool, category, level)
   const selectedEntry = displayed.find(entry => entry.key === selected)
-  const filters = [
-    { label: 'libraryTool', all: 'libraryAllTools', value: tool, change: setTool, options: unique(entries.flatMap(({ manifest }) => manifest.required_tools)), localize: false },
+  const toolOptions = unique(entries.flatMap(({ manifest }) => manifest.required_tools))
+  const extraFilters = [
     { label: 'libraryCategory', all: 'libraryAllCategories', value: category, change: setCategory, options: unique(entries.map(({ manifest }) => manifest.category)), localize: false },
     { label: 'difficulty', all: 'libraryAllLevels', value: level, change: setLevel, options: unique(entries.map(({ manifest }) => manifest.difficulty)), localize: true },
   ]
+  const appliedExtra = extraFilters.filter(filter => filter.value)
+  const sourceLabel = (entry: Entry) => entry.source.kind === 'built-in' ? t('libraryBuiltIn') : entry.folder ?? sourceName(entry.source.path)
   return (
     <dialog ref={dialog} className="chart-settings-dialog ex-library" aria-labelledby="example-library-title"
       onCancel={event => { event.preventDefault(); close() }}>
-      <header className="ex-library-bar">
+      <header className="ex-library-bar ex-library-head">
         <h2 id="example-library-title">{t('library')}</h2>
-        <button onClick={openFile}>{t('libraryOpenFile')}</button>
-        <button onClick={close}>{t('close')}</button>
+        <button type="button" className="action-button" disabled={replacementDisabled} onClick={openFile}>{t('libraryOpenFile')}</button>
+        <button type="button" className="action-button" onClick={close}>{t('close')}</button>
       </header>
+      {current ? (
+        <section className="ex-library-current" aria-label={t('libraryCurrent')}>
+          <div className="ex-library-current-name">
+            <h3>{t('libraryCurrent')}</h3>
+            <strong>{current.title + (current.dirty ? ' *' : '')}</strong>
+            {current.dirty && <span className="ex-visually-hidden">{t('unsavedExample')}</span>}
+          </div>
+          <div className="ex-library-actions">
+            <button type="button" className="action-button action-button-primary" disabled={continueDisabled} onClick={onContinue}>
+              {t(current.viewer === 'float' ? 'libraryInSeparateWindow' : 'libraryContinueReading')}
+            </button>
+            <button type="button" className="action-button" disabled={createEditDisabled} onClick={onCreateEdit}>{t('edit')}</button>
+            <button type="button" className="action-button" disabled={saveDisabled} onClick={onSave}>{t('librarySaveExample')}</button>
+            <button type="button" className="action-button" disabled={exportDisabled} onClick={onExport}>{t('exportHtml')}</button>
+          </div>
+          <p className="ex-library-note">{t('libraryReadOnly')}</p>
+        </section>
+      ) : (
+        <section className="ex-library-current" aria-label={t('create')}>
+          <div className="ex-library-current-name">
+            <h3>{t('create')}</h3>
+            <p className="ex-library-note">{t('libraryCreateHint')}</p>
+          </div>
+          <div className="ex-library-actions">
+            <button type="button" className="action-button action-button-primary" disabled={createEditDisabled} onClick={onCreateEdit}>
+              {t('libraryCreateFromTemplate')}
+            </button>
+          </div>
+        </section>
+      )}
       <div className="ex-library-body">
         <aside>
           <h3>{t('librarySources')}</h3>
-          <button aria-pressed={allSources} onClick={() => selectSource(null)}>{t('libraryAllSources')}</button>
-          <button aria-pressed={source === ''} onClick={() => selectSource('')}>{t('libraryBuiltIn')}</button>
-          {folders.map(item => <button key={item.path} aria-pressed={source === item.path} title={item.path}
-            onClick={() => selectSource(item.path)}>{item.name}</button>)}
-          <button onClick={() => report(addFolder())}>{t('libraryAddFolder')}</button>
+          <button type="button" className="action-button" aria-pressed={allSources} onClick={() => selectSource(null)}>
+            {allSources && <span aria-hidden="true">✓ </span>}{t('libraryAllSources')}
+          </button>
+          <button type="button" className="action-button" aria-pressed={source === ''} onClick={() => selectSource('')}>
+            {source === '' && <span aria-hidden="true">✓ </span>}{t('libraryBuiltIn')}
+          </button>
+          {folders.map(item => <button type="button" className="action-button" key={item.path} aria-pressed={source === item.path} title={item.path}
+            onClick={() => selectSource(item.path)}>{source === item.path && <span aria-hidden="true">✓ </span>}{item.name}</button>)}
+          <button type="button" className="action-button" onClick={() => report(addFolder())}>{t('libraryAddFolder')}</button>
           {folder && <>
-            <button onClick={() => setRename(folder.name)}>{t('libraryRename')}</button>
-            <button onClick={() => report(invoke('example_library_open_folder', { path: folder.path }))}>{t('libraryOpenFolder')}</button>
-            <button onClick={() => { saveFolders(folders.filter(item => item !== folder)); selectSource('') }}>{t('libraryRemoveFolder')}</button>
-            {rename !== null && <form onSubmit={event => {
+            <button type="button" className="action-button" onClick={() => setRename(folder.name)}>{t('libraryRename')}</button>
+            <button type="button" className="action-button" onClick={() => report(invoke('example_library_open_folder', { path: folder.path }))}>{t('libraryOpenFolder')}</button>
+            <button type="button" className="action-button" onClick={() => { saveFolders(folders.filter(item => item !== folder)); selectSource('') }}>{t('libraryRemoveFolder')}</button>
+            {rename !== null && <form className="ex-library-rename" onSubmit={event => {
               event.preventDefault()
               if (!rename.trim()) return
               saveFolders(folders.map(item => item === folder ? { ...item, name: rename.trim() } : item))
               setRename(null)
             }}>
               <label>{t('libraryName')} <input value={rename} onChange={event => setRename(event.target.value)} required maxLength={120} /></label>
-              <button type="submit">{t('apply')}</button>
-              <button type="button" onClick={() => setRename(null)}>{t('cancel')}</button>
+              <button type="submit" className="action-button">{t('apply')}</button>
+              <button type="button" className="action-button" onClick={() => setRename(null)}>{t('cancel')}</button>
             </form>}
           </>}
         </aside>
-        <section>
+        <section className="ex-library-main">
           <div className="ex-library-bar">
-            <label>{t('librarySearch')} <input value={query} onChange={event => setQuery(event.target.value)} /></label>
+            <label className="ex-library-search">{t('librarySearch')} <input value={query} onChange={event => setQuery(event.target.value)} /></label>
+            <label>{t('libraryTool')} <select value={tool} onChange={event => setTool(event.target.value)}>
+              <option value="">{t('libraryAllTools')}</option>
+              {toolOptions.map(value => <option key={value} value={value}>{value}</option>)}
+            </select></label>
             {!source && <label>{t('language')} <select value={edition} onChange={event => { setSelected(''); setEdition(event.target.value); setCategory('') }}>
               <option value="en">English</option><option value="zh-TW">繁體中文</option>
             </select></label>}
-            <button disabled={scanning} onClick={() => setRefresh(value => value + 1)}>{t('libraryRefresh')}</button>
-            {scanning && (source || scannedFolders?.length) ? <button onClick={stopScan}>{t('libraryCancelScan')}</button> : null}
+            <button type="button" className="action-button" disabled={scanning} onClick={() => setRefresh(value => value + 1)}>{t('libraryRefresh')}</button>
+            {scanning && (source || scannedFolders?.length) ? <button type="button" className="action-button" onClick={stopScan}>{t('libraryCancelScan')}</button> : null}
           </div>
-          <div className="ex-library-bar">
-            {filters.map(filter => <label key={filter.label}>{t(filter.label)} <select value={filter.value}
-              onChange={event => filter.change(event.target.value)}>
-              <option value="">{t(filter.all)}</option>
-              {filter.options.map(value => <option key={value} value={value}>{filter.localize ? t(value) : value}</option>)}
-            </select></label>)}
-          </div>
+          <details className="ex-library-filters">
+            <summary>{t('libraryFilters')}
+              {appliedExtra.length > 0 && <span className="ex-library-applied">
+                {' '}({appliedExtra.map(filter => `${t(filter.label)}: ${filter.localize ? t(filter.value) : filter.value}`).join(' · ')})
+              </span>}
+            </summary>
+            <div className="ex-library-bar">
+              {extraFilters.map(filter => <label key={filter.label}>{t(filter.label)} <select value={filter.value}
+                onChange={event => filter.change(event.target.value)}>
+                <option value="">{t(filter.all)}</option>
+                {filter.options.map(value => <option key={value} value={value}>{filter.localize ? t(value) : value}</option>)}
+              </select></label>)}
+              <button type="button" className="action-button" disabled={appliedExtra.length === 0}
+                onClick={() => { setCategory(''); setLevel('') }}>{t('libraryClearFilters')}</button>
+            </div>
+          </details>
           {scanning && <p role="status">{t('libraryScanning')}</p>}
           {scan?.cancelled && <p role="status">{t('libraryScanCancelled')}</p>}
           {scan?.limited && <p role="status">{t('libraryLimited')}</p>}
@@ -251,23 +333,37 @@ export function Library({ close, openFile, useSource }: Props) {
           {error && <p role="alert">{error}</p>}
           <div className="ex-library-results" aria-label={t('libraryResults')}>
             {!scanning && displayed.length === 0 && <p>{t('libraryEmpty')}</p>}
-            {displayed.map(entry => <button key={entry.key} onClick={() => setSelected(entry.key)}
+            {displayed.map(entry => <button type="button" key={entry.key} className="action-button ex-library-card"
+              onClick={() => setSelected(entry.key)}
               aria-pressed={selected === entry.key} title={entry.source.kind === 'file' ? entry.source.path : undefined}>
-              <strong>{entry.manifest.title}</strong>
-              <span>{[...entry.manifest.required_tools, entry.manifest.category, t(entry.manifest.difficulty)].filter(Boolean).join(' · ')}</span>
-              {entry.manifest.description && <span>{entry.manifest.description}</span>}
-              {allSources && <small>{entry.folder ?? t('libraryBuiltIn')}</small>}
-              {entry.source.kind === 'file' && <small>{entry.source.path}</small>}
+              <strong>{selected === entry.key && <span aria-hidden="true">✓ </span>}{entry.manifest.title}</strong>
+              {entry.manifest.description && <span className="ex-library-description">{entry.manifest.description}</span>}
+              <span className="ex-library-meta">
+                {!!entry.manifest.required_tools.length && <>{t('libraryTool')}: {entry.manifest.required_tools.join(', ')} · </>}
+                {entry.manifest.category && <>{t('libraryCategory')}: {entry.manifest.category} · </>}
+                {t('difficulty')}: {t(entry.manifest.difficulty)}
+              </span>
+              <small className="ex-library-meta">{t('librarySource')}: <span>{sourceLabel(entry)}</span>
+                {entry.source.kind === 'file' && <> · <span className="ex-library-path">{entry.source.path}</span></>}
+              </small>
             </button>)}
           </div>
           {(source || allSources) && <p className="ex-library-note">{t('libraryMetadataOnly')}</p>}
-          {!source && <p className="ex-library-note">{t('libraryReadOnly')}</p>}
+          {!source && !current && <p className="ex-library-note">{t('libraryReadOnly')}</p>}
         </section>
       </div>
-      <footer className="ex-library-bar">
-        <button disabled={scanning || !selectedEntry} onClick={() => selectedEntry && useSource(selectedEntry.source, true)}>{t('libraryLoadTemplate')}</button>
-        <button disabled={scanning || !selectedEntry} onClick={() => selectedEntry && useSource(selectedEntry.source, false)}>{t('libraryOpenExample')}</button>
-      </footer>
+      <section className="ex-library-bar ex-library-selected" aria-label={t('librarySelected')}>
+        <div className="ex-library-selected-name">
+          <h3>{t('librarySelected')}</h3>
+          {selectedEntry
+            ? <strong>{selectedEntry.manifest.title}</strong>
+            : <span className="ex-library-note">{t('libraryNoSelection')}</span>}
+        </div>
+        <button type="button" className="action-button" disabled={scanning || !selectedEntry || replacementDisabled}
+          onClick={() => selectedEntry && useSource(selectedEntry.source, true)}>{t('libraryLoadTemplate')}</button>
+        <button type="button" className="action-button action-button-primary" disabled={scanning || !selectedEntry || replacementDisabled}
+          onClick={() => selectedEntry && useSource(selectedEntry.source, false)}>{t('libraryOpenExample')}</button>
+      </section>
     </dialog>
   )
 }
