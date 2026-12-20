@@ -39,18 +39,18 @@
   ],
   "components": [
     {
-      "id": "setup",
+      "id": "scenario",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "設定模擬儀器",
+          "text": "情境與目標",
           "alignment": "left"
         }
       }
     },
     {
-      "id": "purpose",
+      "id": "scenario-text",
       "content": {
         "type": "rich-text",
         "props": {
@@ -61,12 +61,134 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "選擇 Simulation（模擬），並設定 Powers 與 Meters 執行檔。下圖表示跨接電源兩端量測電壓。兩項模擬工具各有獨立狀態。"
+                    "text": "手動量測直流電壓時，你會依序做五件事：設定電源的電壓與電流上限、開啟輸出、用電表量測、關閉輸出，最後把讀值記錄下來。這個範例把同樣的順序寫成 Workflow（工作流程），由調度器依序呼叫外部工具代為執行，你只需在執行前確認設定、執行後判讀結果。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "學完這個範例，你能看懂兩個工具如何分工、每一步為何存在、讀值如何流到結果與圖表，並能修改設定、最後從空白 Workflow 重建同類流程。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "全程使用 Simulation（模擬）：Powers 與 Meters 兩個外部工具以模擬模式執行，不連接實體儀器。開始前，請在工具設定中指定 Powers 與 Meters 的執行檔，並選擇 Simulation。模擬結果只能用來練習操作與判讀，不能證明實體儀器或接線正確。"
                   }
                 ]
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "sim-safety",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅供模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "請在模擬模式完成此教學。接線圖與設定值僅作示意；實體接線請依設備手冊及實驗室程序處理。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "roles",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "roles-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "先分清三個調整位置：執行環境（選 Simulation、指定執行檔）在工具設定；儀器本身的量測方式（Setup，例如電表的量測種類）在各工具的設定；這次流程的動作參數（例如要設定的電壓）在 Workflow 的步驟裡。Setup 管「工具怎麼量」，Step 管「這次依序做什麼」。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Powers 負責供電：設定通道的電壓與電流上限，並開啟或關閉輸出。Meters 負責量測：讀取一次直流電壓。調度器本身不量測也不供電，它負責排序、呼叫工具、保存結果與繪製圖表。兩個模擬工具各有獨立狀態，互不影響——這一點在判讀讀值時很重要。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "supply-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "工具分工：Powers 電源（supply）",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Powers 在模擬中變更通道 1 的設定值與輸出狀態。這個範例的 Powers 沒有初始 Setup 需要調整；電壓、電流上限與輸出開關都寫在 Workflow 步驟裡（第 1、2、4 步），所以下方不會有設定表。執行環境（Simulation 與執行檔路徑）在工具設定中指定。"
+        }
+      }
+    },
+    {
+      "id": "meter-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "工具分工：Meters 電表（meter）",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Meters 的 Setup 決定量測方式：直流電壓、自動量程（由電表自動選擇合適的量測範圍）、NPLC 與自動歸零，以及軟體觸發（由程式下令的當下量測一次）。這些在工具設定中調整；Workflow 第 3 步只負責觸發這一次量測。"
         }
       }
     },
@@ -308,67 +430,33 @@
       }
     },
     {
-      "id": "sim-safety",
+      "id": "diagram-text",
       "content": {
-        "type": "callout",
+        "type": "rich-text",
         "props": {
-          "tone": "warning",
-          "title": "僅供模擬",
-          "text": {
-            "blocks": [
-              {
-                "type": "paragraph",
-                "props": {
-                  "alignment": "left",
-                  "spans": [
-                    {
-                      "text": "請在模擬模式完成此教學。接線圖與設定值僅作示意。實體接線請依設備手冊及實驗室程序處理。"
-                    }
-                  ]
-                }
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "上圖表示電表跨接在電源兩端量測電壓：紅線接 + / HI、黑線接 − / LO。這只是幫助理解量測關係的示意圖，兩個模擬工具並沒有真的互相接線，也不驗證實體接線。"
+                  }
+                ]
               }
-            ]
-          }
+            }
+          ]
         }
       }
     },
     {
-      "id": "supply-setup",
-      "content": {
-        "type": "tool-reference",
-        "props": {
-          "identity": "tool-supply",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "Powers 在模擬中變更通道 1 的設定值與輸出狀態。"
-        }
-      }
-    },
-    {
-      "id": "meter-setup",
-      "content": {
-        "type": "tool-reference",
-        "props": {
-          "identity": "tool-meter",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "Meters 使用直流電壓、自動量程和軟體觸發單次讀值。"
-        }
-      }
-    },
-    {
-      "id": "run",
+      "id": "overview-heading",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "執行並檢查結果",
+          "text": "流程概覽：五個步驟",
           "alignment": "left"
         }
       }
@@ -379,7 +467,53 @@
         "type": "workflow-overview",
         "props": {
           "roots": [],
-          "note": "設定電源、開啟輸出、量測、關閉輸出，再將讀值寫入結果。"
+          "teaching_title": "流程概覽：先看懂五步順序",
+          "note": "先看每一步的目的，再往下讀逐步教學。點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟、或點選工具與圖表標題時，閱讀器會跟隨到對應教學。"
+        }
+      }
+    },
+    {
+      "id": "steps-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "逐步教學",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "step-1",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set-voltage",
+          "teaching_title": "第 1 步：設定電源（先設定、還不供電）",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "範例初始值為通道 CH1、電壓 2.5 V、電流上限 0.1 A。電壓是希望電源輸出的電位差；電流上限是允許流出的最高電流，用來保護電路，不代表電源會固定輸出 0.1 A——實際電流由負載決定。這一步只寫入設定，輸出尚未開啟，所以還沒有供電。想改電壓時就改這一步的參數（練習會示範改為 3.3 V）。",
+          "step_summary": "決定通道 1 要輸出的電壓與電流上限，但還不開啟輸出。"
+        }
+      }
+    },
+    {
+      "id": "step-2",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable-output",
+          "teaching_title": "第 2 步：開啟輸出",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "設定值與開啟輸出分成兩個操作，是為了先確認設定正確、再開始供電，也讓每一步的成功或失敗可以分開檢查。若只有第 1 步而沒有這一步，電源不會輸出，後面的量測也量不到預期的電壓。",
+          "step_summary": "讓第 1 步的設定真正開始供電。"
         }
       }
     },
@@ -389,12 +523,116 @@
         "type": "step-reference",
         "props": {
           "identity": "step-measure-dc",
+          "teaching_title": "第 3 步：電表量測",
           "fields": [
             "position",
             "target",
             "arguments"
           ],
-          "note": "輸出取用此步驟的讀值。"
+          "note": "Meters 依 Setup 量測直流電壓：自動量程選擇合適範圍，軟體觸發在這一步執行時量測一次，得到單次讀值。讀值保存在這一步的結果中，第 5 步再取用它寫入輸出欄位，所以這一步是整條資料流的來源。",
+          "step_summary": "量測一次直流電壓，讀值供第 5 步保存。"
+        }
+      }
+    },
+    {
+      "id": "step-4",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable-output",
+          "teaching_title": "第 4 步：關閉輸出",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "量測結束就關閉輸出，避免電源在不需要時繼續供電。執行後請在結果中確認這一步成功、沒有錯誤。關閉輸出不會清除第 3 步已量到的讀值，先前的讀值仍可供第 5 步使用。",
+          "step_summary": "量測完成後關閉電源輸出，結束供電。"
+        }
+      }
+    },
+    {
+      "id": "step-5",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-publish-voltage",
+          "teaching_title": "第 5 步：保存結果到 Voltage (V)",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "這是輸出步驟：資料來源選取第 3 步的量測值，寫入 DC Voltage 頁面的 Voltage (V) 欄位。之後在結果與圖表看到的數字，都來自這個欄位；若欄位名稱或來源選錯，圖表就會沒有資料或顯示錯誤來源。",
+          "step_summary": "把第 3 步的讀值寫入 DC Voltage 頁面的 Voltage (V) 欄位。"
+        }
+      }
+    },
+    {
+      "id": "run-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行與判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認 Powers 與 Meters 都已指定執行檔並選擇 Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行 Workflow，等待五個步驟依序完成。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在結果的 DC Voltage 頁面查看 Voltage (V)，應有一筆電表數值。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "逐一確認五步都成功，特別是第 4 步關閉輸出。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟圖表，核對它顯示同一筆讀值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     },
@@ -404,13 +642,249 @@
         "type": "chart-reference",
         "props": {
           "chart_id": "dc-reading",
+          "teaching_title": "圖表：DC Voltage 讀值從哪裡來",
           "fields": [
             "title",
             "source",
             "settings"
           ],
-          "note": "執行後，在輸出與圖表檢視中開啟 DC Voltage。",
-          "expected_text": "預期有一筆電表數值。模擬值由 Meters 提供，可能與 Powers 的 2.5 V 設定值不同。請確認關閉輸出步驟成功。"
+          "note": "圖表的資料來源是 DC Voltage 頁面的 Voltage (V) 欄位，也就是第 3 步的讀值經第 5 步保存後的結果。執行後在輸出與圖表檢視中開啟 DC Voltage 查看。這個範例只量測一次，只有一筆資料，看不出趨勢；要看變化需要多次執行或多筆量測。",
+          "expected_text": "預期有一筆電表數值。模擬值由 Meters 提供，可能與 Powers 的 2.5 V 設定值不同（2.5 V 是範例初始值）：Powers 與 Meters 分別模擬、狀態獨立，讀值無須等於 2.5 V，也不保證等於你改過的設定值。請確認關閉輸出步驟成功。"
+        }
+      }
+    },
+    {
+      "id": "trouble-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "常見異常先檢查這幾處："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "步驟一開始就失敗：多半是執行檔未指定，或未選擇 Simulation，先回工具設定確認。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讀值與設定電壓不同：在模擬中屬正常現象，兩個工具狀態獨立，不代表流程錯誤。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "圖表沒有資料：先確認第 5 步的輸出欄位有數值，再檢查圖表來源是否仍指向 Voltage (V)。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "關閉輸出步驟失敗：先處理該步驟的錯誤訊息，不要假設電源已關閉。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與還原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習只修改你自己的工作流程，官方範例維持原始設定；每項練習都附還原方式。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "練習一，改電壓：操作——把第 1 步電壓由範例初始值 2.5 V 改為 3.3 V 後重新執行。預期——第 1 步參數顯示 3.3 V、五步成功、仍得到一筆讀值；讀值不保證等於 3.3 V。還原——把電壓改回 2.5 V。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "練習二，改輸出欄位與圖表來源：操作——把第 5 步欄位名稱 Voltage (V) 改為自訂名稱（例如 Voltage practice），再到輸出與圖表設定檢查圖表來源，必要時改選新欄位。預期——圖表仍顯示同一筆讀值，來源指向新欄位。還原——欄位名稱改回 Voltage (V)，並確認圖表來源指向它。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "練習三，插入等待：操作——在第 2 步與第 3 步之間插入一個等待步驟（例如 500 ms）。預期——流程變成六步，量測在等待之後執行，結果仍是一筆讀值。還原——刪除該等待步驟。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "關閉範例後，用空白 Workflow 依序重建，核對關鍵設定、步驟順序與資料來源："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Powers 與 Meters 兩個工具實例，指定執行檔並選擇 Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Meters Setup 設為直流電壓、自動量程、軟體觸發。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依序加入五步：設定電源（CH1、範例初始值 2.5 V、電流上限 0.1 A）、開啟輸出、電表量測、關閉輸出、輸出。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "輸出步驟的資料來源選取第 3 步的量測值，頁面填 DC Voltage，欄位填 Voltage (V)。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增折線圖，來源選 Voltage (V)，並勾選將圖表儲存於範本（若要保留圖表定義）。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行後核對：五步成功、DC Voltage 有一筆數值、圖表顯示同一筆、關閉輸出成功；讀值不保證等於 2.5 V。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limits",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "information",
+          "title": "限制提醒",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "本範例只驗證模擬流程的操作與判讀，不保證模擬讀值等於供電設定，也不代表已驗證任何實體儀器或接線。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }

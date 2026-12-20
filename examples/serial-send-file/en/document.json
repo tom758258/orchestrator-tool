@@ -19,18 +19,18 @@
   ],
   "components": [
     {
-      "id": "payload",
+      "id": "scenario",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "Inspect the bundled file",
+          "text": "Scenario and goal",
           "alignment": "left"
         }
       }
     },
     {
-      "id": "purpose",
+      "id": "scenario-text",
       "content": {
         "type": "rich-text",
         "props": {
@@ -41,7 +41,120 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Select Simulation and configure the Serial executable. The example contains a four-byte file. Save the attachment if you want to inspect it."
+                    "text": "Sometimes a file with known contents must be sent unchanged over a serial link, for example a fixed set of command bytes. By hand you would pick the file, confirm the transport settings, send it, and then check how much was actually sent. This Example writes the sending and the recording as a Workflow; the orchestrator calls the Serial Tool to do it for you."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "After this Example you can explain how a bundled resource is sent, how the sent-byte count flows into the result field, change the field yourself, and rebuild the same kind of flow from a blank Workflow."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Everything runs in Simulation: the Serial Tool runs in its simulation mode and no physical serial port is connected. Before starting, set the Serial executable in Tool settings and select Simulation."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "roles",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "roles-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The Serial Tool does the sending; the orchestrator sequences the steps and writes the send result into the Output field. Sending is foreground: the send step transmits directly while the Workflow runs and waits for completion, and how many bytes were sent becomes that step's returned data for the next step to use."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The command.bin to send is bundled inside the Example package (resources/command.bin), and execution reads the bundled contents; it still sends correctly even when the author's original authoring file no longer exists. If you choose Load Template Only without the teaching document, Desktop asks for a permanent location for the execution resources; keep the resource folder alongside the Template JSON so it can run independently afterwards."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "serial-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Tool role: Serial (serial)",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "The Serial Setup is the transport and its speed: the Example's initial values are the serial transport at 115200 baud, adjusted in Tool settings. The execution environment (Simulation and executable path) is also set in Tool settings; which file to send is written in Workflow step 1."
+        }
+      }
+    },
+    {
+      "id": "payload",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Inspect what will be sent",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "payload-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The example contains four bytes. Save the attachment below if you want to inspect it; exactly these bytes are sent, no more and no fewer."
                   }
                 ]
               }
@@ -71,27 +184,55 @@
       }
     },
     {
-      "id": "serial-setup",
+      "id": "bytes-text",
       "content": {
-        "type": "tool-reference",
+        "type": "rich-text",
         "props": {
-          "identity": "tool-serial",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "The Template uses the foreground serial transport. Run in Simulation."
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The four bytes are 41, 42, 0D and 0A: the letters A and B, then carriage return (CR, back to the start of the line) and line feed (LF, down to the next line). Knowing the contents first lets you judge whether the sent count makes sense after the run."
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     },
     {
-      "id": "run",
+      "id": "overview-heading",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "Send and verify",
+          "text": "Workflow overview: two steps",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "workflow",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Workflow overview: send, then save the count",
+          "note": "Read each step's purpose first, then the detailed teaching below. Select a step name to go to that step in the main window; Auto Follow is on by default, so selecting a Step or clicking a Tool title moves the reader to the matching teaching."
+        }
+      }
+    },
+    {
+      "id": "steps-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Step-by-step teaching",
           "alignment": "left"
         }
       }
@@ -102,22 +243,295 @@
         "type": "step-reference",
         "props": {
           "identity": "step-send-command",
+          "teaching_title": "Step 1: Send the file command.bin",
           "fields": [
-            "name",
+            "position",
             "target",
             "arguments"
           ],
-          "note": "Send File reads the bundled bytes even when the original authoring file is absent."
+          "note": "Send File reads the bundled bytes and sends them in the foreground, even when the original authoring file is absent. Its returned data includes the number of bytes sent (bytes_written), which the next step takes from there.",
+          "step_summary": "Read the bundled command.bin and send its four bytes."
         }
       }
     },
     {
-      "id": "workflow",
+      "id": "step-2",
       "content": {
-        "type": "workflow-overview",
+        "type": "step-reference",
         "props": {
-          "roots": [],
-          "note": "Check the Serial TX output for four sent bytes. Use Load as Template and choose a permanent destination to keep running it after the Example is closed."
+          "identity": "step-publish-count",
+          "teaching_title": "Step 2: Save the result to Sent bytes",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "This is an Output step: its data source is /bytes_written from step 1's returned data, written to the Sent bytes field on the Serial TX page. The number you later see in the results comes from this field.",
+          "step_summary": "Write step 1's sent-byte count into the Sent bytes field on the Serial TX page."
+        }
+      }
+    },
+    {
+      "id": "run-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm Serial has its executable set and Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run the Workflow and wait for the two steps to finish in order."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the Serial TX page in the results; Sent bytes should be 4 — four sent bytes."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm both steps succeeded without error messages."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Sent bytes = 4 only proves the Serial Tool reported sending four bytes; it does not prove a receiver received them, let alone processed them correctly. This Example reads no reply (there is no RX step) and draws no Chart."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Check these first when something looks wrong:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A step fails immediately: usually the executable is not set or Simulation is not selected; check Tool settings first."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The file to send is not found: if you used Load Template Only, confirm the execution-resource folder is still alongside the Template JSON and has not been moved."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sent bytes is not 4: look at step 1's result and error message first, and confirm the file still contains those four bytes."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Practice changes only your own Workflow; the official Example keeps its original settings."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Exercise, rename the field: Do — rename step 2's field from Sent bytes to your own name (for example Bytes sent practice) and run again. Expect — the Serial TX page shows the value 4 under the new name, and what is sent does not change. Restore — rename the field back to Sent bytes."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "After closing the Example, rebuild it in a blank Workflow and verify the key settings, step order and data source:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add a Serial Tool instance, set its executable and select Simulation; set the Setup to the serial transport at the initial 115200 baud."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Prepare command.bin with the four bytes 41 42 0D 0A (A, B, carriage return, line feed) and make it an execution resource of the Example or Template."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add a Send File step pointing at resources/command.bin."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add an Output step whose data source is /bytes_written from step 1, page Serial TX, field Sent bytes."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run and verify: both steps succeed and Sent bytes is 4; this does not prove a receiver received or processed anything. No RX step or Chart is needed."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limits",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "information",
+          "title": "Limits",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "This Example verifies simulated sending and judgement only: the sent-byte count does not guarantee receiver success, and no physical serial port or receiving device was verified."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }

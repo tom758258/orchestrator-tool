@@ -2513,6 +2513,7 @@ function App() {
                 key={templateUiGeneration}
                 locate={exampleLocation?.kind === 'tool' ? exampleLocation : null}
                 onLocated={finishExampleLocation}
+                onFollowTool={examples.active ? id => examples.followTarget('tool', id) : undefined}
                 value={workflowDraft.tool_instances}
                 backgrounds={workflowDraft.backgrounds}
                 onBackgroundsChange={backgrounds => {
@@ -2841,10 +2842,10 @@ function App() {
                   paletteDropRef={sequenceEditorRef}
                   steps={workflowDraft.workflow.steps}
                   selectedStepIds={selectedStepIds}
-                  onSelectStep={(id, modifiers) => {
+                  onSelectStep={(id, modifiers, options) => {
                     const next = selectStep(workflowDraft.workflow.steps, selection, id, modifiers)
                     setStepSelection(next)
-                    examples.followStep(next.active)
+                    if (options?.follow !== false) examples.followTarget('step', next.active)
                   }}
                   onReorderSteps={reorderStep}
                   validationIssue={validationIssue}
@@ -3054,6 +3055,7 @@ function App() {
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}
                 saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
                 locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onLocated={finishExampleLocation}
+                onFollowChart={examples.active ? id => examples.followTarget('chart', id) : undefined}
                 selections={backgroundChartSelections} isEditingLocked={examples.isBusy} />}
               {runWorkflowSnapshot && <LiveMonitors key={`monitors-${displayedRun?.run_id ?? 'starting'}`}
                 runId={displayedRun?.run_id ?? null} backgrounds={runWorkflowSnapshot.backgrounds ?? []}

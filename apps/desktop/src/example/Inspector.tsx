@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useText, isImage } from './bridge'
 import { find, make, place, referenceFieldOrder, validExampleLanguage, type Draft, type Block, type Common, type Table, type Rich, type ReferenceView } from './model'
-import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, type ReadableContext, type StepEntry } from './referenceModel'
+import { formerTarget, referenceTargets, readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, teachingTitle, type ReadableContext, type StepEntry } from './referenceModel'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
 import RichEditor from './RichEditor'
@@ -287,8 +287,10 @@ export function Inspector({ draft, block, change, references, graphicSelection =
         const fields = c.type === 'workflow-overview' ? [] : referenceFieldOrder[c.type]
         const convert = () => {
           const unavailable = (id: string) => t('referenceUnavailable') + ': ' + id
+          const summaries = stepSummaries(draft.document.components, references)
           const overviewText = (entry: StepEntry, indent = ''): string[] => [
             indent + overviewStepText(entry, references, readable).text,
+            ...(summaries.get(entry.step.id) ? [indent + '  ' + summaries.get(entry.step.id)] : []),
             ...overviewBranches(entry).flatMap(branch => [
               ...(branch.label ? [indent + '  ' + t(branch.label)] : []),
               ...branch.entries.flatMap(child => overviewText(child, indent + '  ')),
@@ -306,7 +308,21 @@ export function Inspector({ draft, block, change, references, graphicSelection =
                   ? [label + ': ' + lines[0].text]
                   : [label + ':', ...lines.map(item => '  '.repeat(item.depth + 1) + item.text)])]
             })()
-          const text = [...configuration, c.props.note, c.type === 'chart-reference' ? c.props.expected_text : undefined].filter(Boolean).join('\n')
+          // Same teaching order as the reader: custom title, author
+          // note, configuration or overview, expected result. The
+          // localized component name is not author content, so only a
+          // custom title is converted.
+          const customTitle = teachingTitle(c.props.teaching_title, '')
+          const text = [customTitle || undefined,
+            c.props.note.trim() ? c.props.note : undefined,
+            // The summary is author content; converting the reference
+            // must not silently drop it even though the detailed
+            // reader view does not repeat it.
+            c.type === 'step-reference' && c.props.step_summary?.trim()
+              ? c.props.step_summary.trim() : undefined,
+            ...configuration,
+            c.type === 'chart-reference' && c.props.expected_text?.trim() ? c.props.expected_text : undefined]
+            .filter(Boolean).join('\n')
           change(d => {
             const target = find(d, block.id)
             const rich = make('rich-text')
@@ -319,6 +335,7 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           })
         }
         return <>
+          {input('teachingTitle', c.props.teaching_title, v => prop('teaching_title', v || undefined))}
           {c.type === 'workflow-overview' ? <fieldset><legend>{t('overviewRoots')}</legend><p>{t('overviewAll')}</p>
             {[...choices, ...c.props.roots.filter(id => !choices.some(item => item.id === id)).map(id => ({ id, label: t('referenceUnavailable') + ': ' + formerTarget(references, 'step', id) }))].map(item => <label key={item.id}><input type="checkbox" data-example-history checked={c.props.roots.includes(item.id)} onChange={e => prop('roots', e.target.checked ? [...c.props.roots, item.id] : c.props.roots.filter(id => id !== item.id))} />{item.label}</label>)}
           </fieldset> : <>
@@ -332,6 +349,10 @@ export function Inspector({ draft, block, change, references, graphicSelection =
           </>}
           <label>{t('authorNote')}<textarea data-example-history value={c.props.note} onChange={e => prop('note', e.target.value)} /></label>
           {help('authorNote')}
+          {c.type === 'step-reference' && <>
+            <label>{t('stepSummary')}<textarea data-example-history value={c.props.step_summary ?? ''} onChange={e => prop('step_summary', e.target.value || undefined)} /></label>
+            {help('stepSummary')}
+          </>}
           {c.type === 'chart-reference' && <><label>{t('expectedResult')}<textarea data-example-history value={c.props.expected_text ?? ''} onChange={e => prop('expected_text', e.target.value)} /></label>{help('expectedResult')}{input('expectedImage', c.props.expected_image, v => prop('expected_image', v || undefined), ['', ...images])}</>}
           <button type="button" onClick={convert}>{t('convertToText')}</button>
           <button type="button" onClick={() => change(d => place(d, block.id))}>{t('removeReference')}</button>

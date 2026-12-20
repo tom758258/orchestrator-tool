@@ -24,6 +24,8 @@ The table describes the available types. All types support foreground numeric ou
 
 The figures illustrate chart types, not measured data.
 
+When an Example with a Chart Reference is open and **Auto Follow** is on (it is on by default each time an Example opens), clicking a chart's title or expanding the chart yourself moves the Example reader to the matching Chart Reference. Collapsing the chart, zooming or panning, and moving the cursor do not follow.
+
 | Type | Purpose | Live updates during run | Zoom | Background |
 | --- | --- | --- | --- | --- |
 | Line | Trend across iterations | ✓ | ✓ | ✓ |

@@ -13,9 +13,9 @@ import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate, onLocated }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate, onLocated, onFollowTool }: {
   locate?: { id: string; sequence: number } | null
-  onLocated?: (sequence: number) => void
+  onLocated?: (sequence: number) => void; onFollowTool?: (instanceId: string) => void
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
   configuredToolTypes: ToolInstance['tool'][]
   resourceIdentities: Record<string, { model: string | null; model_id?: string | null } | null>
@@ -139,11 +139,23 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
           <button type="button" className="action-button tool-setup-toggle"
             data-scopes-count-disclosure={instance.tool === 'scopes' ? '' : undefined}
             aria-expanded={!collapsed} aria-label={`${collapsed ? t("toolSetupEditor.expand") : t("toolSetupEditor.collapse")} ${instance.id}`}
-            onClick={() => setCollapsedIds(current => collapsed
-              ? current.filter(id => id !== instance.id) : [...current, instance.id])}>
+            onClick={() => {
+              // Only a user's own expansion activates follow; collapsing
+              // and the programmatic locate expansion above never do.
+              if (collapsed) onFollowTool?.(instance.id)
+              setCollapsedIds(current => collapsed
+                ? current.filter(id => id !== instance.id) : [...current, instance.id])
+            }}>
             {collapsed ? '+' : '−'}
           </button>
-          <span>{toolInstanceLabel(instance, false)}</span>
+          {onFollowTool
+            ? <button type="button" className="collapsible-title-button" onClick={() => {
+                // Title activation also expands a collapsed card, as one
+                // activation; it never collapses an expanded card.
+                if (collapsed) setCollapsedIds(current => current.filter(id => id !== instance.id))
+                onFollowTool(instance.id)
+              }}>{toolInstanceLabel(instance, false)}</button>
+            : <span>{toolInstanceLabel(instance, false)}</span>}
           <span className={`execution-mode-badge execution-mode-${executionMode}`}>{executionModeLabel(executionMode, t)}</span>
         </legend>
         {instance.display_name?.trim() && <p className="tool-setup-hint">{t("toolSetupEditor.instanceID")}{instance.id}</p>}

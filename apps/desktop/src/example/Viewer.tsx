@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
 import { useI18n } from '../i18n/I18nProvider'
 import { stepLabel } from '../stepPresets'
-import { readableReference, overviewStepText, overviewBranches, overviewSections, type ReadableContext, type StepEntry } from './referenceModel'
+import { readableReference, overviewStepText, overviewBranches, overviewSections, stepSummaries, teachingTitle, type ReadableContext, type StepEntry } from './referenceModel'
 import { GraphicView } from './graphicView'
 import {
   children,
@@ -162,7 +162,7 @@ function readableContext(view: View, t: ReadableContext['t']): ReadableContext {
   }
 }
 
-function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: View }) {
+function WorkflowTree({ entries, view, summaries }: { entries: readonly StepEntry[]; view: View; summaries: Map<string, string> }) {
   const { t } = useI18n()
   const label = useText()
   const references = view.references
@@ -174,14 +174,16 @@ function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: 
     const { step } = entry
     const identity = references.identities.find(item => item.kind === 'step' && item.target === step.id)
     const { text } = overviewStepText(entry, references, readable)
+    const summary = summaries.get(step.id)
     return <li key={step.id}>
       {identity && view.locate
         ? <button aria-label={label('goToStep') + ': ' + text}
             onClick={() => view.locate?.({ kind: 'step', id: identity.id })}><strong>{text}</strong></button>
         : <strong>{text}</strong>}
+      {summary && <p style={{ whiteSpace: 'pre-wrap' }}>{summary}</p>}
       {overviewBranches(entry).map(branch => <Fragment key={branch.label ?? 'body'}>
         {branch.label && <p>{label(branch.label)}</p>}
-        <WorkflowTree entries={branch.entries} view={view} />
+        <WorkflowTree entries={branch.entries} view={view} summaries={summaries} />
       </Fragment>)}
     </li>
   })}</ul>
@@ -198,34 +200,44 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
   if (c.type !== 'step-reference' && c.type !== 'tool-reference' && c.type !== 'chart-reference' && c.type !== 'workflow-overview') return null
   const unavailable = (id: string) => <p className="ex-note" role="status" data-example-search-exclude>{t('referenceUnavailable')}: {id}</p>
   const locate = (target: Locate, key: string) => view.locate && <button data-example-search-exclude onClick={() => view.locate?.(target)}>{t(key)}</button>
+  // Teaching order: title, author note, selected configuration or
+  // overview, navigation, then the chart's expected result. Unfilled
+  // parts are omitted instead of leaving empty sections.
   let body: ReactNode = null
   if (c.type === 'workflow-overview') {
     if (refs) {
       const sections = overviewSections(refs, c.props.roots)
+      const summaries = stepSummaries(view.draft.document.components, refs)
       body = c.props.roots.length ? sections.map(section =>
-        <div key={section.key}>{'entry' in section ? <WorkflowTree entries={[section.entry]} view={view} /> : unavailable(section.unavailable)}</div>)
-        : <WorkflowTree entries={sections.flatMap(section => 'entry' in section ? [section.entry] : [])} view={view} />
+        <div key={section.key}>{'entry' in section ? <WorkflowTree entries={[section.entry]} view={view} summaries={summaries} /> : unavailable(section.unavailable)}</div>)
+        : <WorkflowTree entries={sections.flatMap(section => 'entry' in section ? [section.entry] : [])} view={view} summaries={summaries} />
     }
   } else {
     const details = readableReference(c, refs, readableContext(view, translate))
     const target: Locate = c.type === 'chart-reference' ? { kind: 'chart', id: c.props.chart_id }
       : { kind: c.type === 'step-reference' ? 'step' : 'tool', id: c.props.identity }
     const configuration = 'unavailable' in details ? unavailable(details.unavailable) : <>
-      <dl>{details.fields.map(({ key, label, lines }) => <div key={key}><dt>{label}</dt>
+      {details.fields.length > 0 && <dl>{details.fields.map(({ key, label, lines }) => <div key={key}><dt>{label}</dt>
         <dd>{lines.map((item, index) =>
-          <div key={index} style={{ marginLeft: item.depth * 16, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>)}</dd></div>)}</dl>
+          <div key={index} style={{ marginLeft: item.depth * 16, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>)}</dd></div>)}</dl>}
       {locate(target, target.kind === 'step' ? 'goToStep' : target.kind === 'tool' ? 'goToTool' : 'goToChart')}
     </>
     body = configuration
     if (c.type === 'chart-reference') {
       const file = c.props.expected_image ? view.draft.files[c.props.expected_image] : undefined
+      const expectedText = c.props.expected_text?.trim() ? c.props.expected_text : undefined
       body = <>{configuration}
-        {(c.props.expected_text || file) && <section><strong>{t('expectedResult')}</strong><p>{c.props.expected_text}</p>
+        {(expectedText || file) && <section><strong>{t('expectedResult')}</strong>
+          {expectedText && <p style={{ whiteSpace: 'pre-wrap' }}>{expectedText}</p>}
           {file && c.props.expected_image && <figure><Picture key={file.token + ':' + c.props.expected_image + ':' + view.version.revision} token={file.token} version={view.version} assetKey={c.props.expected_image} alt={t('expectedResult')} priority={priorityImage === block.id} onBeforeLayout={() => onBeforeImageLayout?.(block.id)} onSettled={loaded => onImageSettled?.(block.id, loaded)} /></figure>}</section>}
       </>
     }
   }
-  return <section className="ex-panel"><strong>{t(c.type)}</strong>{body}<p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p></section>
+  return <section className="ex-panel">
+    <strong style={{ whiteSpace: 'pre-wrap' }}>{teachingTitle(c.props.teaching_title, t(c.type))}</strong>
+    {c.props.note.trim() && <p style={{ whiteSpace: 'pre-wrap' }}>{c.props.note}</p>}
+    {body}
+  </section>
 }
 // The selected graphic editor and read-only blocks share document layout.
 export function blockCommonStyle(block: Block): CSSProperties {
@@ -436,6 +448,7 @@ type Reading = {
   toc: boolean
   autoFollow?: boolean
   followIdentity?: string
+  followKind?: Locate['kind']
 }
 export function Viewer({ view, preview = false, tools, readingId, follow }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null }) {
   const t = useText()
@@ -448,7 +461,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     } catch {
       /* Use defaults. */
     }
-    return { query: '', anchor: '', offset: 0, collapsed: [], toc: true }
+    return { query: '', anchor: '', offset: 0, collapsed: [], toc: true, autoFollow: true }
   })
   const { query, collapsed, toc } = reading
   const [active, setActive] = useState(reading.chapter ?? '')
@@ -457,7 +470,20 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   const navigationTarget = useRef('')
   const blocks = view.draft.document.components
   const seenFollow = useRef<number | undefined>(undefined)
-  const matches = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === reading.followIdentity)
+  // Each successful opening gets a fresh reading session, so an absent
+  // choice means the default for this opening: follow. Only an explicit
+  // opt-out during this same opening turns it off; editing, collapsing,
+  // docking and detaching restore that stored choice unchanged.
+  const autoFollow = reading.autoFollow !== false
+  const followMatches = (kind: Locate['kind'] | undefined, identity: string | undefined) =>
+    flatten(blocks, true).filter(({ block }) => {
+      const c = block.content
+      return kind === 'chart'
+        ? c.type === 'chart-reference' && c.props.chart_id === identity
+        : c.type === (kind === 'tool' ? 'tool-reference' : 'step-reference') &&
+          'identity' in c.props && c.props.identity === identity
+    })
+  const matches = followMatches(reading.followKind, reading.followIdentity)
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
@@ -639,13 +665,16 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     if (!follow || follow.sequence <= (seenFollow.current ?? -1)) return
     // A detached reader can receive a selection before the matching
     // snapshot. Keep only that latest selection until its revision arrives.
-    if (!preview && reading.autoFollow && follow.version.session === view.version.session && follow.version.revision > view.version.revision) return
+    if (!preview && autoFollow && follow.version.session === view.version.session && follow.version.revision > view.version.revision) return
+    // Mark every other request seen, including ones received while follow
+    // is off, in preview, or from a stale session/revision, so none of
+    // them can replay later. No visible match leaves the reader in place.
     seenFollow.current = follow.sequence
-    if (preview || !reading.autoFollow || follow.version.session !== view.version.session || follow.version.revision !== view.version.revision) return
-    const matching = flatten(blocks, true).filter(({ block }) => block.content.type === 'step-reference' && block.content.props.identity === follow.identity)
-    set(old => ({ ...old, followIdentity: follow.identity }))
+    if (preview || !autoFollow || follow.version.session !== view.version.session || follow.version.revision !== view.version.revision) return
+    const matching = followMatches(follow.kind, follow.identity)
+    set(old => ({ ...old, followIdentity: follow.identity, followKind: follow.kind }))
     if (matching.length) go(matching[0].block.id)
-  }, [follow, reading.autoFollow, view.version.session, view.version.revision, blocks])
+  }, [follow, autoFollow, view.version.session, view.version.revision, blocks])
   const selected = titles.findIndex((h) => h.id === active)
   const parentIds = new Set(titles.flatMap((h) => h.parents))
   function tree(items: Block[]): ReactNode {
@@ -721,8 +750,8 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     <section className="ex-viewer">
       <div className="ex-bar ex-head">
         {tools}
-        {!preview && <label><input type="checkbox" checked={!!reading.autoFollow} onChange={e => set({ ...reading, autoFollow: e.target.checked })} />{t('autoFollow')}</label>}
-        {!preview && reading.autoFollow && matches.length > 1 && <select aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t('step-reference') + ' ' + (index + 1)}</option>)}</select>}
+        {!preview && <label><input type="checkbox" checked={autoFollow} onChange={e => set({ ...reading, autoFollow: e.target.checked })} />{t('autoFollow')}</label>}
+        {!preview && autoFollow && matches.length > 1 && <select aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t(block.content.type) + ' ' + (index + 1)}</option>)}</select>}
         <button onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
         <button disabled={selected <= 0} onClick={() => go(titles[selected - 1].id)}>
           {t('previous')}

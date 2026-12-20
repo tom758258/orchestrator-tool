@@ -39,18 +39,18 @@
   ],
   "components": [
     {
-      "id": "setup",
+      "id": "scenario",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "Set up the simulated instruments",
+          "text": "Scenario and goal",
           "alignment": "left"
         }
       }
     },
     {
-      "id": "purpose",
+      "id": "scenario-text",
       "content": {
         "type": "rich-text",
         "props": {
@@ -61,12 +61,134 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Select Simulation and configure the Powers and Meters executables. The drawing illustrates voltage measurement across a supply. The two simulated Tools have independent state."
+                    "text": "Measuring a DC voltage by hand takes five actions in order: set the supply voltage and current limit, turn the output on, measure with the meter, turn the output off, and record the reading. This Example writes the same order as a Workflow; the orchestrator calls the external Tools in sequence, and you confirm the settings before the run and judge the result after it."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "After this Example you can explain how the two Tools divide the work, why each Step exists, how the reading flows into the result and the Chart, change a setting yourself, and rebuild the same kind of flow from a blank Workflow."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Everything runs in Simulation: the external Powers and Meters Tools run in their simulation modes and no physical instrument is connected. Before starting, set the Powers and Meters executables in Tool settings and select Simulation. A simulated result practices operation and judgement only; it does not prove that real equipment or wiring is correct."
                   }
                 ]
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "sim-safety",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Keep this walkthrough in Simulation. The diagram and example setpoints are illustrative. Follow the actual equipment manuals and lab procedures for physical connections."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "roles",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "roles-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "First, separate the three places you adjust things: the execution environment (Simulation and executable paths) lives in Tool settings; how an instrument measures (its Setup, such as the meter's measurement kind) lives in each Tool's settings; and this run's action parameters (such as the voltage to set) live in the Workflow Steps. Setup decides how a Tool measures; Steps decide what happens, in order, this time."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Powers supplies power: it sets a channel's voltage and current limit and switches the output on and off. Meters measures: it reads one DC voltage. The orchestrator itself neither supplies nor measures; it sequences the Tools, stores the result and draws the Chart. The two simulated Tools keep independent state, which matters when you judge the reading."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "supply-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Tool role: Powers supply (supply)",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Powers changes channel 1 setpoints and output state in its simulation. This Example needs no initial Powers Setup; voltage, current limit and output switching are written in the Workflow Steps (steps 1, 2 and 4), so no settings table appears below. The execution environment (Simulation and executable path) is set in Tool settings."
+        }
+      }
+    },
+    {
+      "id": "meter-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Tool role: Meters meter (meter)",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "The Meters Setup decides how it measures: DC voltage, Auto Range (the meter picks a suitable measurement range), NPLC and Auto Zero, and Software Trigger (measure once when the program asks). Adjust these in Tool settings; Workflow step 3 only triggers this one measurement."
         }
       }
     },
@@ -308,67 +430,33 @@
       }
     },
     {
-      "id": "sim-safety",
+      "id": "diagram-text",
       "content": {
-        "type": "callout",
+        "type": "rich-text",
         "props": {
-          "tone": "warning",
-          "title": "Simulation only",
-          "text": {
-            "blocks": [
-              {
-                "type": "paragraph",
-                "props": {
-                  "alignment": "left",
-                  "spans": [
-                    {
-                      "text": "Keep this walkthrough in Simulation. The diagram and example setpoints are illustrative. Follow the actual equipment manuals and lab procedures for physical connections."
-                    }
-                  ]
-                }
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The drawing shows the meter connected across the supply to measure its voltage: red to + / HI, black to − / LO. It only illustrates the measurement relationship; the two simulated Tools are not actually wired together, and it does not verify physical wiring."
+                  }
+                ]
               }
-            ]
-          }
+            }
+          ]
         }
       }
     },
     {
-      "id": "supply-setup",
-      "content": {
-        "type": "tool-reference",
-        "props": {
-          "identity": "tool-supply",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "Powers changes channel 1 setpoints and output state in its simulation."
-        }
-      }
-    },
-    {
-      "id": "meter-setup",
-      "content": {
-        "type": "tool-reference",
-        "props": {
-          "identity": "tool-meter",
-          "fields": [
-            "name",
-            "tool",
-            "setup"
-          ],
-          "note": "Meters uses DC voltage, automatic range and a single software-triggered reading."
-        }
-      }
-    },
-    {
-      "id": "run",
+      "id": "overview-heading",
       "content": {
         "type": "heading",
         "props": {
           "level": 2,
-          "text": "Run and check the result",
+          "text": "Workflow overview: five steps",
           "alignment": "left"
         }
       }
@@ -379,7 +467,53 @@
         "type": "workflow-overview",
         "props": {
           "roots": [],
-          "note": "Set the supply, enable output, measure, turn output off, and publish the reading."
+          "teaching_title": "Workflow overview: read the five steps first",
+          "note": "Read each step's purpose first, then the detailed teaching below. Select a step name to go to that step in the main window; Auto Follow is on by default, so selecting a Step, or clicking a Tool or Chart title, moves the reader to the matching teaching."
+        }
+      }
+    },
+    {
+      "id": "steps-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Step-by-step teaching",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "step-1",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set-voltage",
+          "teaching_title": "Step 1: Set the supply (set first, no power yet)",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "The Example's initial values are channel CH1, 2.5 V, and a 0.1 A current limit. The voltage is the potential difference you want the supply to output; the current limit caps how much current may flow, protecting the circuit — it does not mean the supply delivers a fixed 0.1 A, because the load decides the actual current. This step only writes the setpoints; the output is still off, so nothing is powered yet. To change the voltage, edit this step's parameters (the practice changes it to 3.3 V).",
+          "step_summary": "Decide channel 1's voltage and current limit without turning the output on."
+        }
+      }
+    },
+    {
+      "id": "step-2",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable-output",
+          "teaching_title": "Step 2: Turn the output on",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Setpoints and output-on are separate operations so you can confirm the settings before power is delivered, and so each step's success or failure can be checked on its own. Without this step the supply produces no output and the measurement that follows cannot see the intended voltage.",
+          "step_summary": "Start delivering the setpoints from step 1."
         }
       }
     },
@@ -389,12 +523,116 @@
         "type": "step-reference",
         "props": {
           "identity": "step-measure-dc",
+          "teaching_title": "Step 3: Measure with the meter",
           "fields": [
             "position",
             "target",
             "arguments"
           ],
-          "note": "The output takes its value from this step."
+          "note": "Meters measures DC voltage as configured in its Setup: Auto Range picks a suitable range and the Software Trigger takes a single reading when this step runs. The reading is stored in this step's result and step 5 takes it from there, so this step is the source of the whole data flow.",
+          "step_summary": "Measure the DC voltage once; step 5 saves the reading."
+        }
+      }
+    },
+    {
+      "id": "step-4",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable-output",
+          "teaching_title": "Step 4: Turn the output off",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Turn the output off as soon as measuring is done, so the supply does not keep delivering power when it is no longer needed. After the run, confirm in the results that this step succeeded without errors. Turning the output off does not erase the reading from step 3; step 5 can still use it.",
+          "step_summary": "End the measurement by switching the supply output off."
+        }
+      }
+    },
+    {
+      "id": "step-5",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-publish-voltage",
+          "teaching_title": "Step 5: Save the result to Voltage (V)",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "This is an Output step: its data source is the measurement value from step 3, written to the Voltage (V) field on the DC Voltage page. The number you later see in the results and the Chart comes from this field; a wrong field name or source leaves the Chart empty or pointing at the wrong data.",
+          "step_summary": "Write step 3's reading into the Voltage (V) field on the DC Voltage page."
+        }
+      }
+    },
+    {
+      "id": "run-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm both Powers and Meters have executables set and Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run the Workflow and wait for the five steps to finish in order."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the DC Voltage page in the results; Voltage (V) should hold one meter value."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm all five steps succeeded, especially step 4 turning the output off."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the Chart and check it shows the same reading."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
         }
       }
     },
@@ -404,13 +642,249 @@
         "type": "chart-reference",
         "props": {
           "chart_id": "dc-reading",
+          "teaching_title": "Chart: where the DC Voltage reading comes from",
           "fields": [
             "title",
             "source",
             "settings"
           ],
-          "note": "After Run, open DC Voltage in the Output and Chart views.",
-          "expected_text": "Expect one numeric meter reading. Its simulated value comes from Meters and may differ from the 2.5 V Powers setpoint. Verify that the output-off step succeeded."
+          "note": "The Chart's data source is the Voltage (V) field on the DC Voltage page — step 3's reading after step 5 saved it. After the run, open DC Voltage in the Output and Chart views. This Example measures once, so there is a single point and no trend can be seen; trends need repeated runs or more measurements.",
+          "expected_text": "Expect one numeric meter reading. Its simulated value comes from Meters and may differ from the 2.5 V Powers setpoint (2.5 V is the Example's initial value): Powers and Meters simulate independently, so the reading need not equal 2.5 V, nor any setpoint you change it to. Verify that the output-off step succeeded."
+        }
+      }
+    },
+    {
+      "id": "trouble-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Check these first when something looks wrong:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A step fails immediately: usually an executable is not set or Simulation is not selected; check Tool settings first."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The reading differs from the set voltage: normal in Simulation, because the two Tools keep independent state; it does not mean the flow is wrong."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The Chart is empty: first confirm step 5's Output field holds a value, then check the Chart source still points at Voltage (V)."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The output-off step fails: handle its error message first; do not assume the supply is off."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Practice changes only your own Workflow; the official Example keeps its original settings. Each exercise includes how to restore it."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Exercise 1, change the voltage: Do — change step 1 from the initial 2.5 V to 3.3 V and run again. Expect — step 1 shows 3.3 V, all five steps succeed, and you still get one reading; the reading is not guaranteed to equal 3.3 V. Restore — set the voltage back to 2.5 V."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Exercise 2, rename the Output field and check the Chart source: Do — rename step 5's field from Voltage (V) to your own name (for example Voltage practice), then check the Chart source in Output and Chart settings and re-select the new field if needed. Expect — the Chart still shows the same reading, sourced from the new field. Restore — rename the field back to Voltage (V) and confirm the Chart source points at it."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Exercise 3, insert a wait: Do — insert a Wait step (for example 500 ms) between steps 2 and 3. Expect — the flow has six steps, measuring happens after the wait, and the result is still one reading. Restore — delete the Wait step."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild-heading",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "After closing the Example, rebuild it in a blank Workflow and verify the key settings, step order and data source:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Powers and Meters Tool instances, set their executables and select Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the Meters Setup to DC voltage, Auto Range and Software Trigger."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the five steps in order: set the supply (CH1, initial values 2.5 V and 0.1 A current limit), output on, measure, output off, Output."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the Output step's data source to the measurement value from step 3, page DC Voltage, field Voltage (V)."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add a Line chart sourced from Voltage (V), and enable Save charts with template if the Chart definition should be kept."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run and verify: five steps succeed, DC Voltage holds one value, the Chart shows the same value, output-off succeeded, and the reading is not guaranteed to equal 2.5 V."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limits",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "information",
+          "title": "Limits",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "This Example verifies simulated operation and judgement only. It does not guarantee that a simulated reading equals the supply setpoint, and it does not mean any physical instrument or wiring was verified."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }

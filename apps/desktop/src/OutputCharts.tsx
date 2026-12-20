@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false, draftPages, exampleActive = false, locate, onLocated }: {
+  isEditingLocked = () => false, draftPages, exampleActive = false, locate, onLocated, onFollowChart }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -142,7 +142,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   draftPages?: { name: string; outputs: OutputStep[] }[]
   exampleActive?: boolean
   locate?: { id: string; sequence: number } | null
-  onLocated?: (sequence: number) => void
+  onLocated?: (sequence: number) => void; onFollowChart?: (persistentId: string) => void
 }) {
   const { t } = useI18n()
   const templateDefinition = exampleActive && saveChartsWithTemplate
@@ -264,7 +264,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
           backgrounds={backgrounds} validBackgrounds={repairBackgrounds}
           definitionBackgrounds={definitionPages === undefined ? undefined : currentDraftBackgrounds ?? []}
           datasets={output?.datasets ?? []} running={running} selections={selections}
-          onSavingChange={onSavingChange} expandRequest={panel === locatedPanel ? expandRequest : undefined} />}
+          onSavingChange={onSavingChange} expandRequest={panel === locatedPanel ? expandRequest : undefined} onFollowChart={onFollowChart} />}
       </div>)}
     </div>
     {chartPages.map(page => {
@@ -276,7 +276,7 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
         : pageMetadata?.timestamp_outputs ?? []
       return <ResultChart key={page.name} runId={runId} page={page.name} outputs={page.outputs}
         draftPages={draftPages} editDraft={templateDefinition || !hasRunPage} templateDefinition={templateDefinition}
-        locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined}
+        locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined} onFollowChart={onFollowChart}
         revision={pageMetadata?.revision ?? 0} rowCount={pageMetadata?.row_count ?? 0}
         numericNames={numericNames} timestampNames={timestampNames}
         panels={panels} onPanelsChange={updatePanels} chartData={chartData} portalSlots={chartSlots} running={running}

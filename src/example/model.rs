@@ -281,14 +281,20 @@ pub enum StepField {
 #[serde(deny_unknown_fields)]
 pub struct StepReference {
     pub identity: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teaching_title: Option<String>,
     pub fields: Vec<StepField>,
     pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_summary: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowOverview {
     pub roots: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teaching_title: Option<String>,
     pub note: String,
 }
 
@@ -304,6 +310,8 @@ pub enum ToolField {
 #[serde(deny_unknown_fields)]
 pub struct ToolReference {
     pub identity: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teaching_title: Option<String>,
     pub fields: Vec<ToolField>,
     pub note: String,
 }
@@ -320,6 +328,8 @@ pub enum ChartField {
 #[serde(deny_unknown_fields)]
 pub struct ChartReference {
     pub chart_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub teaching_title: Option<String>,
     pub fields: Vec<ChartField>,
     pub note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]

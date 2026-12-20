@@ -125,10 +125,20 @@ export function useExamples(
     if (lock.current || !navigate({ kind: target.kind, id })) show(t('busy'))
     else if (error === t('busy')) show('')
   }
-  function followStep(id: string | null) {
-    const identity = id && identityForStep(id)
+  // Only the main window's own activations call this. Reader navigation
+  // (locate) and programmatic selection/expansion never do, so following
+  // cannot bounce back. A collapsed or absent reader drops the request
+  // instead of queueing it for later.
+  function followTarget(kind: Locate['kind'], id: string | null) {
+    const identity = !id ? undefined
+      : kind === 'chart'
+        // The panel keeps its saved Chart ID even while saving charts
+        // with the Template is off; identity matching does not depend
+        // on that persistence choice.
+        ? (charts.some(chart => chart.persistentId === id) ? id : undefined)
+        : identityRef.current.find(item => item.kind === kind && item.target === id)?.id
     if (!snapshot.current.draft || !identity || modeRef.current === 'hidden') return
-    const request = { version: snapshot.current.version, identity, sequence: ++followSequence.current }
+    const request: FollowRequest = { version: snapshot.current.version, kind, identity, sequence: ++followSequence.current }
     setFollow(request)
     if (modeRef.current === 'float') void emitTo(viewer, 'example-follow', request).catch(fail)
   }
@@ -771,7 +781,7 @@ export function useExamples(
     trackTools,
     collapseIfObscuring,
     identityForStep,
-    followStep,
+    followTarget,
     exportTemplate,
     replaceTemplate,
     markTemplate,
