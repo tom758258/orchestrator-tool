@@ -345,7 +345,7 @@ impl<'a> References<'a> {
     fn condition_text(&self, step: &Value, zh: bool) -> String {
         let left = self.value_text(&step["left"], zh, "left", "");
         let right = self.value_text(&step["right"], zh, "right", "");
-        let operator = operator_symbol(step["operator"].as_str().unwrap_or_default());
+        let operator = operator_symbol(step["operator"].as_str().unwrap_or_default(), zh);
         format!("{left} {operator} {right}")
     }
 
@@ -872,10 +872,10 @@ impl<'a> References<'a> {
                 Some(match object.get("right") {
                     Some(right) => format!(
                         "{left} {} {}",
-                        operator_symbol(operator),
+                        operator_symbol(operator, zh),
                         self.value_text(right, zh, "right", "")
                     ),
-                    None => format!("{}({left})", operator_symbol(operator)),
+                    None => format!("{}({left})", operator_symbol(operator, zh)),
                 })
             }
             "elapsed-time" => Some(tr(zh, "Elapsed time", "經過時間").to_owned()),
@@ -1980,10 +1980,10 @@ fn enum_text(key: &str, text: &str, zh: bool, ctx: &str) -> Option<&'static str>
         ("operator", "subtract") => "−",
         ("operator", "multiply") => "×",
         ("operator", "divide") => "÷",
-        ("operator", "round") => "Round",
-        ("operator", "floor") => "Floor",
-        ("operator", "ceil") => "Ceil",
-        ("operator", "trunc") => "Trunc",
+        ("operator", "round") => tr(zh, "Round", "四捨五入（.5 遠離零）"),
+        ("operator", "floor") => tr(zh, "Floor", "向下取整"),
+        ("operator", "ceil") => tr(zh, "Ceil", "向上取整"),
+        ("operator", "trunc") => tr(zh, "Trunc", "朝零截斷"),
         // Background actions and BG commands.
         ("action", "worker-on") => tr(zh, "Background Worker ON", "背景啟動 Worker（ON）"),
         ("action", "worker-off") => tr(zh, "Background Worker OFF", "背景關閉 Worker（OFF）"),
@@ -2600,7 +2600,7 @@ fn process_operation_name(kind: &str, zh: bool) -> Option<&'static str> {
     })
 }
 
-fn operator_symbol(operator: &str) -> &str {
+fn operator_symbol(operator: &str, zh: bool) -> &str {
     match operator {
         "equal" => "==",
         "not-equal" => "!=",
@@ -2612,10 +2612,10 @@ fn operator_symbol(operator: &str) -> &str {
         "subtract" => "−",
         "multiply" => "×",
         "divide" => "÷",
-        "round" => "Round",
-        "floor" => "Floor",
-        "ceil" => "Ceil",
-        "trunc" => "Trunc",
+        "round" => tr(zh, "Round", "四捨五入（.5 遠離零）"),
+        "floor" => tr(zh, "Floor", "向下取整"),
+        "ceil" => tr(zh, "Ceil", "向上取整"),
+        "trunc" => tr(zh, "Trunc", "朝零截斷"),
         other => other,
     }
 }
