@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { useI18n } from '../i18n/I18nProvider'
@@ -53,6 +53,8 @@ function filterLibrary(entries: readonly Entry[], search: string, tool: string, 
 export type CurrentExample = { title: string; dirty: boolean; viewer: 'dock' | 'float' | 'hidden' }
 type Props = {
   close: () => void
+  busy: boolean
+  feedback?: ReactNode
   openFile: () => void
   useSource: (source: ExampleSource, templateOnly: boolean) => void
   // The in-use Example (A) and its actions are independent of the entry
@@ -67,9 +69,10 @@ type Props = {
   onSave: () => void
   onExport: () => void
   onContinue: () => void
+  onCloseExample: () => void
 }
-export function Library({ close, openFile, useSource, current, createEditDisabled, saveDisabled,
-  exportDisabled, continueDisabled, replacementDisabled, onCreateEdit, onSave, onExport, onContinue }: Props) {
+export function Library({ close, busy, feedback, openFile, useSource, current, createEditDisabled, saveDisabled,
+  exportDisabled, continueDisabled, replacementDisabled, onCreateEdit, onSave, onExport, onContinue, onCloseExample }: Props) {
   const t = useText()
   const { locale, t: translate } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -230,11 +233,11 @@ export function Library({ close, openFile, useSource, current, createEditDisable
   const sourceLabel = (entry: Entry) => entry.source.kind === 'built-in' ? t('libraryBuiltIn') : entry.folder ?? sourceName(entry.source.path)
   return (
     <dialog ref={dialog} className="chart-settings-dialog ex-library" aria-labelledby="example-library-title"
-      onCancel={event => { event.preventDefault(); close() }}>
+      onCancel={event => { event.preventDefault(); if (!busy) close() }}>
       <header className="ex-library-bar ex-library-head">
         <h2 id="example-library-title">{t('library')}</h2>
         <button type="button" className="action-button" disabled={replacementDisabled} onClick={openFile}>{t('libraryOpenFile')}</button>
-        <button type="button" className="action-button" onClick={close}>{t('close')}</button>
+        <button type="button" className="action-button" disabled={busy} onClick={close}>{t('close')}</button>
       </header>
       {current ? (
         <section className="ex-library-current" aria-label={t('libraryCurrent')}>
@@ -250,6 +253,7 @@ export function Library({ close, openFile, useSource, current, createEditDisable
             <button type="button" className="action-button" disabled={createEditDisabled} onClick={onCreateEdit}>{t('edit')}</button>
             <button type="button" className="action-button" disabled={saveDisabled} onClick={onSave}>{t('librarySaveExample')}</button>
             <button type="button" className="action-button" disabled={exportDisabled} onClick={onExport}>{t('exportHtml')}</button>
+            <button type="button" className="action-button" disabled={replacementDisabled} onClick={onCloseExample}>{t('libraryCloseExample')}</button>
           </div>
           <p className="ex-library-note">{t('libraryReadOnly')}</p>
         </section>
@@ -266,7 +270,7 @@ export function Library({ close, openFile, useSource, current, createEditDisable
           </div>
         </section>
       )}
-      <div className="ex-library-body">
+      <div className="ex-library-body" inert={busy}>
         <aside>
           <h3>{t('librarySources')}</h3>
           <button type="button" className="action-button" aria-pressed={allSources} onClick={() => selectSource(null)}>
@@ -364,6 +368,7 @@ export function Library({ close, openFile, useSource, current, createEditDisable
         <button type="button" className="action-button action-button-primary" disabled={scanning || !selectedEntry || replacementDisabled}
           onClick={() => selectedEntry && useSource(selectedEntry.source, false)}>{t('libraryOpenExample')}</button>
       </section>
+      <div className="ex-library-feedback" tabIndex={feedback ? 0 : undefined}>{feedback}</div>
     </dialog>
   )
 }

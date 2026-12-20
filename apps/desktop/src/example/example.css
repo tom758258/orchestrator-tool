@@ -520,13 +520,16 @@
   color: var(--accent-strong);
 }
 
-.ex-library {
+.chart-settings-dialog.ex-library {
+  --library-padding: 20px;
+  box-sizing: border-box;
   width: min(960px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  padding: 20px;
-  background: var(--panel);
+  height: min(680px, calc(100dvh - 32px));
+  padding: var(--library-padding);
   color: var(--ink);
 }
+.ex-library[open] { display: flex; flex-direction: column; }
+.ex-library > :not(.ex-library-body) { flex-shrink: 0; }
 .ex-library-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-block: .6rem; }
 .ex-library-head { margin-top: 0; }
 .ex-library-bar h2 { margin: 0 auto 0 0; font-size: 1.15rem; }
@@ -545,11 +548,36 @@
 .ex-library-current-name strong { font-size: 1rem; }
 .ex-library-current .ex-library-note { flex-basis: 100%; margin: 0; }
 .ex-library-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
-.ex-library-body { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr); gap: 1rem; margin-top: 1rem; }
+.ex-library-body {
+  display: grid;
+  flex: 1 1 0;
+  min-height: min(9rem, 25dvh);
+  grid-template: minmax(0, 1fr) / minmax(9rem, 1fr) minmax(0, 3fr);
+  gap: 1rem;
+}
 .ex-library-body aside { display: flex; flex-direction: column; gap: .4rem; align-items: stretch; min-width: 0; }
+.ex-library-body aside > * { flex-shrink: 0; }
 .ex-library-body aside h3 { margin-block: .3rem; }
 .ex-library-body aside .action-button { text-align: start; overflow-wrap: anywhere; }
-.ex-library-main { min-width: 0; }
+.ex-library-main { display: flex; flex-direction: column; min-width: 0; }
+.ex-library-main > :not(.ex-library-results) { flex-shrink: 0; }
+.ex-library-body aside, .ex-library-main, .ex-library-results, .ex-library-feedback {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.ex-library-feedback {
+  position: sticky;
+  bottom: 0;
+  height: 2.5rem;
+  margin-inline: calc(-1 * var(--library-padding));
+  padding-inline: var(--library-padding);
+  background: var(--panel);
+}
+.ex-library-feedback:empty { background: transparent; pointer-events: none; }
+.ex-library-feedback p { margin: 0; }
+.ex-library-feedback p:has(button) { display: flex; align-items: center; gap: .5rem; }
+.ex-library-feedback p:has(button) span { max-height: 2.5rem; overflow-y: auto; }
+.ex-library-feedback button { flex-shrink: 0; }
 .ex-library-main > .ex-library-bar:first-child { margin-top: 0; }
 .ex-library label { display: inline-flex; align-items: center; gap: .4rem; overflow-wrap: anywhere; }
 .ex-library :is(input, select) {
@@ -569,7 +597,7 @@
 .ex-library-filters { margin-block: .6rem; }
 .ex-library-filters summary { cursor: pointer; font-weight: 600; padding-block: .25rem; }
 .ex-library-applied { color: var(--accent-strong); font-weight: 500; }
-.ex-library-results { display: grid; align-content: start; gap: .45rem; max-height: 42vh; overflow: auto; padding: 2px; }
+.ex-library-results { display: grid; flex: 1 1 0; min-height: min(6rem, 20dvh); align-content: start; gap: .45rem; padding: 2px; }
 .ex-library-card {
   display: grid;
   text-align: start;
@@ -590,19 +618,16 @@
 .ex-library-note { color: var(--muted); font-size: .9em; }
 .ex-library [role='alert'] { color: var(--danger); overflow-wrap: anywhere; }
 .ex-library-selected {
-  position: sticky;
-  bottom: -20px;
-  margin: 1rem -20px -20px;
-  padding: .8rem 20px;
+  margin: 1rem calc(-1 * var(--library-padding)) 0;
+  padding: .8rem var(--library-padding);
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
 .ex-library-selected-name { display: grid; gap: .2rem; min-width: min(14rem, 100%); margin-inline-end: auto; overflow-wrap: anywhere; }
 @media (max-width: 560px) {
-  .ex-library { padding: 14px; }
-  .ex-library-body { grid-template-columns: minmax(0, 1fr); }
-  .ex-library-body aside { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .chart-settings-dialog.ex-library { --library-padding: 14px; }
+  .ex-library-body { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: .6rem; min-height: 10rem; }
+  .ex-library-body aside { max-height: min(8rem, 22dvh); flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .ex-library-body aside > * { flex-shrink: 1; }
   .ex-library-body aside h3 { flex-basis: 100%; }
-  .ex-library-results { max-height: 38vh; }
-  .ex-library-selected { bottom: -14px; margin: 1rem -14px -14px; padding: .8rem 14px; }
 }
