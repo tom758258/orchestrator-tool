@@ -130,7 +130,7 @@ export function LiveMonitors({ runId, backgrounds, toolKinds, running }: {
 
 export default function OutputCharts({ runId, pages, metadata, backgrounds, toolKinds, panels, onPanelsChange, chartData, running,
   onSavingChange, changeSettings, fitData, saveChartsWithTemplate, onSaveChartsWithTemplateChange, selections, currentDraftBackgrounds,
-  isEditingLocked = () => false, showSaveOption = true, definitionPages }: {
+  isEditingLocked = () => false, definitionPages, locate, onLocated }: {
   runId: number | null; pages: { name: string; outputs: OutputStep[] }[]; metadata: RunPageMetadata[]
   backgrounds: BackgroundConfig[]; currentDraftBackgrounds: BackgroundConfig[] | null
   toolKinds: Record<string, string>; panels: ChartPanel[]; onPanelsChange: (panels: ChartPanel[]) => void
@@ -139,8 +139,9 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   saveChartsWithTemplate: boolean; onSaveChartsWithTemplateChange: (checked: boolean) => void
   selections: BackgroundChartSelections
   isEditingLocked?: () => boolean
-  showSaveOption?: boolean
   definitionPages?: { name: string; outputs: OutputStep[] }[]
+  locate?: { id: string; sequence: number } | null
+  onLocated?: (sequence: number) => void
 }) {
   const { t } = useI18n()
   const [selectedSource, setSelectedSource] = useState('')
@@ -187,15 +188,36 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
   const validBackgrounds = backgrounds.filter(background =>
     toolKinds[background.tool_instance_id] !== 'serial' &&
     (currentDraftBackgrounds === null || currentDraftBackgrounds.some(draft => draft.id === background.id)))
-    .map(background => definitionPages === undefined ? background : currentDraftBackgrounds?.find(draft => draft.id === background.id) ?? background)
+  const repairBackgrounds = definitionPages === undefined ? validBackgrounds : currentDraftBackgrounds ?? []
   const ground = selectedGround ?? (foregroundSources.length ? 'foreground'
     : backgroundSources.length ? 'background' : 'foreground')
   const availableSources = ground === 'foreground' ? foregroundSources : backgroundSources
   const selected = availableSources.find(source => source.key === selectedSource) ?? availableSources[0]
-  const visiblePanels = panels.filter(panel => panel.source ? runId !== null : pages.some(page => page.name === panel.page))
-  return <Collapsible title={t("outputCharts.charts")} className="result-chart" framed disabled={isEditingLocked()} headingActions={<div className="result-chart-header-actions">
-    {showSaveOption && <label className="result-chart-template-option"><input type="checkbox" checked={saveChartsWithTemplate}
-      onChange={event => { if (!isEditingLocked()) onSaveChartsWithTemplateChange(event.target.checked) }} />{t("outputCharts.saveChartsWithTemplate")}</label>}
+  // Keep saved charts with removed or moved pages reachable for repair or removal.
+  const chartPages = [...pages]
+  if (definitionPages !== undefined) {
+    for (const panel of panels) {
+      if (!panel.source && !chartPages.some(page => page.name === panel.page)) {
+        chartPages.push({ name: panel.page, outputs: [] })
+      }
+    }
+  }
+  const visiblePanels = panels.filter(panel => panel.source ? runId !== null : chartPages.some(page => page.name === panel.page))
+  const locatedPanel = locate && visiblePanels.find(panel => panel.persistentId === locate.id)
+  const expandRequest = locatedPanel ? locate?.sequence : undefined
+  useEffect(() => {
+    if (!locate) return
+    if (locatedPanel) {
+      const slot = chartSlots.get(locatedPanel.id)
+      if (!slot?.querySelector('.result-chart-panel')) return
+      slot.scrollIntoView?.({ block: 'nearest' })
+    }
+    onLocated?.(locate.sequence)
+  }, [locate, locatedPanel, chartSlots, onLocated])
+  return <Collapsible title={t("outputCharts.charts")} className="result-chart" framed disabled={isEditingLocked()}
+    expandRequest={expandRequest} headingActions={<div className="result-chart-header-actions">
+    <label className="result-chart-template-option"><input type="checkbox" checked={saveChartsWithTemplate}
+      onChange={event => { if (!isEditingLocked()) onSaveChartsWithTemplateChange(event.target.checked) }} />{t("outputCharts.saveChartsWithTemplate")}</label>
     <span>{t("outputCharts.charts2")}{panels.length} / {MAX_CHARTS}</span>
   </div>}>
     <div className="result-chart-create">
@@ -234,24 +256,30 @@ export default function OutputCharts({ runId, pages, metadata, backgrounds, tool
     {panels.length === 0 && <p>{t("outputCharts.noChartsChooseGroundAndPageAboveThenAdd")}</p>}
     {error && <p role="alert">{t("outputCharts.couldNotLoadBackgroundDatasets")}{error}</p>}
     <div className="result-charts-grid">
-      {visiblePanels.map(panel => <div className="result-chart-slot" key={panel.id} ref={slotRef(panel.id)}>
+      {visiblePanels.map(panel => <div className="result-chart-slot" key={panel.id} ref={slotRef(panel.id)} data-example-chart={panel.persistentId}>
         {panel.source && runId !== null && <BackgroundChartPanel
           panel={panel} panels={panels} onPanelsChange={updatePanels} runId={runId}
-          backgrounds={backgrounds} validBackgrounds={validBackgrounds}
+          backgrounds={backgrounds} validBackgrounds={repairBackgrounds}
           definitionBackgrounds={definitionPages === undefined ? undefined : currentDraftBackgrounds ?? []}
           datasets={output?.datasets ?? []} running={running} selections={selections}
-          onSavingChange={onSavingChange} />}
+          onSavingChange={onSavingChange} expandRequest={panel === locatedPanel ? expandRequest : undefined} />}
       </div>)}
     </div>
-    {pages.map(page => {
+    {chartPages.map(page => {
       const pageMetadata = metadata.find(item => item.name === page.name)
-      const numericNames = foregroundChartNames(panels, page, pageMetadata, running)
+      const definitionOutputs = definitionPages?.find(item => item.name === page.name)?.outputs
+      const matchesRun = (name: string) => definitionPages === undefined || page.outputs.some(output =>
+        output.name === name && definitionOutputs?.some(current =>
+          current.id === output.id && current.name === name && JSON.stringify(current.value) === JSON.stringify(output.value)))
+      const numericNames = foregroundChartNames(panels, page, pageMetadata, running).filter(matchesRun)
+      const timestampNames = running && (pageMetadata?.row_count ?? 0) === 0
+        ? page.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
+        : pageMetadata?.timestamp_outputs ?? []
       return <ResultChart key={page.name} runId={runId} page={page.name} outputs={page.outputs}
-        definitionOutputs={definitionPages === undefined ? undefined : definitionPages.find(item => item.name === page.name)?.outputs ?? []}
+        definitionOutputs={definitionPages === undefined ? undefined : definitionOutputs ?? []}
+        definitionPages={definitionPages} locate={locatedPanel && locate ? { id: locatedPanel.id, sequence: locate.sequence } : undefined}
         revision={pageMetadata?.revision ?? 0} rowCount={pageMetadata?.row_count ?? 0}
-        numericNames={numericNames} timestampNames={running && (pageMetadata?.row_count ?? 0) === 0
-          ? page.outputs.filter(output => output.value.source === 'timestamp').map(output => output.name)
-          : pageMetadata?.timestamp_outputs ?? []}
+        numericNames={numericNames} timestampNames={timestampNames.filter(matchesRun)}
         panels={panels} onPanelsChange={updatePanels} chartData={chartData} portalSlots={chartSlots} running={running}
         onSavingChange={onSavingChange} changeSettings={changeSettings} fitData={fitData} />
     })}

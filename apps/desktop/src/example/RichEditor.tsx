@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Extension, Node as TiptapNode } from '@tiptap/core'
@@ -317,6 +317,7 @@ export function hasPasteText(data: DataTransfer) {
   return !!data.getData('text/plain') || hasSanitizedText(data.getData('text/html'))
 }
 export default function RichEditor({ value, onChange }: { value: Rich; onChange: (value: Rich, separate?: boolean) => void }) {
+  const formatHelp = useId()
   const t = useText()
   const [link, setLink] = useState('')
   const last = useRef(JSON.stringify(value))
@@ -398,6 +399,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         ))}
         <input
           title={t('font_size')}
+          aria-describedby={formatHelp}
           data-example-commit-on-blur
           type="number"
           min={0.01}
@@ -422,9 +424,10 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
             }
           }}
         />
-        <input title={t('color')} data-example-history type="color" onChange={(e) => run().setColor(e.target.value).run()} />
+        <input title={t('color')} aria-describedby={formatHelp} data-example-history type="color" onChange={(e) => run().setColor(e.target.value).run()} />
         <input
           title={t('highlight')}
+          aria-describedby={formatHelp}
           data-example-history
           type="color"
           defaultValue="#ffed99"
@@ -433,14 +436,14 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         <button onClick={() => run().toggleBulletList().run()}>{t('bullet')}</button>
         <button onClick={() => run().toggleOrderedList().run()}>{t('ordered')}</button>
         <small>{t('flatLists')}</small>
-        <select data-example-history aria-label={t('alignment')} value={alignment ?? 'left'} onChange={(e) => run().setTextAlign(e.target.value).run()}>
+        <select data-example-history aria-label={t('alignment')} aria-describedby={formatHelp} value={alignment ?? 'left'} onChange={(e) => run().setTextAlign(e.target.value).run()}>
           {['left', 'center', 'right', 'justify'].map((v) => (
             <option key={v} value={v}>
               {t(v)}
             </option>
           ))}
         </select>
-        <input placeholder="https://" aria-label="URL" value={link} onChange={(e) => setLink(e.target.value)} />
+        <input placeholder="https://" aria-label="URL" aria-describedby={formatHelp} value={link} onChange={(e) => setLink(e.target.value)} />
         <button
           disabled={!!link && !validLink(link)}
           onClick={() => (link ? run().setLink({ href: link }).run() : run().unsetLink().run())}
@@ -449,6 +452,7 @@ export default function RichEditor({ value, onChange }: { value: Rich; onChange:
         </button>
         <button onClick={() => run().unsetAllMarks().run()}>{t('clearFormat')}</button>
       </div>
+      <p id={formatHelp} className="ex-field-help">{t('help.richFormatting')}</p>
       <EditorContent editor={editor} />
     </div>
   )

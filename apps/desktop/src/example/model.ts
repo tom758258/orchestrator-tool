@@ -118,6 +118,8 @@ export type Block = { id: string; common?: Common; content: Content }
 export const kinds = Object.keys(registry) as Kind[]
 export const unpack = (wire: Wire): Draft => ({ ...wire, document: JSON.parse(wire.document) })
 export const pack = (draft: Draft): Wire => ({ ...draft, document: JSON.stringify(draft.document) })
+export const validExampleLanguage = (value: string) =>
+  value.length <= 35 && value.split('-').every(part => part !== '' && !/[^a-z0-9]/i.test(part))
 export const make = (type: Kind): Block => ({
   id: 'c-' + crypto.randomUUID(),
   content: { type, props: registry[type]() } as Content,
@@ -274,17 +276,14 @@ export function renameAsset(d: Draft, key: string, to: string) {
 }
 
 export function headings(blocks: Block[]) {
-  const trail: { id: string; level: number; number: string; children: number }[] = []
-  let roots = 0
+  const trail: { id: string; level: number }[] = []
   return flatten(blocks, true).flatMap(({ block: { id, content } }) => {
     if (content.type !== 'heading') return []
     const { level, text } = content.props
     while (trail.length && trail[trail.length - 1].level >= level) trail.pop()
-    const parent = trail[trail.length - 1]
-    const number = parent ? parent.number + '.' + ++parent.children : String(++roots)
     const parents = trail.map((h) => h.id)
-    trail.push({ id, level, number, children: 0 })
-    return [{ id, text, level, parents, number }]
+    trail.push({ id, level })
+    return [{ id, text, level, parents }]
   })
 }
 

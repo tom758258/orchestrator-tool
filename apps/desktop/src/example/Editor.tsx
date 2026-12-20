@@ -32,6 +32,7 @@ import {
   start,
   travel,
   unpack,
+  validExampleLanguage,
   type Asset,
   type Block,
   type Draft,
@@ -227,6 +228,10 @@ export default function Editor({ initial }: { initial: Snapshot }) {
     if (busyRef.current || composing.current) return
     commitPendingField()
     const draft = historyRef.current.current
+    if (action !== 'flush' && !validExampleLanguage(draft.manifest.language)) {
+      fail(t('invalidLanguage'))
+      return
+    }
     const dirty = JSON.stringify(draft) !== JSON.stringify(unpack(state.draft!))
     pendingSubmit.current = { request, version: state.version }
     closeAfterApply.current = close

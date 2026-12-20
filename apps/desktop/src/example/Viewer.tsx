@@ -176,7 +176,7 @@ function WorkflowTree({ entries, view }: { entries: readonly StepEntry[]; view: 
     const { text } = overviewStepText(entry, references, readable)
     return <li key={step.id}>
       {identity && view.locate
-        ? <button aria-label={label('locateStep') + ': ' + text}
+        ? <button aria-label={label('goToStep') + ': ' + text}
             onClick={() => view.locate?.({ kind: 'step', id: identity.id })}><strong>{text}</strong></button>
         : <strong>{text}</strong>}
       {overviewBranches(entry).map(branch => <Fragment key={branch.label ?? 'body'}>
@@ -214,7 +214,7 @@ function ReferenceBody({ block, view, priorityImage, onImageSettled, onBeforeIma
       <dl>{details.fields.map(({ key, label, lines }) => <div key={key}><dt>{label}</dt>
         <dd>{lines.map((item, index) =>
           <div key={index} style={{ marginLeft: item.depth * 16, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{item.text}</div>)}</dd></div>)}</dl>
-      {locate(target, target.kind === 'step' ? 'locateStep' : target.kind === 'tool' ? 'locateTool' : 'locateChart')}
+      {locate(target, target.kind === 'step' ? 'goToStep' : target.kind === 'tool' ? 'goToTool' : 'goToChart')}
     </>
     body = configuration
     if (c.type === 'chart-reference') {
@@ -250,7 +250,6 @@ export function BlockView({
   inside,
   inline,
   editing,
-  number,
   priorityImage,
   onImageSettled,
   onBeforeImageLayout,
@@ -260,7 +259,6 @@ export function BlockView({
   inside?: ReactNode
   editing?: boolean
   inline?: ReactNode
-  number?: string
   priorityImage?: string
   onImageSettled?: (id: string, loaded: boolean) => void
   onBeforeImageLayout?: (id: string) => void
@@ -281,7 +279,6 @@ export function BlockView({
               textAlign: c.props.alignment as CSSProperties['textAlign'],
             }}
           >
-            {number && number + ' '}
             {inline ?? c.props.text}
           </Tag>
         )
@@ -436,7 +433,6 @@ type Reading = {
   offset: number
   imageFraction?: number
   collapsed: string[]
-  numbered: boolean
   toc: boolean
   autoFollow?: boolean
   followIdentity?: string
@@ -452,9 +448,9 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     } catch {
       /* Use defaults. */
     }
-    return { query: '', anchor: '', offset: 0, collapsed: [], numbered: false, toc: true }
+    return { query: '', anchor: '', offset: 0, collapsed: [], toc: true }
   })
-  const { query, collapsed, numbered, toc } = reading
+  const { query, collapsed, toc } = reading
   const [active, setActive] = useState(reading.chapter ?? '')
   const chapter = useRef(reading.chapter ?? '')
   const navigationTop = useRef<number | null>(null)
@@ -632,7 +628,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     }
     navigationTop.current = titles.some((h) => h.id === chapter.current) ? doc.current!.scrollTop : null
     remember()
-  }, [view.version.revision, toc, numbered])
+  }, [view.version.revision, toc])
   useEffect(() => {
     persist()
   }, [reading])
@@ -652,7 +648,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   }, [follow, reading.autoFollow, view.version.session, view.version.revision, blocks])
   const selected = titles.findIndex((h) => h.id === active)
   const parentIds = new Set(titles.flatMap((h) => h.parents))
-  const numberMap = new Map(titles.map((h) => [h.id, h.number]))
   function tree(items: Block[]): ReactNode {
     return items
       .filter((b) => b.common?.visible !== false)
@@ -663,7 +658,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
             key={block.id}
             block={block}
             view={view}
-            number={numbered ? numberMap.get(block.id) : undefined}
             priorityImage={priorityImage}
             onImageSettled={imageSettled}
             onBeforeImageLayout={beforeImageLayout}
@@ -722,7 +716,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     if (index >= 0) matches[index].classList.add('ex-hit')
     else if (reading.match) set((old) => ({ ...old, match: '' }))
     setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
-  }, [query, reading.match, view.version.revision, numbered, view.references])
+  }, [query, reading.match, view.version.revision, view.references])
   return (
     <section className="ex-viewer">
       <div className="ex-bar ex-head">
@@ -757,10 +751,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
       <div className="ex-pages">
         {toc && (
           <nav>
-            <label>
-              <input type="checkbox" checked={numbered} onChange={() => set({ ...reading, numbered: !numbered })} />
-              {t('numbering')}
-            </label>
             {titles
               .filter((h) => !h.parents.some((p) => collapsed.includes(p)))
               .map((h) => (
@@ -780,7 +770,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
                     </button>
                   )}
                   <button aria-current={active === h.id} onClick={() => go(h.id)}>
-                    {numbered && h.number + ' '}
                     {h.text}
                   </button>
                 </div>

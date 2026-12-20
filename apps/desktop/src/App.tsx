@@ -1,7 +1,6 @@
 import { useExamples } from './example/useExamples'
 import type { Locate } from './example/model'
 import { ChartDialogsContext } from './chartDialog'
-import ExampleCharts from './example/ExampleCharts'
 import { uiMessage, useMessage } from './i18n/useMessage'
 import { useI18n } from './i18n/I18nProvider'
 import type { Translate } from './i18n/index.ts'
@@ -794,8 +793,7 @@ function App() {
   function navigateExample(target: Locate): boolean {
     // Unlike a main-window button, a detached reader can send an event
     // through an open modal or file picker. Keep the existing operation alive.
-    if (chartSaveCountRef.current > 0 ||
-        (chartDialogRef.current !== null && !(chartDialogRef.current === 'template' && target.kind === 'chart')) ||
+    if (chartSaveCountRef.current > 0 || chartDialogRef.current !== null ||
         templateIoStatus !== 'idle' || draftLoading) return false
     if (!workflowDraft) return true
     if (target.kind === 'step') {
@@ -807,7 +805,13 @@ function App() {
       if (!workflowDraft.tool_instances.some(tool => tool.id === target.id)) return true
       setDeferSetup(false)
       setActiveTab('setup')
-    } else setActiveTab('output')
+    } else {
+      setActiveTab('output')
+      if (!runWorkspace.visible || !runWorkflowSnapshot) {
+        void getCurrentWindow().setFocus?.().catch(() => {})
+        return true
+      }
+    }
     const location = { ...target, sequence: ++exampleLocationSequence.current }
     exampleLocationRef.current = location
     setExampleLocation(location)
@@ -3022,12 +3026,6 @@ function App() {
               <p>{t("app.addOutputStepsToTheWorkflowToPublishFinal")}</p>
             </>
           )}
-          {examples.active && workflowDraft && <ExampleCharts key={templateUiGeneration} workflow={workflowDraft} panels={chartPanels} include={saveChartsWithTemplate} onInclude={setSaveChartsWithTemplate}
-            disabled={workflowBusy} isBusy={examples.isBusy} locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onLocated={finishExampleLocation} onChange={next => {
-              if (examples.isBusy() || runInFlightRef.current) return
-              for (const [id, selection] of backgroundChartSelections) if (!next.some(panel => panel.id === id && panel.source?.background_id === selection.backgroundId)) backgroundChartSelections.delete(id)
-              setChartPanels(next)
-            }} />}
           {!runWorkspace.visible ? (
             <>
               <p>{t("app.noRunResultsYet")}</p>
@@ -3045,14 +3043,15 @@ function App() {
               {displayedRun?.status === 'stopped' && <p role="status">{t("app.runStopped")}</p>}
               {runWorkflowSnapshot && <OutputCharts key={`charts-${displayedRun?.run_id ?? 'starting'}`} runId={displayedRun?.run_id ?? null}
                 pages={runPages} metadata={displayedRun?.pages ?? []} backgrounds={runWorkflowSnapshot.backgrounds ?? []}
-                currentDraftBackgrounds={examples.active && saveChartsWithTemplate && workflowDraft
+                currentDraftBackgrounds={examples.active && workflowDraft
                   ? (workflowDraft.backgrounds ?? []).filter(background => workflowDraft.tool_instances.some(tool => tool.id === background.tool_instance_id && tool.tool !== 'serial'))
                   : workflowDraft?.backgrounds ?? null}
-                definitionPages={examples.active && saveChartsWithTemplate && workflowDraft ? outputPages(workflowDraft.workflow.steps) : undefined}
+                definitionPages={examples.active && workflowDraft ? outputPages(workflowDraft.workflow.steps) : undefined}
                 toolKinds={Object.fromEntries(runWorkflowSnapshot.tool_instances.map(instance => [instance.id, instance.tool]))}
                 panels={chartPanels} onPanelsChange={setChartPanels} chartData={chartData} running={runStatus === 'running'}
                 onSavingChange={handleChartSavingChange} changeSettings={runChartSampling} fitData={runChartFitData}
-                showSaveOption={!examples.active} saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
+                saveChartsWithTemplate={saveChartsWithTemplate} onSaveChartsWithTemplateChange={setSaveChartsWithTemplate}
+                locate={exampleLocation?.kind === 'chart' ? exampleLocation : null} onLocated={finishExampleLocation}
                 selections={backgroundChartSelections} isEditingLocked={examples.isBusy} />}
               {runWorkflowSnapshot && <LiveMonitors key={`monitors-${displayedRun?.run_id ?? 'starting'}`}
                 runId={displayedRun?.run_id ?? null} backgrounds={runWorkflowSnapshot.backgrounds ?? []}

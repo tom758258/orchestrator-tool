@@ -7,7 +7,7 @@ import ChartPlot from './ChartPlot'
 import ChartPanelView from './ChartPanelView'
 import { chartLoadGroups, chartNeedsLoad, createPageChartData, type ChartChangeSettings, type PageChartData } from './chartData'
 import { invoke } from '@tauri-apps/api/core'
-import { chartSupportsLive, chartRawOutputs, chartRequiredOutputs, canRemoveChartOutput, changeChartOutput, definitionNumericNames, type ChartPanel } from './chartPanels'
+import { chartSupportsLive, chartRawOutputs, chartRequiredOutputs, canRemoveChartOutput, changeChartOutput, definitionNumericNames, minimumChartOutputs, type ChartPanel } from './chartPanels'
 import { statisticalRequestKey, type BoxPlotDto, type HistogramDto, type StatisticalDto } from './chartStatistics'
 
 type ChartSeriesResponse = { run_id: number; page: string; start_row: number; row_count: number; series: Record<string, number[]> }
@@ -16,7 +16,7 @@ const CHART_SERIES_CHUNK_ROWS = 25_000
 const EMPTY_DATA = createPageChartData()
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
 
-export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs }: {
+export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, definitionOutputs, definitionPages, locate }: {
   runId: number | null
   revision: number
   rowCount: number
@@ -30,6 +30,8 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   timestampNames: string[]
   outputs: OutputStep[]
   definitionOutputs?: OutputStep[]
+  definitionPages?: { name: string; outputs: OutputStep[] }[]
+  locate?: { id: number; sequence: number }
   running: boolean
   changeSettings?: ChartChangeSettings | null
   fitData?: boolean
@@ -182,16 +184,34 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
         const analysisReady = runId !== null && !waitingForRunData && (isStatistical ? statisticReady : panel.type === 'line' ||
           (data !== null && data.commonLength(chartRequiredOutputs(visiblePanel)) >= rowCount))
         const enoughOutputs = panel.type !== 'combo' || selectedOutputs.length >= 2
+        const required = minimumChartOutputs(panel.type)
+        const needsPage = definitionOutputs !== undefined && editNames.length < required
+        const alternatePages = needsPage ? (definitionPages ?? []).map(item => ({
+          name: item.name, names: definitionNumericNames(item.outputs),
+        })).filter(item => item.names.length >= required) : []
         const unavailableRunData = definitionOutputs !== undefined &&
           (selectedOutputs.length !== panel.outputs.length ||
             (panel.type === 'scatter' && panel.scatterXOutput !== null && !scatterXNames.includes(panel.scatterXOutput)))
         return createPortal(<ChartPanelView panel={panel} panels={panels} onPanelsChange={onPanelsChange}
           charts={plots.current} numericNames={editNames} timestampNames={editTimestampNames} outputs={definitionOutputs ?? outputs}
           templateDefinition={definitionOutputs !== undefined}
+          expandRequest={locate?.id === panel.id ? locate.sequence : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
           <fieldset className="result-chart-outputs" disabled={waiting}>
             <legend>{t("resultChart.outputs")}</legend>
+            {needsPage && <p role="status">{t("resultChart.sourceUnavailable")}</p>}
+            {alternatePages.length > 0 && <label>{t("backgroundChartPanel.reassignSource")}<select value="" onChange={event => {
+              const next = alternatePages.find(item => item.name === event.target.value)
+              if (!next) return
+              const title = panel.type === 'histogram' && panel.xAxis.title === panel.outputs[0] ? next.names[0]
+                : panel.type === 'scatter' && panel.xAxis.title === (panel.scatterXOutput ?? 'Iteration') ? 'Iteration' : panel.xAxis.title
+              onPanelsChange(panels.map(item => item.id === panel.id ? { ...item, page: next.name,
+                outputs: next.names.slice(0, required), scatterXOutput: null, xAxis: { ...item.xAxis, title } } : item))
+            }}>
+              <option value="">{t("resultChart.chooseAvailablePage")}</option>
+              {alternatePages.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}
+            </select></label>}
             {editNames.map(name => <label key={name}>
               <input type={panel.type === 'histogram' ? 'radio' : 'checkbox'}
                 name={panel.type === 'histogram' ? `histogram-output-${panel.id}` : undefined}

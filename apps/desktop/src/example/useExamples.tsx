@@ -569,11 +569,9 @@ export function useExamples(
   // so a located step/tool can end up partly or fully covered. Collapse
   // only when the target actually overlaps the reader (the side tab and
   // the saved reading position restore it); a fully visible target and
-  // a detached/hidden reader are left alone. Chart Locate opens its
-  // settings dialog in the top layer above the reader, so it never
-  // collapses the reader behind that dialog.
+  // a detached/hidden reader are left alone.
   function collapseIfObscuring(target: Locate) {
-    if (modeRef.current !== 'dock' || target.kind === 'chart') return
+    if (modeRef.current !== 'dock') return
     const dock = dockElement.current
     const node = Array.from(document.querySelectorAll<HTMLElement>(`[data-example-${target.kind}]`))
       .find(item => item.getAttribute(`data-example-${target.kind}`) === target.id)

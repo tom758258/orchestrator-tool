@@ -7,7 +7,7 @@ import { I18nProvider, useI18n } from '../src/i18n/I18nProvider'
 import { emitTo } from '@tauri-apps/api/event'
 import { confirm, message } from '@tauri-apps/plugin-dialog'
 import { Viewer } from '../src/example/Viewer'
-import { make, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
+import { make, readingKey, renameAsset, unpack, type Snapshot, type Rich } from '../src/example/model'
 import RichEditor, { sanitize, toTip, fromTip, richExtensions } from '../src/example/RichEditor'
 import { Editor as TiptapEditor } from '@tiptap/core'
 import { clipboardMarker } from '../src/example/clipboard'
@@ -60,6 +60,50 @@ const snapshot = (): Snapshot => ({
   },
 })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+test.each([['en', 'ja'], ['ja', 'zh-TW']])('editor keeps the saved document language (%s) and validates custom codes', async (language, nextLanguage) => {
+  const initial = snapshot()
+  initial.draft!.manifest.language = language
+  vi.mocked(invoke).mockClear().mockImplementation(async (command) => {
+    if (command === 'example_running') return false
+    if (command === 'example_snapshot') return initial
+    if (command !== 'example_submit') throw Error(command)
+  })
+  render(<Editor initial={initial} />)
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' }).disabled).toBe(false))
+  const languageSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Language' })
+  const custom = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Language code' })
+  expect(languageSelect.value).toBe(language === 'en' ? 'en' : 'custom')
+  if (language === 'ja') expect(custom().value).toBe('ja')
+  expect(screen.getByText('Required title shown in the library and reader.')).toBeTruthy()
+  fireEvent.change(languageSelect, { target: { value: 'zh-TW' } })
+  expect(screen.queryByRole('textbox', { name: 'Language code' })).toBeNull()
+  click('Undo')
+  expect(languageSelect.value).toBe(language === 'en' ? 'en' : 'custom')
+  click('Redo')
+  expect(languageSelect.value).toBe('zh-TW')
+
+  fireEvent.change(languageSelect, { target: { value: 'custom' } })
+  click('Save Example')
+  expect(custom().getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByRole('alert').textContent).toContain('Enter a language code')
+  fireEvent.change(custom(), { target: { value: 'ja--JP' } })
+  click('Save Example')
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_submit')).toHaveLength(0)
+  fireEvent.focus(custom())
+  fireEvent.change(custom(), { target: { value: 'en' } })
+  fireEvent.change(custom(), { target: { value: 'en-GB' } })
+  expect(custom().value).toBe('en-GB')
+  fireEvent.blur(custom())
+  if (nextLanguage === 'ja') fireEvent.change(custom(), { target: { value: 'ja' } })
+  else fireEvent.change(languageSelect, { target: { value: nextLanguage } })
+  click('Save Example')
+  expect(invoke).toHaveBeenCalledWith('example_submit', expect.objectContaining({
+    action: 'save', draft: expect.objectContaining({
+      manifest: expect.objectContaining({ language: nextLanguage }),
+    }),
+  }))
+})
 
 test('editor previews and applies a teaching draft, keeps history after apply and cancels back to the applied content', async () => {
   const initial = snapshot()
@@ -244,12 +288,12 @@ test.each([false, true])('a lost completion can be recovered without reapplying 
   expect(writes).toEqual(['apply', 'apply', 'flush'])
 })
 
-test('reader filters hidden content, numbers headings and searches visible text without showing editing controls', () => {
+test('reader filters hidden content, keeps author headings and searches visible text without showing editing controls', () => {
   const s = snapshot(),
     draft = unpack(s.draft!)
   const title = make('heading'),
     secret = make('heading')
-  Object.assign(title.content.props, { text: 'Introduction' })
+  Object.assign(title.content.props, { text: '2. Introduction' })
   Object.assign(secret.content.props, { text: 'Hidden' })
   secret.common = { visible: false }
   const code = make('code-block'), attachment = make('file-attachment'), rich = make('rich-text')
@@ -268,9 +312,13 @@ test('reader filters hidden content, numbers headings and searches visible text 
     { type: 'bullet-list', props: { items: [{ spans: [{ text: 'one' }] }, { spans: [{ text: 'two' }] }] } },
   ] } })
   draft.document.components = [title, secret, code, attachment, rich, table, note]
-  render(<Viewer preview view={{ draft, version: s.version }} />)
-  fireEvent.click(screen.getByLabelText('Number headings'))
-  expect(within(screen.getByRole('navigation')).getByRole('button', { name: '1 Introduction' })).toBeTruthy()
+  const key = readingKey(s.reading_id)
+  localStorage.setItem(key, JSON.stringify({ query: '', anchor: title.id, offset: 0, collapsed: [], numbered: true, toc: true }))
+  render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} />)
+  expect(screen.queryByLabelText('Number headings')).toBeNull()
+  expect(within(screen.getByRole('navigation')).getByRole('button', { name: '2. Introduction' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: '2. Introduction' })).toBeTruthy()
+  localStorage.removeItem(key)
   expect(screen.queryByText(/Hidden/)).toBeNull()
   for (const query of ['Intro', '*IDN?', 'SCPI', 'manual.bin', 'Reference link', 'PortName', 'two']) {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } })
@@ -1733,12 +1781,12 @@ test('Step Reference follows current identity while keeping author notes and exp
   expect(mounted.container.textContent).not.toContain('old')
   expect(Array.from(mounted.container.querySelectorAll('dt'), term => term.textContent)).toEqual(['Position', 'Name'])
   expect(block.content.props.fields).toEqual(['position', 'name', 'name'])
-  click('Locate Step')
+  click('Go to Workflow Step')
   expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-a' })
   mounted.rerender(<Viewer view={{ ...view, references: { ...references, identities: [{ id: 'step-a', kind: 'step', deleted_target: 'old' }] } }} />)
   expect(screen.getByText('Reference unavailable: old')).toBeTruthy()
   expect(screen.getByText('Author teaching note')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Go to Workflow Step' })).toBeNull()
 })
 
 test('Auto Follow is opt-in and selects visible references without following stale revisions', () => {
@@ -1828,7 +1876,7 @@ test('Workflow Overview keeps selected sections in current Workflow order, inclu
     '1.ELSE.1.1 · Wait — 10 ms',
     '2 · Wait — 20 ms',
   ])
-  expect(screen.queryByRole('button', { name: /Locate Step/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Go to Workflow Step/ })).toBeNull()
   expect(screen.getByText('Reference unavailable: deleted')).toBeTruthy()
   expect(screen.getByText('Keep this teaching note')).toBeTruthy()
   mounted.rerender(<Viewer view={{ ...view, references: { ...references, template: {
@@ -2154,7 +2202,7 @@ test('Reference editing follows current order and Convert preserves selected con
   expect(screen.getByText('Step author note')).toBeTruthy()
   expect(screen.getByText('Position: 2')).toBeTruthy()
   expect(screen.getByText('Expected voltage')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Locate Step' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Go to Workflow Step' })).toBeNull()
 })
 
 test('reader Reference text is readable for tools, steps, charts and unknown nested settings', () => {
@@ -2289,12 +2337,12 @@ test('reader Reference text is readable for tools, steps, charts and unknown nes
   expect(mounted.container.textContent).not.toMatch(/"measurement":|"voltage":|set-voltage|measure-dc|send-command/)
   // The step name itself is the focusable locate control, and it is
   // searchable while the locate hint is not.
-  fireEvent.click(screen.getByRole('button', { name: /Locate Step: 1 · Power Set Output/ }))
+  fireEvent.click(screen.getByRole('button', { name: /Go to Workflow Step: 1 · Power Set Output/ }))
   expect(locate).toHaveBeenCalledWith({ kind: 'step', id: 'step-set' })
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Meter Measure' } })
   click('Search')
   expect(screen.getByText('1 / 2')).toBeTruthy()
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Locate Step' } })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Go to Workflow Step' } })
   click('Search')
   expect(screen.getByText('0', { exact: true })).toBeTruthy()
   mounted.unmount()

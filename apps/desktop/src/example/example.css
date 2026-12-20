@@ -157,13 +157,21 @@
   cursor: pointer;
   padding: 7px 0;
 }
+.ex-field-help {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .ex-color {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.ex-color label {
+.ex-color > .ex-field {
   flex: 1;
+  min-width: 0;
 }
 .ex-center > .ex-bar {
   padding: 9px;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type * as Fabric from 'fabric'
 import { useText } from './bridge'
@@ -110,6 +110,7 @@ export function GraphicEditor({
   const [strokeColor, setStrokeColor] = useState('#1d4ed8')
   const [fillColor, setFillColor] = useState('#93c5fd')
   const [strokeWidth, setStrokeWidth] = useState(3)
+  const drawingHelp = useId()
   const [ready, setReady] = useState(false)
   const [error, setError] = useState('')
   const [viewportLimited, setViewportLimited] = useState(false)
@@ -1426,16 +1427,17 @@ export function GraphicEditor({
         ))}
         <label>
           {t('graphicFill')}
-          <input type="color" value={fillColor} onChange={(e) => setFillColor(e.target.value)} />
+          <input type="color" aria-describedby={drawingHelp} value={fillColor} onChange={(e) => setFillColor(e.target.value)} />
         </label>
         <label>
           {t('graphicStroke')}
-          <input type="color" value={strokeColor} onChange={(e) => setStrokeColor(e.target.value)} />
+          <input type="color" aria-describedby={drawingHelp} value={strokeColor} onChange={(e) => setStrokeColor(e.target.value)} />
         </label>
         <label>
           {t('thickness')}
           <input
             type="number"
+            aria-describedby={drawingHelp}
             min={0.1}
             max={100}
             step={0.5}
@@ -1457,6 +1459,7 @@ export function GraphicEditor({
         </button>
         <select
           aria-label={t('graphicExistingImage')}
+          aria-describedby={drawingHelp}
           value=""
           onChange={(e) => void addExistingImage(e.target.value)}
         >
@@ -1470,6 +1473,7 @@ export function GraphicEditor({
             ))}
         </select>
       </div>
+      <p id={drawingHelp} className="ex-field-help">{t('help.drawingTools')}</p>
       <div className="ex-bar ex-graphic-tools" data-example-search-exclude>
         <button disabled={!canGroup} onClick={() => {
           const groupId = 'g-' + crypto.randomUUID()
