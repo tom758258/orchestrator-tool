@@ -2642,7 +2642,10 @@ fn html_export_readable_references_match_builtin_examples() {
     }
     // Powers has no initial setup, so its reference has no settings area;
     // no raw IDs or JSON keys appear anywhere in the generated references.
-    let chart_zh = basic_zh.split("圖表：DC Voltage 讀值從哪裡來").nth(1).unwrap();
+    let chart_zh = basic_zh
+        .split("圖表：DC Voltage 讀值從哪裡來")
+        .nth(1)
+        .unwrap();
     assert!(
         chart_zh.contains("輸出欄位：</span>Voltage (V)（取第 3 步的量測值）"),
         "{chart_zh}"
