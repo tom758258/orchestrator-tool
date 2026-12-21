@@ -974,7 +974,16 @@ test('reader toolbar groups controls and reading settings keep reading state', (
   fireEvent.click(toc('Beta target'))
   expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
   const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
-  viewport.scrollTop = 50
+  // jsdom has no layout. Model the headings so the user scroll below is
+  // captured as a real reading anchor inside Beta, as in a browser.
+  const headingTops = new Map(draft.document.components.map((block, index) => [block.id, index * 100]))
+  for (const block of draft.document.components) {
+    const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, headingTops.get(block.id)! - viewport.scrollTop, 360, 40))
+  }
+  viewport.scrollTop = 110
+  fireEvent.scroll(viewport)
 
   const settings = screen.getByRole<HTMLButtonElement>('button', { name: 'Reading settings' })
   fireEvent.click(settings)
@@ -993,7 +1002,7 @@ test('reader toolbar groups controls and reading settings keep reading state', (
     expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
     expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('target')
     expect(screen.getByText('1 / 2')).toBeTruthy()
-    expect(viewport.scrollTop).toBe(50)
+    expect(viewport.scrollTop).toBe(110)
   }
 
   // Esc closes and returns focus to the settings button; the choice stays.
@@ -1076,6 +1085,238 @@ test('width switch deep in a long block keeps the reading content', () => {
   expect(viewport.scrollTop).toBeCloseTo(contentTop + 850)
   mounted.unmount()
   localStorage.removeItem('example-reading-session-test-reading')
+})
+
+
+// 05/15/34: the stored anchor is canonical. Restores (contents toggle,
+// width change) must not recapture over it: capture is not the exact
+// inverse of restore at another width, in a between-block gap, or
+// under a scroll clamp, so recapturing drifts the position a line per
+// round trip and loses a clamped anchor entirely. jsdom has no layout
+// or caret geometry, so model block geometry and the scroll clamp per
+// width; real character geometry is covered by Playwright measurement.
+test('reading anchor is idempotent across gaps, width round trips and scroll clamps', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const chapter = make('heading'), body = make('rich-text'), next = make('heading'), tail = make('rich-text')
+  Object.assign(chapter.content.props, { text: 'Chapter' })
+  Object.assign(next.content.props, { text: 'Next' })
+  draft.document.components = [chapter, body, next, tail]
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<button type="button">Example Library</button>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  const width = () => parseInt(mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+  // [contentTop, height] per block at each width; the body reflows.
+  const layout = (id: string): [number, number] => {
+    const bodyHeight = width() === 720 ? 400 : width() === 360 ? 1400 : 1000
+    const tailHeight = width() === 720 ? 200 : 1000
+    if (id === chapter.id) return [0, 40]
+    if (id === body.id) return [50, bodyHeight]
+    if (id === next.id) return [70 + bodyHeight, 40]
+    return [120 + bodyHeight, tailHeight]
+  }
+  const total = () => { const [top, height] = layout(tail.id); return top + height }
+  let scroll = 0
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+    get: () => scroll,
+    set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total() - 600)) } })
+  vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width(), 600))
+  for (const block of draft.document.components) {
+    const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+      const [top, height] = layout(block.id)
+      return new DOMRect(0, top - viewport.scrollTop, width(), height)
+    })
+  }
+  const stored = () => JSON.parse(localStorage.getItem('example-reading-session-test-reading')!)
+  const userScroll = (value: number) => { viewport.scrollTop = value; fireEvent.scroll(viewport) }
+  fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  const setWidth = (value: string) => fireEvent.change(widthSelect, { target: { value } })
+
+  // Parked in the 20px gap above Next: the gap is the position, not
+  // Next's first line, and contents toggles do not move it.
+  userScroll(1060)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -10 })
+  expect(stored().fraction).toBeUndefined()
+  expect(stored().charIndex).toBeUndefined()
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(viewport.scrollTop).toBe(1060)
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(viewport.scrollTop).toBe(1060)
+  }
+  // Wide clamps the restore (document shorter than the anchor depth);
+  // the clamped position must not overwrite the anchor, and returning
+  // finds the gap again. Narrow keeps the same gap above Next.
+  setWidth('720')
+  expect(viewport.scrollTop).toBe(120)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -10 })
+  setWidth('440')
+  expect(viewport.scrollTop).toBe(1060)
+  setWidth('360')
+  expect(viewport.scrollTop).toBe(1460)
+  setWidth('440')
+  expect(viewport.scrollTop).toBe(1060)
+
+  // Deep in the body: repeated width round trips accumulate no drift.
+  userScroll(550)
+  expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.5 })
+  for (let i = 0; i < 3; i++) {
+    setWidth('360'); expect(viewport.scrollTop).toBe(750)
+    setWidth('720'); expect(viewport.scrollTop).toBe(120)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.5 })
+    setWidth('440'); expect(viewport.scrollTop).toBe(550)
+  }
+
+  // Bottom at narrow, clamped at wide, restored at narrow; top is
+  // symmetric.
+  setWidth('360')
+  userScroll(99999)
+  expect(viewport.scrollTop).toBe(1920)
+  expect(stored().anchor).toBe(tail.id)
+  setWidth('720')
+  expect(viewport.scrollTop).toBe(120)
+  expect(stored().anchor).toBe(tail.id)
+  setWidth('360')
+  expect(viewport.scrollTop).toBe(1920)
+  userScroll(0)
+  setWidth('720'); expect(viewport.scrollTop).toBe(0)
+  setWidth('360'); expect(viewport.scrollTop).toBe(0)
+  setWidth('440')
+
+  // Explicit navigation anchors the target itself, with no leftover
+  // fraction or character index from the previous position.
+  fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Next' }))
+  expect(viewport.scrollTop).toBe(1064)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -6 })
+  expect(stored().fraction).toBeUndefined()
+  expect(stored().charIndex).toBeUndefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  expect(viewport.scrollTop).toBe(1064)
+  setWidth('720'); expect(stored()).toMatchObject({ anchor: next.id, offset: -6 })
+  setWidth('440'); expect(viewport.scrollTop).toBe(1064)
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 34: a capture inside a picture placeholder records the fraction
+// through the placeholder and applies it to the real image, a width
+// change while it loads cannot overwrite it with placeholder geometry,
+// explicit navigation is not pulled back by the late load, and a failed
+// picture leaves a stable anchor. jsdom geometry is modelled as above.
+test('picture placeholder anchor survives width change, navigation and failure', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), heading = make('heading'), body = make('rich-text')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  Object.assign(heading.content.props, { text: 'Destination' })
+  draft.document.components = [image, heading, body]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.removeItem(key)
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+  let failImage = false
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== 'example_image') return undefined
+    if (failImage) throw Error('image load failed')
+    return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+  })
+  function Harness({ revision }: { revision: number }) {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={{ draft, version: { ...s.version, revision } }}
+        readerWidth={width} onReaderWidth={setWidth} />
+    </aside>
+  }
+  const mounted = render(<Harness revision={1} />)
+  try {
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const loaded = () => { const img = mounted.container.querySelector<HTMLImageElement>('[data-component="' + image.id + '"] img'); return !!img && img.style.position !== 'absolute' }
+    const geometry = (id: string): [number, number] => id === image.id
+      ? [100, loaded() ? 1060 : 60]
+      : id === heading.id ? [loaded() ? 1160 : 160, 40] : [loaded() ? 1210 : 210, 400]
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 440, 600))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+        const [top, height] = geometry(block.id)
+        return new DOMRect(0, top - viewport.scrollTop, 440, height)
+      })
+    }
+    const picture = mounted.container.querySelector<HTMLElement>('[data-example-picture]')!
+    vi.spyOn(picture, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, 100 - viewport.scrollTop, 440, loaded() ? 1000 : 20))
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    const settleImage = async () => {
+      await act(async () => resolveImage(new ArrayBuffer(4)))
+      const img = await screen.findByRole('img', { name: 'Tall image' })
+      vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+        new DOMRect(0, 100 - viewport.scrollTop, 440, 1000))
+      fireEvent.load(img)
+    }
+
+    // Scroll to the middle of the placeholder, then change width while
+    // it is still loading: neither capture may replace the fraction.
+    viewport.scrollTop = 110
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    await settleImage()
+    expect(viewport.scrollTop).toBeCloseTo(600)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+
+    // A new revision reloads the picture; navigating to Destination
+    // before it settles is preserved through the expansion.
+    mounted.rerender(<Harness revision={2} />)
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Destination' }))
+    expect(viewport.scrollTop).toBe(154)
+    expect(stored()).toMatchObject({ anchor: heading.id, offset: -6 })
+    await settleImage()
+    expect(viewport.scrollTop).toBeCloseTo(1154)
+    expect(stored()).toMatchObject({ anchor: heading.id, offset: -6 })
+
+    // Failure: the stored image anchor stays put across contents
+    // toggles instead of being recaptured from the error placeholder.
+    mounted.unmount()
+    localStorage.setItem(key, JSON.stringify({
+      query: '', anchor: image.id, offset: 600, imageFraction: 0.5, collapsed: [], toc: true,
+    }))
+    const failed = render(<Harness revision={3} />)
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    fireEvent.error(await screen.findByRole('img', { name: 'Tall image' }))
+    await screen.findByRole('alert')
+    const failedViewport = failed.container.querySelector<HTMLElement>('.ex-document')!
+    const failedBlock = failed.container.querySelector<HTMLElement>(`[data-component="${image.id}"]`)!
+    vi.spyOn(failedBlock, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, 100 - failedViewport.scrollTop, 440, 60))
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    const afterToggle = failedViewport.scrollTop
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(failedViewport.scrollTop).toBe(afterToggle)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    failed.unmount()
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
 })
 
 // 08/09: preview shows only contents/chapter/search, and the Traditional
