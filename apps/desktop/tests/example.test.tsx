@@ -1447,6 +1447,22 @@ test('layout clamp keeps anchor and pending picture, genuine scroll still captur
     pendingViewport.scrollTop = pendingViewport.scrollTop
     fireEvent.scroll(pendingViewport)
     expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    // Input that cannot displace the viewport (parked at the
+    // placeholder limit: horizontal wheel, wheel-down, End and other
+    // downward keys, a touch tap, pressing the scrollbar) must not
+    // cancel the pending restore; only an actual displacement or
+    // explicit navigation does. jsdom has no real scrolling, so the
+    // inputs are dispatched without a following scroll event, as a
+    // browser at the limit produces none; the decode assertion below
+    // proves the restore survived.
+    fireEvent.wheel(pendingViewport, { deltaX: 600, deltaY: 0 })
+    fireEvent.wheel(pendingViewport, { deltaY: 600 })
+    for (const key of ['End', 'ArrowDown', 'PageDown', ' '])
+      fireEvent.keyDown(pendingViewport, { key })
+    fireEvent.touchStart(pendingViewport, { touches: [{ clientY: 100 }] })
+    fireEvent.touchEnd(pendingViewport)
+    fireEvent.pointerDown(pendingViewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
     // The wider reflow clamps the viewport; its scroll event must not
@@ -1464,6 +1480,91 @@ test('layout clamp keeps anchor and pending picture, genuine scroll still captur
     pending.unmount()
   } finally {
     delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
+    localStorage.removeItem(key)
+  }
+})
+
+// 05/15/34: genuine input that can displace the viewport, immediately
+// followed by a layout shrink whose clamp is the only scroll event,
+// still cancels the pending picture restore: that displacement is the
+// reader's, so the visible content is captured and the settled picture
+// must not pull them back. jsdom has no layout or real input
+// scrolling, so geometry, the clamp and event ordering are modelled;
+// real-browser input is covered by Playwright measurement.
+test('displacing input then layout clamp cancels pending picture restore', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const text = make('rich-text'), image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'End image' })
+  draft.document.components = [text, image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.setItem(key, JSON.stringify({
+    query: '', anchor: image.id, offset: 400, imageFraction: 0.38, collapsed: [], toc: true,
+  }))
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== 'example_image') return undefined
+    return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+  })
+  function Harness() {
+    const [width, setWidth] = useState(360)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={{ draft, version: s.version }}
+        readerWidth={width} onReaderWidth={setWidth} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  try {
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const dockWidth = () => parseInt(mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+    const loaded = () => { const img = mounted.container.querySelector<HTMLImageElement>('img'); return !!img && img.style.position !== 'absolute' }
+    const textHeight = () => dockWidth() === 720 ? 400 : 1000
+    const imageTop = () => textHeight() + 50
+    const total = () => imageTop() + (loaded() ? 1060 : 60)
+    let scroll = 0
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+      get: () => scroll,
+      set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total() - 300)) } })
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => total() })
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 300 })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, dockWidth(), 300))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => block.id === text.id
+        ? new DOMRect(0, -viewport.scrollTop, dockWidth(), textHeight())
+        : new DOMRect(0, imageTop() - viewport.scrollTop, dockWidth(), loaded() ? 1060 : 60))
+    }
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    viewport.scrollTop = viewport.scrollTop
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    // Wheel up can displace from the placeholder limit; the wider
+    // reflow then clamps before any wheel scroll event arrives.
+    fireEvent.wheel(viewport, { deltaY: -600 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    viewport.scrollTop = viewport.scrollTop
+    fireEvent.scroll(viewport)
+    expect(stored().anchor).toBe(text.id)
+    const chosen = viewport.scrollTop
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    const img = await screen.findByRole('img', { name: 'End image' })
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, imageTop() - viewport.scrollTop, dockWidth(), 1000))
+    fireEvent.load(img)
+    expect(viewport.scrollTop).toBe(chosen)
+    expect(stored().anchor).toBe(text.id)
+  } finally {
+    mounted.unmount()
     localStorage.removeItem(key)
   }
 })
