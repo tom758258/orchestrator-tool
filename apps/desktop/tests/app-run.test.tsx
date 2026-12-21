@@ -1297,7 +1297,7 @@ test('Example creation requires approval and a failed replacement leaves the cur
   expect(runCalls()).toHaveLength(0)
 })
 
-async function mountSerialExample(components: unknown[] = []) {
+async function mountSerialExample(components: unknown[] = [], locale: 'en' | 'zh-TW' = 'en') {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   localStorage.removeItem('orchestrator-tool.theme')
   state.currentDraft.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
@@ -1357,7 +1357,7 @@ async function mountSerialExample(components: unknown[] = []) {
     }
     return current
   })
-  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  render(<I18nProvider initialLanguage={locale} windowLabel="main"><App /></I18nProvider>)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
   const clickAction = async (name: string) => {
     if (name in exampleActionLabels) return clickExampleAction(name)
@@ -3011,9 +3011,13 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
   vi.mocked(confirm).mockResolvedValueOnce(false)
   const savesBefore = vi.mocked(save).mock.calls.length
   await closeExample()
-  expect(vi.mocked(confirm)).toHaveBeenCalledWith(expect.stringContaining('Your current Workflow and its edits will be kept.'))
+  expect(vi.mocked(confirm)).toHaveBeenCalledWith(expect.stringContaining('choose to discard it when closing'))
+  expect(vi.mocked(message)).not.toHaveBeenCalled()
   expect(vi.mocked(save)).toHaveBeenCalledTimes(savesBefore)
 
+  // The resource-dependent Workflow now offers three choices instead of
+  // forcing the save; this path keeps choosing save-and-keep.
+  vi.mocked(message).mockResolvedValue('Save and keep Workflow')
   vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValue('permanent.json')
   await closeExample()
   expect(active.getByText('Training')).toBeTruthy()
@@ -3035,6 +3039,7 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
   await retry('example-editor')
   expect(dialog.queryByRole('region', { name: 'In Use' })).toBeNull()
   expect(create.disabled).toBe(false)
+  await waitFor(() => expect(document.activeElement).toBe(create))
   expect(dialog.queryByRole('alert')).toBeNull()
   expect(dialog.getByRole('button', { name: /Other exercise/ }).getAttribute('aria-pressed')).toBe('true')
   expect(closeAttempts).toEqual(['example-viewer', 'example-viewer', 'example-editor', 'example-editor'])
@@ -3083,7 +3088,10 @@ test('Close Example keeps an edited resource-free Workflow, charts and the lates
   expect(panels).toContain('Example chart')
   const reopened = await openExampleLibrary()
   await act(async () => fireEvent.click(reopened.getByRole('button', { name: 'Close Example' })))
-  expect(reopened.getByRole('button', { name: 'Create Example from Current Template' })).toBeTruthy()
+  const createFromTemplate = reopened.getByRole<HTMLButtonElement>('button', { name: 'Create Example from Current Template' })
+  expect(createFromTemplate).toBeTruthy()
+  await waitFor(() => expect(document.activeElement).toBe(createFromTemplate))
+  expect(message).not.toHaveBeenCalled()
   expect(save).not.toHaveBeenCalled()
   expect(screen.getByText('Template *')).toBeTruthy()
   expect(snapshot().runId).toBe(91)
@@ -3092,6 +3100,410 @@ test('Close Example keeps an edited resource-free Workflow, charts and the lates
   expect((await savedDraft()).workflow.steps[0]).toMatchObject({ name: 'Edited voltage' })
   await chooseExampleFile()
   await expectCurrentExample('Demo')
+})
+
+// Closing an Example whose Workflow depends on package execution files:
+// the backend probe reports destination-required with the Example intact,
+// and the frontend must offer save-and-keep, close-and-discard, or cancel
+// instead of forcing the save. These tests drive that choice through the
+// library, including failure injection at each stage after the choice.
+async function mountResourceExampleClose({ saveExample = true } = {}) {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  if (saveExample) await app.clickAction('Save Example')
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const blank = { ...structuredClone(draft), name: 'Untitled',
+    workflow: { ...structuredClone(draft.workflow), steps: [] } }
+  const flags = { failPublish: false, failBlank: false, failReplace: false,
+    failWindowClose: new Set<string>() }
+  const calls = { probes: 0, published: 0, replacements: [] as (number | null)[],
+    blankDrafts: 0, windowCloses: [] as string[], opened: [] as string[] }
+  let session = app.current.version.session
+  let revision = app.current.version.revision
+  const next = (fields: object) => ({ version: { session: ++session, revision: ++revision },
+    saved: true, warnings: [], ...fields })
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_built_ins') return [
+      { id: 'training', title: 'Training', description: 'Serial lesson', category: 'Communication',
+        difficulty: 'beginner', language: 'en', tags: [], required_tools: ['serial'] },
+      { id: 'other', title: 'Other exercise', description: 'A different lesson', category: 'Communication',
+        difficulty: 'beginner', language: 'en', tags: [], required_tools: ['serial'] },
+    ]
+    if (command === 'create_workflow_draft') {
+      calls.blankDrafts += 1
+      if (flags.failBlank) throw Error('Blank draft unavailable')
+      return JSON.stringify(blank)
+    }
+    if (command === 'example_window') {
+      const { label, action } = args as { label: string; action: string }
+      if (action === 'close') {
+        calls.windowCloses.push(label)
+        if (flags.failWindowClose.delete(label)) throw Error('Could not close ' + label)
+      }
+      return original(command, args)
+    }
+    if (command !== 'example_change') return original(command, args)
+    const { change, request } = args as { request: string; change: {
+      action: string; template?: string; destination?: string | null; run_id?: number | null
+      source?: { id: string } } }
+    if (change.action === 'close-example') {
+      if (!change.destination) {
+        calls.probes += 1
+        throw 'destination-required'
+      }
+      if (flags.failPublish) throw Error('Could not publish resources')
+      calls.published += 1
+      const text = change.template!.replace(/\/workspace\/\d+\/send\.bin/, '/permanent/send.bin')
+      return next({ draft: null, template: text })
+    }
+    if (change.action === 'replace-template') {
+      calls.replacements.push(change.run_id ?? null)
+      if (flags.failReplace) throw Error('Example replacement rejected')
+      return next({ draft: null, template: null })
+    }
+    if (change.action === 'open-library') {
+      calls.opened.push(change.source!.id)
+      return next({ reading_id: request, template: app.current.template,
+        draft: { ...app.wire, manifest: { title: change.source!.id === 'other' ? 'Other exercise' : 'Training',
+          id: change.source!.id } } })
+    }
+    return original(command, args)
+  })
+  const dialog = () => openExampleLibrary()
+  const closeExample = async () => {
+    const library = await dialog()
+    await act(async () => fireEvent.click(
+      within(library.getByRole('region', { name: 'In Use' })).getByRole('button', { name: 'Close Example' })))
+    return library
+  }
+  return { app, flags, calls, dialog, closeExample }
+}
+
+test('Close Example with package resources offers cancel and discard without forcing a save', async () => {
+  const { calls, dialog, closeExample } = await mountResourceExampleClose()
+  const savesAfterSetup = vi.mocked(save).mock.calls.length
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  const running = await dialog()
+  expect(within(running.getByRole('region', { name: 'In Use' }))
+    .getByRole<HTMLButtonElement>('button', { name: 'Close Example' }).disabled).toBe(true)
+  fireEvent.click(running.getByRole('button', { name: 'Close' }))
+  await finish(91)
+  tab('Output')
+  expect(screen.getByRole('button', { name: 'Clear Last Run' })).toBeTruthy()
+
+  // Selecting another entry never retargets the in-use Example.
+  const library = await dialog()
+  fireEvent.click(await library.findByRole('button', { name: /Other exercise/ }))
+  expect(within(library.getByRole('region', { name: 'Selected Example' })).getByText('Other exercise')).toBeTruthy()
+
+  // Cancel and closing the prompt (any non-choice result) keep everything.
+  for (const choice of ['Cancel', undefined]) {
+    vi.mocked(message).mockResolvedValueOnce(choice as never)
+    await closeExample()
+    expect(message).toHaveBeenLastCalledWith(expect.stringContaining('uses execution files from the Example'),
+      { buttons: { yes: 'Save and keep Workflow', no: 'Close and discard Workflow', cancel: 'Cancel' } })
+    expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+    expect(library.getByRole('button', { name: /Other exercise/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Clear Last Run' })).toBeTruthy()
+  }
+  expect(calls.probes).toBe(2)
+  expect(save).toHaveBeenCalledTimes(savesAfterSetup)
+  expect(calls.replacements).toEqual([])
+
+  // Discard needs no save location, returns to a blank Template and
+  // clears charts and the latest Run, like New Template.
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.queryByRole('region', { name: 'In Use' })).toBeNull()
+  const create = library.getByRole<HTMLButtonElement>('button', { name: 'Create Example from Current Template' })
+  await waitFor(() => expect(document.activeElement).toBe(create))
+  expect(library.getByRole('button', { name: /Other exercise/ }).getAttribute('aria-pressed')).toBe('true')
+  expect(save).toHaveBeenCalledTimes(savesAfterSetup)
+  expect(calls.published).toBe(0)
+  expect(calls.replacements).toEqual([91])
+  expect(calls.windowCloses).toEqual(['example-editor'])
+  // Blank Template reset: no latest Run and no Charts section remain.
+  expect(screen.queryByTestId('chart-snapshot')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Charts' })).toBeNull()
+  expect(confirm).not.toHaveBeenCalled()
+
+  // The library stayed open; reopening the same Example loads its
+  // Workflow and package resources again.
+  fireEvent.click(library.getByRole('button', { name: /Training/ }))
+  expect(within(library.getByRole('region', { name: 'Selected Example' })).getByText('Training')).toBeTruthy()
+  await waitFor(() => expect(library.getByRole<HTMLButtonElement>('button', { name: 'Open Example' }).disabled).toBe(false))
+  await act(async () => fireEvent.click(library.getByRole('button', { name: 'Open Example' })))
+  expect(calls.opened).toEqual(['training'])
+  await expectCurrentExample('Training')
+  tab('Workflow')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Template' }).disabled).toBe(false))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save Template' })))
+  const extract = vi.mocked(invoke).mock.calls.filter(([command, args]) =>
+    command === 'example_change' && (args as { change: { action: string } }).change.action === 'extract').at(-1)!
+  expect(JSON.parse((extract[1] as { change: { template: string } }).change.template).workflow.steps[0])
+    .toMatchObject({ arguments: { path: expect.stringMatching(/^\/workspace\/\d+\/send\.bin$/) } })
+})
+
+test('Close Example discard clears saved Charts and the latest Run with the Workflow', async () => {
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const loaded = structuredClone(draft)
+  loaded.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200,
+    data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
+  loaded.workflow.steps = [
+    { type: 'tool-action', id: 'send', target: 'serial', action: 'send-file',
+      arguments: { path: '/workspace/1/send.bin' } },
+    { type: 'output', id: 'out', name: 'Voltage', page: 'Results', value: { source: 'literal', value: 1 } },
+  ]
+  const chart = chartPanelToSavedChart(addChartPanel([], 'Results', ['Voltage'])[0])
+  loaded.output_views = { charts: [{ ...chart, id: 'chart-a', title: 'Example chart' }] }
+  const blank = { ...structuredClone(draft), name: 'Untitled',
+    workflow: { ...structuredClone(draft.workflow), steps: [] } }
+  let replacements = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_window') return false
+    if (command === 'example_snapshot') return { version: { session: 1, revision: 1 },
+      template: JSON.stringify(loaded), saved: true, warnings: [],
+      draft: { manifest: { title: 'Training', id: 'training' }, files: {},
+        document: JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [] }) } }
+    if (command === 'create_workflow_draft') return JSON.stringify(blank)
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; destination?: string | null } }
+    if (change.action === 'close-example') throw 'destination-required'
+    if (change.action === 'replace-template') {
+      replacements += 1
+      return { version: { session: 2, revision: 2 }, draft: null, template: null, saved: true, warnings: [] }
+    }
+    return { version: { session: 1, revision: 1 }, template: JSON.stringify(loaded), saved: true, warnings: [],
+      draft: { manifest: { title: 'Training', id: 'training' }, files: {},
+        document: JSON.stringify({ version: 1, identities: exampleIdentities(loaded), components: [] }) } }
+  })
+  await mount()
+  vi.mocked(open).mockResolvedValue('training.example')
+  await chooseExampleFile()
+  tab('Workflow')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  await finish(91)
+  tab('Output')
+  expect(screen.getByTestId('chart-panels').textContent).toContain('Example chart')
+  expect(snapshot().runId).toBe(91)
+  const library = await openExampleLibrary()
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  const closeButton = within(library.getByRole('region', { name: 'In Use' }))
+    .getByRole<HTMLButtonElement>('button', { name: 'Close Example' })
+  await waitFor(() => expect(closeButton.disabled).toBe(false))
+  await act(async () => fireEvent.click(closeButton))
+  expect(library.queryByRole('alert')?.textContent ?? '').toBe('')
+  expect(message).toHaveBeenCalledTimes(1)
+  expect(replacements).toBe(1)
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.queryByTestId('chart-snapshot')).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Charts' })).toBeNull()
+  fireEvent.click(library.getByRole('button', { name: 'Close' }))
+  expect((await savedDraft()).workflow.steps).toEqual([])
+})
+
+test('Close Example save-and-keep survives cancelling the location and a publish failure', async () => {
+  const { flags, calls, closeExample } = await mountResourceExampleClose()
+  vi.mocked(message).mockResolvedValueOnce('Save and keep Workflow')
+  vi.mocked(save).mockResolvedValueOnce(null)
+  const library = await closeExample()
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.published).toBe(0)
+
+  flags.failPublish = true
+  vi.mocked(message).mockResolvedValueOnce('Save and keep Workflow')
+  vi.mocked(save).mockResolvedValueOnce('permanent.json')
+  await closeExample()
+  expect(library.getByRole('alert').textContent).toMatch(/Could not publish resources/)
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.published).toBe(0)
+
+  flags.failPublish = false
+  vi.mocked(message).mockResolvedValueOnce('Save and keep Workflow')
+  vi.mocked(save).mockResolvedValueOnce('permanent.json')
+  await closeExample()
+  expect(library.queryByRole('region', { name: 'In Use' })).toBeNull()
+  const create = library.getByRole<HTMLButtonElement>('button', { name: 'Create Example from Current Template' })
+  await waitFor(() => expect(document.activeElement).toBe(create))
+  expect(calls.probes).toBe(3)
+  expect(calls.published).toBe(1)
+  expect(calls.replacements).toEqual([])
+  fireEvent.click(library.getByRole('button', { name: 'Close' }))
+  expect((await savedDraft()).workflow.steps[0]).toMatchObject({ arguments: { path: '/permanent/send.bin' } })
+})
+
+test('Close Example with unsaved Example edits confirms before every closing choice', async () => {
+  const { app, calls, closeExample } = await mountResourceExampleClose({ saveExample: false })
+  app.pending(app.wire)
+  vi.mocked(confirm).mockResolvedValueOnce(false)
+  const library = await closeExample()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('discard its unsaved Example changes'))
+  expect(message).not.toHaveBeenCalled()
+  expect(calls.probes).toBe(0)
+
+  // Confirming the Example-edit discard and then cancelling the closing
+  // choice still keeps the unsaved Example and Workflow.
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await closeExample()
+  expect(message).toHaveBeenLastCalledWith(
+    expect.stringContaining('Either choice discards the unsaved Example changes'), expect.anything())
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText(/Training \*/)).toBeTruthy()
+
+  // Save-and-keep followed by cancelling the location also keeps both.
+  vi.mocked(message).mockResolvedValueOnce('Save and keep Workflow')
+  vi.mocked(save).mockResolvedValueOnce(null)
+  await closeExample()
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText(/Training \*/)).toBeTruthy()
+  expect(calls.published).toBe(0)
+
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.queryByRole('region', { name: 'In Use' })).toBeNull()
+  expect(calls.replacements).toEqual([null])
+  expect(save).toHaveBeenCalledTimes(1)
+  fireEvent.click(library.getByRole('button', { name: 'Close' }))
+  expect((await savedDraft()).workflow.steps).toEqual([])
+})
+
+test('Close Example discard failures keep the Example and window retry does not repeat the discard', async () => {
+  const { app, flags, calls, dialog, closeExample } = await mountResourceExampleClose()
+  const savesAfterSetup = vi.mocked(save).mock.calls.length
+
+  // A stale editor flush stops the close before any probe or choice.
+  app.pending(app.wire)
+  const emit = vi.mocked(emitTo).getMockImplementation()!
+  vi.mocked(emitTo).mockImplementation(async (target, event, request) => {
+    if (event === 'example-flush') {
+      exampleEvents.get('example-submit')!({ payload: {
+        version: { session: 0, revision: 0 }, action: 'flush', request, draft: app.wire } })
+      return
+    }
+    return emit(target, event, request)
+  })
+  let library = await closeExample()
+  expect(library.getByRole('alert').textContent).toMatch(/Example has changed/)
+  expect(calls.probes).toBe(0)
+  expect(message).not.toHaveBeenCalled()
+  vi.mocked(emitTo).mockImplementation(emit)
+  app.pending(null)
+
+  // Blank Template creation fails before the replacement commits.
+  flags.failBlank = true
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.getByRole('alert').textContent).toMatch(/Example is unchanged/)
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.replacements).toEqual([])
+
+  // Template replacement fails after the blank was prepared; the
+  // original Workflow is not installed over or cleared.
+  flags.failBlank = false
+  flags.failReplace = true
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.getByRole('alert').textContent).toMatch(/Example is unchanged/)
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.replacements).toEqual([null])
+
+  // Success with failing reader/editor window closes retries only the
+  // windows, including the detached reader hidden by replace-template.
+  flags.failReplace = false
+  fireEvent.click(library.getByRole('button', { name: 'Close' }))
+  await app.clickAction('Show Example')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undock' })))
+  library = await dialog()
+  flags.failWindowClose.add('example-viewer')
+  flags.failWindowClose.add('example-editor')
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.getByRole('alert').textContent).toContain('Could not close example-editor')
+  const create = library.getByRole<HTMLButtonElement>('button', { name: 'Create Example from Current Template' })
+  expect(create.disabled).toBe(true)
+  const replacements = calls.replacements.length
+  const blankDrafts = calls.blankDrafts
+  await act(async () => fireEvent.click(library.getByRole('button', { name: 'Retry' })))
+  expect(library.queryByRole('region', { name: 'In Use' })).toBeNull()
+  expect(library.queryByRole('alert')).toBeNull()
+  expect(create.disabled).toBe(false)
+  await waitFor(() => expect(document.activeElement).toBe(create))
+  expect(calls.replacements).toHaveLength(replacements)
+  expect(calls.blankDrafts).toBe(blankDrafts)
+  expect(calls.windowCloses).toEqual(
+    ['example-viewer', 'example-viewer', 'example-editor', 'example-editor'])
+  expect(save).toHaveBeenCalledTimes(savesAfterSetup)
+})
+
+test('Close Example ignores rapid repeat activation while the choice is open', async () => {
+  const { calls, dialog } = await mountResourceExampleClose()
+  const library = await dialog()
+  const button = within(library.getByRole('region', { name: 'In Use' }))
+    .getByRole<HTMLButtonElement>('button', { name: 'Close Example' })
+  const choice = deferred<string>()
+  vi.mocked(message).mockReturnValueOnce(choice.promise)
+  fireEvent.click(button)
+  fireEvent.click(button)
+  await waitFor(() => expect(message).toHaveBeenCalledTimes(1))
+  expect(calls.probes).toBe(1)
+  await act(async () => choice.resolve('Cancel'))
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(library.queryByRole('alert')).toBeNull()
+  expect(calls.replacements).toEqual([])
+})
+
+test('Switching directly to another Example does not force exporting package resources', async () => {
+  const { calls, dialog } = await mountResourceExampleClose({ saveExample: false })
+  const library = await dialog()
+  fireEvent.click(await library.findByRole('button', { name: /Other exercise/ }))
+  await act(async () => fireEvent.click(library.getByRole('button', { name: 'Open Example' })))
+  expect(calls.opened).toEqual(['other'])
+  expect(calls.probes).toBe(0)
+  expect(message).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+  await expectCurrentExample('Other exercise')
+})
+
+test('Close Example choice is offered in Traditional Chinese', async () => {
+  const app = await mountSerialExample([], 'zh-TW')
+  const clickZh = async (name: string) => {
+    const library = within(await screen.findByRole('dialog', { name: '範例庫' }))
+    await act(async () => fireEvent.click(library.getByRole('button', { name })))
+    return library
+  }
+  await act(async () => fireEvent.click(screen.getAllByRole('button', { name: /^範例庫/ })[0]))
+  await clickZh('從目前範本建立範例')
+  await act(async () => fireEvent.click(screen.getAllByRole('button', { name: /^範例庫/ })[0]))
+  await clickZh('儲存範例…')
+  await act(async () => fireEvent.click(screen.getAllByRole('button', { name: /^範例庫/ })[0]))
+  const library = within(await screen.findByRole('dialog', { name: '範例庫' }))
+  const original = vi.mocked(invoke).getMockImplementation()!
+  let replacements = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft')
+      return JSON.stringify({ ...structuredClone(draft), name: 'Untitled',
+        workflow: { ...structuredClone(draft.workflow), steps: [] } })
+    if (command !== 'example_change') return original(command, args)
+    const { change } = args as { change: { action: string; destination?: string | null } }
+    if (change.action === 'close-example' && !change.destination) throw 'destination-required'
+    if (change.action === 'replace-template') {
+      replacements += 1
+      return { version: { session: 2, revision: app.current.version.revision + 1 },
+        draft: null, template: null, saved: true, warnings: [] }
+    }
+    return original(command, args)
+  })
+  vi.mocked(message).mockResolvedValueOnce('關閉並捨棄工作流程')
+  await act(async () => fireEvent.click(
+    within(library.getByRole('region', { name: '使用中' })).getByRole('button', { name: '關閉範例' })))
+  expect(message).toHaveBeenCalledWith(expect.stringContaining('目前的工作流程使用範例內的執行資源'),
+    { buttons: { yes: '儲存並保留工作流程', no: '關閉並捨棄工作流程', cancel: '取消' } })
+  expect(replacements).toBe(1)
+  expect(library.queryByRole('region', { name: '使用中' })).toBeNull()
+  const create = library.getByRole<HTMLButtonElement>('button', { name: '從目前範本建立範例' })
+  await waitFor(() => expect(document.activeElement).toBe(create))
+  expect(save).toHaveBeenCalledTimes(1)
 })
 
 test('Example side tab collapses and restores the reader', async () => {

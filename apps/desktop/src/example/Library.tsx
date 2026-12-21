@@ -76,6 +76,23 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
   const t = useText()
   const { locale, t: translate } = useI18n()
   const dialog = useRef<HTMLDialogElement>(null)
+  const createButton = useRef<HTMLButtonElement>(null)
+  // Closing the in-use Example keeps the library open but removes the
+  // Close Example button that had focus; move focus to the create action
+  // that replaces it in the same section once the transaction unlocks.
+  const hadCurrent = useRef(!!current)
+  const pendingCloseFocus = useRef(false)
+  useEffect(() => {
+    if (hadCurrent.current && !current) pendingCloseFocus.current = true
+    hadCurrent.current = !!current
+  }, [current])
+  useEffect(() => {
+    if (!pendingCloseFocus.current || busy || current || createEditDisabled) return
+    if (createButton.current && !createButton.current.disabled) {
+      createButton.current.focus({ preventScroll: true })
+      pendingCloseFocus.current = false
+    }
+  }, [busy, current, createEditDisabled])
   const pending = useRef<ScanTask | null>(null)
   const [folders, setFolders] = useState(storedFolders)
   const [source, setSource] = useState<string | null>('')
@@ -264,7 +281,7 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
             <p className="ex-library-note">{t('libraryCreateHint')}</p>
           </div>
           <div className="ex-library-actions">
-            <button type="button" className="action-button action-button-primary" disabled={createEditDisabled} onClick={onCreateEdit}>
+            <button ref={createButton} type="button" className="action-button action-button-primary" disabled={createEditDisabled} onClick={onCreateEdit}>
               {t('libraryCreateFromTemplate')}
             </button>
           </div>

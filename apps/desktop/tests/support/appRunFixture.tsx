@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import type { Channel } from '@tauri-apps/api/core'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../../src/App'
 import type { RunMetadataDto, WorkflowRunEventDto } from '../../src/workflow'
 import type { WorkflowDraft } from '../../src/templateDraft'
@@ -64,6 +64,7 @@ export function createAppRunFixture() {
     state.preflightErrors = []
     state.currentDraft = structuredClone(draft)
     vi.mocked(confirm).mockReset().mockResolvedValue(true)
+    vi.mocked(message).mockReset()
     vi.mocked(open).mockReset()
     vi.mocked(save).mockReset().mockResolvedValue('saved.json')
     vi.mocked(invoke).mockImplementation(async (command, args) => {
