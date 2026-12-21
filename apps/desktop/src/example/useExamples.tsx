@@ -545,6 +545,7 @@ export function useExamples(
     }) })
   }
   function openLibrary(origin: 'header' | 'reader') {
+    pendingLibraryFocus.current = false
     libraryOrigin.current = origin
     setLibrary(true)
   }
@@ -554,11 +555,24 @@ export function useExamples(
     // The original entry may be gone (Example closed, Template loaded,
     // reader hidden while the library was open); fall back to the other
     // entry, then the side tab. preventScroll keeps a Workflow scrolled
-    // far down from jumping back to the header.
-    const target = [origin, fallback, sideTab.current]
+    // far down from jumping back to the header. An entry that still
+    // exists but is temporarily disabled (a save/export/open transaction
+    // is finishing) is not a reason to settle for the side tab: report
+    // failure so the caller retries once the transaction unlocks and
+    // focus returns to the original entry.
+    const target = [origin, fallback]
       .find((element) => element?.isConnected && !element.disabled)
-    target?.focus({ preventScroll: true })
-    return !!target
+    if (target) {
+      target.focus({ preventScroll: true })
+      return true
+    }
+    if ([origin, fallback].some((element) => element?.isConnected)) return false
+    const tab = sideTab.current
+    if (tab?.isConnected && !tab.disabled) {
+      tab.focus({ preventScroll: true })
+      return true
+    }
+    return false
   }
   function closeLibrary() {
     // Unmount the modal before returning focus to its entry point;
@@ -566,7 +580,7 @@ export function useExamples(
     // transaction is still finishing (successful open/save/export) both
     // entries are disabled, so retry once it completes.
     flushSync(() => setLibrary(false))
-    if (!focusLibraryOrigin()) pendingLibraryFocus.current = true
+    pendingLibraryFocus.current = !focusLibraryOrigin()
   }
   function focusDock() {
     const search = dockElement.current?.querySelector<HTMLInputElement>('input[type="search"]')
@@ -736,8 +750,7 @@ export function useExamples(
   }, [mode, active])
   useEffect(() => {
     if (!pendingLibraryFocus.current || library || busy) return
-    pendingLibraryFocus.current = false
-    focusLibraryOrigin()
+    pendingLibraryFocus.current = !focusLibraryOrigin()
   }, [library, busy, mode, active])
   const libraryDisabled = !ready || busy || !workflow
   const docked = mode === 'dock' && !!applied

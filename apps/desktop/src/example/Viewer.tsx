@@ -443,6 +443,14 @@ type Reading = {
   chapter?: string
   anchor: string
   offset: number
+  // Content anchor for the reading position: the fraction through the
+  // anchor block and, when measurable, the character index of the text
+  // at the viewport top. Pixel offsets alone do not survive a width
+  // change: a long block reflows shorter and the same pixel offset
+  // lands in the next block.
+  fraction?: number
+  charIndex?: number
+  lineOffset?: number
   imageFraction?: number
   collapsed: string[]
   toc: boolean
@@ -497,8 +505,8 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
-  type Position = Pick<Reading, 'anchor' | 'offset' | 'imageFraction'>
-  const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, imageFraction: reading.imageFraction })
+  type Position = Pick<Reading, 'anchor' | 'offset' | 'fraction' | 'charIndex' | 'lineOffset' | 'imageFraction'>
+  const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, fraction: reading.fraction, charIndex: reading.charIndex, lineOffset: reading.lineOffset, imageFraction: reading.imageFraction })
   const [priorityImage, setPriorityImage] = useState(reading.anchor)
   const pendingImage = useRef<Position | null>(null)
   const layoutAnchor = useRef<{ target: HTMLElement; contentTop: number } | null>(null)
@@ -539,16 +547,79 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
     pendingImage.current = null
     if (doc.current) doc.current.style.overflowAnchor = ''
   }
+  // Character index of the text at the viewport top inside `block`, so
+  // the same words return to the top after the block reflows at another
+  // width. Undefined when the top edge is not over text (image, table
+  // chrome, margins); the block fraction then carries the position.
+  function topCharIndex(block: HTMLElement): { index: number; lineOffset: number } | undefined {
+    const viewport = doc.current!
+    const bounds = viewport.getBoundingClientRect()
+    const docAny = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+      caretRangeFromPoint?: (x: number, y: number) => Range | null
+    }
+    for (const y of [bounds.top + 10, bounds.top + 2, bounds.top + 20]) {
+      for (const x of [bounds.left + bounds.width / 2, bounds.left + 40, bounds.right - 40]) {
+        let node: Node | null = null
+        let offset = 0
+        const pos = docAny.caretPositionFromPoint?.(x, y)
+        if (pos) { node = pos.offsetNode; offset = pos.offset }
+        else {
+          const range = docAny.caretRangeFromPoint?.(x, y)
+          if (range) { node = range.startContainer; offset = range.startOffset }
+        }
+        if (!node || node.nodeType !== 3 || !block.contains(node)) continue
+        let index = offset
+        const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          if (text === node) {
+            const range = document.createRange()
+            range.setStart(node, offset)
+            range.setEnd(node, Math.min(offset + 1, node.textContent?.length ?? offset))
+            return { index, lineOffset: range.getBoundingClientRect().top - bounds.top }
+          }
+          index += text.textContent?.length ?? 0
+        }
+      }
+    }
+    return undefined
+  }
+  function charRange(block: HTMLElement, charIndex: number): Range | null {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+    let remaining = charIndex
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const length = text.textContent?.length ?? 0
+      if (remaining <= length) {
+        const range = document.createRange()
+        range.setStart(text, Math.min(remaining, length))
+        range.setEnd(text, Math.min(remaining + 1, length))
+        return range
+      }
+      remaining -= length
+    }
+    return null
+  }
   function restorePosition(target: HTMLElement, saved: Position) {
     const image = target.querySelector<HTMLImageElement>('img')
     const viewport = doc.current!
     if (image && saved.imageFraction !== undefined) {
       const rect = image.getBoundingClientRect()
       viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + saved.imageFraction * rect.height
-    } else {
-      scrollTo(target)
-      viewport.scrollTop += saved.offset + 6
+      return
     }
+    if (saved.charIndex !== undefined) {
+      const range = charRange(target, saved.charIndex)
+      const rect = range?.getBoundingClientRect()
+      if (rect && (rect.height > 0 || rect.top !== 0)) {
+        viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top - (saved.lineOffset ?? 0)
+        return
+      }
+    }
+    scrollTo(target)
+    const height = target.getBoundingClientRect().height
+    viewport.scrollTop += (saved.fraction !== undefined && height > 0
+      ? saved.fraction * height
+      : saved.offset) + 6
   }
   function imageSettled(id: string, loaded: boolean) {
     const saved = pendingImage.current
@@ -609,23 +680,41 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
       /* Reading still works without storage. */
     }
   }
+  // Capture only the content anchor at the viewport top, without the
+  // chapter/navigation bookkeeping remember() does on scroll. Width
+  // changes use this so preserving the position cannot reset the
+  // chapter or search state.
+  function capturePosition() {
+    const top = doc.current!.getBoundingClientRect().top
+    const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
+    const current = above.at(-1)
+    const image = current?.querySelector<HTMLImageElement>(':scope > figure img, :scope > .ex-panel > section > figure img')
+    const rect = image?.getBoundingClientRect()
+    const height = current?.getBoundingClientRect().height ?? 0
+    position.current = {
+      anchor: current?.dataset.component ?? '',
+      offset: current ? top - current.getBoundingClientRect().top : 0,
+      fraction: current && height > 0
+        ? Math.min(1, Math.max(0, (top - current.getBoundingClientRect().top) / height))
+        : undefined,
+      ...(() => {
+        const caret = current ? topCharIndex(current) : undefined
+        return { charIndex: caret?.index, lineOffset: caret?.lineOffset }
+      })(),
+      imageFraction: rect && rect.height > 0 && top >= rect.top && top < rect.bottom
+        ? (top - rect.top) / rect.height : undefined,
+    }
+    persist()
+  }
   function remember() {
     // Do not publish the placeholder position while restoring an image.
     if (pendingImage.current) {
       if (Math.abs(doc.current!.scrollTop - (navigationTop.current ?? 0)) <= 0.5) return
       cancelImageRestore()
     }
+    capturePosition()
     const top = doc.current!.getBoundingClientRect().top
     const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
-    const current = above.at(-1)
-    const image = current?.querySelector<HTMLImageElement>(':scope > figure img, :scope > .ex-panel > section > figure img')
-    const rect = image?.getBoundingClientRect()
-    position.current = {
-      anchor: current?.dataset.component ?? '',
-      offset: current ? top - current.getBoundingClientRect().top : 0,
-      imageFraction: rect && rect.height > 0 && top >= rect.top && top < rect.bottom
-        ? (top - rect.top) / rect.height : undefined,
-    }
     if (
       navigationTop.current === null ||
       Math.abs(doc.current!.scrollTop - navigationTop.current) > 0.5 ||
@@ -791,6 +880,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
       restorePosition(target, saved)
       navigationTop.current = doc.current!.scrollTop
       navigationTarget.current = saved.anchor
+      if (doc.current!.getBoundingClientRect().height > 0) capturePosition()
     }
   }, [readerWidth])
   return (
@@ -818,7 +908,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
                   <div className="ex-reader-settings-panel" id={settingsPanelId} role="group" aria-label={t('readerSettings')}>
                     {onReaderWidth && (
                       <label className="ex-reader-setting">{t('readerWidth')}
-                        <select value={readerWidth} onChange={(e) => onReaderWidth(+e.target.value)}>
+                        <select value={readerWidth} onChange={(e) => { if (doc.current!.getBoundingClientRect().height > 0) capturePosition(); onReaderWidth(+e.target.value) }}>
                           <option value={360}>{t('readerWidthNarrow')}</option>
                           <option value={440}>{t('readerWidthMedium')}</option>
                           <option value={720}>{t('readerWidthWide')}</option>

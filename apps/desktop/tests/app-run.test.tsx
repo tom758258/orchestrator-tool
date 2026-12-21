@@ -3276,6 +3276,34 @@ test('docked reader library entry, focus return and retained reading settings', 
   expect(autoFollowToggle().checked).toBe(false)
   fireEvent.keyDown(autoFollowToggle(), { key: 'Escape' })
 
+  // 13: with the reader collapsed, Save/Export from the header entry
+  // return focus to that entry once the transaction unlocks, not to the
+  // side tab. The cases above only closed the library while idle or
+  // docked, where an entry is already enabled at close time; here both
+  // entries are disabled while the transaction finishes and the side
+  // tab is focusable, which used to count as a successful return.
+  // Docked, opened from the reader entry: same transaction, focus
+  // returns to the reader entry.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  vi.mocked(save).mockResolvedValueOnce('saved.example')
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Save Example…' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(readerLibraryButton()))
+  for (const [action, path] of [['Save Example…', 'saved.example'], ['Export HTML…', 'out.html']] as const) {
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
+    await act(async () => fireEvent.click(exampleLibraryButton()))
+    dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+    vi.mocked(save).mockResolvedValueOnce(path)
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: action })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+    await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
+    await waitFor(() => expect(document.activeElement).toBe(exampleLibraryButton()))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show Example' })))
+    await screen.findByRole('button', { name: 'Undock' })
+  }
+
   // If the reader entry disappears while the library is open (here the
   // reader is hidden by closing the Example), focus falls back to the
   // header entry instead of the side tab.

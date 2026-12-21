@@ -1031,6 +1031,53 @@ test('reader toolbar groups controls and reading settings keep reading state', (
   localStorage.removeItem('example-reading-session-test-reading')
 })
 
+// 05: switching width deep inside a long block keeps the same content
+// at the top and round-trips. The toolbar test above only compared
+// chapter/search/count with a 50px scroll, which cannot see a reflow
+// skip: applying the pre-reflow pixel offset after the block shrinks
+// lands in the next block. jsdom has no layout, so model the block
+// height per width (1000px at 360, 400px at 720) and assert the top
+// edge stays at the same fraction through the block.
+test('width switch deep in a long block keeps the reading content', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  const body = make('rich-text')
+  draft.document.components = [heading, body]
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(360)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<button type="button">Example Library</button>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  const block = mounted.container.querySelector<HTMLElement>(`[data-component="${body.id}"]`)!
+  const contentTop = 100
+  const height = () => mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width === '720px' ? 400 : 1000
+  vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 360, 600))
+  vi.spyOn(block, 'getBoundingClientRect').mockImplementation(() =>
+    new DOMRect(0, contentTop - viewport.scrollTop, 360, height()))
+  // Reading 85% through the block at 360px.
+  viewport.scrollTop = contentTop + 850
+  fireEvent.scroll(viewport)
+  const fractionAtTop = () => (viewport.scrollTop - contentTop) / height()
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  fireEvent.change(widthSelect, { target: { value: '720' } })
+  // Same content, not the same 850px (which would be past the block).
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  fireEvent.change(widthSelect, { target: { value: '360' } })
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  expect(viewport.scrollTop).toBeCloseTo(contentTop + 850)
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
 // 08/09: preview shows only contents/chapter/search, and the Traditional
 // Chinese toolbar/settings use the localized labels at the same places.
 test('reader preview and Traditional Chinese toolbar show only applicable controls', () => {
