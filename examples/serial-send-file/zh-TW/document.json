@@ -41,7 +41,25 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "有時你需要把一個已知內容的檔案，透過序列通訊（Serial）原封不動傳送出去，例如送出一組指令位元組。手動操作時你要選好檔案、確認傳輸設定、傳送，再核對到底送出了多少。這個範例把傳送與記錄寫成 Workflow，由調度器呼叫 Serial 工具代為完成。"
+                    "text": "有時你需要把一個"
+                  },
+                  {
+                    "text": "已知內容",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "的檔案，透過序列通訊（Serial）"
+                  },
+                  {
+                    "text": "原封不動",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "傳送出去，例如送出一組指令位元組。"
                   }
                 ]
               }
@@ -52,7 +70,70 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "學完這個範例，你能看懂封裝資源如何被傳送、傳送位元組數如何流到結果欄位，並能修改欄位、最後從空白 Workflow 重建同類流程。"
+                    "text": "手動操作時你要："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選好",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "檔案；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "傳輸設定；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "傳送",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "核對",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "到底送出了多少。"
+                      }
+                    ]
                   }
                 ]
               }
@@ -63,7 +144,178 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "全程使用 Simulation（模擬）：Serial 工具以模擬模式執行，不連接實體序列埠。開始前，請在工具設定中指定 Serial 執行檔，並選擇 Simulation。"
+                    "text": "這個範例把傳送與記錄寫成 "
+                  },
+                  {
+                    "text": "Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，由調度器呼叫 "
+                  },
+                  {
+                    "text": "Serial 工具",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "代為完成。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "學完這個範例，你能：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看懂"
+                      },
+                      {
+                        "text": "封裝資源",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "如何被傳送；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "追蹤"
+                      },
+                      {
+                        "text": "傳送位元組數",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "如何流到結果欄位；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "自己"
+                      },
+                      {
+                        "text": "修改欄位",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從空白 Workflow "
+                      },
+                      {
+                        "text": "重建",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "同類流程。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "全程使用 "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "（模擬）：Serial 工具以模擬模式執行，"
+                  },
+                  {
+                    "text": "不連接實體序列埠",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "開始前：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "請在"
+                  },
+                  {
+                    "text": "工具設定",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "中指定 Serial 執行檔，並選擇 "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
                   }
                 ]
               }
@@ -95,7 +347,54 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Serial 工具負責傳送；調度器負責排序、把傳送結果寫入輸出欄位。傳送採前景方式：傳送步驟在 Workflow 執行當下直接送出並等待完成，傳送了多少位元組會成為該步的回傳資料，供下一步使用。"
+                    "text": "分工：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Serial 工具",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——負責傳送。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "調度器",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——負責排序，並把傳送結果寫入"
+                      },
+                      {
+                        "text": "輸出欄位",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
                   }
                 ]
               }
@@ -106,11 +405,75 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "要傳送的 command.bin 已封裝在範例套件內（resources/command.bin），執行時讀的是封裝內容；即使當初作者編輯用的原始檔案已不存在，也能照常傳送。若你選擇「僅載入 Template」而不要教學文件，Desktop 會請你指定永久位置保存執行資源，資源資料夾須與 Template JSON 放在一起，之後才能獨立執行。"
+                    "text": "傳送採"
+                  },
+                  {
+                    "text": "前景",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "方式：傳送步驟在 Workflow 執行當下直接送出，並"
+                  },
+                  {
+                    "text": "等待完成",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "傳送了多少位元組，會成為該步的"
+                  },
+                  {
+                    "text": "回傳資料",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，供下一步使用。"
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "resources-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "資源",
+            "位置與保存方式"
+          ],
+          "rows": [
+            [
+              "command.bin（要傳送的檔案）",
+              "已封裝在範例套件內（resources/command.bin），執行時讀的是封裝內容。"
+            ],
+            [
+              "作者原始編輯檔案",
+              "執行時不需要：即使已不存在，也能照常傳送。"
+            ],
+            [
+              "僅載入 Template",
+              "Desktop 會請你指定永久位置保存執行資源；資源資料夾須與 Template JSON 放在一起，之後才能獨立執行。"
+            ]
           ]
         }
       }
@@ -127,7 +490,7 @@
             "tool",
             "setup"
           ],
-          "note": "Serial 的 Setup 是傳輸方式與速度：範例初始值為序列傳輸（serial）、鮑率 115200，在工具設定中調整。執行環境（Simulation 與執行檔路徑）同樣在工具設定中指定；要傳送哪個檔案則寫在 Workflow 第 1 步。"
+          "note": "Serial 的 Setup 是傳輸方式與速度。範例初始值：序列傳輸（serial）、鮑率 115200（目前值見下方欄位），在工具設定中調整。\n\n同樣在工具設定中指定：執行環境（Simulation 與執行檔路徑）。\n\n寫在 Workflow 第 1 步：要傳送哪個檔案。"
         }
       }
     },
@@ -154,7 +517,36 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "範例內含四個位元組。你可以另存下方附件以檢查其內容；實際傳送的就是這些位元組，不多也不少。"
+                    "text": "範例內含"
+                  },
+                  {
+                    "text": "四個位元組",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "你可以另存下方附件以檢查其內容。實際傳送的"
+                  },
+                  {
+                    "text": "就是這些位元組",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，不多也不少。"
                   }
                 ]
               }
@@ -195,11 +587,155 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "四個位元組依序是 41、42、0D、0A，也就是英文字母 A、B，加上回車（CR，回到行首）與換行（LF，移到下一行）兩個控制字元。先知道內容，執行後才能核對傳送數量是否合理。"
+                    "text": "四個位元組依序是 "
+                  },
+                  {
+                    "text": "41、42、0D、0A",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "41、42",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——英文字母 "
+                      },
+                      {
+                        "text": "A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、"
+                      },
+                      {
+                        "text": "B",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "0D",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——"
+                      },
+                      {
+                        "text": "回車（CR）",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，回到行首；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "0A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——"
+                      },
+                      {
+                        "text": "換行（LF）",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，移到下一行。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "先知道內容，執行後才能核對"
+                  },
+                  {
+                    "text": "傳送數量",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "是否合理。"
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "data-flow-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "階段",
+            "發生什麼事"
+          ],
+          "rows": [
+            [
+              "第 1 步：傳送檔案",
+              "讀取封裝內的 command.bin，在前景傳送其四個位元組。"
+            ],
+            [
+              "第 1 步回傳資料",
+              "包含 bytes_written——傳送位元組數。"
+            ],
+            [
+              "第 2 步：輸出",
+              "取用 /bytes_written，寫入 Serial TX 頁面的 Sent bytes 欄位。"
+            ],
+            [
+              "結果",
+              "你看到的數字就來自這個 Sent bytes 欄位。"
+            ]
           ]
         }
       }
@@ -222,7 +758,7 @@
         "props": {
           "roots": [],
           "teaching_title": "流程概覽：傳送後保存數量",
-          "note": "先看每一步的目的，再往下讀逐步教學。點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟或點選工具標題時，閱讀器會跟隨到對應教學。"
+          "note": "先看每一步的目的，再往下讀逐步教學。\n\n點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟或點選工具標題時，閱讀器會跟隨到對應教學。"
         }
       }
     },
@@ -249,7 +785,7 @@
             "target",
             "arguments"
           ],
-          "note": "Send File 讀取封裝內容並在前景傳送，即使原始編輯檔案已不存在也一樣。完成後回傳資料包含傳送位元組數（bytes_written），下一步就取用這個數字。",
+          "note": "Send File 讀取封裝內容並在前景傳送，即使原始編輯檔案已不存在也一樣。\n\n回傳資料：包含傳送位元組數（bytes_written），下一步就取用這個數字。",
           "step_summary": "讀取封裝內的 command.bin，傳送其四個位元組。"
         }
       }
@@ -266,7 +802,7 @@
             "position",
             "bindings"
           ],
-          "note": "這是輸出步驟：資料來源選取第 1 步回傳的 /bytes_written，寫入 Serial TX 頁面的 Sent bytes 欄位。之後在結果看到的數字就來自這個欄位。",
+          "note": "這是輸出步驟。\n\n資料來源：第 1 步回傳的 /bytes_written。\n寫入位置：Serial TX 頁面的 Sent bytes 欄位。\n\n之後在結果看到的數字就來自這個欄位。",
           "step_summary": "把第 1 步的傳送位元組數寫入 Serial TX 頁面的 Sent bytes 欄位。"
         }
       }
@@ -289,6 +825,20 @@
         "props": {
           "blocks": [
             {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "執行步驟：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
               "type": "ordered-list",
               "props": {
                 "items": [
@@ -296,7 +846,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "確認 Serial 已指定執行檔並選擇 Simulation。"
+                        "text": "確認 "
+                      },
+                      {
+                        "text": "Serial",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 已指定執行檔並選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -304,7 +872,13 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "執行 Workflow，等待兩個步驟依序完成。"
+                        "text": "執行 Workflow",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，等待兩個步驟依序完成。"
                       }
                     ]
                   },
@@ -312,7 +886,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "在結果的 Serial TX 頁面查看 Sent bytes，預期值為 4。"
+                        "text": "在結果的 "
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 頁面查看 "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，預期值為 "
+                      },
+                      {
+                        "text": "4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -320,7 +921,16 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "確認兩個步驟都成功，沒有錯誤訊息。"
+                        "text": "確認"
+                      },
+                      {
+                        "text": "兩個步驟都成功",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，沒有錯誤訊息。"
                       }
                     ]
                   }
@@ -333,18 +943,10 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Sent bytes 為 4，只證明 Serial 工具回報傳送了四個位元組；它不能證明接收端已收到、更不能證明接收端已正確處理。這個範例不讀取回應（沒有 RX 步驟），也不繪製圖表。"
-                  }
-                ]
-              }
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "alignment": "left",
-                "spans": [
-                  {
-                    "text": "常見異常先檢查這幾處："
+                    "text": "這個結果能證明什麼、不能證明什麼：",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -357,7 +959,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "步驟一開始就失敗：多半是執行檔未指定，或未選擇 Simulation，先回工具設定確認。"
+                        "text": "Sent bytes 為 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，只證明 Serial 工具"
+                      },
+                      {
+                        "text": "回報傳送了",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "四個位元組。"
                       }
                     ]
                   },
@@ -365,7 +982,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "找不到要傳送的檔案：若你曾用「僅載入 Template」，確認執行資源資料夾仍與 Template JSON 放在一起、位置未被移動。"
+                        "text": "它"
+                      },
+                      {
+                        "text": "不能",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "證明接收端已"
+                      },
+                      {
+                        "text": "收到",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，更不能證明接收端已"
+                      },
+                      {
+                        "text": "正確處理",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -373,7 +1017,133 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Sent bytes 不是 4：先看第 1 步的結果與錯誤訊息，確認傳送的檔案內容是否仍是那四個位元組。"
+                        "text": "這個範例"
+                      },
+                      {
+                        "text": "不讀取回應",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "（沒有 RX 步驟），也"
+                      },
+                      {
+                        "text": "不繪製圖表",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "常見異常先檢查這幾處：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "步驟一開始就失敗",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——多半是執行檔未指定，或未選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，先回"
+                      },
+                      {
+                        "text": "工具設定",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "確認。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "找不到要傳送的檔案",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——若你曾用「"
+                      },
+                      {
+                        "text": "僅載入 Template",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "」，確認執行資源資料夾仍"
+                      },
+                      {
+                        "text": "與 Template JSON 放在一起",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、位置未被移動。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sent bytes 不是 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——先看第 1 步的結果與錯誤訊息，確認傳送的檔案內容是否仍是那"
+                      },
+                      {
+                        "text": "四個位元組",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   }
@@ -407,7 +1177,30 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "練習只修改你自己的工作流程，官方範例維持原始設定。"
+                    "text": "練習只修改"
+                  },
+                  {
+                    "text": "你自己的工作流程",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，官方範例維持原始設定。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習——改欄位名稱",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -420,7 +1213,83 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "練習，改欄位名稱：操作——把第 2 步欄位名稱 Sent bytes 改為自訂名稱（例如 Bytes sent practice）後重新執行。預期——Serial TX 頁面以新名稱顯示數值 4，傳送內容不變。還原——欄位名稱改回 Sent bytes。"
+                        "text": "操作：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "把第 2 步欄位名稱 "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 改為自訂名稱（例如 "
+                      },
+                      {
+                        "text": "Bytes sent practice",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "）後重新執行。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 頁面以新名稱顯示數值 "
+                      },
+                      {
+                        "text": "4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，傳送內容不變。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "欄位名稱改回 "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   }
@@ -454,7 +1323,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "關閉範例後，用空白 Workflow 依序重建，核對關鍵設定、步驟順序與資料來源："
+                    "text": "關閉範例後，用"
+                  },
+                  {
+                    "text": "空白 Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " 依序重建，核對關鍵設定、步驟順序與資料來源："
                   }
                 ]
               }
@@ -467,7 +1345,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "新增 Serial 工具實例，指定執行檔並選擇 Simulation；Setup 設為序列傳輸、範例初始值鮑率 115200。"
+                        "text": "新增 "
+                      },
+                      {
+                        "text": "Serial",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 工具實例，指定執行檔並選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      },
+                      {
+                        "text": "Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 設為序列傳輸、範例初始值鮑率 "
+                      },
+                      {
+                        "text": "115200",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -475,7 +1389,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "準備 command.bin，內容為四個位元組 41 42 0D 0A（A、B、回車、換行），並讓它成為範例或 Template 的執行資源。"
+                        "text": "準備 "
+                      },
+                      {
+                        "text": "command.bin",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，內容為四個位元組 "
+                      },
+                      {
+                        "text": "41 42 0D 0A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "（A、B、回車、換行），並讓它成為範例或 Template 的"
+                      },
+                      {
+                        "text": "執行資源",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -483,7 +1424,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "加入傳送檔案步驟，指向 resources/command.bin。"
+                        "text": "加入"
+                      },
+                      {
+                        "text": "傳送檔案",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "步驟，指向 "
+                      },
+                      {
+                        "text": "resources/command.bin",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -491,7 +1450,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "加入輸出步驟，資料來源選取第 1 步的 /bytes_written，頁面填 Serial TX，欄位填 Sent bytes。"
+                        "text": "加入"
+                      },
+                      {
+                        "text": "輸出",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "步驟，資料來源選取第 1 步的 "
+                      },
+                      {
+                        "text": "/bytes_written",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，頁面填 "
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，欄位填 "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -499,7 +1494,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "執行後核對：兩步成功、Sent bytes 為 4；這不證明接收端已收到或處理。不需要 RX 步驟或圖表。"
+                        "text": "執行後核對：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "兩步成功、"
+                      },
+                      {
+                        "text": "Sent bytes 為 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；這"
+                      },
+                      {
+                        "text": "不證明",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "接收端已收到或處理。不需要 RX 步驟或圖表。"
                       }
                     ]
                   }
@@ -525,7 +1544,54 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "本範例只驗證模擬傳送的操作與判讀：傳送位元組數不保證接收端成功，也不代表已驗證任何實體序列埠或接收設備。"
+                      "text": "本範例只驗證"
+                    },
+                    {
+                      "text": "模擬傳送的操作與判讀",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "。"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "bullet-list",
+                "props": {
+                  "items": [
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "傳送位元組數"
+                        },
+                        {
+                          "text": "不保證接收端成功",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": "。"
+                        }
+                      ]
+                    },
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "不代表",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": "已驗證任何實體序列埠或接收設備。"
+                        }
+                      ]
                     }
                   ]
                 }

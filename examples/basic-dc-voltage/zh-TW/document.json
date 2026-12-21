@@ -61,7 +61,111 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "手動量測直流電壓時，你會依序做五件事：設定電源的電壓與電流上限、開啟輸出、用電表量測、關閉輸出，最後把讀值記錄下來。這個範例把同樣的順序寫成 Workflow（工作流程），由調度器依序呼叫外部工具代為執行，你只需在執行前確認設定、執行後判讀結果。"
+                    "text": "手動量測直流電壓時，你會依序做"
+                  },
+                  {
+                    "text": "五件事",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "設定電源的"
+                      },
+                      {
+                        "text": "電壓",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "與"
+                      },
+                      {
+                        "text": "電流上限",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟輸出",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "用電表"
+                      },
+                      {
+                        "text": "量測",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "關閉輸出",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "把"
+                      },
+                      {
+                        "text": "讀值記錄",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "下來。"
+                      }
+                    ]
                   }
                 ]
               }
@@ -72,7 +176,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "學完這個範例，你能看懂兩個工具如何分工、每一步為何存在、讀值如何流到結果與圖表，並能修改設定、最後從空白 Workflow 重建同類流程。"
+                    "text": "這個範例把同樣的順序寫成 "
+                  },
+                  {
+                    "text": "Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "（工作流程），由調度器依序呼叫外部工具代為執行。你只需在執行前確認設定、執行後判讀結果。"
                   }
                 ]
               }
@@ -83,7 +196,166 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "全程使用 Simulation（模擬）：Powers 與 Meters 兩個外部工具以模擬模式執行，不連接實體儀器。開始前，請在工具設定中指定 Powers 與 Meters 的執行檔，並選擇 Simulation。模擬結果只能用來練習操作與判讀，不能證明實體儀器或接線正確。"
+                    "text": "學完這個範例，你能：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看懂兩個工具如何"
+                      },
+                      {
+                        "text": "分工",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "說明"
+                      },
+                      {
+                        "text": "每一步為何存在",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "追蹤讀值如何流到"
+                      },
+                      {
+                        "text": "結果與圖表",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "自己"
+                      },
+                      {
+                        "text": "修改設定",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "；"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從空白 Workflow "
+                      },
+                      {
+                        "text": "重建",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "同類流程。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "全程使用 "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "（模擬）：Powers 與 Meters 以模擬模式執行，"
+                  },
+                  {
+                    "text": "不連接實體儀器",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "開始前：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "請在"
+                  },
+                  {
+                    "text": "工具設定",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "中指定 Powers 與 Meters 的執行檔，並選擇 "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。模擬結果只能用來練習操作與判讀，不能證明實體儀器或接線正確。"
                   }
                 ]
               }
@@ -107,7 +379,54 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "請在模擬模式完成此教學。接線圖與設定值僅作示意；實體接線請依設備手冊及實驗室程序處理。"
+                      "text": "請在"
+                    },
+                    {
+                      "text": "模擬模式",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "完成此教學。接線圖與設定值"
+                    },
+                    {
+                      "text": "僅作示意",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "。"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "實體接線請依"
+                    },
+                    {
+                      "text": "設備手冊",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "及"
+                    },
+                    {
+                      "text": "實驗室程序",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "處理。"
                     }
                   ]
                 }
@@ -140,7 +459,74 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "先分清三個調整位置：執行環境（選 Simulation、指定執行檔）在工具設定；儀器本身的量測方式（Setup，例如電表的量測種類）在各工具的設定；這次流程的動作參數（例如要設定的電壓）在 Workflow 的步驟裡。Setup 管「工具怎麼量」，Step 管「這次依序做什麼」。"
+                    "text": "先分清"
+                  },
+                  {
+                    "text": "三個調整位置",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "："
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "工具設定",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——執行環境：選 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、指定執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "各工具的 Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——儀器本身的量測方式，例如電表的量測種類。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Workflow 步驟",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——這次流程的動作參數，例如要設定的電壓。"
+                      }
+                    ]
                   }
                 ]
               }
@@ -151,11 +537,75 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Powers 負責供電：設定通道的電壓與電流上限，並開啟或關閉輸出。Meters 負責量測：讀取一次直流電壓。調度器本身不量測也不供電，它負責排序、呼叫工具、保存結果與繪製圖表。兩個模擬工具各有獨立狀態，互不影響——這一點在判讀讀值時很重要。"
+                    "text": "一句話："
+                  },
+                  {
+                    "text": "Setup",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " 管「工具怎麼量」，"
+                  },
+                  {
+                    "text": "Step",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " 管「這次依序做什麼」。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "兩個模擬工具各有"
+                  },
+                  {
+                    "text": "獨立狀態",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，互不影響。這一點在判讀讀值時很重要（見「執行與判讀」）。"
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "roles-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "角色",
+            "負責什麼"
+          ],
+          "rows": [
+            [
+              "Powers",
+              "負責供電：設定通道的電壓與電流上限，並開啟或關閉輸出。"
+            ],
+            [
+              "Meters",
+              "負責量測：讀取一次直流電壓。"
+            ],
+            [
+              "調度器",
+              "不量測也不供電：排序、呼叫工具、保存結果與繪製圖表。"
+            ]
           ]
         }
       }
@@ -172,7 +622,7 @@
             "tool",
             "setup"
           ],
-          "note": "Powers 在模擬中變更通道 1 的設定值與輸出狀態。這個範例的 Powers 沒有初始 Setup 需要調整；電壓、電流上限與輸出開關都寫在 Workflow 步驟裡（第 1、2、4 步），所以下方不會有設定表。執行環境（Simulation 與執行檔路徑）在工具設定中指定。"
+          "note": "Powers 在模擬中變更通道 1 的設定值與輸出狀態。\n\n這個範例的 Powers 沒有初始 Setup 需要調整；電壓、電流上限與輸出開關都寫在 Workflow 步驟裡（第 1、2、4 步），所以下方不會有設定表。\n\n執行環境（Simulation 與執行檔路徑）在工具設定中指定。"
         }
       }
     },
@@ -188,7 +638,7 @@
             "tool",
             "setup"
           ],
-          "note": "Meters 的 Setup 決定量測方式：直流電壓、自動量程（由電表自動選擇合適的量測範圍）、NPLC 與自動歸零，以及軟體觸發（由程式下令的當下量測一次）。這些在工具設定中調整；Workflow 第 3 步只負責觸發這一次量測。"
+          "note": "Meters 的 Setup 決定量測方式：\n• 直流電壓\n• 自動量程 — 由電表自動選擇合適的量測範圍\n• NPLC 與自動歸零\n• 軟體觸發 — 由程式下令的當下量測一次\n\n這些在工具設定中調整；Workflow 第 3 步只負責觸發這一次量測。"
         }
       }
     },
@@ -441,7 +891,60 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "上圖表示電表跨接在電源兩端量測電壓：紅線接 + / HI、黑線接 − / LO。這只是幫助理解量測關係的示意圖，兩個模擬工具並沒有真的互相接線，也不驗證實體接線。"
+                    "text": "上圖表示電表"
+                  },
+                  {
+                    "text": "跨接在電源兩端",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "量測電壓："
+                  },
+                  {
+                    "text": "紅線接 + / HI",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "、"
+                  },
+                  {
+                    "text": "黑線接 − / LO",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "注意：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "這只是幫助理解量測關係的示意圖。兩個模擬工具"
+                  },
+                  {
+                    "text": "並沒有真的互相接線",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，也不驗證實體接線。"
                   }
                 ]
               }
@@ -468,7 +971,7 @@
         "props": {
           "roots": [],
           "teaching_title": "流程概覽：先看懂五步順序",
-          "note": "先看每一步的目的，再往下讀逐步教學。點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟、或點選工具與圖表標題時，閱讀器會跟隨到對應教學。"
+          "note": "先看每一步的目的，再往下讀逐步教學。\n\n點選步驟名稱可前往主畫面對應的步驟；Auto Follow 預設啟用，在主畫面選取步驟、或點選工具與圖表標題時，閱讀器會跟隨到對應教學。"
         }
       }
     },
@@ -495,7 +998,7 @@
             "target",
             "arguments"
           ],
-          "note": "範例初始值為通道 CH1、電壓 2.5 V、電流上限 0.1 A。電壓是希望電源輸出的電位差；電流上限是允許流出的最高電流，用來保護電路，不代表電源會固定輸出 0.1 A——實際電流由負載決定。這一步只寫入設定，輸出尚未開啟，所以還沒有供電。想改電壓時就改這一步的參數（練習會示範改為 3.3 V）。",
+          "note": "範例初始值：通道 CH1、電壓 2.5 V、電流上限 0.1 A（目前值見下方欄位）。\n\n電壓是希望電源輸出的電位差。電流上限是允許流出的最高電流，用來保護電路，不代表電源會固定輸出 0.1 A — 實際電流由負載決定。\n\n這一步只寫入設定，輸出尚未開啟，所以還沒有供電。想改電壓時就改這一步的參數（練習會示範改為 3.3 V）。",
           "step_summary": "決定通道 1 要輸出的電壓與電流上限，但還不開啟輸出。"
         }
       }
@@ -512,7 +1015,7 @@
             "target",
             "arguments"
           ],
-          "note": "設定值與開啟輸出分成兩個操作，是為了先確認設定正確、再開始供電，也讓每一步的成功或失敗可以分開檢查。若只有第 1 步而沒有這一步，電源不會輸出，後面的量測也量不到預期的電壓。",
+          "note": "設定值與開啟輸出分成兩個操作：\n• 先確認設定正確，再開始供電；\n• 每一步的成功或失敗可以分開檢查。\n\n若只有第 1 步而沒有這一步，電源不會輸出，後面的量測也量不到預期的電壓。",
           "step_summary": "讓第 1 步的設定真正開始供電。"
         }
       }
@@ -529,7 +1032,7 @@
             "target",
             "arguments"
           ],
-          "note": "Meters 依 Setup 量測直流電壓：自動量程選擇合適範圍，軟體觸發在這一步執行時量測一次，得到單次讀值。讀值保存在這一步的結果中，第 5 步再取用它寫入輸出欄位，所以這一步是整條資料流的來源。",
+          "note": "Meters 依 Setup 量測直流電壓：自動量程選擇合適範圍，軟體觸發在這一步執行時量測一次，得到單次讀值。\n\n資料流：讀值保存在這一步的結果中，第 5 步再取用它寫入輸出欄位 — 這一步是整條資料流的來源。",
           "step_summary": "量測一次直流電壓，讀值供第 5 步保存。"
         }
       }
@@ -546,7 +1049,7 @@
             "target",
             "arguments"
           ],
-          "note": "量測結束就關閉輸出，避免電源在不需要時繼續供電。執行後請在結果中確認這一步成功、沒有錯誤。關閉輸出不會清除第 3 步已量到的讀值，先前的讀值仍可供第 5 步使用。",
+          "note": "量測結束就關閉輸出，避免電源在不需要時繼續供電。\n\n執行後請在結果中確認這一步成功、沒有錯誤。關閉輸出不會清除第 3 步已量到的讀值，先前的讀值仍可供第 5 步使用。",
           "step_summary": "量測完成後關閉電源輸出，結束供電。"
         }
       }
@@ -563,7 +1066,7 @@
             "position",
             "bindings"
           ],
-          "note": "這是輸出步驟：資料來源選取第 3 步的量測值，寫入 DC Voltage 頁面的 Voltage (V) 欄位。之後在結果與圖表看到的數字，都來自這個欄位；若欄位名稱或來源選錯，圖表就會沒有資料或顯示錯誤來源。",
+          "note": "這是輸出步驟。\n\n資料來源：第 3 步的量測值。\n寫入位置：DC Voltage 頁面的 Voltage (V) 欄位。\n\n之後在結果與圖表看到的數字，都來自這個欄位。若欄位名稱或來源選錯，圖表就會沒有資料或顯示錯誤來源。",
           "step_summary": "把第 3 步的讀值寫入 DC Voltage 頁面的 Voltage (V) 欄位。"
         }
       }
@@ -586,6 +1089,20 @@
         "props": {
           "blocks": [
             {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "執行步驟：",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
               "type": "ordered-list",
               "props": {
                 "items": [
@@ -593,7 +1110,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "確認 Powers 與 Meters 都已指定執行檔並選擇 Simulation。"
+                        "text": "確認 "
+                      },
+                      {
+                        "text": "Powers",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 與 "
+                      },
+                      {
+                        "text": "Meters",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 都已指定執行檔並選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -601,7 +1145,13 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "執行 Workflow，等待五個步驟依序完成。"
+                        "text": "執行 Workflow",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，等待五個步驟依序完成。"
                       }
                     ]
                   },
@@ -609,7 +1159,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "在結果的 DC Voltage 頁面查看 Voltage (V)，應有一筆電表數值。"
+                        "text": "在結果的 "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 頁面查看 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，應有一筆電表數值。"
                       }
                     ]
                   },
@@ -617,7 +1185,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "逐一確認五步都成功，特別是第 4 步關閉輸出。"
+                        "text": "逐一確認"
+                      },
+                      {
+                        "text": "五步都成功",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，特別是"
+                      },
+                      {
+                        "text": "第 4 步關閉輸出",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -625,9 +1211,35 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "開啟圖表，核對它顯示同一筆讀值。"
+                        "text": "開啟"
+                      },
+                      {
+                        "text": "圖表",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，核對它顯示同一筆讀值。"
                       }
                     ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期結果：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "一筆電表數值（它能證明什麼、不能證明什麼，見下方圖表引用）。"
                   }
                 ]
               }
@@ -648,8 +1260,8 @@
             "source",
             "settings"
           ],
-          "note": "圖表的資料來源是 DC Voltage 頁面的 Voltage (V) 欄位，也就是第 3 步的讀值經第 5 步保存後的結果。執行後在輸出與圖表檢視中開啟 DC Voltage 查看。這個範例只量測一次，只有一筆資料，看不出趨勢；要看變化需要多次執行或多筆量測。",
-          "expected_text": "預期有一筆電表數值。模擬值由 Meters 提供，可能與 Powers 的 2.5 V 設定值不同（2.5 V 是範例初始值）：Powers 與 Meters 分別模擬、狀態獨立，讀值無須等於 2.5 V，也不保證等於你改過的設定值。請確認關閉輸出步驟成功。"
+          "note": "資料來源：DC Voltage 頁面的 Voltage (V) 欄位，也就是第 3 步的讀值經第 5 步保存後的結果。\n\n執行後在輸出與圖表檢視中開啟 DC Voltage 查看。這個範例只量測一次，只有一筆資料，看不出趨勢；要看變化需要多次執行或多筆量測。",
+          "expected_text": "預期有一筆電表數值。\n\n模擬值由 Meters 提供，可能與 Powers 的 2.5 V 設定值不同（2.5 V 是範例初始值）：Powers 與 Meters 分別模擬、狀態獨立，讀值無須等於 2.5 V，也不保證等於你改過的設定值。\n\n請確認關閉輸出步驟成功。"
         }
       }
     },
@@ -665,7 +1277,10 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "常見異常先檢查這幾處："
+                    "text": "常見異常先檢查這幾處：",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -678,7 +1293,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "步驟一開始就失敗：多半是執行檔未指定，或未選擇 Simulation，先回工具設定確認。"
+                        "text": "步驟一開始就失敗",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——多半是執行檔未指定，或未選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，先回"
+                      },
+                      {
+                        "text": "工具設定",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "確認。"
                       }
                     ]
                   },
@@ -686,7 +1325,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "讀值與設定電壓不同：在模擬中屬正常現象，兩個工具狀態獨立，不代表流程錯誤。"
+                        "text": "讀值與設定電壓不同",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——在模擬中屬正常現象，兩個工具"
+                      },
+                      {
+                        "text": "狀態獨立",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，不代表流程錯誤。"
                       }
                     ]
                   },
@@ -694,7 +1348,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "圖表沒有資料：先確認第 5 步的輸出欄位有數值，再檢查圖表來源是否仍指向 Voltage (V)。"
+                        "text": "圖表沒有資料",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——先確認第 5 步的輸出欄位有數值，再檢查圖表來源是否仍指向 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -702,7 +1371,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "關閉輸出步驟失敗：先處理該步驟的錯誤訊息，不要假設電源已關閉。"
+                        "text": "關閉輸出步驟失敗",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "——先處理該步驟的錯誤訊息，"
+                      },
+                      {
+                        "text": "不要假設電源已關閉",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   }
@@ -736,7 +1420,39 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "練習只修改你自己的工作流程，官方範例維持原始設定；每項練習都附還原方式。"
+                    "text": "練習只修改"
+                  },
+                  {
+                    "text": "你自己的工作流程",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "，官方範例維持原始設定。每項練習都附"
+                  },
+                  {
+                    "text": "還原",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "方式。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習一——改電壓",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -749,7 +1465,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "練習一，改電壓：操作——把第 1 步電壓由範例初始值 2.5 V 改為 3.3 V 後重新執行。預期——第 1 步參數顯示 3.3 V、五步成功、仍得到一筆讀值；讀值不保證等於 3.3 V。還原——把電壓改回 2.5 V。"
+                        "text": "操作：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "把第 1 步電壓由範例初始值 "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 改為 "
+                      },
+                      {
+                        "text": "3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 後重新執行。"
                       }
                     ]
                   },
@@ -757,7 +1497,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "練習二，改輸出欄位與圖表來源：操作——把第 5 步欄位名稱 Voltage (V) 改為自訂名稱（例如 Voltage practice），再到輸出與圖表設定檢查圖表來源，必要時改選新欄位。預期——圖表仍顯示同一筆讀值，來源指向新欄位。還原——欄位名稱改回 Voltage (V)，並確認圖表來源指向它。"
+                        "text": "預期：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "第 1 步參數顯示 "
+                      },
+                      {
+                        "text": "3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、五步成功、仍得到一筆讀值；讀值"
+                      },
+                      {
+                        "text": "不保證等於 3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -765,7 +1529,211 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "練習三，插入等待：操作——在第 2 步與第 3 步之間插入一個等待步驟（例如 500 ms）。預期——流程變成六步，量測在等待之後執行，結果仍是一筆讀值。還原——刪除該等待步驟。"
+                        "text": "還原：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "把電壓改回 "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習二——改輸出欄位與圖表來源",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "把第 5 步欄位名稱 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 改為自訂名稱（例如 "
+                      },
+                      {
+                        "text": "Voltage practice",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "），再到輸出與圖表設定檢查圖表來源，必要時改選新欄位。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "圖表仍顯示同一筆讀值，來源指向"
+                      },
+                      {
+                        "text": "新欄位",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "欄位名稱改回 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，並確認圖表來源指向它。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "練習三——插入等待",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "在第 2 步與第 3 步之間插入一個"
+                      },
+                      {
+                        "text": "等待",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "步驟（例如 "
+                      },
+                      {
+                        "text": "500 ms",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "）。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "流程變成"
+                      },
+                      {
+                        "text": "六步",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，量測在等待之後執行，結果仍是一筆讀值。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "刪除該等待步驟。"
                       }
                     ]
                   }
@@ -799,7 +1767,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "關閉範例後，用空白 Workflow 依序重建，核對關鍵設定、步驟順序與資料來源："
+                    "text": "關閉範例後，用"
+                  },
+                  {
+                    "text": "空白 Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " 依序重建，核對關鍵設定、步驟順序與資料來源："
                   }
                 ]
               }
@@ -812,7 +1789,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "新增 Powers 與 Meters 兩個工具實例，指定執行檔並選擇 Simulation。"
+                        "text": "新增 "
+                      },
+                      {
+                        "text": "Powers",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 與 "
+                      },
+                      {
+                        "text": "Meters",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 兩個工具實例，指定執行檔並選擇 "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -820,7 +1824,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Meters Setup 設為直流電壓、自動量程、軟體觸發。"
+                        "text": "Meters "
+                      },
+                      {
+                        "text": "Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 設為"
+                      },
+                      {
+                        "text": "直流電壓",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、"
+                      },
+                      {
+                        "text": "自動量程",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、"
+                      },
+                      {
+                        "text": "軟體觸發",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -828,7 +1868,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "依序加入五步：設定電源（CH1、範例初始值 2.5 V、電流上限 0.1 A）、開啟輸出、電表量測、關閉輸出、輸出。"
+                        "text": "依序加入"
+                      },
+                      {
+                        "text": "五步",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "：設定電源（CH1、範例初始值 "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "、電流上限 "
+                      },
+                      {
+                        "text": "0.1 A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "）、開啟輸出、電表量測、關閉輸出、輸出。"
                       }
                     ]
                   },
@@ -836,7 +1903,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "輸出步驟的資料來源選取第 3 步的量測值，頁面填 DC Voltage，欄位填 Voltage (V)。"
+                        "text": "輸出步驟的"
+                      },
+                      {
+                        "text": "資料來源",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "選取第 3 步的量測值，頁面填 "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，欄位填 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -844,7 +1938,52 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "先以模擬模式執行。確認五步都成功，包括關閉電源輸出，再到「輸出」的 DC Voltage 頁面確認 Voltage (V) 有一筆讀值。讀值不保證等於 2.5 V。"
+                        "text": "先以"
+                      },
+                      {
+                        "text": "模擬模式執行",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。確認五步都成功，"
+                      },
+                      {
+                        "text": "包括關閉電源輸出",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，再到「輸出」的 "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 頁面確認 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 有一筆讀值。讀值"
+                      },
+                      {
+                        "text": "不保證等於 2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。"
                       }
                     ]
                   },
@@ -852,7 +1991,79 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "執行後，在「輸出」展開「圖表」，選擇前景與 DC Voltage 頁面，再點選「+ 新增圖表」。在圖表卡片勾選 Voltage (V)，到「設定 → 一般」選擇折線圖並套用，確認圖表使用同一筆讀值。若要保留圖表定義，請勾選「將圖表儲存於範本」。"
+                        "text": "執行後，在「輸出」展開「"
+                      },
+                      {
+                        "text": "圖表",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "」，選擇"
+                      },
+                      {
+                        "text": "前景",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "與 "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " 頁面，再點選「"
+                      },
+                      {
+                        "text": "+ 新增圖表",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "」。在圖表卡片勾選 "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，到「"
+                      },
+                      {
+                        "text": "設定 → 一般",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "」選擇"
+                      },
+                      {
+                        "text": "折線圖",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "並套用，確認圖表使用同一筆讀值。若要保留圖表定義，請勾選「"
+                      },
+                      {
+                        "text": "將圖表儲存於範本",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "」。"
                       }
                     ]
                   }
@@ -878,7 +2089,51 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "本範例只驗證模擬流程的操作與判讀，不保證模擬讀值等於供電設定，也不代表已驗證任何實體儀器或接線。"
+                      "text": "本範例只驗證"
+                    },
+                    {
+                      "text": "模擬流程的操作與判讀",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "。"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "bullet-list",
+                "props": {
+                  "items": [
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "不保證",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": "模擬讀值等於供電設定。"
+                        }
+                      ]
+                    },
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "不代表",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": "已驗證任何實體儀器或接線。"
+                        }
+                      ]
                     }
                   ]
                 }

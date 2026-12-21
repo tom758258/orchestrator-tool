@@ -72,6 +72,50 @@ reader is asked to act on them.
   `manifest.json` only when its title or description must follow the
   teaching.
 
+## Readability
+
+Teaching is read mainly in the docked side reader, so use the **default
+(medium) reading width** as the readability baseline: if a passage is hard
+to scan there, restructure it instead of relying on the wide width or the
+HTML export. Restructuring must not drop teaching content — reorganize,
+do not shorten away concepts, limitations or rebuild guidance.
+
+- Prefer **short paragraphs**, one main idea per paragraph. Split a
+  paragraph that introduces a concept, gives an instruction and states a
+  limitation into separate paragraphs.
+- Put **learning goals** and preparation items in a **bullet list**, not
+  in a sentence that enumerates them.
+- Put **operations the reader performs in order** (running, rebuilding,
+  restoring) in a **numbered list**, one action per item.
+- Use a **short table** for tool roles, comparisons and data-flow stages
+  when the same two or three columns repeat; keep cells to a phrase or
+  one short sentence so the table stays readable at the default width.
+- **Bold key terms** at their teaching point (tool names, field names,
+  values to check, actions such as restore). Bold sparingly: if most of
+  a paragraph is bold, nothing stands out.
+- Use a **diagram** for data transfer and equipment relationships when it
+  clarifies them, and state next to it what the drawing does not prove.
+- Keep **cautions separate** from ordinary operations: a callout, or a
+  clearly labelled paragraph or list (for example "what this result does
+  not prove"), rather than a clause buried in an instruction.
+- Split every **practice exercise** into labelled **operation**,
+  **expected observation** and **restore** parts, so each can be found
+  while following along.
+- Do not repeat in prose the parameters a **dynamic reference** already
+  shows. The reference note is plain text: use short paragraphs and line
+  breaks inside it, and put lists or tables that need rich formatting in
+  a rich-text or table component after the reference instead of changing
+  the note format.
+- Keep the **bilingual editions and the HTML export** structurally
+  consistent: same sections, lists, tables and cautions in the same
+  order, so a reader can switch language or medium without relearning
+  the layout.
+
+These are readability defaults, not a fixed layout: no chapter is forced
+to use a particular component, and Examples do not all need the same
+shape. The six teaching stages and the safety, data-flow and dynamic
+reference principles above still govern the content.
+
 ## Examples
 
 Good step summary (purpose, not the button name):
@@ -114,5 +158,11 @@ Before submitting new or rewritten teaching, check:
       rebuild guidance recreates the flow from a blank Workflow.
 - [ ] Both language editions agree on purpose, values, operations,
       expected results and limitations.
+- [ ] Readability at the default reading width: short paragraphs, goals
+      and preparation as lists, ordered operations numbered, short
+      tables for roles/comparisons/data flow, key terms bold, cautions
+      separate from operations, practice split into operation /
+      expected observation / restore, and no prose repeating what a
+      dynamic reference already shows.
 - [ ] Template, identities and execution resources are unchanged unless the
       change intentionally modifies them; manifests still match.

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
+import { useState } from 'react'
 import { test, vi, expect } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import Editor from '../src/example/Editor'
@@ -60,6 +61,14 @@ const snapshot = (): Snapshot => ({
   },
 })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+// 01/06/17: Auto Follow moved into Reading settings; open the menu first
+// (existing tests only knew the toolbar checkbox, which no longer exists).
+const autoFollowToggle = () => {
+  if (!screen.queryByRole('checkbox', { name: 'Auto Follow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+}
 
 test('Chart Reference offers saved Charts with valid sources and preserves an existing unavailable target', async () => {
   const initial = snapshot()
@@ -925,6 +934,661 @@ test('chapter buttons and contents preserve explicit selection when scrolling ca
   expect(toc('Three').getAttribute('aria-current')).toBe('true')
   restored.unmount()
   localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 01-07/17: the docked toolbar is two shared groups, the width slider is
+// replaced by narrow/medium/wide in Reading settings, and changing width
+// or Auto Follow must not lose chapter, search, count or scroll position.
+// Existing tests covered chapter/search/follow separately, never the
+// grouping, the settings menu, or state across width changes.
+test('reader toolbar groups controls and reading settings keep reading state', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  draft.document.components = ['Alpha target', 'Beta target', 'Gamma'].map((text) => {
+    const heading = make('heading')
+    Object.assign(heading.content.props, { text })
+    return heading
+  })
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<><button type="button">Example Library</button><button type="button">Undock</button><button type="button">Collapse</button></>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const rows = () => Array.from(mounted.container.querySelectorAll<HTMLElement>('.ex-reader-row'))
+  const rowButtons = (row: HTMLElement) => within(row).getAllByRole('button').map(button => button.textContent?.trim())
+  expect(rows()).toHaveLength(2)
+  expect(rowButtons(rows()[0])).toEqual(['Example Library', 'Undock', 'Collapse', 'Reading settings ▾'])
+  expect(rowButtons(rows()[1])).toEqual(['Contents', '‹', '›', 'Search'])
+  expect(screen.getByRole('button', { name: 'Previous chapter' }).getAttribute('title')).toBe('Previous chapter')
+  expect(screen.getByRole('button', { name: 'Next chapter' }).getAttribute('title')).toBe('Next chapter')
+  expect(mounted.container.querySelector('input[type="range"]')).toBeNull()
+
+  const toc = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'target' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.click(toc('Beta target'))
+  expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  // jsdom has no layout. Model the headings so the user scroll below is
+  // captured as a real reading anchor inside Beta, as in a browser.
+  const headingTops = new Map(draft.document.components.map((block, index) => [block.id, index * 100]))
+  for (const block of draft.document.components) {
+    const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, headingTops.get(block.id)! - viewport.scrollTop, 360, 40))
+  }
+  viewport.scrollTop = 110
+  fireEvent.scroll(viewport)
+
+  const settings = screen.getByRole<HTMLButtonElement>('button', { name: 'Reading settings' })
+  fireEvent.click(settings)
+  expect(settings.getAttribute('aria-expanded')).toBe('true')
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  expect(Array.from(widthSelect.options).map(option => [option.value, option.textContent])).toEqual([
+    ['360', 'Narrow (360 px)'], ['440', 'Medium (default, 440 px)'], ['720', 'Wide (720 px)'],
+  ])
+  expect(widthSelect.value).toBe('440')
+  expect(screen.getByText(/step, tool, or chart selected in the main window/)).toBeTruthy()
+  const dock = mounted.container.querySelector<HTMLElement>('.ex-dock')!
+  for (const width of ['720', '360', '440']) {
+    fireEvent.change(widthSelect, { target: { value: width } })
+    expect(dock.style.width).toBe(width + 'px')
+    expect(rowButtons(rows()[0])).toEqual(['Example Library', 'Undock', 'Collapse', 'Reading settings ▾'])
+    expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('target')
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+    expect(viewport.scrollTop).toBe(110)
+  }
+
+  // Esc closes and returns focus to the settings button; the choice stays.
+  const toggle = autoFollowToggle()
+  fireEvent.click(toggle)
+  expect(toggle.checked).toBe(false)
+  fireEvent.keyDown(toggle, { key: 'Escape' })
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(document.activeElement).toBe(settings)
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.click(autoFollowToggle())
+  // Clicking outside closes without changing the choice.
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(autoFollowToggle().checked).toBe(true)
+  fireEvent.pointerDown(document.body)
+  // ArrowDown opens the menu onto its first control for keyboard use.
+  settings.focus()
+  fireEvent.keyDown(settings, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Reading width' }))
+  // Tabbing focus out of the menu closes it too.
+  fireEvent.blur(screen.getByRole('combobox', { name: 'Reading width' }),
+    { relatedTarget: screen.getByRole('button', { name: 'Contents' }) })
+  expect(screen.queryByRole('combobox', { name: 'Reading width' })).toBeNull()
+
+  // Contents and chapter arrows still work after using the settings.
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }))
+  expect(toc('Gamma').getAttribute('aria-current')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Previous chapter' }))
+  expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 05: switching width deep inside a long block keeps the same content
+// at the top and round-trips. The toolbar test above only compared
+// chapter/search/count with a 50px scroll, which cannot see a reflow
+// skip: applying the pre-reflow pixel offset after the block shrinks
+// lands in the next block. jsdom has no layout, so model the block
+// height per width (1000px at 360, 400px at 720) and assert the top
+// edge stays at the same fraction through the block.
+test('width switch deep in a long block keeps the reading content', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  const body = make('rich-text')
+  draft.document.components = [heading, body]
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(360)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<button type="button">Example Library</button>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  const block = mounted.container.querySelector<HTMLElement>(`[data-component="${body.id}"]`)!
+  const contentTop = 100
+  const height = () => mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width === '720px' ? 400 : 1000
+  vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 360, 600))
+  vi.spyOn(block, 'getBoundingClientRect').mockImplementation(() =>
+    new DOMRect(0, contentTop - viewport.scrollTop, 360, height()))
+  // Reading 85% through the block at 360px.
+  viewport.scrollTop = contentTop + 850
+  fireEvent.scroll(viewport)
+  const fractionAtTop = () => (viewport.scrollTop - contentTop) / height()
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  fireEvent.change(widthSelect, { target: { value: '720' } })
+  // Same content, not the same 850px (which would be past the block).
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  fireEvent.change(widthSelect, { target: { value: '360' } })
+  expect(fractionAtTop()).toBeCloseTo(0.85)
+  expect(viewport.scrollTop).toBeCloseTo(contentTop + 850)
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+
+// 05/15/34: the stored anchor is canonical. Restores (contents toggle,
+// width change) must not recapture over it: capture is not the exact
+// inverse of restore at another width, in a between-block gap, or
+// under a scroll clamp, so recapturing drifts the position a line per
+// round trip and loses a clamped anchor entirely. jsdom has no layout
+// or caret geometry, so model block geometry and the scroll clamp per
+// width; real character geometry is covered by Playwright measurement.
+test('reading anchor is idempotent across gaps, width round trips and scroll clamps', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  const chapter = make('heading'), body = make('rich-text'), next = make('heading'), tail = make('rich-text')
+  Object.assign(chapter.content.props, { text: 'Chapter' })
+  Object.assign(next.content.props, { text: 'Next' })
+  draft.document.components = [chapter, body, next, tail]
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<button type="button">Example Library</button>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  const width = () => parseInt(mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+  // [contentTop, height] per block at each width; the body reflows.
+  const layout = (id: string): [number, number] => {
+    const bodyHeight = width() === 720 ? 400 : width() === 360 ? 1400 : 1000
+    const tailHeight = width() === 720 ? 200 : 1000
+    if (id === chapter.id) return [0, 40]
+    if (id === body.id) return [50, bodyHeight]
+    if (id === next.id) return [70 + bodyHeight, 40]
+    return [120 + bodyHeight, tailHeight]
+  }
+  const total = () => { const [top, height] = layout(tail.id); return top + height }
+  let scroll = 0
+  Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+    get: () => scroll,
+    set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total() - 600)) } })
+  vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width(), 600))
+  for (const block of draft.document.components) {
+    const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+    vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+      const [top, height] = layout(block.id)
+      return new DOMRect(0, top - viewport.scrollTop, width(), height)
+    })
+  }
+  const stored = () => JSON.parse(localStorage.getItem('example-reading-session-test-reading')!)
+  const userScroll = (value: number) => { viewport.scrollTop = value; fireEvent.scroll(viewport) }
+  fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  const setWidth = (value: string) => fireEvent.change(widthSelect, { target: { value } })
+
+  // Parked in the 20px gap above Next: the gap is the position, not
+  // Next's first line, and contents toggles do not move it.
+  userScroll(1060)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -10 })
+  expect(stored().fraction).toBeUndefined()
+  expect(stored().charIndex).toBeUndefined()
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(viewport.scrollTop).toBe(1060)
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(viewport.scrollTop).toBe(1060)
+  }
+  // Wide clamps the restore (document shorter than the anchor depth);
+  // the clamped position must not overwrite the anchor, and returning
+  // finds the gap again. Narrow keeps the same gap above Next.
+  setWidth('720')
+  expect(viewport.scrollTop).toBe(120)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -10 })
+  setWidth('440')
+  expect(viewport.scrollTop).toBe(1060)
+  setWidth('360')
+  expect(viewport.scrollTop).toBe(1460)
+  setWidth('440')
+  expect(viewport.scrollTop).toBe(1060)
+
+  // Deep in the body: repeated width round trips accumulate no drift.
+  userScroll(550)
+  expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.5 })
+  for (let i = 0; i < 3; i++) {
+    setWidth('360'); expect(viewport.scrollTop).toBe(750)
+    setWidth('720'); expect(viewport.scrollTop).toBe(120)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.5 })
+    setWidth('440'); expect(viewport.scrollTop).toBe(550)
+  }
+
+  // Bottom at narrow, clamped at wide, restored at narrow; top is
+  // symmetric.
+  setWidth('360')
+  userScroll(99999)
+  expect(viewport.scrollTop).toBe(1920)
+  expect(stored().anchor).toBe(tail.id)
+  setWidth('720')
+  expect(viewport.scrollTop).toBe(120)
+  expect(stored().anchor).toBe(tail.id)
+  setWidth('360')
+  expect(viewport.scrollTop).toBe(1920)
+  userScroll(0)
+  setWidth('720'); expect(viewport.scrollTop).toBe(0)
+  setWidth('360'); expect(viewport.scrollTop).toBe(0)
+  setWidth('440')
+
+  // Explicit navigation anchors the target itself, with no leftover
+  // fraction or character index from the previous position.
+  fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Next' }))
+  expect(viewport.scrollTop).toBe(1064)
+  expect(stored()).toMatchObject({ anchor: next.id, offset: -6 })
+  expect(stored().fraction).toBeUndefined()
+  expect(stored().charIndex).toBeUndefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  expect(viewport.scrollTop).toBe(1064)
+  setWidth('720'); expect(stored()).toMatchObject({ anchor: next.id, offset: -6 })
+  setWidth('440'); expect(viewport.scrollTop).toBe(1064)
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 34: a capture inside a picture placeholder records the fraction
+// through the placeholder and applies it to the real image, a width
+// change while it loads cannot overwrite it with placeholder geometry,
+// explicit navigation is not pulled back by the late load, and a failed
+// picture leaves a stable anchor. jsdom geometry is modelled as above.
+test('picture placeholder anchor survives width change, navigation and failure', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const image = make('image'), heading = make('heading'), body = make('rich-text')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'Tall image' })
+  Object.assign(heading.content.props, { text: 'Destination' })
+  draft.document.components = [image, heading, body]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.removeItem(key)
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+  let failImage = false
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== 'example_image') return undefined
+    if (failImage) throw Error('image load failed')
+    return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+  })
+  function Harness({ revision }: { revision: number }) {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={{ draft, version: { ...s.version, revision } }}
+        readerWidth={width} onReaderWidth={setWidth} />
+    </aside>
+  }
+  const mounted = render(<Harness revision={1} />)
+  try {
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const loaded = () => { const img = mounted.container.querySelector<HTMLImageElement>('[data-component="' + image.id + '"] img'); return !!img && img.style.position !== 'absolute' }
+    const geometry = (id: string): [number, number] => id === image.id
+      ? [100, loaded() ? 1060 : 60]
+      : id === heading.id ? [loaded() ? 1160 : 160, 40] : [loaded() ? 1210 : 210, 400]
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 440, 600))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+        const [top, height] = geometry(block.id)
+        return new DOMRect(0, top - viewport.scrollTop, 440, height)
+      })
+    }
+    const picture = mounted.container.querySelector<HTMLElement>('[data-example-picture]')!
+    vi.spyOn(picture, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, 100 - viewport.scrollTop, 440, loaded() ? 1000 : 20))
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    const settleImage = async () => {
+      await act(async () => resolveImage(new ArrayBuffer(4)))
+      const img = await screen.findByRole('img', { name: 'Tall image' })
+      vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+        new DOMRect(0, 100 - viewport.scrollTop, 440, 1000))
+      fireEvent.load(img)
+    }
+
+    // Scroll to the middle of the placeholder, then change width while
+    // it is still loading: neither capture may replace the fraction.
+    viewport.scrollTop = 110
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    await settleImage()
+    expect(viewport.scrollTop).toBeCloseTo(600)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+
+    // A new revision reloads the picture; navigating to Destination
+    // before it settles is preserved through the expansion.
+    mounted.rerender(<Harness revision={2} />)
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: 'Destination' }))
+    expect(viewport.scrollTop).toBe(154)
+    expect(stored()).toMatchObject({ anchor: heading.id, offset: -6 })
+    await settleImage()
+    expect(viewport.scrollTop).toBeCloseTo(1154)
+    expect(stored()).toMatchObject({ anchor: heading.id, offset: -6 })
+
+    // Failure: the stored image anchor stays put across contents
+    // toggles instead of being recaptured from the error placeholder.
+    mounted.unmount()
+    localStorage.setItem(key, JSON.stringify({
+      query: '', anchor: image.id, offset: 600, imageFraction: 0.5, collapsed: [], toc: true,
+    }))
+    const failed = render(<Harness revision={3} />)
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    fireEvent.error(await screen.findByRole('img', { name: 'Tall image' }))
+    await screen.findByRole('alert')
+    const failedViewport = failed.container.querySelector<HTMLElement>('.ex-document')!
+    const failedBlock = failed.container.querySelector<HTMLElement>(`[data-component="${image.id}"]`)!
+    vi.spyOn(failedBlock, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, 100 - failedViewport.scrollTop, 440, 60))
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    const afterToggle = failedViewport.scrollTop
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    expect(failedViewport.scrollTop).toBe(afterToggle)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.5 })
+    failed.unmount()
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
+})
+
+// 05/15/34: a browser clamp is not a user scroll. When the document
+// shrinks below the reading position (taller viewport, wider reflow
+// while an end picture is still loading), the clamp scroll event can
+// arrive before any resize callback; it must keep the canonical anchor
+// and the pending picture restore, and returning to the earlier size
+// must restore the anchor. A genuine scroll to the bottom (limit
+// unchanged) still captures. jsdom has no layout, so model geometry,
+// the scroll limit and ResizeObserver; event ordering against a real
+// browser is covered by Playwright measurement.
+test('layout clamp keeps anchor and pending picture, genuine scroll still captures', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading'), body = make('rich-text'), tail = make('rich-text')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  draft.document.components = [heading, body, tail]
+  const key = 'example-reading-session-test-reading'
+  localStorage.removeItem(key)
+  let resize: ResizeObserverCallback = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: ResizeObserverCallback) { resize = callback }
+    observe() {}
+    disconnect() {}
+  })
+  const fireResize = (width: number, height: number) =>
+    act(() => resize([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver))
+  try {
+    const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} />)
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    let clientHeight = 600
+    const total = 1470
+    let scroll = 0
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+      get: () => scroll,
+      set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total - clientHeight)) } })
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => total })
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => clientHeight })
+    const geometry = (id: string): [number, number] =>
+      id === heading.id ? [0, 40] : id === body.id ? [50, 1000] : [1050, 420]
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 440, clientHeight))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+        const [top, height] = geometry(block.id)
+        return new DOMRect(0, top - viewport.scrollTop, 440, height)
+      })
+    }
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    const userScroll = (value: number) => { viewport.scrollTop = value; fireEvent.scroll(viewport) }
+    fireResize(440, 600)
+    userScroll(870)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    // Taller viewport: the browser clamps to the new limit and its
+    // scroll event arrives before the resize callback.
+    clientHeight = 900
+    viewport.scrollTop = viewport.scrollTop
+    expect(viewport.scrollTop).toBe(570)
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    fireResize(440, 900)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    // Returning to the earlier height restores the anchor instead of
+    // staying at the clamped position.
+    clientHeight = 600
+    fireResize(440, 600)
+    expect(viewport.scrollTop).toBe(870)
+    // Genuine scrolling still captures, including to the bottom.
+    userScroll(200)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.15 })
+    userScroll(870)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    mounted.unmount()
+
+    // Pending end picture: widening reflows the text shorter and the
+    // clamp must not cancel the picture restore or overwrite its
+    // anchor with the text the clamp left at the top.
+    const imageDraft = unpack(s.draft!)
+    const text = make('rich-text'), image = make('image')
+    Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'End image' })
+    imageDraft.document.components = [text, image]
+    imageDraft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+    localStorage.setItem(key, JSON.stringify({
+      query: '', anchor: image.id, offset: 400, imageFraction: 0.38, collapsed: [], toc: true,
+    }))
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+      disconnect() {}
+    })
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+    }))
+    let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command !== 'example_image') return undefined
+      return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+    })
+    function Harness() {
+      const [width, setWidth] = useState(360)
+      return <aside className="ex-dock" style={{ width }}>
+        <Viewer readingId={s.reading_id} view={{ draft: imageDraft, version: s.version }}
+          readerWidth={width} onReaderWidth={setWidth} />
+      </aside>
+    }
+    const pending = render(<Harness />)
+    const pendingViewport = pending.container.querySelector<HTMLElement>('.ex-document')!
+    const dockWidth = () => parseInt(pending.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+    const loaded = () => { const img = pending.container.querySelector<HTMLImageElement>('img'); return !!img && img.style.position !== 'absolute' }
+    const textHeight = () => dockWidth() === 720 ? 400 : 1000
+    const imageTop = () => textHeight() + 50
+    const pendingTotal = () => imageTop() + (loaded() ? 1060 : 60)
+    let pendingScroll = 0
+    Object.defineProperty(pendingViewport, 'scrollTop', { configurable: true,
+      get: () => pendingScroll,
+      set: (value: number) => { pendingScroll = Math.min(Math.max(0, value), Math.max(0, pendingTotal() - 300)) } })
+    Object.defineProperty(pendingViewport, 'scrollHeight', { configurable: true, get: () => pendingTotal() })
+    Object.defineProperty(pendingViewport, 'clientHeight', { configurable: true, get: () => 300 })
+    vi.spyOn(pendingViewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, dockWidth(), 300))
+    for (const block of imageDraft.document.components) {
+      const element = pending.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => block.id === text.id
+        ? new DOMRect(0, -pendingViewport.scrollTop, dockWidth(), textHeight())
+        : new DOMRect(0, imageTop() - pendingViewport.scrollTop, dockWidth(), loaded() ? 1060 : 60))
+    }
+    // Remount restore is pending and clamped at the placeholder limit
+    // (contents toggle re-runs the restore now that geometry exists).
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    pendingViewport.scrollTop = pendingViewport.scrollTop
+    fireEvent.scroll(pendingViewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    // jsdom has no native scrolling. Dispatch inputs that leave the
+    // viewport still, including Shift+wheel and a subpixel wheel delta
+    // pointing in the same direction as the upcoming layout clamp.
+    fireEvent.wheel(pendingViewport, { deltaX: 600, deltaY: 0 })
+    fireEvent.wheel(pendingViewport, { deltaY: 600 })
+    for (const key of ['End', 'ArrowDown', 'PageDown', ' '])
+      fireEvent.keyDown(pendingViewport, { key })
+    fireEvent.touchStart(pendingViewport, { touches: [{ clientY: 100 }] })
+    fireEvent.touchEnd(pendingViewport)
+    fireEvent.pointerDown(pendingViewport)
+    fireEvent.wheel(pendingViewport, { deltaY: -230, shiftKey: true })
+    fireEvent.wheel(pendingViewport, { deltaY: -0.1 })
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    // The wider reflow clamps the viewport; its scroll event must not
+    // cancel the pending restore.
+    pendingViewport.scrollTop = pendingViewport.scrollTop
+    fireEvent.scroll(pendingViewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    const img = await screen.findByRole('img', { name: 'End image' })
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, imageTop() - pendingViewport.scrollTop, dockWidth(), 1000))
+    fireEvent.load(img)
+    expect(pendingViewport.scrollTop).toBeCloseTo(imageTop() + 380)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    pending.unmount()
+  } finally {
+    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
+    localStorage.removeItem(key)
+  }
+})
+
+// 05/15/34: a scroll that moves the viewport while an image is pending
+// selects a new reading position that survives width changes and decode.
+test('scrolling before a width change keeps the new position when the picture settles', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const text = make('rich-text'), image = make('image')
+  Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'End image' })
+  draft.document.components = [text, image]
+  draft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+  const key = 'example-reading-session-test-reading'
+  localStorage.setItem(key, JSON.stringify({
+    query: '', anchor: image.id, offset: 400, imageFraction: 0.38, collapsed: [], toc: true,
+  }))
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: IntersectionObserverCallback) {}
+    observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+    disconnect() {}
+  })
+  vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+    createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+  }))
+  let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command !== 'example_image') return undefined
+    return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+  })
+  function Harness() {
+    const [width, setWidth] = useState(360)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={{ draft, version: s.version }}
+        readerWidth={width} onReaderWidth={setWidth} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  try {
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    const dockWidth = () => parseInt(mounted.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+    const loaded = () => { const img = mounted.container.querySelector<HTMLImageElement>('img'); return !!img && img.style.position !== 'absolute' }
+    const textHeight = () => dockWidth() === 720 ? 400 : 1000
+    const imageTop = () => textHeight() + 50
+    const total = () => imageTop() + (loaded() ? 1060 : 60)
+    let scroll = 0
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+      get: () => scroll,
+      set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total() - 300)) } })
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => total() })
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => 300 })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, dockWidth(), 300))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => block.id === text.id
+        ? new DOMRect(0, -viewport.scrollTop, dockWidth(), textHeight())
+        : new DOMRect(0, imageTop() - viewport.scrollTop, dockWidth(), loaded() ? 1060 : 60))
+    }
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    viewport.scrollTop = viewport.scrollTop
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    viewport.scrollTop = 500
+    fireEvent.scroll(viewport)
+    expect(stored().anchor).toBe(text.id)
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    viewport.scrollTop = viewport.scrollTop
+    fireEvent.scroll(viewport)
+    expect(stored().anchor).toBe(text.id)
+    const chosen = viewport.scrollTop
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    const img = await screen.findByRole('img', { name: 'End image' })
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, imageTop() - viewport.scrollTop, dockWidth(), 1000))
+    fireEvent.load(img)
+    expect(viewport.scrollTop).toBe(chosen)
+    expect(stored().anchor).toBe(text.id)
+  } finally {
+    mounted.unmount()
+    localStorage.removeItem(key)
+  }
+})
+
+// 08/09: preview shows only contents/chapter/search, and the Traditional
+// Chinese toolbar/settings use the localized labels at the same places.
+test('reader preview and Traditional Chinese toolbar show only applicable controls', () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  draft.document.components = [heading]
+  const view = { draft, version: s.version }
+  const preview = render(<Viewer preview view={view} />)
+  expect(preview.container.querySelectorAll('.ex-reader-row')).toHaveLength(1)
+  for (const name of ['Example Library', 'Undock', 'Collapse', 'Dock', 'Reading settings'])
+    expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Contents' })).toBeTruthy()
+  expect(screen.getByRole('searchbox')).toBeTruthy()
+  preview.unmount()
+
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} readerWidth={440} onReaderWidth={() => {}}
+    tools={<><button type="button">範例庫</button><button type="button">獨立視窗</button><button type="button">收合</button></>} /></I18nProvider>)
+  fireEvent.click(screen.getByRole('button', { name: '閱讀設定' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '閱讀寬度' })
+  expect(Array.from(widthSelect.options).map(option => option.textContent))
+    .toEqual(['窄（360 px）', '中（預設，440 px）', '寬（720 px）'])
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '自動跟隨' }).checked).toBe(true)
+  expect(screen.getByText(/依主畫面選取的步驟、工具或圖表/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '目錄' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '上一章' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '下一章' })).toBeTruthy()
+  zh.unmount()
 })
 
 test('image preview requests the renamed key even when the immutable token is unchanged', () => {
@@ -1871,7 +2535,7 @@ test('Auto Follow defaults on and selects visible references without following s
   const request = (sequence: number, identity = 'step-a', version = s.version) =>
     ({ version, kind: 'step' as const, identity, sequence })
   const mounted = render(<Viewer view={view} />)
-  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  const toggle = autoFollowToggle()
   const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
   expect(toggle.checked).toBe(true)
   mounted.rerender(<Viewer view={view} follow={request(1)} />)
@@ -1934,17 +2598,17 @@ test('Auto Follow choice is restored within one opening and defaults on for a ne
     localStorage.setItem(keys[0], stored({ autoFollow: false }))
     localStorage.setItem(keys[1], stored({}))
     const first = render(<Viewer readingId="follow-a" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    expect(autoFollowToggle().checked).toBe(false)
     first.unmount()
     const legacy = render(<Viewer readingId="follow-b" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+    expect(autoFollowToggle().checked).toBe(true)
+    fireEvent.click(autoFollowToggle())
     legacy.unmount()
     const restored = render(<Viewer readingId="follow-b" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    expect(autoFollowToggle().checked).toBe(false)
     restored.unmount()
     const reopened = render(<Viewer readingId="follow-c" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+    expect(autoFollowToggle().checked).toBe(true)
     reopened.unmount()
   } finally {
     keys.forEach(key => localStorage.removeItem(key))
@@ -2037,6 +2701,7 @@ test('Auto Follow matches tool and chart identities and skips hidden references'
   // with the same request does not jump either.
   mounted.rerender(<Viewer preview view={view} follow={request(5, 'tool', 'shared')} />)
   expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull()
   expect(chapter('Step collision')).toBe('true')
   mounted.rerender(<Viewer view={view} follow={request(5, 'tool', 'shared')} />)
   expect(chapter('Step collision')).toBe('true')
@@ -2074,7 +2739,15 @@ test('detached reader follows current-session events and keeps its place on read
   })
   const mounted = render(<I18nProvider windowLabel="example-viewer"><Child editor={false} /></I18nProvider>)
   try {
-    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+    // 09/17: the detached reader keeps Auto Follow (with its explanation)
+    // and Dock, but no library, width, collapse or undock controls.
+    await screen.findByRole('button', { name: 'Reading settings' })
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeTruthy()
+    for (const name of ['Example Library', 'Collapse', 'Undock'])
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    const toggle = autoFollowToggle()
+    expect(screen.queryByRole('combobox', { name: 'Reading width' })).toBeNull()
+    expect(screen.getByText(/step, tool, or chart selected in the main window/)).toBeTruthy()
     expect(toggle.checked).toBe(true)
     const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
     fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
@@ -2149,7 +2822,7 @@ test('reader navigation to an earlier step keeps the current reading chapter', (
   fireEvent.click(screen.getByRole('button', { name: /^Go to Workflow Step: / }))
   expect(locate).toHaveBeenCalledTimes(2)
   expect(chapter('Step 5 teaching')).toBe('true')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+  expect(autoFollowToggle().checked).toBe(true)
 })
 
 test('Workflow Overview keeps selected sections in current Workflow order, including nested branches and unavailable roots', () => {

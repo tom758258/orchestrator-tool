@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
@@ -96,7 +96,13 @@ function Picture({ token, version, alt, assetKey, priority, onBeforeLayout, onSe
             // or another user navigation can invalidate the captured anchor.
             flushSync(() => setDecoded(true))
           }}
-          onError={() => settled.current?.(false)} />}
+          onError={() => {
+            // A decode failure is a settled picture, not a pending one:
+            // record it so later restores do not wait for a load that
+            // already finished.
+            beforeLayout.current?.()
+            flushSync(() => setError(alt))
+          }} />}
       </>}
     </span>
   )
@@ -443,6 +449,14 @@ type Reading = {
   chapter?: string
   anchor: string
   offset: number
+  // Content anchor for the reading position: the fraction through the
+  // anchor block and, when measurable, the character index of the text
+  // at the viewport top. Pixel offsets alone do not survive a width
+  // change: a long block reflows shorter and the same pixel offset
+  // lands in the next block.
+  fraction?: number
+  charIndex?: number
+  lineOffset?: number
   imageFraction?: number
   collapsed: string[]
   toc: boolean
@@ -450,7 +464,15 @@ type Reading = {
   followIdentity?: string
   followKind?: Locate['kind']
 }
-export function Viewer({ view, preview = false, tools, readingId, follow }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null }) {
+// `tools` are the window operations for the current mode (docked:
+// library/undock/collapse, detached: dock). Reading settings are shared:
+// the width choice only exists while docked (the detached window is
+// resized natively), Auto Follow exists in both reader modes, and the
+// editor preview gets neither.
+export function Viewer({ view, preview = false, tools, readingId, follow, readerWidth, onReaderWidth }: {
+  view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null
+  readerWidth?: number; onReaderWidth?: (width: number) => void
+}) {
   const t = useText()
   const doc = useRef<HTMLDivElement>(null)
   const key = preview ? '' : readingKey(readingId)
@@ -489,111 +511,37 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
   const titles = headings(blocks)
   const nodes = () => Array.from(doc.current!.querySelectorAll<HTMLElement>('[data-component]'))
   const searchBox = useRef<HTMLInputElement>(null)
-  type Position = Pick<Reading, 'anchor' | 'offset' | 'imageFraction'>
-  const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, imageFraction: reading.imageFraction })
+  type Position = Pick<Reading, 'anchor' | 'offset' | 'fraction' | 'charIndex' | 'lineOffset' | 'imageFraction'>
+  const position = useRef<Position>({ anchor: reading.anchor, offset: reading.offset, fraction: reading.fraction, charIndex: reading.charIndex, lineOffset: reading.lineOffset, imageFraction: reading.imageFraction })
   const [priorityImage, setPriorityImage] = useState(reading.anchor)
   const pendingImage = useRef<Position | null>(null)
-  const layoutAnchor = useRef<{ target: HTMLElement; contentTop: number } | null>(null)
-  function beforeImageLayout(id: string) {
-    // The image is decoded out of flow until this point. Capture the
-    // visible content, not the old reading position from another window.
-    if (layoutAnchor.current || pendingImage.current?.anchor === id) return
-    const viewport = doc.current!
-    const bounds = viewport.getBoundingClientRect()
-    const explicit = navigationTop.current !== null &&
-      Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
-    const visible = nodes().filter((n) => {
-      if (n.dataset.component === id || n.querySelector('[data-component]')) return false
-      const rect = n.getBoundingClientRect()
-      return rect.bottom > bounds.top && rect.top < bounds.bottom
-    })
-    const requested = explicit && visible.find((n) => n.dataset.component === navigationTarget.current)
-    // An untouched page starts at the top, even when its first image
-    // initially occupies only a short placeholder.
-    if (viewport.scrollTop <= 0.5 && !requested) return
-    const inPicture = position.current.imageFraction !== undefined &&
-      visible.find((n) => n.dataset.component === position.current.anchor)
-    // When a short placeholder exposes both sides of the image, prefer
-    // the start of content near the reading edge over a clipped tail
-    // from above it. Otherwise preserve content crossing that edge.
-    const nearStart = visible.find((n) => {
-      const top = n.getBoundingClientRect().top
-      return top >= bounds.top && top <= bounds.top + bounds.height / 4
-    })
-    const crossing = visible.find((n) => n.getBoundingClientRect().top < bounds.top)
-    const target = requested || inPicture || nearStart || crossing || visible[0]
-    if (target) layoutAnchor.current = {
-      target,
-      contentTop: target.getBoundingClientRect().top - bounds.top + viewport.scrollTop,
-    }
+  // A capture taken while the anchor block's picture is still a
+  // placeholder: 'image' means the viewport top is inside the
+  // placeholder (imageFraction is the fraction through it, applied to
+  // the real image on settle); 'block' means the top is elsewhere in
+  // the block without measurable text, so the fraction is provisional
+  // and is recaptured once at the settled geometry. Neither may be
+  // overwritten by a placeholder-geometry capture in between.
+  const provisionalImage = useRef<{ anchor: string; kind: 'image' | 'block' } | null>(null)
+  const layoutAnchor = useRef<{ top: () => number | null; contentTop: number; targetId: string; recapture: boolean } | null>(null)
+  // Last scroll position and limit a scroll event reported. A layout
+  // change (width reflow, taller viewport, shrinking picture) can move
+  // the viewport without the reader: the browser clamps scrollTop to
+  // the new, smaller limit, and that scroll event can arrive before
+  // any resize callback runs. Its geometry is the signature — the
+  // limit shrank below the previous position and the viewport now sits
+  // exactly at the new limit. This displacement is fully accounted for
+  // by layout. A wheel or key event alone supplies no evidence of an
+  // additional scroll in the same direction.
+  const lastScroll = useRef<{ top: number; max: number } | null>(null)
+  const pictureOf = (target: HTMLElement) =>
+    target.querySelector(':scope > figure [data-example-picture], :scope > .ex-panel > section > figure [data-example-picture]')
+  const picturePending = (picture: Element | null) => {
+    if (!picture || picture.querySelector('[role="alert"]')) return false
+    const image = picture.querySelector('img')
+    return !image?.complete || image.style.position === 'absolute'
   }
-  function cancelImageRestore() {
-    pendingImage.current = null
-    if (doc.current) doc.current.style.overflowAnchor = ''
-  }
-  function restorePosition(target: HTMLElement, saved: Position) {
-    const image = target.querySelector<HTMLImageElement>('img')
-    const viewport = doc.current!
-    if (image && saved.imageFraction !== undefined) {
-      const rect = image.getBoundingClientRect()
-      viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + saved.imageFraction * rect.height
-    } else {
-      scrollTo(target)
-      viewport.scrollTop += saved.offset + 6
-    }
-  }
-  function imageSettled(id: string, loaded: boolean) {
-    const saved = pendingImage.current
-    if (!saved || saved.anchor !== id) {
-      const anchor = layoutAnchor.current
-      layoutAnchor.current = null
-      const viewport = doc.current!
-      if (anchor && viewport.contains(anchor.target)) {
-        const delta = anchor.target.getBoundingClientRect().top - viewport.getBoundingClientRect().top +
-          viewport.scrollTop - anchor.contentTop
-        const explicit = navigationTop.current !== null &&
-          Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
-        viewport.scrollTop += delta
-        if (explicit) navigationTop.current = viewport.scrollTop
-        remember()
-      }
-      return
-    }
-    layoutAnchor.current = null
-    const target = nodes().find((n) => n.dataset.component === id)
-    cancelImageRestore()
-    if (target) {
-      if (loaded) restorePosition(target, saved)
-      else scrollTo(target)
-    }
-    navigationTop.current = doc.current!.scrollTop
-    navigationTarget.current = saved.anchor
-    remember()
-  }
-  function selectChapter(id: string) {
-    chapter.current = id
-    setActive(id)
-  }
-  function scrollTo(target: HTMLElement) {
-    const viewport = doc.current!
-    viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 6
-  }
-  function go(id: string) {
-    cancelImageRestore()
-    layoutAnchor.current = null
-    const all = nodes()
-    const index = all.findIndex((n) => n.dataset.component === id)
-    if (index < 0) return
-    scrollTo(all[index])
-    const heading = all.slice(0, index + 1).reverse()
-      .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))
-    selectChapter(heading?.dataset.component ?? titles[0]?.id ?? '')
-    // Scroll may be clamped, or may not generate an event at all.
-    // Ignore the resulting scroll event until the viewport actually moves again.
-    navigationTop.current = doc.current!.scrollTop
-    navigationTarget.current = id
-    remember()
-  }
+  const docTop = (rect: DOMRect) => rect.top - doc.current!.getBoundingClientRect().top + doc.current!.scrollTop
   function persist() {
     try {
       if (key) localStorage.setItem(key, JSON.stringify({ ...reading, ...position.current, chapter: chapter.current }))
@@ -601,62 +549,410 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
       /* Reading still works without storage. */
     }
   }
+  function scrollTo(target: HTMLElement) {
+    const viewport = doc.current!
+    viewport.scrollTop += target.getBoundingClientRect().top - viewport.getBoundingClientRect().top - 6
+  }
+  function selectChapter(id: string) {
+    chapter.current = id
+    setActive(id)
+  }
+  // Text that stays in the block across picture decode: the placeholder
+  // alt text and action labels are excluded so a character index
+  // captured before decode still names the same character after it.
+  const textWalker = (block: HTMLElement) => document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => node.parentElement?.closest('[data-example-search-exclude], [role="alert"]')
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT,
+  })
+  // Character index of the text at the viewport top inside `block`, so
+  // the same words return to the top after the block reflows at another
+  // width. Undefined when the top edge is not over text (image, table
+  // chrome, margins); the block fraction then carries the position.
+  function topCharIndex(block: HTMLElement): { index: number; lineOffset: number } | undefined {
+    const viewport = doc.current!
+    const bounds = viewport.getBoundingClientRect()
+    const docAny = document as Document & {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+      caretRangeFromPoint?: (x: number, y: number) => Range | null
+    }
+    for (const y of [bounds.top + 10, bounds.top + 2, bounds.top + 20]) {
+      for (const x of [bounds.left + bounds.width / 2, bounds.left + 40, bounds.right - 40]) {
+        let node: Node | null = null
+        let offset = 0
+        const pos = docAny.caretPositionFromPoint?.(x, y)
+        if (pos) { node = pos.offsetNode; offset = pos.offset }
+        else {
+          const range = docAny.caretRangeFromPoint?.(x, y)
+          if (range) { node = range.startContainer; offset = range.startOffset }
+        }
+        if (!node || node.nodeType !== 3 || !block.contains(node)) continue
+        if (node.parentElement?.closest('[data-example-search-exclude], [role="alert"]')) continue
+        let index = offset
+        const walker = textWalker(block)
+        for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+          if (text === node) {
+            const range = document.createRange()
+            range.setStart(node, offset)
+            range.setEnd(node, Math.min(offset + 1, node.textContent?.length ?? offset))
+            return { index, lineOffset: range.getBoundingClientRect().top - bounds.top }
+          }
+          index += text.textContent?.length ?? 0
+        }
+      }
+    }
+    return undefined
+  }
+  function charRange(block: HTMLElement, charIndex: number): Range | null {
+    const walker = textWalker(block)
+    let remaining = charIndex
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const length = text.textContent?.length ?? 0
+      if (remaining <= length) {
+        const range = document.createRange()
+        range.setStart(text, Math.min(remaining, length))
+        range.setEnd(text, Math.min(remaining + 1, length))
+        return range
+      }
+      remaining -= length
+    }
+    return null
+  }
+  function restorePosition(target: HTMLElement, saved: Position) {
+    const image = target.querySelector<HTMLImageElement>('img')
+    const viewport = doc.current!
+    if (image && saved.imageFraction !== undefined && image.style.position !== 'absolute') {
+      const rect = image.getBoundingClientRect()
+      if (rect.height > 0) {
+        viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top + saved.imageFraction * rect.height
+        return
+      }
+    }
+    if (saved.charIndex !== undefined) {
+      const range = charRange(target, saved.charIndex)
+      const rect = range?.getBoundingClientRect()
+      if (rect && (rect.height > 0 || rect.top !== 0)) {
+        viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top - (saved.lineOffset ?? 0)
+        return
+      }
+    }
+    // One assignment: stepping through the block top first would let
+    // an intermediate scroll clamp shift the final position.
+    const rect = target.getBoundingClientRect()
+    viewport.scrollTop += rect.top - viewport.getBoundingClientRect().top +
+      (saved.fraction !== undefined && rect.height > 0 ? saved.fraction * rect.height : saved.offset)
+  }
+  // Capture the content anchor at the viewport top. This runs only for
+  // a genuine user scroll (or once at settled picture geometry): the
+  // stored anchor is canonical, and a programmatic restore must never
+  // recapture over it, because capture is not the exact inverse of
+  // restore at another width or under a scroll clamp, so each
+  // recapture drifts the position a line at a time.
+  function capturePosition() {
+    const top = doc.current!.getBoundingClientRect().top
+    const measured = nodes().map((n) => ({ n, rect: n.getBoundingClientRect() }))
+    // The block containing the top edge; in a gap between blocks, the
+    // next block with a negative offset, so the gap itself is the
+    // position instead of the next block's first line.
+    const current = measured.filter(({ rect }) => rect.top <= top && rect.bottom > top).at(-1)
+      ?? measured.find(({ rect }) => rect.top > top)
+      ?? measured.at(-1)
+    if (!current) {
+      position.current = { anchor: '', offset: 0, fraction: undefined, charIndex: undefined, lineOffset: undefined, imageFraction: undefined }
+      provisionalImage.current = null
+      persist()
+      return
+    }
+    const { n, rect } = current
+    const offset = top - rect.top
+    const inside = offset >= 0 && offset <= rect.height
+    const picture = pictureOf(n)
+    const pending = picturePending(picture)
+    let imageFraction: number | undefined
+    if (picture) {
+      const image = picture.querySelector('img')
+      const area = !pending && image ? image.getBoundingClientRect() : picture.getBoundingClientRect()
+      if (area.height > 0 && top >= area.top && top < area.bottom)
+        imageFraction = (top - area.top) / area.height
+    }
+    const caret = inside && imageFraction === undefined ? topCharIndex(n) : undefined
+    position.current = {
+      anchor: n.dataset.component ?? '',
+      offset,
+      fraction: inside && rect.height > 0 ? offset / rect.height : undefined,
+      charIndex: caret?.index,
+      lineOffset: caret?.lineOffset,
+      imageFraction,
+    }
+    provisionalImage.current = pending && imageFraction !== undefined
+      ? { anchor: position.current.anchor, kind: 'image' }
+      : pending && inside && caret === undefined
+        ? { anchor: position.current.anchor, kind: 'block' }
+        : null
+    persist()
+  }
+  function deriveChapter() {
+    const top = doc.current!.getBoundingClientRect().top
+    selectChapter(
+      nodes().filter((n) => n.getBoundingClientRect().top <= top + 24).reverse()
+        .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
+        titles[0]?.id ??
+        '',
+    )
+  }
   function remember() {
+    const viewport = doc.current!
+    const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+    const previous = lastScroll.current
+    lastScroll.current = { top: viewport.scrollTop, max }
+    // A browser clamp after the document shrank is not the reader
+    // moving: keep the canonical anchor (and any pending picture
+    // restore) for when the layout has room again, instead of
+    // recapturing whatever the clamp left at the top. Mark the clamped
+    // position programmatic; the resize/width path restores the anchor
+    // when the viewport returns to a size that can reach it.
+    if (previous && viewport.scrollTop >= max - 0.5 &&
+      previous.top > max + 0.5 && max < previous.max - 0.5) {
+      navigationTop.current = viewport.scrollTop
+      persist()
+      return
+    }
     // Do not publish the placeholder position while restoring an image.
     if (pendingImage.current) {
       if (Math.abs(doc.current!.scrollTop - (navigationTop.current ?? 0)) <= 0.5) return
       cancelImageRestore()
     }
-    const top = doc.current!.getBoundingClientRect().top
-    const above = nodes().filter((n) => n.getBoundingClientRect().top <= top + 24)
-    const current = above.at(-1)
-    const image = current?.querySelector<HTMLImageElement>(':scope > figure img, :scope > .ex-panel > section > figure img')
-    const rect = image?.getBoundingClientRect()
-    position.current = {
-      anchor: current?.dataset.component ?? '',
-      offset: current ? top - current.getBoundingClientRect().top : 0,
-      imageFraction: rect && rect.height > 0 && top >= rect.top && top < rect.bottom
-        ? (top - rect.top) / rect.height : undefined,
+    // A scroll event at the exact programmatic position (restore,
+    // navigation, image compensation, or a clamped restore that could
+    // not reach the anchor) is not the user moving: keep the canonical
+    // anchor and chapter instead of recapturing what happens to be at
+    // the top, which under a clamp is different content entirely.
+    if (navigationTop.current !== null &&
+      Math.abs(doc.current!.scrollTop - navigationTop.current) <= 0.5) {
+      persist()
+      return
     }
-    if (
-      navigationTop.current === null ||
-      Math.abs(doc.current!.scrollTop - navigationTop.current) > 0.5 ||
-      !titles.some((h) => h.id === chapter.current)
-    ) {
-      navigationTop.current = null
-      navigationTarget.current = ''
-      selectChapter(
-        above.reverse().find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
-          titles[0]?.id ??
-          '',
-      )
+    navigationTop.current = null
+    navigationTarget.current = ''
+    capturePosition()
+    deriveChapter()
+    persist()
+  }
+  // Put the canonical anchor back at the top after a remount, revision,
+  // contents toggle, width change or native resize. The anchor itself
+  // is never rewritten here, so same-geometry restores are exact,
+  // width round trips return to the original content, and a restore
+  // clamped by the scroll limit keeps the anchor for when there is
+  // room again.
+  function restoreCanonical() {
+    const saved = position.current
+    provisionalImage.current = null
+    const target = nodes().find((n) => n.dataset.component === saved.anchor)
+    if (!target) {
+      if (!saved.anchor) {
+        doc.current!.scrollTop = 0
+      } else {
+        // The anchor block was deleted or hidden by this revision: the
+        // visible content is the only position left to keep.
+        capturePosition()
+        deriveChapter()
+      }
+      navigationTop.current = doc.current!.scrollTop
+      navigationTarget.current = position.current.anchor
+      if (!titles.some((h) => h.id === chapter.current)) deriveChapter()
+      persist()
+      return
     }
+    const picture = pictureOf(target)
+    if (picturePending(picture)) {
+      // Preserve the actual anchor until its real layout is available.
+      pendingImage.current = saved
+      doc.current!.style.overflowAnchor = 'none'
+      setPriorityImage(saved.anchor)
+      scrollTo(target)
+    } else if (picture && !picture.querySelector('img')?.naturalHeight) {
+      scrollTo(target)
+    } else {
+      restorePosition(target, saved)
+    }
+    navigationTop.current = doc.current!.scrollTop
+    navigationTarget.current = saved.anchor
+    if (!titles.some((h) => h.id === chapter.current)) {
+      const all = nodes()
+      const index = all.findIndex((n) => n.dataset.component === saved.anchor)
+      selectChapter(all.slice(0, index + 1).reverse()
+        .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))?.dataset.component ??
+        titles[0]?.id ?? '')
+    }
+    persist()
+  }
+  const restoreRef = useRef(restoreCanonical)
+  restoreRef.current = restoreCanonical
+  function beforeImageLayout(id: string) {
+    // The image is decoded out of flow until this point. Capture the
+    // visible content, not the old reading position from another window.
+    if (layoutAnchor.current || pendingImage.current?.anchor === id) return
+    if (provisionalImage.current?.anchor === id && provisionalImage.current.kind === 'image') return
+    const viewport = doc.current!
+    const bounds = viewport.getBoundingClientRect()
+    const explicit = navigationTop.current !== null &&
+      Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
+    const all = nodes()
+    const imageNode = all.find((n) => n.dataset.component === id)
+    const anchorNode = all.find((n) => n.dataset.component === position.current.anchor)
+    const elementTop = (n: HTMLElement) => () =>
+      viewport.contains(n) ? docTop(n.getBoundingClientRect()) : null
+    let top: (() => number | null) | null = null
+    let targetId = ''
+    const choose = (n: HTMLElement) => { top = elementTop(n); targetId = n.dataset.component ?? '' }
+    if (explicit && navigationTarget.current === id && imageNode) {
+      // Navigated to the picture block itself: keep its top, do not let
+      // the expansion pull the reader to the content below it.
+      choose(imageNode)
+    } else if (viewport.scrollTop <= 0.5 && !(anchorNode && imageNode &&
+      (imageNode.compareDocumentPosition(anchorNode) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+      // An untouched page starts at the top, even when its first image
+      // initially occupies only a short placeholder.
+      return
+    } else if (anchorNode && imageNode && anchorNode !== imageNode &&
+      (imageNode.compareDocumentPosition(anchorNode) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+      // The reading anchor is below the picture: preserve it (or its
+      // captured character when it is a panel containing the picture).
+      if (anchorNode.contains(imageNode) && position.current.charIndex !== undefined) {
+        const range = charRange(anchorNode, position.current.charIndex)
+        if (range) {
+          top = () => {
+            const rect = range.getBoundingClientRect()
+            return rect.height > 0 || rect.top !== 0 ? docTop(rect) : null
+          }
+          targetId = position.current.anchor
+        }
+      }
+      if (!top && anchorNode.getBoundingClientRect().bottom > bounds.top &&
+        anchorNode.getBoundingClientRect().top < bounds.bottom) choose(anchorNode)
+    } else if (anchorNode && anchorNode === imageNode && position.current.offset < 0) {
+      choose(anchorNode)
+    } else if (anchorNode && imageNode && anchorNode !== imageNode && !anchorNode.contains(imageNode) &&
+      anchorNode.getBoundingClientRect().top <= bounds.top &&
+      anchorNode.getBoundingClientRect().bottom > bounds.top + bounds.height / 4) {
+      // The anchor fills the reading edge; expansion below it must not
+      // pull the reader to a block starting further down.
+      choose(anchorNode)
+    }
+    if (!top) {
+      const visible = all.filter((n) => {
+        if (n.dataset.component === id || n.querySelector('[data-component]')) return false
+        const rect = n.getBoundingClientRect()
+        return rect.bottom > bounds.top && rect.top < bounds.bottom
+      })
+      const requested = explicit && visible.find((n) => n.dataset.component === navigationTarget.current)
+      // When a short placeholder exposes both sides of the image, prefer
+      // the start of content near the reading edge over a clipped tail
+      // from above it. Otherwise preserve content crossing that edge.
+      const nearStart = visible.find((n) => {
+        const topEdge = n.getBoundingClientRect().top
+        return topEdge >= bounds.top && topEdge <= bounds.top + bounds.height / 4
+      })
+      const crossing = visible.find((n) => n.getBoundingClientRect().top < bounds.top)
+      const target = requested || nearStart || crossing || visible[0]
+      if (target) choose(target)
+    }
+    if (top) layoutAnchor.current = {
+      top,
+      contentTop: top() ?? 0,
+      targetId,
+      // Compensation that preserved content other than the canonical
+      // anchor after a user scroll updates the anchor to what the
+      // reader now sees, once, at settled geometry. A clamped or
+      // explicit position keeps its anchor instead.
+      recapture: navigationTop.current === null && targetId !== position.current.anchor,
+    }
+  }
+  function cancelImageRestore() {
+    pendingImage.current = null
+    if (doc.current) doc.current.style.overflowAnchor = ''
+  }
+  function imageSettled(id: string, loaded: boolean) {
+    const saved = pendingImage.current
+    if (saved && saved.anchor === id) {
+      layoutAnchor.current = null
+      if (provisionalImage.current?.anchor === id) provisionalImage.current = null
+      const target = nodes().find((n) => n.dataset.component === id)
+      cancelImageRestore()
+      if (target) {
+        if (loaded) restorePosition(target, saved)
+        else scrollTo(target)
+      }
+      navigationTop.current = doc.current!.scrollTop
+      navigationTarget.current = saved.anchor
+      persist()
+      return
+    }
+    if (provisionalImage.current?.anchor === id && provisionalImage.current.kind === 'image') {
+      // The top was inside the placeholder: apply its fraction to the
+      // real image instead of preserving the content below it, which
+      // would land at the image's bottom edge.
+      layoutAnchor.current = null
+      provisionalImage.current = null
+      const target = nodes().find((n) => n.dataset.component === id)
+      if (target) {
+        if (loaded) restorePosition(target, position.current)
+        else scrollTo(target)
+      }
+      navigationTop.current = doc.current!.scrollTop
+      navigationTarget.current = id
+      persist()
+      return
+    }
+    const anchor = layoutAnchor.current
+    layoutAnchor.current = null
+    const viewport = doc.current!
+    if (anchor) {
+      const now = anchor.top()
+      if (now !== null) {
+        const explicit = navigationTop.current !== null &&
+          Math.abs(viewport.scrollTop - navigationTop.current) <= 0.5
+        viewport.scrollTop += now - anchor.contentTop
+        if (explicit) navigationTop.current = viewport.scrollTop
+      }
+    }
+    if (provisionalImage.current?.anchor === id || anchor?.recapture) {
+      if (provisionalImage.current?.anchor === id) provisionalImage.current = null
+      capturePosition()
+      deriveChapter()
+      navigationTop.current = viewport.scrollTop
+    } else if (anchor) {
+      navigationTop.current = viewport.scrollTop
+      persist()
+    }
+  }
+  function go(id: string) {
+    cancelImageRestore()
+    layoutAnchor.current = null
+    provisionalImage.current = null
+    const all = nodes()
+    const index = all.findIndex((n) => n.dataset.component === id)
+    if (index < 0) return
+    scrollTo(all[index])
+    const heading = all.slice(0, index + 1).reverse()
+      .find((n) => n.querySelector(':scope > h1,:scope > h2,:scope > h3'))
+    selectChapter(heading?.dataset.component ?? titles[0]?.id ?? '')
+    // The navigation target itself is the anchor (its top 6px below the
+    // viewport top), even when the scroll is clamped or a following
+    // block starts within a few pixels: recapturing here would anchor
+    // that following block instead.
+    position.current = { anchor: id, offset: -6, fraction: undefined, charIndex: undefined, lineOffset: undefined, imageFraction: undefined }
+    // Scroll may be clamped, or may not generate an event at all.
+    // Ignore the resulting scroll event until the viewport actually moves again.
+    navigationTop.current = doc.current!.scrollTop
+    navigationTarget.current = id
     persist()
   }
   useLayoutEffect(() => {
     cancelImageRestore()
     layoutAnchor.current = null
-    const saved = position.current
-    navigationTarget.current = saved.anchor
-    const target = nodes().find((n) => n.dataset.component === saved.anchor)
-    if (target) {
-      const picture = target.querySelector(':scope > figure [data-example-picture], :scope > .ex-panel > section > figure [data-example-picture]')
-      const image = picture?.querySelector('img')
-      if (picture && !picture.querySelector('[role="alert"]') && (!image?.complete || image.style.position === 'absolute')) {
-        // Preserve the actual anchor until its real layout is available.
-        pendingImage.current = saved
-        doc.current!.style.overflowAnchor = 'none'
-        setPriorityImage(saved.anchor)
-        scrollTo(target)
-        navigationTop.current = doc.current!.scrollTop
-        return
-      }
-      if (image?.complete && !image.naturalHeight) scrollTo(target)
-      else restorePosition(target, saved)
-    }
-    navigationTop.current = titles.some((h) => h.id === chapter.current) ? doc.current!.scrollTop : null
-    remember()
-  }, [view.version.revision, toc])
+    restoreCanonical()
+  }, [view.version.revision, toc, view.references])
   useEffect(() => {
     persist()
   }, [reading])
@@ -748,36 +1044,153 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     else if (reading.match) set((old) => ({ ...old, match: '' }))
     setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
   }, [query, reading.match, view.version.revision, view.references])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsBox = useRef<HTMLDivElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsPanelId = useId()
+  const autoFollowHelpId = useId()
+  useEffect(() => {
+    if (!settingsOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!settingsBox.current?.contains(event.target as Node)) setSettingsOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setSettingsOpen(false)
+      settingsButton.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [settingsOpen])
+  // Changing the docked width reflows the document; put the saved reading
+  // anchor back at the same offset so chapter, search and position stay.
+  // While a picture restore is pending (or the anchor is a provisional
+  // placeholder capture), a layout change must not scroll to the
+  // placeholder or recapture it: the settled picture applies the
+  // canonical anchor at the final geometry. Only record where the
+  // layout left the viewport, so the clamp's scroll event is not
+  // mistaken for the reader abandoning the restore. Only an actual
+  // displacement (its scroll event deviating from the recorded
+  // position) or explicit navigation cancels the pending restore;
+  // input that cannot move the viewport leaves it intact.
+  const layoutMovedViewport = () => {
+    if (pendingImage.current || provisionalImage.current) {
+      if (doc.current) navigationTop.current = doc.current.scrollTop
+      return true
+    }
+    return false
+  }
+  const previousWidth = useRef(readerWidth)
+  useLayoutEffect(() => {
+    if (previousWidth.current === readerWidth) return
+    previousWidth.current = readerWidth
+    if (!layoutMovedViewport()) restoreCanonical()
+  }, [readerWidth])
+  // Native resizing (detached window, panel constraint, window height)
+  // reflows or re-clamps the document without a readerWidth change.
+  // Any size change restores the canonical anchor: a width change
+  // reflows the content, a taller viewport can clamp the position
+  // above the anchor, and returning to the earlier size must find the
+  // anchor again instead of staying at the clamped position. The
+  // clamp's own scroll event may arrive before this callback; the
+  // geometry check in remember() keeps it from overwriting the anchor
+  // in the meantime.
+  const previousSize = useRef<{ width: number; height: number } | null>(null)
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !doc.current) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width <= 0 || height <= 0) return
+      const previous = previousSize.current
+      previousSize.current = { width, height }
+      if (!previous) return
+      if (Math.abs(width - previous.width) <= 0.5 &&
+        Math.abs(height - previous.height) <= 0.5) return
+      if (!layoutMovedViewport()) restoreRef.current()
+    })
+    observer.observe(doc.current)
+    return () => observer.disconnect()
+  }, [])
   return (
     <section className="ex-viewer">
-      <div className="ex-bar ex-head">
-        {tools}
-        {!preview && <label><input type="checkbox" checked={autoFollow} onChange={e => set({ ...reading, autoFollow: e.target.checked })} />{t('autoFollow')}</label>}
-        {!preview && autoFollow && matches.length > 1 && <select aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t(block.content.type) + ' ' + (index + 1)}</option>)}</select>}
-        <button onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
-        <button disabled={selected <= 0} onClick={() => go(titles[selected - 1].id)}>
-          {t('previous')}
-        </button>
-        <button disabled={selected + 1 >= titles.length} onClick={() => go(titles[selected + 1].id)}>
-          {t('next')}
-        </button>
-        <input
-          aria-label={t('search')}
-          ref={searchBox}
-          type="search"
-          placeholder={t('search')}
-          value={query}
-          onChange={(e) => {
-            set({ ...reading, query: e.target.value, match: undefined })
-          }}
-          onKeyDown={(e) => {
-            if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
-          }}
-        />
-        <button disabled={!query} onClick={() => search(false)}>
-          {t('search')}
-        </button>
-        {hits}
+      <div className="ex-head ex-reader-head">
+        {(tools || !preview) && (
+          <div className="ex-reader-row">
+            {tools}
+            {!preview && (
+              <div className="ex-reader-settings" ref={settingsBox}
+                onBlur={(e) => {
+                  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setSettingsOpen(false)
+                }}>
+                <button ref={settingsButton} type="button" aria-expanded={settingsOpen} aria-controls={settingsPanelId}
+                  onClick={() => setSettingsOpen(!settingsOpen)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowDown') return
+                    e.preventDefault()
+                    flushSync(() => setSettingsOpen(true))
+                    settingsBox.current?.querySelector<HTMLElement>('select, input')?.focus()
+                  }}>
+                  {t('readerSettings')} <span aria-hidden="true">▾</span>
+                </button>
+                {settingsOpen && (
+                  <div className="ex-reader-settings-panel" id={settingsPanelId} role="group" aria-label={t('readerSettings')}>
+                    {onReaderWidth && (
+                      <label className="ex-reader-setting">{t('readerWidth')}
+                        <select value={readerWidth} onChange={(e) => onReaderWidth(+e.target.value)}>
+                          <option value={360}>{t('readerWidthNarrow')}</option>
+                          <option value={440}>{t('readerWidthMedium')}</option>
+                          <option value={720}>{t('readerWidthWide')}</option>
+                        </select>
+                      </label>
+                    )}
+                    <div className="ex-reader-setting">
+                      <label className="ex-auto-follow">
+                        <input type="checkbox" checked={autoFollow} aria-describedby={autoFollowHelpId}
+                          onChange={(e) => set({ ...reading, autoFollow: e.target.checked })} />
+                        {t('autoFollow')}
+                      </label>
+                      <p className="ex-reader-settings-help" id={autoFollowHelpId}>{t('autoFollowHelp')}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="ex-reader-row">
+          <button type="button" aria-pressed={toc} onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
+          <button type="button" className="ex-chapter-step" disabled={selected <= 0}
+            aria-label={t('previous')} title={t('previous')} onClick={() => go(titles[selected - 1].id)}>
+            <span aria-hidden="true">‹</span>
+          </button>
+          <button type="button" className="ex-chapter-step" disabled={selected + 1 >= titles.length}
+            aria-label={t('next')} title={t('next')} onClick={() => go(titles[selected + 1].id)}>
+            <span aria-hidden="true">›</span>
+          </button>
+          <input
+            className="ex-reader-search"
+            aria-label={t('search')}
+            ref={searchBox}
+            type="search"
+            placeholder={t('search')}
+            value={query}
+            onChange={(e) => {
+              set({ ...reading, query: e.target.value, match: undefined })
+            }}
+            onKeyDown={(e) => {
+              if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
+            }}
+          />
+          <button type="button" disabled={!query} onClick={() => search(false)}>
+            {t('search')}
+          </button>
+          {hits && <span className="ex-search-count">{hits}</span>}
+          {!preview && autoFollow && matches.length > 1 && <select className="ex-other-references" aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t(block.content.type) + ' ' + (index + 1)}</option>)}</select>}
+        </div>
       </div>
       <div className="ex-pages">
         {toc && (
@@ -807,15 +1220,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
               ))}
           </nav>
         )}
-        <div
-          className="ex-document" ref={doc} onScroll={remember}
-          onWheel={cancelImageRestore} onTouchStart={cancelImageRestore}
-          onPointerDown={(e) => { if (e.target === doc.current) cancelImageRestore() }}
-          onKeyDown={(e) => {
-            if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key))
-              cancelImageRestore()
-          }}
-        >
+        <div className="ex-document" ref={doc} onScroll={remember}>
           <article>{tree(blocks)}</article>
         </div>
       </div>

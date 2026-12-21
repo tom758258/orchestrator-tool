@@ -53,8 +53,19 @@ vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { ty
 
 const { state, draft, backgroundDraft, metadata, deferred, tab, runButton, snapshot, runCalls, progressChannel, mount, selectLive, finish, previousRun, savedDraft } = createAppRunFixture()
 
-const exampleLibraryButton = () =>
-  screen.getByRole<HTMLButtonElement>('button', { name: /^Example Library(, Unsaved example)?$/ })
+// 10/11: the header entry stays and the docked reader gains its own;
+// both open the same library, so tests name the entry they mean.
+const exampleLibraryButtons = () =>
+  screen.getAllByRole<HTMLButtonElement>('button', { name: /^Example Library(, Unsaved example)?$/ })
+const exampleLibraryButton = () => exampleLibraryButtons().find(button => !button.closest('.ex-dock'))!
+const readerLibraryButton = () => exampleLibraryButtons().find(button => button.closest('.ex-dock'))!
+
+// 01/06/17: Auto Follow moved into Reading settings; open the menu first.
+const autoFollowToggle = () => {
+  if (!screen.queryByRole('checkbox', { name: 'Auto Follow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+}
 
 async function openExampleLibrary() {
   const existing = screen.queryByRole('dialog', { name: 'Example Library' })
@@ -1389,7 +1400,7 @@ test('Auto Follow follows main-window activations only and reader navigation kee
   ])
   const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
   const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
-  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  const toggle = () => autoFollowToggle()
   await app.clickAction('Create Example')
   await app.clickAction('Show Example')
   expect(toggle().checked).toBe(true)
@@ -1514,7 +1525,7 @@ test('Auto Follow follows main-window activations only and reader navigation kee
   // emits none, and docking restores the reader state (B14). The float
   // reader's own movement is covered in example.test.tsx.
   await app.clickAction('Undock')
-  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull())
   vi.mocked(emitTo).mockClear()
   const followEvents = () => vi.mocked(emitTo).mock.calls.filter(([, event]) => event === 'example-follow')
   fireEvent.click(toolTitle())
@@ -1587,7 +1598,7 @@ test('Auto Follow resets only on a successful Example opening', async () => {
   render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
   tab('Workflow')
-  const toggle = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  const toggle = () => autoFollowToggle()
   const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
   const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
   const closeLibrary = async () => {
@@ -1597,6 +1608,7 @@ test('Auto Follow resets only on a successful Example opening', async () => {
 
   vi.mocked(open).mockResolvedValue('demo.example')
   await chooseExampleFile()
+  await waitFor(() => expect(globalThis.document.activeElement).toBe(exampleLibraryButton()))
   await waitFor(() => expect(toggle().checked).toBe(true))
   fireEvent.click(toggle())
   readLater()
@@ -1613,6 +1625,7 @@ test('Auto Follow resets only on a successful Example opening', async () => {
   vi.mocked(open).mockResolvedValueOnce('bad.example')
   await chooseExampleFile()
   await screen.findByText(/Invalid Example/)
+  expect(screen.getByRole('dialog', { name: 'Example Library' })).toBeTruthy()
   expect(toggle().checked).toBe(false)
   expect(chapter('Later reading')).toBe('true')
   failOpen = false
@@ -1643,7 +1656,7 @@ test('Auto Follow resets only on a successful Example opening', async () => {
   expect(toggle().checked).toBe(false)
   expect(chapter('Later reading')).toBe('true')
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Undock' })))
-  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull())
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(toggle().checked).toBe(false)
@@ -1652,18 +1665,19 @@ test('Auto Follow resets only on a successful Example opening', async () => {
   // Closing stops following entirely; ordinary Step selection is quiet.
   const closing = await openExampleLibrary()
   await act(async () => fireEvent.click(closing.getByRole('button', { name: 'Close Example' })))
-  await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull())
   expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
   tab('Workflow')
   fireEvent.click(screen.getByRole('button', { name: /Step .*?, pause$/ }))
-  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull()
 
   // Loading only the Template does not enable teaching (B01).
   let dialog = await openExampleLibrary()
   fireEvent.click(await dialog.findByRole('button', { name: /Demo exercise/ }))
   await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Load Template Only' })))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
-  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  await waitFor(() => expect(globalThis.document.activeElement).toBe(exampleLibraryButton()))
+  expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Show Example' })).toBeNull()
 
   // Reopening from the built-in library defaults on again (B01/B15).
@@ -1702,8 +1716,8 @@ test('reader reconciles lost native open and close replies without adopting a no
   await app.clickAction('Create Example')
   await app.clickAction('Show Example')
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'teaching' } })
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  expect(autoFollowToggle().checked).toBe(true)
+  fireEvent.click(autoFollowToggle())
   const original = vi.mocked(invoke).getMockImplementation()!
   let loseOpen = true
   let loseRead = false
@@ -1749,7 +1763,7 @@ test('reader reconciles lost native open and close replies without adopting a no
   await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 2 } }))
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+  expect(autoFollowToggle().checked).toBe(false)
   localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
 
@@ -2436,7 +2450,7 @@ test('Auto Follow follows chart title and expansion by saved chart ID', async ()
   const readLater = () => fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
   vi.mocked(open).mockResolvedValue('demo.example')
   await chooseExampleFile()
-  await waitFor(() => expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true))
+  await waitFor(() => expect(autoFollowToggle().checked).toBe(true))
   readLater()
 
   // No run yet: reader navigation keeps the existing prompt and place.
@@ -2510,10 +2524,10 @@ test('Auto Follow follows chart title and expansion by saved chart ID', async ()
   expect(screen.queryByLabelText('Other references')).toBeNull()
 
   // Turning follow off stops charts too; re-enabling follows again (B02).
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  fireEvent.click(autoFollowToggle())
   fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
   expect(chapter('Later reading')).toBe('true')
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  fireEvent.click(autoFollowToggle())
   fireEvent.click(chart(2).getByRole('button', { name: 'Chart 2' }))
   expect(chapter('Chart B teaching')).toBe('true')
   readLater()
@@ -3116,6 +3130,193 @@ test('Example side tab collapses and restores the reader', async () => {
   localStorage.removeItem('example-reading-session-' + app.current.reading_id)
 })
 
+// 01/03/05/10-16/21/22: the docked reader gains a library entry beside
+// Undock/Collapse/Reading settings, both entries share availability and
+// the same library, closing returns focus to the opening entry without
+// scrolling, and width/Auto Follow survive collapse, detach, redock and
+// a cancelled file choice. Existing tests only knew the header entry and
+// the width slider, so none of these combinations were covered.
+test('docked reader library entry, focus return and retained reading settings', async () => {
+  const heading = (id: string, text: string) => ({ id, content: { type: 'heading', props: { level: 1, text, alignment: 'left' } } })
+  const app = await mountSerialExample([
+    heading('h-start', 'Start target'),
+    heading('h-later', 'Later target'),
+    heading('h-end', 'End'),
+  ])
+  await app.clickAction('Create Example')
+  await app.clickAction('Show Example')
+  const dock = () => document.querySelector<HTMLElement>('.ex-dock')!
+  const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
+  expect(exampleLibraryButtons()).toHaveLength(2)
+  expect(readerLibraryButton().disabled).toBe(false)
+  expect(exampleLibraryButton().disabled).toBe(false)
+  const rows = Array.from(dock().querySelectorAll<HTMLElement>('.ex-reader-row'))
+  expect(within(rows[0]).getAllByRole('button').map(button => button.textContent?.trim()))
+    .toEqual(['Example Library', 'Undock', 'Collapse', 'Reading settings ▾'])
+  expect(within(rows[1]).getAllByRole('button').map(button => button.textContent?.trim()))
+    .toEqual(['Contents', '‹', '›', 'Search'])
+  expect(dock().querySelector('input[type="range"]')).toBeNull()
+
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'target' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Later target' }))
+  expect(chapter('Later target')).toBe('true')
+
+  const settings = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Reading settings' })
+  const widthSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  fireEvent.click(settings())
+  expect(widthSelect().value).toBe('440')
+  fireEvent.change(widthSelect(), { target: { value: '720' } })
+  expect(dock().style.width).toBe('720px')
+  expect(chapter('Later target')).toBe('true')
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.click(autoFollowToggle())
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.keyDown(autoFollowToggle(), { key: 'Escape' })
+  expect(document.activeElement).toBe(settings())
+
+  // Collapse/expand and undock/redock keep width, follow, search, chapter.
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+  const sideTab = await screen.findByRole<HTMLButtonElement>('button', { name: 'Show Example' })
+  await act(async () => fireEvent.click(sideTab))
+  await screen.findByRole('button', { name: 'Undock' })
+  expect(dock().style.width).toBe('720px')
+  expect(chapter('Later target')).toBe('true')
+  expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('target')
+  await app.clickAction('Undock')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull())
+  await act(async () => exampleEvents.get('example-viewer-action')!({ payload: { action: 'dock', epoch: 1 } }))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(dock().style.width).toBe('720px')
+  fireEvent.click(settings())
+  expect(widthSelect().value).toBe('720')
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.keyDown(autoFollowToggle(), { key: 'Escape' })
+
+  // Closing the library returns focus to the entry that opened it.
+  const readerEntry = readerLibraryButton()
+  const focusSpy = vi.spyOn(readerEntry, 'focus')
+  await act(async () => fireEvent.click(readerEntry))
+  let dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  expect(document.activeElement).toBe(readerEntry)
+  expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })
+  await act(async () => fireEvent.click(exampleLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  expect(document.activeElement).toBe(exampleLibraryButton())
+
+  // Continue Reading from the reader entry keeps the reader and place.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Continue Reading' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(chapter('Later target')).toBe('true')
+  expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+
+  // Cancelling the file choice keeps the library, its filter, and the
+  // reading settings; both entries are disabled together while busy.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  fireEvent.change(dialog.getByLabelText('Search examples'), { target: { value: 'demo' } })
+  const picker = deferred<string | null>()
+  vi.mocked(open).mockReturnValueOnce(picker.promise)
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Open Example File…' })))
+  await waitFor(() => expect(exampleLibraryButton().disabled).toBe(true))
+  expect(readerLibraryButton().disabled).toBe(true)
+  await act(async () => picker.resolve(null))
+  await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
+  expect(screen.getByRole('dialog', { name: 'Example Library' })).toBeTruthy()
+  expect(dialog.getByLabelText<HTMLInputElement>('Search examples').value).toBe('demo')
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  expect(document.activeElement).toBe(readerLibraryButton())
+  fireEvent.click(settings())
+  expect(widthSelect().value).toBe('720')
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.keyDown(autoFollowToggle(), { key: 'Escape' })
+
+  // Esc-cancelling the library also returns focus to the reader entry.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  await screen.findByRole('dialog', { name: 'Example Library' })
+  fireEvent(screen.getByRole('dialog', { name: 'Example Library' }),
+    new Event('cancel', { bubbles: true, cancelable: true }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  expect(document.activeElement).toBe(readerLibraryButton())
+
+  // A failed opening from the reader entry keeps the library open and
+  // resets neither width nor Auto Follow; a successful one closes it and
+  // focus lands back on the (remounted) reader entry, width retained.
+  const fixtureInvoke = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'example_change' &&
+      (args as { change: { action: string } }).change.action === 'open') throw Error('Invalid Example')
+    return fixtureInvoke(command, args)
+  })
+  vi.mocked(confirm).mockResolvedValue(true)
+  vi.mocked(open).mockResolvedValueOnce('bad.example')
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Open Example File…' })))
+  await dialog.findByText(/Invalid Example/)
+  expect(screen.getByRole('dialog', { name: 'Example Library' })).toBeTruthy()
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  expect(document.activeElement).toBe(readerLibraryButton())
+  vi.mocked(invoke).mockImplementation(fixtureInvoke)
+  vi.mocked(open).mockResolvedValueOnce('other.example')
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Open Example File…' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(readerLibraryButton()))
+  expect(dock().style.width).toBe('720px')
+  fireEvent.click(settings())
+  expect(widthSelect().value).toBe('720')
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.keyDown(autoFollowToggle(), { key: 'Escape' })
+
+  // 13: with the reader collapsed, Save/Export from the header entry
+  // return focus to that entry once the transaction unlocks, not to the
+  // side tab. The cases above only closed the library while idle or
+  // docked, where an entry is already enabled at close time; here both
+  // entries are disabled while the transaction finishes and the side
+  // tab is focusable, which used to count as a successful return.
+  // Docked, opened from the reader entry: same transaction, focus
+  // returns to the reader entry.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  vi.mocked(save).mockResolvedValueOnce('saved.example')
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Save Example…' })))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+  await waitFor(() => expect(document.activeElement).toBe(readerLibraryButton()))
+  for (const [action, path] of [['Save Example…', 'saved.example'], ['Export HTML…', 'out.html']] as const) {
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }))
+    expect(await screen.findByRole('button', { name: 'Show Example' })).toBeTruthy()
+    await act(async () => fireEvent.click(exampleLibraryButton()))
+    dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+    vi.mocked(save).mockResolvedValueOnce(path)
+    await act(async () => fireEvent.click(dialog.getByRole('button', { name: action })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull())
+    await waitFor(() => expect(exampleLibraryButton().disabled).toBe(false))
+    await waitFor(() => expect(document.activeElement).toBe(exampleLibraryButton()))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show Example' })))
+    await screen.findByRole('button', { name: 'Undock' })
+  }
+
+  // If the reader entry disappears while the library is open (here the
+  // reader is hidden by closing the Example), focus falls back to the
+  // header entry instead of the side tab.
+  await act(async () => fireEvent.click(readerLibraryButton()))
+  dialog = within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  vi.mocked(confirm).mockResolvedValueOnce(true)
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close Example' })))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull())
+  await act(async () => fireEvent.click(dialog.getByRole('button', { name: 'Close' })))
+  expect(document.activeElement).toBe(exampleLibraryButton())
+  localStorage.removeItem('example-reading-session-' + app.current.reading_id)
+}, 20000)
+
 async function mountExampleLibraryFilters() {
   const manifest = (id: string, title: string, required_tools: string[], category: string,
     difficulty: string, language = 'en') =>
@@ -3293,7 +3494,7 @@ test('Example Locate collapses the docked reader only when it covers the target'
   }
   await app.clickAction('Create Example')
   await expand()
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+  fireEvent.click(autoFollowToggle())
   tab('Workflow')
   const step = () => document.querySelector('[data-example-step="send"]')!
   // Fully visible beside the reader: Locate must not collapse it.
@@ -3308,7 +3509,7 @@ test('Example Locate collapses the docked reader only when it covers the target'
   await expectCollapsed()
   await expand()
   expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('teaching')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+  expect(autoFollowToggle().checked).toBe(false)
   // Fully covered (the reported 700x680 geometry): collapse again.
   tab('Workflow')
   stubRect(step(), 319, 100, 562, 160)
