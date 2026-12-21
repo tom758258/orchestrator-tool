@@ -61,7 +61,111 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Measuring a DC voltage by hand takes five actions in order: set the supply voltage and current limit, turn the output on, measure with the meter, turn the output off, and record the reading. This Example writes the same order as a Workflow; the orchestrator calls the external Tools in sequence, and you confirm the settings before the run and judge the result after it."
+                    "text": "Measuring a DC voltage by hand takes "
+                  },
+                  {
+                    "text": "five actions in order",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ":"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the supply "
+                      },
+                      {
+                        "text": "voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "current limit",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Turn the "
+                      },
+                      {
+                        "text": "output on",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Measure",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " with the meter."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Turn the "
+                      },
+                      {
+                        "text": "output off",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the reading."
+                      }
+                    ]
                   }
                 ]
               }
@@ -72,7 +176,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "After this Example you can explain how the two Tools divide the work, why each Step exists, how the reading flows into the result and the Chart, change a setting yourself, and rebuild the same kind of flow from a blank Workflow."
+                    "text": "This Example writes the same order as a "
+                  },
+                  {
+                    "text": "Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ". The orchestrator calls the external Tools in sequence; you confirm the settings before the run and judge the result after it."
                   }
                 ]
               }
@@ -83,7 +196,160 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Everything runs in Simulation: the external Powers and Meters Tools run in their simulation modes and no physical instrument is connected. Before starting, set the Powers and Meters executables in Tool settings and select Simulation. A simulated result practices operation and judgement only; it does not prove that real equipment or wiring is correct."
+                    "text": "After this Example you can:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "explain how the two Tools "
+                      },
+                      {
+                        "text": "divide the work",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ";"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "explain "
+                      },
+                      {
+                        "text": "why each Step exists",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ";"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "trace how the reading flows into the "
+                      },
+                      {
+                        "text": "result and the Chart",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ";"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "change a setting",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " yourself;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "rebuild",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the same kind of flow from a blank Workflow."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Everything runs in "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ": Powers and Meters run in their simulation modes and "
+                  },
+                  {
+                    "text": "no physical instrument is connected",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Before starting:",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " set the Powers and Meters executables in "
+                  },
+                  {
+                    "text": "Tool settings",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " and select "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ". A simulated result practices operation and judgement only; it does not prove that real equipment or wiring is correct."
                   }
                 ]
               }
@@ -107,7 +373,54 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "Keep this walkthrough in Simulation. The diagram and example setpoints are illustrative. Follow the actual equipment manuals and lab procedures for physical connections."
+                      "text": "Keep this walkthrough in "
+                    },
+                    {
+                      "text": "Simulation",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": ". The diagram and example setpoints are "
+                    },
+                    {
+                      "text": "illustrative only",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "."
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "For physical connections, follow the actual "
+                    },
+                    {
+                      "text": "equipment manuals",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": " and "
+                    },
+                    {
+                      "text": "lab procedures",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "."
                     }
                   ]
                 }
@@ -140,7 +453,74 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "First, separate the three places you adjust things: the execution environment (Simulation and executable paths) lives in Tool settings; how an instrument measures (its Setup, such as the meter's measurement kind) lives in each Tool's settings; and this run's action parameters (such as the voltage to set) live in the Workflow Steps. Setup decides how a Tool measures; Steps decide what happens, in order, this time."
+                    "text": "First, separate the "
+                  },
+                  {
+                    "text": "three places",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " you adjust things:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Tool settings",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — the execution environment: "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and executable paths."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Each Tool’s Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — how the instrument measures, such as the meter’s measurement kind."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Workflow Steps",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — this run’s action parameters, such as the voltage to set."
+                      }
+                    ]
                   }
                 ]
               }
@@ -151,11 +531,84 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Powers supplies power: it sets a channel's voltage and current limit and switches the output on and off. Meters measures: it reads one DC voltage. The orchestrator itself neither supplies nor measures; it sequences the Tools, stores the result and draws the Chart. The two simulated Tools keep independent state, which matters when you judge the reading."
+                    "text": "In short: "
+                  },
+                  {
+                    "text": "Setup",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " decides how a Tool measures; "
+                  },
+                  {
+                    "text": "Steps",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " decide what happens, in order, this time."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "The two simulated Tools keep "
+                  },
+                  {
+                    "text": "independent state",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ". That matters when you judge the reading (see "
+                  },
+                  {
+                    "text": "Run and judge",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ")."
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "roles-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Who",
+            "Responsibility"
+          ],
+          "rows": [
+            [
+              "Powers",
+              "Supplies power: sets a channel’s voltage and current limit, switches the output on and off."
+            ],
+            [
+              "Meters",
+              "Measures: reads one DC voltage."
+            ],
+            [
+              "Orchestrator",
+              "Neither supplies nor measures: sequences the Tools, stores the result, draws the Chart."
+            ]
           ]
         }
       }
@@ -172,7 +625,7 @@
             "tool",
             "setup"
           ],
-          "note": "Powers changes channel 1 setpoints and output state in its simulation. This Example needs no initial Powers Setup; voltage, current limit and output switching are written in the Workflow Steps (steps 1, 2 and 4), so no settings table appears below. The execution environment (Simulation and executable path) is set in Tool settings."
+          "note": "Powers changes channel 1 setpoints and output state in its simulation.\n\nThis Example needs no initial Powers Setup: voltage, current limit and output switching are written in the Workflow Steps (steps 1, 2 and 4), so no settings table appears below.\n\nThe execution environment (Simulation and executable path) is set in Tool settings."
         }
       }
     },
@@ -188,7 +641,7 @@
             "tool",
             "setup"
           ],
-          "note": "The Meters Setup decides how it measures: DC voltage, Auto Range (the meter picks a suitable measurement range), NPLC and Auto Zero, and Software Trigger (measure once when the program asks). Adjust these in Tool settings; Workflow step 3 only triggers this one measurement."
+          "note": "The Meters Setup decides how it measures:\n• DC voltage\n• Auto Range — the meter picks a suitable measurement range\n• NPLC and Auto Zero\n• Software Trigger — measure once when the program asks\n\nAdjust these in Tool settings; Workflow step 3 only triggers this one measurement."
         }
       }
     },
@@ -441,7 +894,60 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "The drawing shows the meter connected across the supply to measure its voltage: red to + / HI, black to − / LO. It only illustrates the measurement relationship; the two simulated Tools are not actually wired together, and it does not verify physical wiring."
+                    "text": "The drawing shows the meter connected "
+                  },
+                  {
+                    "text": "across the supply",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " to measure its voltage: "
+                  },
+                  {
+                    "text": "red to + / HI",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ", "
+                  },
+                  {
+                    "text": "black to − / LO",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Note:",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " it only illustrates the measurement relationship. The two simulated Tools are "
+                  },
+                  {
+                    "text": "not actually wired together",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ", and the drawing does not verify physical wiring."
                   }
                 ]
               }
@@ -468,7 +974,7 @@
         "props": {
           "roots": [],
           "teaching_title": "Workflow overview: read the five steps first",
-          "note": "Read each step's purpose first, then the detailed teaching below. Select a step name to go to that step in the main window; Auto Follow is on by default, so selecting a Step, or clicking a Tool or Chart title, moves the reader to the matching teaching."
+          "note": "Read each step’s purpose first, then the detailed teaching below.\n\nSelect a step name to go to that step in the main window. Auto Follow is on by default, so selecting a Step, or clicking a Tool or Chart title, moves the reader to the matching teaching."
         }
       }
     },
@@ -495,7 +1001,7 @@
             "target",
             "arguments"
           ],
-          "note": "The Example's initial values are channel CH1, 2.5 V, and a 0.1 A current limit. The voltage is the potential difference you want the supply to output; the current limit caps how much current may flow, protecting the circuit — it does not mean the supply delivers a fixed 0.1 A, because the load decides the actual current. This step only writes the setpoints; the output is still off, so nothing is powered yet. To change the voltage, edit this step's parameters (the practice changes it to 3.3 V).",
+          "note": "Initial values in this Example: channel CH1, 2.5 V, and a 0.1 A current limit (current values are shown below).\n\nThe voltage is the potential difference you want the supply to output. The current limit caps how much current may flow, protecting the circuit — it does not mean the supply delivers a fixed 0.1 A, because the load decides the actual current.\n\nThis step only writes the setpoints; the output is still off, so nothing is powered yet. To change the voltage, edit this step’s parameters (the practice changes it to 3.3 V).",
           "step_summary": "Decide channel 1's voltage and current limit without turning the output on."
         }
       }
@@ -512,7 +1018,7 @@
             "target",
             "arguments"
           ],
-          "note": "Setpoints and output-on are separate operations so you can confirm the settings before power is delivered, and so each step's success or failure can be checked on its own. Without this step the supply produces no output and the measurement that follows cannot see the intended voltage.",
+          "note": "Setpoints and output-on are separate operations:\n• you can confirm the settings before power is delivered;\n• each step’s success or failure can be checked on its own.\n\nWithout this step the supply produces no output, and the measurement that follows cannot see the intended voltage.",
           "step_summary": "Start delivering the setpoints from step 1."
         }
       }
@@ -529,7 +1035,7 @@
             "target",
             "arguments"
           ],
-          "note": "Meters measures DC voltage as configured in its Setup: Auto Range picks a suitable range and the Software Trigger takes a single reading when this step runs. The reading is stored in this step's result and step 5 takes it from there, so this step is the source of the whole data flow.",
+          "note": "Meters measures DC voltage as configured in its Setup: Auto Range picks a suitable range, and the Software Trigger takes a single reading when this step runs.\n\nData flow: the reading is stored in this step’s result, and step 5 takes it from there — this step is the source of the whole data flow.",
           "step_summary": "Measure the DC voltage once; step 5 saves the reading."
         }
       }
@@ -546,7 +1052,7 @@
             "target",
             "arguments"
           ],
-          "note": "Turn the output off as soon as measuring is done, so the supply does not keep delivering power when it is no longer needed. After the run, confirm in the results that this step succeeded without errors. Turning the output off does not erase the reading from step 3; step 5 can still use it.",
+          "note": "Turn the output off as soon as measuring is done, so the supply does not keep delivering power when it is no longer needed.\n\nAfter the run, confirm in the results that this step succeeded without errors. Turning the output off does not erase the reading from step 3; step 5 can still use it.",
           "step_summary": "End the measurement by switching the supply output off."
         }
       }
@@ -563,7 +1069,7 @@
             "position",
             "bindings"
           ],
-          "note": "This is an Output step: its data source is the measurement value from step 3, written to the Voltage (V) field on the DC Voltage page. The number you later see in the results and the Chart comes from this field; a wrong field name or source leaves the Chart empty or pointing at the wrong data.",
+          "note": "This is an Output step.\n\nData source: the measurement value from step 3.\nWritten to: the Voltage (V) field on the DC Voltage page.\n\nThe number you later see in the results and the Chart comes from this field. A wrong field name or source leaves the Chart empty or pointing at the wrong data.",
           "step_summary": "Write step 3's reading into the Voltage (V) field on the DC Voltage page."
         }
       }
@@ -586,6 +1092,20 @@
         "props": {
           "blocks": [
             {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Run it:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
               "type": "ordered-list",
               "props": {
                 "items": [
@@ -593,7 +1113,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Confirm both Powers and Meters have executables set and Simulation selected."
+                        "text": "Confirm both "
+                      },
+                      {
+                        "text": "Powers",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "Meters",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " have executables set and "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " selected."
                       }
                     ]
                   },
@@ -601,7 +1148,13 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Run the Workflow and wait for the five steps to finish in order."
+                        "text": "Run the Workflow",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and wait for the five steps to finish in order."
                       }
                     ]
                   },
@@ -609,7 +1162,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Open the DC Voltage page in the results; Voltage (V) should hold one meter value."
+                        "text": "Open the "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " page in the results; "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " should hold one meter value."
                       }
                     ]
                   },
@@ -617,7 +1188,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Confirm all five steps succeeded, especially step 4 turning the output off."
+                        "text": "Confirm "
+                      },
+                      {
+                        "text": "all five steps succeeded",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — especially "
+                      },
+                      {
+                        "text": "step 4, turning the output off",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -625,9 +1214,35 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Open the Chart and check it shows the same reading."
+                        "text": "Open the "
+                      },
+                      {
+                        "text": "Chart",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and check it shows the same reading."
                       }
                     ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected result:",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " one numeric meter reading (see the Chart reference below for what it does and does not prove)."
                   }
                 ]
               }
@@ -648,8 +1263,8 @@
             "source",
             "settings"
           ],
-          "note": "The Chart's data source is the Voltage (V) field on the DC Voltage page — step 3's reading after step 5 saved it. After the run, open DC Voltage in the Output and Chart views. This Example measures once, so there is a single point and no trend can be seen; trends need repeated runs or more measurements.",
-          "expected_text": "Expect one numeric meter reading. Its simulated value comes from Meters and may differ from the 2.5 V Powers setpoint (2.5 V is the Example's initial value): Powers and Meters simulate independently, so the reading need not equal 2.5 V, nor any setpoint you change it to. Verify that the output-off step succeeded."
+          "note": "Data source: the Voltage (V) field on the DC Voltage page — step 3’s reading after step 5 saved it.\n\nAfter the run, open DC Voltage in the Output and Chart views. This Example measures once, so there is a single point and no trend can be seen; trends need repeated runs or more measurements.",
+          "expected_text": "Expect one numeric meter reading.\n\nIts simulated value comes from Meters and may differ from the 2.5 V Powers setpoint (2.5 V is the Example’s initial value): Powers and Meters simulate independently, so the reading need not equal 2.5 V, nor any setpoint you change it to.\n\nVerify that the output-off step succeeded."
         }
       }
     },
@@ -665,7 +1280,10 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Check these first when something looks wrong:"
+                    "text": "If something looks wrong, check these first:",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -678,7 +1296,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "A step fails immediately: usually an executable is not set or Simulation is not selected; check Tool settings first."
+                        "text": "A step fails immediately",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — usually an executable is not set or "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " is not selected; check "
+                      },
+                      {
+                        "text": "Tool settings",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " first."
                       }
                     ]
                   },
@@ -686,7 +1328,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "The reading differs from the set voltage: normal in Simulation, because the two Tools keep independent state; it does not mean the flow is wrong."
+                        "text": "The reading differs from the set voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — normal in Simulation, because the two Tools keep "
+                      },
+                      {
+                        "text": "independent state",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "; it does not mean the flow is wrong."
                       }
                     ]
                   },
@@ -694,7 +1351,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "The Chart is empty: first confirm step 5's Output field holds a value, then check the Chart source still points at Voltage (V)."
+                        "text": "The Chart is empty",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — first confirm step 5’s Output field holds a value, then check the Chart source still points at "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -702,7 +1374,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "The output-off step fails: handle its error message first; do not assume the supply is off."
+                        "text": "The output-off step fails",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — handle its error message first; "
+                      },
+                      {
+                        "text": "do not assume the supply is off",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   }
@@ -736,7 +1423,39 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Practice changes only your own Workflow; the official Example keeps its original settings. Each exercise includes how to restore it."
+                    "text": "Practice changes "
+                  },
+                  {
+                    "text": "only your own Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "; the official Example keeps its original settings. Each exercise ends with how to "
+                  },
+                  {
+                    "text": "restore",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " it."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Exercise 1 — change the voltage",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -749,7 +1468,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Exercise 1, change the voltage: Do — change step 1 from the initial 2.5 V to 3.3 V and run again. Expect — step 1 shows 3.3 V, all five steps succeed, and you still get one reading; the reading is not guaranteed to equal 3.3 V. Restore — set the voltage back to 2.5 V."
+                        "text": "Do:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " change step 1 from the initial "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to "
+                      },
+                      {
+                        "text": "3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and run again."
                       }
                     ]
                   },
@@ -757,7 +1500,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Exercise 2, rename the Output field and check the Chart source: Do — rename step 5's field from Voltage (V) to your own name (for example Voltage practice), then check the Chart source in Output and Chart settings and re-select the new field if needed. Expect — the Chart still shows the same reading, sourced from the new field. Restore — rename the field back to Voltage (V) and confirm the Chart source points at it."
+                        "text": "Expect:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " step 1 shows "
+                      },
+                      {
+                        "text": "3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", all five steps succeed, and you still get one reading; the reading is "
+                      },
+                      {
+                        "text": "not guaranteed to equal 3.3 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -765,7 +1532,211 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Exercise 3, insert a wait: Do — insert a Wait step (for example 500 ms) between steps 2 and 3. Expect — the flow has six steps, measuring happens after the wait, and the result is still one reading. Restore — delete the Wait step."
+                        "text": "Restore:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " set the voltage back to "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Exercise 2 — rename the Output field and check the Chart source",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Do:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " rename step 5’s field from "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to your own name (for example "
+                      },
+                      {
+                        "text": "Voltage practice",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "), then check the Chart source in Output and Chart settings and re-select the new field if needed."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expect:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the Chart still shows the same reading, sourced from the "
+                      },
+                      {
+                        "text": "new field",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " rename the field back to "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and confirm the Chart source points at it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Exercise 3 — insert a wait",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Do:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " insert a "
+                      },
+                      {
+                        "text": "Wait",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " step (for example "
+                      },
+                      {
+                        "text": "500 ms",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ") between steps 2 and 3."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expect:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the flow has "
+                      },
+                      {
+                        "text": "six steps",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", measuring happens after the wait, and the result is still one reading."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " delete the Wait step."
                       }
                     ]
                   }
@@ -799,7 +1770,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "After closing the Example, rebuild it in a blank Workflow and verify the key settings, step order and data source:"
+                    "text": "After closing the Example, rebuild it in a "
+                  },
+                  {
+                    "text": "blank Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ". Verify the key settings, step order and data source as you go:"
                   }
                 ]
               }
@@ -812,7 +1792,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add Powers and Meters Tool instances, set their executables and select Simulation."
+                        "text": "Add "
+                      },
+                      {
+                        "text": "Powers",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "Meters",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " Tool instances, set their executables and select "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -820,7 +1827,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Set the Meters Setup to DC voltage, Auto Range and Software Trigger."
+                        "text": "Set the Meters "
+                      },
+                      {
+                        "text": "Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to "
+                      },
+                      {
+                        "text": "DC voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", "
+                      },
+                      {
+                        "text": "Auto Range",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "Software Trigger",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -828,7 +1871,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add the five steps in order: set the supply (CH1, initial values 2.5 V and 0.1 A current limit), output on, measure, output off, Output."
+                        "text": "Add the "
+                      },
+                      {
+                        "text": "five steps in order",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ": set the supply (CH1, initial values "
+                      },
+                      {
+                        "text": "2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "0.1 A current limit",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "), output on, measure, output off, Output."
                       }
                     ]
                   },
@@ -836,7 +1906,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Set the Output step's data source to the measurement value from step 3, page DC Voltage, field Voltage (V)."
+                        "text": "Set the Output step’s "
+                      },
+                      {
+                        "text": "data source",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to the measurement value from step 3, page "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", field "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -844,7 +1941,40 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Run in Simulation. Verify that all five steps succeed, including turning the output off, and check for one Voltage (V) value on the DC Voltage page in Output. The reading is not guaranteed to equal 2.5 V."
+                        "text": "Run in Simulation.",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " Verify that all five steps succeed, "
+                      },
+                      {
+                        "text": "including turning the output off",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", and check for one "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " value on the DC Voltage page in Output. The reading is "
+                      },
+                      {
+                        "text": "not guaranteed to equal 2.5 V",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -852,7 +1982,88 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "In Output, open Charts after the run. Select Foreground and the DC Voltage page, then choose + Add Chart. In the Chart card, select Voltage (V). In Settings → General, choose Line and apply. Verify that the chart uses the same value. Enable Save charts with template to keep the chart definition."
+                        "text": "In "
+                      },
+                      {
+                        "text": "Output",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", open "
+                      },
+                      {
+                        "text": "Charts",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " after the run. Select "
+                      },
+                      {
+                        "text": "Foreground",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and the "
+                      },
+                      {
+                        "text": "DC Voltage",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " page, then choose "
+                      },
+                      {
+                        "text": "+ Add Chart",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". In the Chart card, select "
+                      },
+                      {
+                        "text": "Voltage (V)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". In "
+                      },
+                      {
+                        "text": "Settings → General",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", choose "
+                      },
+                      {
+                        "text": "Line",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and apply. Verify that the chart uses the same value. Enable "
+                      },
+                      {
+                        "text": "Save charts with template",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to keep the chart definition."
                       }
                     ]
                   }
@@ -878,7 +2089,57 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "This Example verifies simulated operation and judgement only. It does not guarantee that a simulated reading equals the supply setpoint, and it does not mean any physical instrument or wiring was verified."
+                      "text": "This Example verifies "
+                    },
+                    {
+                      "text": "simulated operation and judgement only",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "."
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "bullet-list",
+                "props": {
+                  "items": [
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "It does "
+                        },
+                        {
+                          "text": "not guarantee",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": " that a simulated reading equals the supply setpoint."
+                        }
+                      ]
+                    },
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "It does "
+                        },
+                        {
+                          "text": "not",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": " mean any physical instrument or wiring was verified."
+                        }
+                      ]
                     }
                   ]
                 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { flushSync } from 'react-dom'
 import { attachment, useText } from './bridge'
@@ -450,7 +450,15 @@ type Reading = {
   followIdentity?: string
   followKind?: Locate['kind']
 }
-export function Viewer({ view, preview = false, tools, readingId, follow }: { view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null }) {
+// `tools` are the window operations for the current mode (docked:
+// library/undock/collapse, detached: dock). Reading settings are shared:
+// the width choice only exists while docked (the detached window is
+// resized natively), Auto Follow exists in both reader modes, and the
+// editor preview gets neither.
+export function Viewer({ view, preview = false, tools, readingId, follow, readerWidth, onReaderWidth }: {
+  view: View; preview?: boolean; tools?: ReactNode; readingId?: string | null; follow?: FollowRequest | null
+  readerWidth?: number; onReaderWidth?: (width: number) => void
+}) {
   const t = useText()
   const doc = useRef<HTMLDivElement>(null)
   const key = preview ? '' : readingKey(readingId)
@@ -748,36 +756,119 @@ export function Viewer({ view, preview = false, tools, readingId, follow }: { vi
     else if (reading.match) set((old) => ({ ...old, match: '' }))
     setHits(matches.length ? index + 1 + ' / ' + matches.length : '0')
   }, [query, reading.match, view.version.revision, view.references])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsBox = useRef<HTMLDivElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsPanelId = useId()
+  const autoFollowHelpId = useId()
+  useEffect(() => {
+    if (!settingsOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!settingsBox.current?.contains(event.target as Node)) setSettingsOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setSettingsOpen(false)
+      settingsButton.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [settingsOpen])
+  // Changing the docked width reflows the document; put the saved reading
+  // anchor back at the same offset so chapter, search and position stay.
+  const previousWidth = useRef(readerWidth)
+  useLayoutEffect(() => {
+    if (previousWidth.current === readerWidth) return
+    previousWidth.current = readerWidth
+    if (pendingImage.current) return
+    const saved = position.current
+    const target = nodes().find((n) => n.dataset.component === saved.anchor)
+    if (target) {
+      restorePosition(target, saved)
+      navigationTop.current = doc.current!.scrollTop
+      navigationTarget.current = saved.anchor
+    }
+  }, [readerWidth])
   return (
     <section className="ex-viewer">
-      <div className="ex-bar ex-head">
-        {tools}
-        {!preview && <label><input type="checkbox" checked={autoFollow} onChange={e => set({ ...reading, autoFollow: e.target.checked })} />{t('autoFollow')}</label>}
-        {!preview && autoFollow && matches.length > 1 && <select aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t(block.content.type) + ' ' + (index + 1)}</option>)}</select>}
-        <button onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
-        <button disabled={selected <= 0} onClick={() => go(titles[selected - 1].id)}>
-          {t('previous')}
-        </button>
-        <button disabled={selected + 1 >= titles.length} onClick={() => go(titles[selected + 1].id)}>
-          {t('next')}
-        </button>
-        <input
-          aria-label={t('search')}
-          ref={searchBox}
-          type="search"
-          placeholder={t('search')}
-          value={query}
-          onChange={(e) => {
-            set({ ...reading, query: e.target.value, match: undefined })
-          }}
-          onKeyDown={(e) => {
-            if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
-          }}
-        />
-        <button disabled={!query} onClick={() => search(false)}>
-          {t('search')}
-        </button>
-        {hits}
+      <div className="ex-head ex-reader-head">
+        {(tools || !preview) && (
+          <div className="ex-reader-row">
+            {tools}
+            {!preview && (
+              <div className="ex-reader-settings" ref={settingsBox}
+                onBlur={(e) => {
+                  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setSettingsOpen(false)
+                }}>
+                <button ref={settingsButton} type="button" aria-expanded={settingsOpen} aria-controls={settingsPanelId}
+                  onClick={() => setSettingsOpen(!settingsOpen)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'ArrowDown') return
+                    e.preventDefault()
+                    flushSync(() => setSettingsOpen(true))
+                    settingsBox.current?.querySelector<HTMLElement>('select, input')?.focus()
+                  }}>
+                  {t('readerSettings')} <span aria-hidden="true">▾</span>
+                </button>
+                {settingsOpen && (
+                  <div className="ex-reader-settings-panel" id={settingsPanelId} role="group" aria-label={t('readerSettings')}>
+                    {onReaderWidth && (
+                      <label className="ex-reader-setting">{t('readerWidth')}
+                        <select value={readerWidth} onChange={(e) => onReaderWidth(+e.target.value)}>
+                          <option value={360}>{t('readerWidthNarrow')}</option>
+                          <option value={440}>{t('readerWidthMedium')}</option>
+                          <option value={720}>{t('readerWidthWide')}</option>
+                        </select>
+                      </label>
+                    )}
+                    <div className="ex-reader-setting">
+                      <label className="ex-auto-follow">
+                        <input type="checkbox" checked={autoFollow} aria-describedby={autoFollowHelpId}
+                          onChange={(e) => set({ ...reading, autoFollow: e.target.checked })} />
+                        {t('autoFollow')}
+                      </label>
+                      <p className="ex-reader-settings-help" id={autoFollowHelpId}>{t('autoFollowHelp')}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        <div className="ex-reader-row">
+          <button type="button" aria-pressed={toc} onClick={() => set({ ...reading, toc: !toc })}>{t('contents')}</button>
+          <button type="button" className="ex-chapter-step" disabled={selected <= 0}
+            aria-label={t('previous')} title={t('previous')} onClick={() => go(titles[selected - 1].id)}>
+            <span aria-hidden="true">‹</span>
+          </button>
+          <button type="button" className="ex-chapter-step" disabled={selected + 1 >= titles.length}
+            aria-label={t('next')} title={t('next')} onClick={() => go(titles[selected + 1].id)}>
+            <span aria-hidden="true">›</span>
+          </button>
+          <input
+            className="ex-reader-search"
+            aria-label={t('search')}
+            ref={searchBox}
+            type="search"
+            placeholder={t('search')}
+            value={query}
+            onChange={(e) => {
+              set({ ...reading, query: e.target.value, match: undefined })
+            }}
+            onKeyDown={(e) => {
+              if (!e.nativeEvent.isComposing && e.key === 'Enter' && query) search(e.shiftKey)
+            }}
+          />
+          <button type="button" disabled={!query} onClick={() => search(false)}>
+            {t('search')}
+          </button>
+          {hits && <span className="ex-search-count">{hits}</span>}
+          {!preview && autoFollow && matches.length > 1 && <select className="ex-other-references" aria-label={t('otherReferences')} value="" onChange={e => { if (e.target.value) go(e.target.value) }}><option value="">{t('otherReferences')}</option>{matches.map(({ block }, index) => <option key={block.id} value={block.id}>{block.common?.name || t(block.content.type) + ' ' + (index + 1)}</option>)}</select>}
+        </div>
       </div>
       <div className="ex-pages">
         {toc && (

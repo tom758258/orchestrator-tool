@@ -37,8 +37,85 @@
   max-width: 40%;
   overflow-wrap: anywhere;
 }
-.ex-dock input[type='range'] {
-  width: 100px;
+/* Reader toolbar: two shared groups (window/settings, then contents,
+   chapter and search) at every width. Groups wrap only when the space
+   runs out; controls are never clipped. */
+.ex-reader-head {
+  display: grid;
+  gap: 6px;
+}
+.ex-reader-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.ex-reader-row button {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ex-chapter-step {
+  min-width: 2rem;
+  text-align: center;
+}
+.ex-reader-search {
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.ex-search-count {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ex-other-references {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.ex-reader-settings {
+  display: flex;
+}
+.ex-reader-settings-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 20;
+  width: min(19rem, 100%);
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+}
+.ex-reader-setting {
+  display: grid;
+  gap: 6px;
+}
+.ex-reader-setting + .ex-reader-setting {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.ex-reader-setting select {
+  width: 100%;
+}
+.ex-auto-follow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.ex-auto-follow input {
+  margin-top: 2px;
+}
+.ex-reader-settings-help {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
 }
 .ex-editor [role='alert'] {
   padding: 10px 16px;

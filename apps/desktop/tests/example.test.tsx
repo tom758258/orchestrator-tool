@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
+import { useState } from 'react'
 import { test, vi, expect } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import Editor from '../src/example/Editor'
@@ -60,6 +61,14 @@ const snapshot = (): Snapshot => ({
   },
 })
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+// 01/06/17: Auto Follow moved into Reading settings; open the menu first
+// (existing tests only knew the toolbar checkbox, which no longer exists).
+const autoFollowToggle = () => {
+  if (!screen.queryByRole('checkbox', { name: 'Auto Follow' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+  return screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+}
 
 test('Chart Reference offers saved Charts with valid sources and preserves an existing unavailable target', async () => {
   const initial = snapshot()
@@ -925,6 +934,131 @@ test('chapter buttons and contents preserve explicit selection when scrolling ca
   expect(toc('Three').getAttribute('aria-current')).toBe('true')
   restored.unmount()
   localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 01-07/17: the docked toolbar is two shared groups, the width slider is
+// replaced by narrow/medium/wide in Reading settings, and changing width
+// or Auto Follow must not lose chapter, search, count or scroll position.
+// Existing tests covered chapter/search/follow separately, never the
+// grouping, the settings menu, or state across width changes.
+test('reader toolbar groups controls and reading settings keep reading state', () => {
+  localStorage.removeItem('example-reading-session-test-reading')
+  const s = snapshot(), draft = unpack(s.draft!)
+  draft.document.components = ['Alpha target', 'Beta target', 'Gamma'].map((text) => {
+    const heading = make('heading')
+    Object.assign(heading.content.props, { text })
+    return heading
+  })
+  const view = { draft, version: s.version }
+  function Harness() {
+    const [width, setWidth] = useState(440)
+    return <aside className="ex-dock" style={{ width }}>
+      <Viewer readingId={s.reading_id} view={view} readerWidth={width} onReaderWidth={setWidth}
+        tools={<><button type="button">Example Library</button><button type="button">Undock</button><button type="button">Collapse</button></>} />
+    </aside>
+  }
+  const mounted = render(<Harness />)
+  const rows = () => Array.from(mounted.container.querySelectorAll<HTMLElement>('.ex-reader-row'))
+  const rowButtons = (row: HTMLElement) => within(row).getAllByRole('button').map(button => button.textContent?.trim())
+  expect(rows()).toHaveLength(2)
+  expect(rowButtons(rows()[0])).toEqual(['Example Library', 'Undock', 'Collapse', 'Reading settings ▾'])
+  expect(rowButtons(rows()[1])).toEqual(['Contents', '‹', '›', 'Search'])
+  expect(screen.getByRole('button', { name: 'Previous chapter' }).getAttribute('title')).toBe('Previous chapter')
+  expect(screen.getByRole('button', { name: 'Next chapter' }).getAttribute('title')).toBe('Next chapter')
+  expect(mounted.container.querySelector('input[type="range"]')).toBeNull()
+
+  const toc = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'target' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  expect(screen.getByText('1 / 2')).toBeTruthy()
+  fireEvent.click(toc('Beta target'))
+  expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+  const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+  viewport.scrollTop = 50
+
+  const settings = screen.getByRole<HTMLButtonElement>('button', { name: 'Reading settings' })
+  fireEvent.click(settings)
+  expect(settings.getAttribute('aria-expanded')).toBe('true')
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Reading width' })
+  expect(Array.from(widthSelect.options).map(option => [option.value, option.textContent])).toEqual([
+    ['360', 'Narrow (360 px)'], ['440', 'Medium (default, 440 px)'], ['720', 'Wide (720 px)'],
+  ])
+  expect(widthSelect.value).toBe('440')
+  expect(screen.getByText(/step, tool, or chart selected in the main window/)).toBeTruthy()
+  const dock = mounted.container.querySelector<HTMLElement>('.ex-dock')!
+  for (const width of ['720', '360', '440']) {
+    fireEvent.change(widthSelect, { target: { value: width } })
+    expect(dock.style.width).toBe(width + 'px')
+    expect(rowButtons(rows()[0])).toEqual(['Example Library', 'Undock', 'Collapse', 'Reading settings ▾'])
+    expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+    expect(screen.getByRole<HTMLInputElement>('searchbox').value).toBe('target')
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+    expect(viewport.scrollTop).toBe(50)
+  }
+
+  // Esc closes and returns focus to the settings button; the choice stays.
+  const toggle = autoFollowToggle()
+  fireEvent.click(toggle)
+  expect(toggle.checked).toBe(false)
+  fireEvent.keyDown(toggle, { key: 'Escape' })
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(document.activeElement).toBe(settings)
+  expect(autoFollowToggle().checked).toBe(false)
+  fireEvent.click(autoFollowToggle())
+  // Clicking outside closes without changing the choice.
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(autoFollowToggle().checked).toBe(true)
+  fireEvent.pointerDown(document.body)
+  // ArrowDown opens the menu onto its first control for keyboard use.
+  settings.focus()
+  fireEvent.keyDown(settings, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Reading width' }))
+  // Tabbing focus out of the menu closes it too.
+  fireEvent.blur(screen.getByRole('combobox', { name: 'Reading width' }),
+    { relatedTarget: screen.getByRole('button', { name: 'Contents' }) })
+  expect(screen.queryByRole('combobox', { name: 'Reading width' })).toBeNull()
+
+  // Contents and chapter arrows still work after using the settings.
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  expect(screen.queryByRole('navigation')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Next chapter' }))
+  expect(toc('Gamma').getAttribute('aria-current')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Previous chapter' }))
+  expect(toc('Beta target').getAttribute('aria-current')).toBe('true')
+  mounted.unmount()
+  localStorage.removeItem('example-reading-session-test-reading')
+})
+
+// 08/09: preview shows only contents/chapter/search, and the Traditional
+// Chinese toolbar/settings use the localized labels at the same places.
+test('reader preview and Traditional Chinese toolbar show only applicable controls', () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  draft.document.components = [heading]
+  const view = { draft, version: s.version }
+  const preview = render(<Viewer preview view={view} />)
+  expect(preview.container.querySelectorAll('.ex-reader-row')).toHaveLength(1)
+  for (const name of ['Example Library', 'Undock', 'Collapse', 'Dock', 'Reading settings'])
+    expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Contents' })).toBeTruthy()
+  expect(screen.getByRole('searchbox')).toBeTruthy()
+  preview.unmount()
+
+  const zh = render(<I18nProvider initialLanguage="zh-TW"><Viewer view={view} readerWidth={440} onReaderWidth={() => {}}
+    tools={<><button type="button">範例庫</button><button type="button">獨立視窗</button><button type="button">收合</button></>} /></I18nProvider>)
+  fireEvent.click(screen.getByRole('button', { name: '閱讀設定' }))
+  const widthSelect = screen.getByRole<HTMLSelectElement>('combobox', { name: '閱讀寬度' })
+  expect(Array.from(widthSelect.options).map(option => option.textContent))
+    .toEqual(['窄（360 px）', '中（預設，440 px）', '寬（720 px）'])
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '自動跟隨' }).checked).toBe(true)
+  expect(screen.getByText(/依主畫面選取的步驟、工具或圖表/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: '目錄' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '上一章' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '下一章' })).toBeTruthy()
+  zh.unmount()
 })
 
 test('image preview requests the renamed key even when the immutable token is unchanged', () => {
@@ -1871,7 +2005,7 @@ test('Auto Follow defaults on and selects visible references without following s
   const request = (sequence: number, identity = 'step-a', version = s.version) =>
     ({ version, kind: 'step' as const, identity, sequence })
   const mounted = render(<Viewer view={view} />)
-  const toggle = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+  const toggle = autoFollowToggle()
   const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
   expect(toggle.checked).toBe(true)
   mounted.rerender(<Viewer view={view} follow={request(1)} />)
@@ -1934,17 +2068,17 @@ test('Auto Follow choice is restored within one opening and defaults on for a ne
     localStorage.setItem(keys[0], stored({ autoFollow: false }))
     localStorage.setItem(keys[1], stored({}))
     const first = render(<Viewer readingId="follow-a" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    expect(autoFollowToggle().checked).toBe(false)
     first.unmount()
     const legacy = render(<Viewer readingId="follow-b" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto Follow' }))
+    expect(autoFollowToggle().checked).toBe(true)
+    fireEvent.click(autoFollowToggle())
     legacy.unmount()
     const restored = render(<Viewer readingId="follow-b" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(false)
+    expect(autoFollowToggle().checked).toBe(false)
     restored.unmount()
     const reopened = render(<Viewer readingId="follow-c" view={view} />)
-    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+    expect(autoFollowToggle().checked).toBe(true)
     reopened.unmount()
   } finally {
     keys.forEach(key => localStorage.removeItem(key))
@@ -2037,6 +2171,7 @@ test('Auto Follow matches tool and chart identities and skips hidden references'
   // with the same request does not jump either.
   mounted.rerender(<Viewer preview view={view} follow={request(5, 'tool', 'shared')} />)
   expect(screen.queryByRole('checkbox', { name: 'Auto Follow' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reading settings' })).toBeNull()
   expect(chapter('Step collision')).toBe('true')
   mounted.rerender(<Viewer view={view} follow={request(5, 'tool', 'shared')} />)
   expect(chapter('Step collision')).toBe('true')
@@ -2074,7 +2209,15 @@ test('detached reader follows current-session events and keeps its place on read
   })
   const mounted = render(<I18nProvider windowLabel="example-viewer"><Child editor={false} /></I18nProvider>)
   try {
-    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' })
+    // 09/17: the detached reader keeps Auto Follow (with its explanation)
+    // and Dock, but no library, width, collapse or undock controls.
+    await screen.findByRole('button', { name: 'Reading settings' })
+    expect(screen.getByRole('button', { name: 'Dock' })).toBeTruthy()
+    for (const name of ['Example Library', 'Collapse', 'Undock'])
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    const toggle = autoFollowToggle()
+    expect(screen.queryByRole('combobox', { name: 'Reading width' })).toBeNull()
+    expect(screen.getByText(/step, tool, or chart selected in the main window/)).toBeTruthy()
     expect(toggle.checked).toBe(true)
     const chapter = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-current')
     fireEvent.click(screen.getByRole('button', { name: 'Later reading' }))
@@ -2149,7 +2292,7 @@ test('reader navigation to an earlier step keeps the current reading chapter', (
   fireEvent.click(screen.getByRole('button', { name: /^Go to Workflow Step: / }))
   expect(locate).toHaveBeenCalledTimes(2)
   expect(chapter('Step 5 teaching')).toBe('true')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto Follow' }).checked).toBe(true)
+  expect(autoFollowToggle().checked).toBe(true)
 })
 
 test('Workflow Overview keeps selected sections in current Workflow order, including nested branches and unavailable roots', () => {

@@ -53,10 +53,18 @@ export function useExamples(
   const viewerEpoch = useRef(0)
   const viewerQueue = useRef(Promise.resolve())
   const referenceSequence = useRef(0)
+  // Narrow/medium/wide reading width (360/440/720, medium by default).
+  // Kept for this run only: collapse, detach and redock retain it, and
+  // nothing is stored across launches.
   const [width, resize] = useState(440)
   const [follow, setFollow] = useState<FollowRequest | null>(null)
   const followSequence = useRef(0)
   const libraryButton = useRef<HTMLButtonElement>(null)
+  const readerLibraryButton = useRef<HTMLButtonElement>(null)
+  // Which entry opened the library, so closing it returns focus there
+  // instead of always scrolling back to the header entry.
+  const libraryOrigin = useRef<'header' | 'reader'>('header')
+  const pendingLibraryFocus = useRef(false)
   const sideTab = useRef<HTMLButtonElement>(null)
   const dockElement = useRef<HTMLElement>(null)
   const collapseButton = useRef<HTMLButtonElement>(null)
@@ -536,11 +544,29 @@ export function useExamples(
       defaultPath: snapshot.current.draft!.manifest.id + '.html',
     }) })
   }
+  function openLibrary(origin: 'header' | 'reader') {
+    libraryOrigin.current = origin
+    setLibrary(true)
+  }
+  function focusLibraryOrigin() {
+    const origin = libraryOrigin.current === 'reader' ? readerLibraryButton.current : libraryButton.current
+    const fallback = libraryOrigin.current === 'reader' ? libraryButton.current : readerLibraryButton.current
+    // The original entry may be gone (Example closed, Template loaded,
+    // reader hidden while the library was open); fall back to the other
+    // entry, then the side tab. preventScroll keeps a Workflow scrolled
+    // far down from jumping back to the header.
+    const target = [origin, fallback, sideTab.current]
+      .find((element) => element?.isConnected && !element.disabled)
+    target?.focus({ preventScroll: true })
+    return !!target
+  }
   function closeLibrary() {
-    // Unmount the modal before returning focus to its header entry point;
-    // focusing through a still-open modal dialog is not reliable.
+    // Unmount the modal before returning focus to its entry point;
+    // focusing through a still-open modal dialog is not reliable. When a
+    // transaction is still finishing (successful open/save/export) both
+    // entries are disabled, so retry once it completes.
     flushSync(() => setLibrary(false))
-    libraryButton.current?.focus()
+    if (!focusLibraryOrigin()) pendingLibraryFocus.current = true
   }
   function focusDock() {
     const search = dockElement.current?.querySelector<HTMLInputElement>('input[type="search"]')
@@ -708,6 +734,12 @@ export function useExamples(
       if (!dockElement.current?.contains(document.activeElement)) focusDock()
     }
   }, [mode, active])
+  useEffect(() => {
+    if (!pendingLibraryFocus.current || library || busy) return
+    pendingLibraryFocus.current = false
+    focusLibraryOrigin()
+  }, [library, busy, mode, active])
+  const libraryDisabled = !ready || busy || !workflow
   const docked = mode === 'dock' && !!applied
   const dock = docked ? (
     <aside ref={dockElement} className="ex-dock" style={{ width }}>
@@ -716,24 +748,23 @@ export function useExamples(
           readingId={state.reading_id}
           view={{ draft: applied, version: state.version, references: referenceView, locate: target => locate(target) }}
           follow={follow}
+          readerWidth={width}
+          onReaderWidth={resize}
           tools={
             <>
-              <button
+              <button ref={readerLibraryButton} type="button" disabled={libraryDisabled}
+                aria-label={dirty ? `${t('library')}, ${t('unsavedExample')}` : undefined}
+                onClick={() => openLibrary('reader')}>
+                {t('library')}
+              </button>
+              <button type="button"
                 onClick={() =>
                   transitionViewer('float').catch(fail)
                 }
               >
                 {t('undock')}
               </button>
-              <button ref={collapseButton} onClick={collapseReader}>{t('collapse')}</button>
-              <input
-                type="range"
-                min={300}
-                max={900}
-                aria-label={t('width')}
-                value={width}
-                onChange={(e) => resize(+e.target.value)}
-              />
+              <button ref={collapseButton} type="button" onClick={collapseReader}>{t('collapse')}</button>
             </>
           }
         />
@@ -747,9 +778,9 @@ export function useExamples(
     <div className="header-control">
       <span>{t('examples') + (dirty ? ' *' : '')}</span>
       <button ref={libraryButton} className="action-button" type="button"
-        disabled={!ready || busy || !workflow}
+        disabled={libraryDisabled}
         aria-label={dirty ? `${t('library')}, ${t('unsavedExample')}` : undefined}
-        onClick={() => setLibrary(true)}>
+        onClick={() => openLibrary('header')}>
         {t('library')}
       </button>
     </div>

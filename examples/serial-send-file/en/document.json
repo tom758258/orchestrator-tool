@@ -41,7 +41,25 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Sometimes a file with known contents must be sent unchanged over a serial link, for example a fixed set of command bytes. By hand you would pick the file, confirm the transport settings, send it, and then check how much was actually sent. This Example writes the sending and the recording as a Workflow; the orchestrator calls the Serial Tool to do it for you."
+                    "text": "Sometimes a file with "
+                  },
+                  {
+                    "text": "known contents",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " must be sent "
+                  },
+                  {
+                    "text": "unchanged",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " over a serial link — for example, a fixed set of command bytes."
                   }
                 ]
               }
@@ -52,7 +70,70 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "After this Example you can explain how a bundled resource is sent, how the sent-byte count flows into the result field, change the field yourself, and rebuild the same kind of flow from a blank Workflow."
+                    "text": "By hand you would:"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "pick",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the file;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "confirm",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the transport settings;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "send",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " it;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "check",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " how much was actually sent."
+                      }
+                    ]
                   }
                 ]
               }
@@ -63,7 +144,172 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Everything runs in Simulation: the Serial Tool runs in its simulation mode and no physical serial port is connected. Before starting, set the Serial executable in Tool settings and select Simulation."
+                    "text": "This Example writes the sending and the recording as a "
+                  },
+                  {
+                    "text": "Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "; the orchestrator calls the "
+                  },
+                  {
+                    "text": "Serial Tool",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " to do it for you."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "After this Example you can:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "explain how a "
+                      },
+                      {
+                        "text": "bundled resource",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " is sent;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "trace how the "
+                      },
+                      {
+                        "text": "sent-byte count",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " flows into the result field;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "change the field",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " yourself;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "rebuild",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the same kind of flow from a blank Workflow."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Everything runs in "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ": the Serial Tool runs in its simulation mode and "
+                  },
+                  {
+                    "text": "no physical serial port is connected",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Before starting:",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " set the Serial executable in "
+                  },
+                  {
+                    "text": "Tool settings",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " and select "
+                  },
+                  {
+                    "text": "Simulation",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
                   }
                 ]
               }
@@ -95,7 +341,54 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "The Serial Tool does the sending; the orchestrator sequences the steps and writes the send result into the Output field. Sending is foreground: the send step transmits directly while the Workflow runs and waits for completion, and how many bytes were sent becomes that step's returned data for the next step to use."
+                    "text": "Who does what:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Serial Tool",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — does the sending."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Orchestrator",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — sequences the steps and writes the send result into the "
+                      },
+                      {
+                        "text": "Output field",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
                   }
                 ]
               }
@@ -106,11 +399,75 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "The command.bin to send is bundled inside the Example package (resources/command.bin), and execution reads the bundled contents; it still sends correctly even when the author's original authoring file no longer exists. If you choose Load Template Only without the teaching document, Desktop asks for a permanent location for the execution resources; keep the resource folder alongside the Template JSON so it can run independently afterwards."
+                    "text": "Sending is "
+                  },
+                  {
+                    "text": "foreground",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ": the send step transmits directly while the Workflow runs and "
+                  },
+                  {
+                    "text": "waits for completion",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "How many bytes were sent becomes that step’s "
+                  },
+                  {
+                    "text": "returned data",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ", for the next step to use."
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "resources-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Resource",
+            "Where it lives / how to keep it"
+          ],
+          "rows": [
+            [
+              "command.bin (to send)",
+              "Bundled inside the Example package at resources/command.bin; execution reads the bundled contents."
+            ],
+            [
+              "Original authoring file",
+              "Not needed at run time: sending still works even when it no longer exists."
+            ],
+            [
+              "Load Template Only",
+              "Desktop asks for a permanent location for the execution resources; keep the resource folder alongside the Template JSON so it can run independently afterwards."
+            ]
           ]
         }
       }
@@ -127,7 +484,7 @@
             "tool",
             "setup"
           ],
-          "note": "The Serial Setup is the transport and its speed: the Example's initial values are the serial transport at 115200 baud, adjusted in Tool settings. The execution environment (Simulation and executable path) is also set in Tool settings; which file to send is written in Workflow step 1."
+          "note": "The Serial Setup is the transport and its speed. Initial values in this Example: the serial transport at 115200 baud (current values are shown below), adjusted in Tool settings.\n\nAlso in Tool settings: the execution environment (Simulation and executable path).\n\nWritten in Workflow step 1: which file to send."
         }
       }
     },
@@ -154,7 +511,36 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "The example contains four bytes. Save the attachment below if you want to inspect it; exactly these bytes are sent, no more and no fewer."
+                    "text": "The example contains "
+                  },
+                  {
+                    "text": "four bytes",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Save the attachment below if you want to inspect it. "
+                  },
+                  {
+                    "text": "Exactly these bytes are sent",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " — no more and no fewer."
                   }
                 ]
               }
@@ -195,11 +581,155 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "The four bytes are 41, 42, 0D and 0A: the letters A and B, then carriage return (CR, back to the start of the line) and line feed (LF, down to the next line). Knowing the contents first lets you judge whether the sent count makes sense after the run."
+                    "text": "The four bytes are "
+                  },
+                  {
+                    "text": "41, 42, 0D and 0A",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ":"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "41, 42",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — the letters "
+                      },
+                      {
+                        "text": "A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and "
+                      },
+                      {
+                        "text": "B",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ";"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "0D",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — "
+                      },
+                      {
+                        "text": "carriage return (CR)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", back to the start of the line;"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "0A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — "
+                      },
+                      {
+                        "text": "line feed (LF)",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", down to the next line."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Knowing the contents first lets you judge whether the "
+                  },
+                  {
+                    "text": "sent count",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": " makes sense after the run."
                   }
                 ]
               }
             }
+          ]
+        }
+      }
+    },
+    {
+      "id": "data-flow-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Stage",
+            "What happens"
+          ],
+          "rows": [
+            [
+              "Step 1: Send File",
+              "Reads the bundled command.bin and sends its four bytes in the foreground."
+            ],
+            [
+              "Step 1 returned data",
+              "Includes bytes_written — the number of bytes sent."
+            ],
+            [
+              "Step 2: Output",
+              "Takes /bytes_written and writes it to the Sent bytes field on the Serial TX page."
+            ],
+            [
+              "Results",
+              "The number you see comes from that Sent bytes field."
+            ]
           ]
         }
       }
@@ -222,7 +752,7 @@
         "props": {
           "roots": [],
           "teaching_title": "Workflow overview: send, then save the count",
-          "note": "Read each step's purpose first, then the detailed teaching below. Select a step name to go to that step in the main window; Auto Follow is on by default, so selecting a Step or clicking a Tool title moves the reader to the matching teaching."
+          "note": "Read each step’s purpose first, then the detailed teaching below.\n\nSelect a step name to go to that step in the main window. Auto Follow is on by default, so selecting a Step or clicking a Tool title moves the reader to the matching teaching."
         }
       }
     },
@@ -249,7 +779,7 @@
             "target",
             "arguments"
           ],
-          "note": "Send File reads the bundled bytes and sends them in the foreground, even when the original authoring file is absent. Its returned data includes the number of bytes sent (bytes_written), which the next step takes from there.",
+          "note": "Send File reads the bundled bytes and sends them in the foreground, even when the original authoring file is absent.\n\nReturned data: includes the number of bytes sent (bytes_written), which the next step takes from there.",
           "step_summary": "Read the bundled command.bin and send its four bytes."
         }
       }
@@ -266,7 +796,7 @@
             "position",
             "bindings"
           ],
-          "note": "This is an Output step: its data source is /bytes_written from step 1's returned data, written to the Sent bytes field on the Serial TX page. The number you later see in the results comes from this field.",
+          "note": "This is an Output step.\n\nData source: /bytes_written from step 1’s returned data.\nWritten to: the Sent bytes field on the Serial TX page.\n\nThe number you later see in the results comes from this field.",
           "step_summary": "Write step 1's sent-byte count into the Sent bytes field on the Serial TX page."
         }
       }
@@ -289,6 +819,20 @@
         "props": {
           "blocks": [
             {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Run it:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
               "type": "ordered-list",
               "props": {
                 "items": [
@@ -296,7 +840,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Confirm Serial has its executable set and Simulation selected."
+                        "text": "Confirm "
+                      },
+                      {
+                        "text": "Serial",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " has its executable set and "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " selected."
                       }
                     ]
                   },
@@ -304,7 +866,13 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Run the Workflow and wait for the two steps to finish in order."
+                        "text": "Run the Workflow",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and wait for the two steps to finish in order."
                       }
                     ]
                   },
@@ -312,7 +880,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Open the Serial TX page in the results; Sent bytes should be 4 — four sent bytes."
+                        "text": "Open the "
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " page in the results; "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " should be "
+                      },
+                      {
+                        "text": "4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — four sent bytes."
                       }
                     ]
                   },
@@ -320,7 +915,16 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Confirm both steps succeeded without error messages."
+                        "text": "Confirm "
+                      },
+                      {
+                        "text": "both steps succeeded",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " without error messages."
                       }
                     ]
                   }
@@ -333,18 +937,10 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Sent bytes = 4 only proves the Serial Tool reported sending four bytes; it does not prove a receiver received them, let alone processed them correctly. This Example reads no reply (there is no RX step) and draws no Chart."
-                  }
-                ]
-              }
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "alignment": "left",
-                "spans": [
-                  {
-                    "text": "Check these first when something looks wrong:"
+                    "text": "What the result proves — and what it does not:",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -357,7 +953,22 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "A step fails immediately: usually the executable is not set or Simulation is not selected; check Tool settings first."
+                        "text": "Sent bytes = 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " only proves the Serial Tool "
+                      },
+                      {
+                        "text": "reported sending",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " four bytes."
                       }
                     ]
                   },
@@ -365,7 +976,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "The file to send is not found: if you used Load Template Only, confirm the execution-resource folder is still alongside the Template JSON and has not been moved."
+                        "text": "It does "
+                      },
+                      {
+                        "text": "not",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " prove a receiver "
+                      },
+                      {
+                        "text": "received",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " them, let alone "
+                      },
+                      {
+                        "text": "processed",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " them correctly."
                       }
                     ]
                   },
@@ -373,7 +1011,133 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Sent bytes is not 4: look at step 1's result and error message first, and confirm the file still contains those four bytes."
+                        "text": "This Example reads "
+                      },
+                      {
+                        "text": "no reply",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " (there is no RX step) and draws "
+                      },
+                      {
+                        "text": "no Chart",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "If something looks wrong, check these first:",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A step fails immediately",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — usually the executable is not set or "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " is not selected; check "
+                      },
+                      {
+                        "text": "Tool settings",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " first."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The file to send is not found",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — if you used "
+                      },
+                      {
+                        "text": "Load Template Only",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", confirm the execution-resource folder is still "
+                      },
+                      {
+                        "text": "alongside the Template JSON",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " and has not been moved."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sent bytes is not 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " — look at step 1’s result and error message first, and confirm the file still contains those "
+                      },
+                      {
+                        "text": "four bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   }
@@ -407,7 +1171,30 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "Practice changes only your own Workflow; the official Example keeps its original settings."
+                    "text": "Practice changes "
+                  },
+                  {
+                    "text": "only your own Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "; the official Example keeps its original settings."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Exercise — rename the field",
+                    "style": {
+                      "bold": true
+                    }
                   }
                 ]
               }
@@ -420,7 +1207,86 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Exercise, rename the field: Do — rename step 2's field from Sent bytes to your own name (for example Bytes sent practice) and run again. Expect — the Serial TX page shows the value 4 under the new name, and what is sent does not change. Restore — rename the field back to Sent bytes."
+                        "text": "Do:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " rename step 2’s field from "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to your own name (for example "
+                      },
+                      {
+                        "text": "Bytes sent practice",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ") and run again."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expect:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " the "
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " page shows the value "
+                      },
+                      {
+                        "text": "4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " under the new name, and what is sent does not change."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " rename the field back to "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   }
@@ -454,7 +1320,16 @@
                 "alignment": "left",
                 "spans": [
                   {
-                    "text": "After closing the Example, rebuild it in a blank Workflow and verify the key settings, step order and data source:"
+                    "text": "After closing the Example, rebuild it in a "
+                  },
+                  {
+                    "text": "blank Workflow",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": ". Verify the key settings, step order and data source as you go:"
                   }
                 ]
               }
@@ -467,7 +1342,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add a Serial Tool instance, set its executable and select Simulation; set the Setup to the serial transport at the initial 115200 baud."
+                        "text": "Add a "
+                      },
+                      {
+                        "text": "Serial",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " Tool instance, set its executable and select "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "; set the "
+                      },
+                      {
+                        "text": "Setup",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " to the serial transport at the initial "
+                      },
+                      {
+                        "text": "115200 baud",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -475,7 +1386,34 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Prepare command.bin with the four bytes 41 42 0D 0A (A, B, carriage return, line feed) and make it an execution resource of the Example or Template."
+                        "text": "Prepare "
+                      },
+                      {
+                        "text": "command.bin",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " with the four bytes "
+                      },
+                      {
+                        "text": "41 42 0D 0A",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " (A, B, carriage return, line feed) and make it an "
+                      },
+                      {
+                        "text": "execution resource",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " of the Example or Template."
                       }
                     ]
                   },
@@ -483,7 +1421,25 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add a Send File step pointing at resources/command.bin."
+                        "text": "Add a "
+                      },
+                      {
+                        "text": "Send File",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " step pointing at "
+                      },
+                      {
+                        "text": "resources/command.bin",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -491,7 +1447,43 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Add an Output step whose data source is /bytes_written from step 1, page Serial TX, field Sent bytes."
+                        "text": "Add an "
+                      },
+                      {
+                        "text": "Output",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " step whose data source is "
+                      },
+                      {
+                        "text": "/bytes_written",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " from step 1, page "
+                      },
+                      {
+                        "text": "Serial TX",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", field "
+                      },
+                      {
+                        "text": "Sent bytes",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "."
                       }
                     ]
                   },
@@ -499,7 +1491,31 @@
                     "alignment": "left",
                     "spans": [
                       {
-                        "text": "Run and verify: both steps succeed and Sent bytes is 4; this does not prove a receiver received or processed anything. No RX step or Chart is needed."
+                        "text": "Run and verify:",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " both steps succeed and "
+                      },
+                      {
+                        "text": "Sent bytes is 4",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". This does "
+                      },
+                      {
+                        "text": "not",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": " prove a receiver received or processed anything. No RX step or Chart is needed."
                       }
                     ]
                   }
@@ -525,7 +1541,48 @@
                   "alignment": "left",
                   "spans": [
                     {
-                      "text": "This Example verifies simulated sending and judgement only: the sent-byte count does not guarantee receiver success, and no physical serial port or receiving device was verified."
+                      "text": "This Example verifies "
+                    },
+                    {
+                      "text": "simulated sending and judgement only",
+                      "style": {
+                        "bold": true
+                      }
+                    },
+                    {
+                      "text": "."
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "bullet-list",
+                "props": {
+                  "items": [
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "The sent-byte count does "
+                        },
+                        {
+                          "text": "not guarantee receiver success",
+                          "style": {
+                            "bold": true
+                          }
+                        },
+                        {
+                          "text": "."
+                        }
+                      ]
+                    },
+                    {
+                      "alignment": "left",
+                      "spans": [
+                        {
+                          "text": "No physical serial port or receiving device was verified."
+                        }
+                      ]
                     }
                   ]
                 }
