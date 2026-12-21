@@ -524,6 +524,15 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
   // overwritten by a placeholder-geometry capture in between.
   const provisionalImage = useRef<{ anchor: string; kind: 'image' | 'block' } | null>(null)
   const layoutAnchor = useRef<{ top: () => number | null; contentTop: number; targetId: string; recapture: boolean } | null>(null)
+  // Last scroll position and limit a scroll event reported. A layout
+  // change (width reflow, taller viewport, shrinking picture) can move
+  // the viewport without the reader: the browser clamps scrollTop to
+  // the new, smaller limit, and that scroll event can arrive before
+  // any resize callback runs. Its geometry is the signature — the
+  // limit shrank below the previous position and the viewport now sits
+  // exactly at the new limit. A reader scrolling to the bottom leaves
+  // the limit unchanged, so the two never look alike.
+  const lastScroll = useRef<{ top: number; max: number } | null>(null)
   const pictureOf = (target: HTMLElement) =>
     target.querySelector(':scope > figure [data-example-picture], :scope > .ex-panel > section > figure [data-example-picture]')
   const picturePending = (picture: Element | null) => {
@@ -691,6 +700,22 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
     )
   }
   function remember() {
+    const viewport = doc.current!
+    const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+    const previous = lastScroll.current
+    lastScroll.current = { top: viewport.scrollTop, max }
+    // A browser clamp after the document shrank is not the reader
+    // moving: keep the canonical anchor (and any pending picture
+    // restore) for when the layout has room again, instead of
+    // recapturing whatever the clamp left at the top. Mark the clamped
+    // position programmatic; the resize/width path restores the anchor
+    // when the viewport returns to a size that can reach it.
+    if (previous && viewport.scrollTop >= max - 0.5 &&
+      previous.top > max + 0.5 && max < previous.max - 0.5) {
+      navigationTop.current = viewport.scrollTop
+      persist()
+      return
+    }
     // Do not publish the placeholder position while restoring an image.
     if (pendingImage.current) {
       if (Math.abs(doc.current!.scrollTop - (navigationTop.current ?? 0)) <= 0.5) return
@@ -1042,18 +1067,36 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
   }, [settingsOpen])
   // Changing the docked width reflows the document; put the saved reading
   // anchor back at the same offset so chapter, search and position stay.
+  // While a picture restore is pending (or the anchor is a provisional
+  // placeholder capture), a layout change must not scroll to the
+  // placeholder or recapture it: the settled picture applies the
+  // canonical anchor at the final geometry. Only record where the
+  // layout left the viewport, so the clamp's scroll event is not
+  // mistaken for the reader abandoning the restore. Genuine input
+  // (wheel, touch, scrollbar, scroll keys) and explicit navigation
+  // cancel the pending restore before their scroll events arrive.
+  const layoutMovedViewport = () => {
+    if (pendingImage.current || provisionalImage.current) {
+      if (doc.current) navigationTop.current = doc.current.scrollTop
+      return true
+    }
+    return false
+  }
   const previousWidth = useRef(readerWidth)
   useLayoutEffect(() => {
     if (previousWidth.current === readerWidth) return
     previousWidth.current = readerWidth
-    if (pendingImage.current) return
-    restoreCanonical()
+    if (!layoutMovedViewport()) restoreCanonical()
   }, [readerWidth])
-  // Native resizing (detached window, panel constraint) reflows the
-  // document without a readerWidth change; a height-only change can
-  // clamp the scroll position. Both keep the canonical anchor: width
-  // changes restore it, height changes only mark the clamped position
-  // programmatic so its scroll event cannot recapture over the anchor.
+  // Native resizing (detached window, panel constraint, window height)
+  // reflows or re-clamps the document without a readerWidth change.
+  // Any size change restores the canonical anchor: a width change
+  // reflows the content, a taller viewport can clamp the position
+  // above the anchor, and returning to the earlier size must find the
+  // anchor again instead of staying at the clamped position. The
+  // clamp's own scroll event may arrive before this callback; the
+  // geometry check in remember() keeps it from overwriting the anchor
+  // in the meantime.
   const previousSize = useRef<{ width: number; height: number } | null>(null)
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !doc.current) return
@@ -1063,11 +1106,9 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
       const previous = previousSize.current
       previousSize.current = { width, height }
       if (!previous) return
-      if (Math.abs(width - previous.width) > 0.5) {
-        if (!pendingImage.current) restoreRef.current()
-      } else if (Math.abs(height - previous.height) > 0.5 && doc.current) {
-        navigationTop.current = doc.current.scrollTop
-      }
+      if (Math.abs(width - previous.width) <= 0.5 &&
+        Math.abs(height - previous.height) <= 0.5) return
+      if (!layoutMovedViewport()) restoreRef.current()
     })
     observer.observe(doc.current)
     return () => observer.disconnect()

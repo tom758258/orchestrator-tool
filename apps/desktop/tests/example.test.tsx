@@ -1319,6 +1319,155 @@ test('picture placeholder anchor survives width change, navigation and failure',
   }
 })
 
+// 05/15/34: a browser clamp is not a user scroll. When the document
+// shrinks below the reading position (taller viewport, wider reflow
+// while an end picture is still loading), the clamp scroll event can
+// arrive before any resize callback; it must keep the canonical anchor
+// and the pending picture restore, and returning to the earlier size
+// must restore the anchor. A genuine scroll to the bottom (limit
+// unchanged) still captures. jsdom has no layout, so model geometry,
+// the scroll limit and ResizeObserver; event ordering against a real
+// browser is covered by Playwright measurement.
+test('layout clamp keeps anchor and pending picture, genuine scroll still captures', async () => {
+  const s = snapshot(), draft = unpack(s.draft!)
+  const heading = make('heading'), body = make('rich-text'), tail = make('rich-text')
+  Object.assign(heading.content.props, { text: 'Chapter' })
+  draft.document.components = [heading, body, tail]
+  const key = 'example-reading-session-test-reading'
+  localStorage.removeItem(key)
+  let resize: ResizeObserverCallback = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: ResizeObserverCallback) { resize = callback }
+    observe() {}
+    disconnect() {}
+  })
+  const fireResize = (width: number, height: number) =>
+    act(() => resize([{ contentRect: { width, height } } as ResizeObserverEntry], {} as ResizeObserver))
+  try {
+    const mounted = render(<Viewer readingId={s.reading_id} view={{ draft, version: s.version }} />)
+    const viewport = mounted.container.querySelector<HTMLElement>('.ex-document')!
+    let clientHeight = 600
+    const total = 1470
+    let scroll = 0
+    Object.defineProperty(viewport, 'scrollTop', { configurable: true,
+      get: () => scroll,
+      set: (value: number) => { scroll = Math.min(Math.max(0, value), Math.max(0, total - clientHeight)) } })
+    Object.defineProperty(viewport, 'scrollHeight', { configurable: true, get: () => total })
+    Object.defineProperty(viewport, 'clientHeight', { configurable: true, get: () => clientHeight })
+    const geometry = (id: string): [number, number] =>
+      id === heading.id ? [0, 40] : id === body.id ? [50, 1000] : [1050, 420]
+    vi.spyOn(viewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 440, clientHeight))
+    for (const block of draft.document.components) {
+      const element = mounted.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+        const [top, height] = geometry(block.id)
+        return new DOMRect(0, top - viewport.scrollTop, 440, height)
+      })
+    }
+    const stored = () => JSON.parse(localStorage.getItem(key)!)
+    const userScroll = (value: number) => { viewport.scrollTop = value; fireEvent.scroll(viewport) }
+    fireResize(440, 600)
+    userScroll(870)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    // Taller viewport: the browser clamps to the new limit and its
+    // scroll event arrives before the resize callback.
+    clientHeight = 900
+    viewport.scrollTop = viewport.scrollTop
+    expect(viewport.scrollTop).toBe(570)
+    fireEvent.scroll(viewport)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    fireResize(440, 900)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    // Returning to the earlier height restores the anchor instead of
+    // staying at the clamped position.
+    clientHeight = 600
+    fireResize(440, 600)
+    expect(viewport.scrollTop).toBe(870)
+    // Genuine scrolling still captures, including to the bottom.
+    userScroll(200)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.15 })
+    userScroll(870)
+    expect(stored()).toMatchObject({ anchor: body.id, fraction: 0.82 })
+    mounted.unmount()
+
+    // Pending end picture: widening reflows the text shorter and the
+    // clamp must not cancel the picture restore or overwrite its
+    // anchor with the text the clamp left at the top.
+    const imageDraft = unpack(s.draft!)
+    const text = make('rich-text'), image = make('image')
+    Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'End image' })
+    imageDraft.document.components = [text, image]
+    imageDraft.files['assets/a.png'] = { token: 15, size: 3, binding: null }
+    localStorage.setItem(key, JSON.stringify({
+      query: '', anchor: image.id, offset: 400, imageFraction: 0.38, collapsed: [], toc: true,
+    }))
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private callback: IntersectionObserverCallback) {}
+      observe() { this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver) }
+      disconnect() {}
+    })
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, {
+      createObjectURL: vi.fn(() => 'blob:test-image'), revokeObjectURL: vi.fn(),
+    }))
+    let resolveImage: (bytes: ArrayBuffer) => void = () => {}
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command !== 'example_image') return undefined
+      return new Promise<ArrayBuffer>((resolve) => { resolveImage = resolve })
+    })
+    function Harness() {
+      const [width, setWidth] = useState(360)
+      return <aside className="ex-dock" style={{ width }}>
+        <Viewer readingId={s.reading_id} view={{ draft: imageDraft, version: s.version }}
+          readerWidth={width} onReaderWidth={setWidth} />
+      </aside>
+    }
+    const pending = render(<Harness />)
+    const pendingViewport = pending.container.querySelector<HTMLElement>('.ex-document')!
+    const dockWidth = () => parseInt(pending.container.querySelector<HTMLElement>('.ex-dock')!.style.width)
+    const loaded = () => { const img = pending.container.querySelector<HTMLImageElement>('img'); return !!img && img.style.position !== 'absolute' }
+    const textHeight = () => dockWidth() === 720 ? 400 : 1000
+    const imageTop = () => textHeight() + 50
+    const pendingTotal = () => imageTop() + (loaded() ? 1060 : 60)
+    let pendingScroll = 0
+    Object.defineProperty(pendingViewport, 'scrollTop', { configurable: true,
+      get: () => pendingScroll,
+      set: (value: number) => { pendingScroll = Math.min(Math.max(0, value), Math.max(0, pendingTotal() - 300)) } })
+    Object.defineProperty(pendingViewport, 'scrollHeight', { configurable: true, get: () => pendingTotal() })
+    Object.defineProperty(pendingViewport, 'clientHeight', { configurable: true, get: () => 300 })
+    vi.spyOn(pendingViewport, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, dockWidth(), 300))
+    for (const block of imageDraft.document.components) {
+      const element = pending.container.querySelector<HTMLElement>(`[data-component="${block.id}"]`)!
+      vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => block.id === text.id
+        ? new DOMRect(0, -pendingViewport.scrollTop, dockWidth(), textHeight())
+        : new DOMRect(0, imageTop() - pendingViewport.scrollTop, dockWidth(), loaded() ? 1060 : 60))
+    }
+    // Remount restore is pending and clamped at the placeholder limit
+    // (contents toggle re-runs the restore now that geometry exists).
+    fireEvent.click(screen.getByRole('button', { name: 'Contents' }))
+    pendingViewport.scrollTop = pendingViewport.scrollTop
+    fireEvent.scroll(pendingViewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
+    // The wider reflow clamps the viewport; its scroll event must not
+    // cancel the pending restore.
+    pendingViewport.scrollTop = pendingViewport.scrollTop
+    fireEvent.scroll(pendingViewport)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    await act(async () => resolveImage(new ArrayBuffer(4)))
+    const img = await screen.findByRole('img', { name: 'End image' })
+    vi.spyOn(img, 'getBoundingClientRect').mockImplementation(() =>
+      new DOMRect(0, imageTop() - pendingViewport.scrollTop, dockWidth(), 1000))
+    fireEvent.load(img)
+    expect(pendingViewport.scrollTop).toBeCloseTo(imageTop() + 380)
+    expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
+    pending.unmount()
+  } finally {
+    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver
+    localStorage.removeItem(key)
+  }
+})
+
 // 08/09: preview shows only contents/chapter/search, and the Traditional
 // Chinese toolbar/settings use the localized labels at the same places.
 test('reader preview and Traditional Chinese toolbar show only applicable controls', () => {
