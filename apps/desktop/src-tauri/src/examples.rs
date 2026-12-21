@@ -10,12 +10,14 @@ use orchestrator_tool::example::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
+#[cfg(test)]
+use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -496,10 +498,13 @@ impl Session {
                     &template_resource_sources(&template).map_err(err)?,
                 );
                 self.replacement_template = if resources != WorkspaceResources::Independent {
-                    let destination = destination.ok_or(match resources {
-                        WorkspaceResources::Unavailable => "resource-missing",
-                        _ => "destination-required",
-                    })?;
+                    if resources == WorkspaceResources::Unavailable {
+                        // Saving cannot preserve a missing staged file;
+                        // retain the Example so the user can discard or
+                        // cancel instead of publishing a broken Template.
+                        return Err("resource-missing".into());
+                    }
+                    let destination = destination.ok_or("destination-required")?;
                     let workspace = std::fs::canonicalize(&workspace).map_err(err)?;
                     let absolute = std::path::absolute(&destination).map_err(err)?;
                     let parent = absolute.parent().ok_or("Choose a Template file")?;
@@ -518,15 +523,7 @@ impl Session {
                         revised
                             .current()
                             .standalone_template(Some(&destination))
-                            .map_err(|error| {
-                                if resources == WorkspaceResources::Unavailable
-                                    && error.code == "io"
-                                {
-                                    "resource-missing".to_owned()
-                                } else {
-                                    err(error)
-                                }
-                            })?,
+                            .map_err(err)?,
                     )
                 } else {
                     None
