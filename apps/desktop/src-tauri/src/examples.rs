@@ -8,6 +8,8 @@ use orchestrator_tool::example::{
     template_resource_sources, workspace_resources,
 };
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use std::path::Path;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -16,8 +18,6 @@ use std::{
         atomic::{AtomicU64, Ordering},
     },
 };
-#[cfg(test)]
-use std::path::Path;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
