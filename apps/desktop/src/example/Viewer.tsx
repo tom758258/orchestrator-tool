@@ -530,34 +530,10 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
   // the new, smaller limit, and that scroll event can arrive before
   // any resize callback runs. Its geometry is the signature — the
   // limit shrank below the previous position and the viewport now sits
-  // exactly at the new limit. A reader scrolling to the bottom leaves
-  // the limit unchanged, so the two never look alike.
+  // exactly at the new limit. This displacement is fully accounted for
+  // by layout. A wheel or key event alone supplies no evidence of an
+  // additional scroll in the same direction.
   const lastScroll = useRef<{ top: number; max: number } | null>(null)
-  // A pending picture restore is cancelled only by an actual vertical
-  // displacement or explicit navigation, never by input that cannot
-  // move the viewport (horizontal wheel, End or wheel-down at the
-  // scroll limit, a touch tap, pressing the scrollbar without
-  // dragging): the reader has not chosen a new position, so the
-  // settled picture must still restore the anchor. Input handlers
-  // therefore only record an intent when displacement in that
-  // direction is possible; the scroll event that actually displaces
-  // the viewport performs the cancellation in remember(). The intent
-  // itself matters for one ordering: genuine input immediately
-  // followed by a layout shrink, where the only scroll event is the
-  // clamp landing in the intent's direction — that displacement is
-  // the reader's, not the layout's. It expires quickly, because a
-  // real displacement begins within a frame or two; a later clamp
-  // after a no-displacement input must not inherit a stale intent.
-  const scrollIntent = useRef<{ dir: -1 | 1; top: number; at: number } | null>(null)
-  const touchY = useRef<number | null>(null)
-  function noteScrollIntent(dir: -1 | 1) {
-    if (!pendingImage.current || !doc.current) return
-    const viewport = doc.current
-    const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
-    if (dir < 0 && viewport.scrollTop <= 0.5) return
-    if (dir > 0 && viewport.scrollTop >= max - 0.5) return
-    scrollIntent.current = { dir, top: viewport.scrollTop, at: performance.now() }
-  }
   const pictureOf = (target: HTMLElement) =>
     target.querySelector(':scope > figure [data-example-picture], :scope > .ex-panel > section > figure [data-example-picture]')
   const picturePending = (picture: Element | null) => {
@@ -735,26 +711,8 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
     // recapturing whatever the clamp left at the top. Mark the clamped
     // position programmatic; the resize/width path restores the anchor
     // when the viewport returns to a size that can reach it.
-    const intent = scrollIntent.current
-    if (intent && performance.now() - intent.at > 250) scrollIntent.current = null
     if (previous && viewport.scrollTop >= max - 0.5 &&
       previous.top > max + 0.5 && max < previous.max - 0.5) {
-      // Unless the reader had just asked to move this way and the
-      // clamp is the displacement that resulted: then the new
-      // position is theirs, the pending restore is cancelled and the
-      // visible content is captured like any genuine scroll.
-      if (pendingImage.current && scrollIntent.current &&
-        Math.sign(viewport.scrollTop - scrollIntent.current.top) === scrollIntent.current.dir &&
-        Math.abs(viewport.scrollTop - scrollIntent.current.top) > 0.5) {
-        cancelImageRestore()
-        navigationTop.current = null
-        navigationTarget.current = ''
-        capturePosition()
-        deriveChapter()
-        persist()
-        return
-      }
-      scrollIntent.current = null
       navigationTop.current = viewport.scrollTop
       persist()
       return
@@ -776,7 +734,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
     }
     navigationTop.current = null
     navigationTarget.current = ''
-    scrollIntent.current = null
     capturePosition()
     deriveChapter()
     persist()
@@ -913,7 +870,6 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
   }
   function cancelImageRestore() {
     pendingImage.current = null
-    scrollIntent.current = null
     if (doc.current) doc.current.style.overflowAnchor = ''
   }
   function imageSettled(id: string, loaded: boolean) {
@@ -1264,25 +1220,7 @@ export function Viewer({ view, preview = false, tools, readingId, follow, reader
               ))}
           </nav>
         )}
-        <div
-          className="ex-document" ref={doc} onScroll={remember}
-          onWheel={(e) => { if (!e.ctrlKey && e.deltaY) noteScrollIntent(e.deltaY < 0 ? -1 : 1) }}
-          onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null }}
-          onTouchMove={(e) => {
-            const y = e.touches[0]?.clientY
-            if (y === undefined || touchY.current === null) return
-            const dy = touchY.current - y
-            touchY.current = y
-            if (dy) noteScrollIntent(dy < 0 ? -1 : 1)
-          }}
-          onTouchEnd={() => { touchY.current = null }}
-          onKeyDown={(e) => {
-            if (['ArrowUp', 'PageUp', 'Home'].includes(e.key) || (e.key === ' ' && e.shiftKey))
-              noteScrollIntent(-1)
-            else if (['ArrowDown', 'PageDown', 'End', ' '].includes(e.key))
-              noteScrollIntent(1)
-          }}
-        >
+        <div className="ex-document" ref={doc} onScroll={remember}>
           <article>{tree(blocks)}</article>
         </div>
       </div>

@@ -1447,14 +1447,9 @@ test('layout clamp keeps anchor and pending picture, genuine scroll still captur
     pendingViewport.scrollTop = pendingViewport.scrollTop
     fireEvent.scroll(pendingViewport)
     expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
-    // Input that cannot displace the viewport (parked at the
-    // placeholder limit: horizontal wheel, wheel-down, End and other
-    // downward keys, a touch tap, pressing the scrollbar) must not
-    // cancel the pending restore; only an actual displacement or
-    // explicit navigation does. jsdom has no real scrolling, so the
-    // inputs are dispatched without a following scroll event, as a
-    // browser at the limit produces none; the decode assertion below
-    // proves the restore survived.
+    // jsdom has no native scrolling. Dispatch inputs that leave the
+    // viewport still, including Shift+wheel and a subpixel wheel delta
+    // pointing in the same direction as the upcoming layout clamp.
     fireEvent.wheel(pendingViewport, { deltaX: 600, deltaY: 0 })
     fireEvent.wheel(pendingViewport, { deltaY: 600 })
     for (const key of ['End', 'ArrowDown', 'PageDown', ' '])
@@ -1462,6 +1457,8 @@ test('layout clamp keeps anchor and pending picture, genuine scroll still captur
     fireEvent.touchStart(pendingViewport, { touches: [{ clientY: 100 }] })
     fireEvent.touchEnd(pendingViewport)
     fireEvent.pointerDown(pendingViewport)
+    fireEvent.wheel(pendingViewport, { deltaY: -230, shiftKey: true })
+    fireEvent.wheel(pendingViewport, { deltaY: -0.1 })
     expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
@@ -1484,14 +1481,9 @@ test('layout clamp keeps anchor and pending picture, genuine scroll still captur
   }
 })
 
-// 05/15/34: genuine input that can displace the viewport, immediately
-// followed by a layout shrink whose clamp is the only scroll event,
-// still cancels the pending picture restore: that displacement is the
-// reader's, so the visible content is captured and the settled picture
-// must not pull them back. jsdom has no layout or real input
-// scrolling, so geometry, the clamp and event ordering are modelled;
-// real-browser input is covered by Playwright measurement.
-test('displacing input then layout clamp cancels pending picture restore', async () => {
+// 05/15/34: a scroll that moves the viewport while an image is pending
+// selects a new reading position that survives width changes and decode.
+test('scrolling before a width change keeps the new position when the picture settles', async () => {
   const s = snapshot(), draft = unpack(s.draft!)
   const text = make('rich-text'), image = make('image')
   Object.assign(image.content.props, { asset: 'assets/a.png', caption: 'End image' })
@@ -1547,9 +1539,9 @@ test('displacing input then layout clamp cancels pending picture restore', async
     viewport.scrollTop = viewport.scrollTop
     fireEvent.scroll(viewport)
     expect(stored()).toMatchObject({ anchor: image.id, imageFraction: 0.38 })
-    // Wheel up can displace from the placeholder limit; the wider
-    // reflow then clamps before any wheel scroll event arrives.
-    fireEvent.wheel(viewport, { deltaY: -600 })
+    viewport.scrollTop = 500
+    fireEvent.scroll(viewport)
+    expect(stored().anchor).toBe(text.id)
     fireEvent.click(screen.getByRole('button', { name: 'Reading settings' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Reading width' }), { target: { value: '720' } })
     viewport.scrollTop = viewport.scrollTop
