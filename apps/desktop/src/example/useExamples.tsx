@@ -36,6 +36,13 @@ export function useExamples(
   blocked: () => boolean,
   install: (draft: WorkflowDraft, replace: boolean) => void,
   navigate: (target: Locate) => boolean,
+  // The main window's New Template reset. Discarding a Workflow on close
+  // reuses it (including its run/chart clearing) instead of resetting here;
+  // the callback commits the Example replacement at the point where the
+  // blank Template is ready, so a failure leaves the Example intact.
+  createBlankTemplate: (
+    commitReplacement: (runId: number | null) => Promise<void>,
+  ) => Promise<boolean>,
 ) {
   const t = useText()
   const [state, set] = useState(empty)
@@ -498,20 +505,72 @@ export function useExamples(
     } })
   }
   async function closeExample() {
-    await transaction(async () => {
+    // The button disables while a transaction runs; a repeat activation
+    // that still arrives must not start a second close or report busy.
+    if (lock.current) return
+    await transaction(async (draft) => {
       if (!workflow) throw Error(t('noTemplate'))
       try {
         // Resource discovery doesn't depend on which charts are saved.
+        // Success closes a Workflow that needs no package resources and
+        // keeps it as-is; only a Workflow that depends on the Example's
+        // temporary execution files reports destination-required, with
+        // the Example still intact.
         await change('close-example', { template: JSON.stringify(workflow), destination: null, approved: [] })
       } catch (problem) {
-        if (String(problem) !== 'destination-required') throw problem
-        await message(t('libraryPermanentResources'))
-        const destination = await save({ ...templateFilter, defaultPath: snapshot.current.draft!.manifest.id + '.json' })
-        if (!destination) throw cancelled
-        const template = current()
-        await change('close-example', { template, destination, approved: await approved(template) })
+        // resource-missing: the Workflow still depends on staged files,
+        // but one is gone or unusable. The Example is retained either
+        // way; the same three choices apply, with wording that says the
+        // file is missing instead of implying saving will preserve it.
+        const missing = String(problem) === 'resource-missing'
+        if (!missing && String(problem) !== 'destination-required') throw problem
+        // Keeping such a Workflow requires saving it with permanent
+        // copies of its resources, but closing must not force that save:
+        // the user may instead discard the Workflow, or cancel and keep
+        // everything. Unsaved Example edits were confirmed before the
+        // probe above; restate that either closing choice discards them.
+        const unsavedExample = !snapshot.current.saved || !!draft
+        const buttons = {
+          yes: t('closeExampleSaveAndKeep'),
+          no: t('closeExampleDiscardWorkflow'),
+          cancel: t('cancel'),
+        }
+        const choice = await message(
+          t(missing ? 'closeExampleResourceMissing' : 'closeExampleResources')
+            + (unsavedExample ? '\n\n' + t('closeExampleUnsavedChanges') : ''),
+          { buttons },
+        )
+        if (choice === buttons.no || choice === 'No') {
+          // Same reset as New Template: the blank Template is prepared
+          // first and replace-template clears the Example and latest Run
+          // only once it can be installed, so blank-creation and
+          // replacement failures leave the Example and Workflow intact.
+          if (!(await createBlankTemplate((runId) => change('replace-template', { run_id: runId }))))
+            throw Error(t('closeExampleDiscardFailed'))
+        } else if (choice === buttons.yes || choice === 'Yes') {
+          await message(t('libraryPermanentResources'))
+          const destination = await save({ ...templateFilter, defaultPath: snapshot.current.draft!.manifest.id + '.json' })
+          if (!destination) throw cancelled
+          const template = current()
+          try {
+            await change('close-example', { template, destination, approved: await approved(template) })
+          } catch (problem) {
+            // The staged file is still missing: saving published nothing
+            // and the Example is unchanged, so say so plainly.
+            if (String(problem) === 'resource-missing')
+              throw Error(t('closeExampleResourceMissingSaveFailed'))
+            throw problem
+          }
+        } else {
+          // Cancel, Escape and closing the dialog all keep the Example,
+          // Workflow, charts and latest Run unchanged.
+          throw cancelled
+        }
       }
       // The session change and any file writes have already committed.
+      // Discarding already hid the reader through replace-template; a
+      // failure there is retried below, so do not leave its error behind.
+      show('')
       // Complete the window cleanup before unlocking and retry only the failed action.
       for (const closeWindow of [() => transitionViewer('hidden'), () => child(editor, 'close')]) {
         for (;;) {

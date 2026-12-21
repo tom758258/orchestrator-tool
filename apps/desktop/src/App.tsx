@@ -828,6 +828,12 @@ function App() {
       finishExampleLocation(exampleLocation.sequence)
     }
   }, [exampleLocation, activeTab, collapsedStepIds, collapsedBranches, finishExampleLocation])
+  // createDraft below needs examples.markTemplate, while closing an
+  // Example by discarding its Workflow needs createDraft; the ref breaks
+  // that cycle without a second reset implementation.
+  const createDraftRef = useRef<
+    (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>
+  >(async () => false)
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
     () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null ||
       chartDialogRef.current !== null || chartSaveCountRef.current > 0,
@@ -838,7 +844,7 @@ function App() {
       }
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
-    }, navigateExample)
+    }, navigateExample, (commitReplacement) => createDraftRef.current(commitReplacement))
   const exampleChartDraft = examples.active ? workflowDraft : null
   const chartDraft = examples.active || chartPanels.some(panel => panel.usesDraftPage) ? workflowDraft : null
   collapseObscuredReader.current = examples.collapseIfObscuring
@@ -914,6 +920,7 @@ function App() {
     }
     return true
   }, [clearRunFeedback, examples.markTemplate])
+  createDraftRef.current = createDraft
 
   useEffect(() => {
     let secondFrame: number | null = null

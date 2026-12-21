@@ -20,7 +20,9 @@ use serde::Serialize;
 use tempfile::TempDir;
 
 pub use model::{Document, Manifest};
-pub use resources::{import_template_resources, template_resource_sources};
+pub use resources::{
+    WorkspaceResources, import_template_resources, template_resource_sources, workspace_resources,
+};
 
 const MAX_FILE: u64 = 100 * 1024 * 1024;
 const MAX_TOTAL: u64 = 500 * 1024 * 1024;
