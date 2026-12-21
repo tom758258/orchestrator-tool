@@ -2,7 +2,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use serde_json::Value;
@@ -395,6 +395,102 @@ pub fn import_template_resources(template_json: &str, root: &Path) -> Result<Val
     result
 }
 
+/// Whether a Workflow still depends on execution files inside an Example
+/// workspace, and whether those files are still usable. Closing must fail
+/// closed: a source that cannot be proven independent of the workspace is
+/// treated as a dependency, never as no dependency.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkspaceResources {
+    /// No source refers into the workspace.
+    Independent,
+    /// A source refers into the workspace and is a readable regular file.
+    Present,
+    /// A source refers into the workspace but is missing, not a regular
+    /// file, or unreadable, so it cannot be preserved by saving.
+    Unavailable,
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            other => normalized.push(other.as_os_str()),
+        }
+    }
+    normalized
+}
+
+/// Resolve as much of `path` as the filesystem still allows: canonicalize
+/// the longest existing ancestor and append the remaining components, so a
+/// deleted file behind a directory alias still resolves into the workspace
+/// it belonged to. A final symlink is followed through its target text,
+/// which also covers a broken link pointing into the workspace.
+fn resolved_candidate(path: &Path, depth: usize) -> Option<PathBuf> {
+    if depth > 16 {
+        return None;
+    }
+    if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        && let Ok(target) = fs::read_link(path)
+    {
+        let target = if target.is_absolute() {
+            target
+        } else {
+            path.parent()?.join(target)
+        };
+        return resolved_candidate(&normalize_lexical(&target), depth + 1);
+    }
+    let mut ancestor = path;
+    let mut suffix: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        if let Ok(canonical) = fs::canonicalize(ancestor) {
+            let mut resolved = canonical;
+            for part in suffix.iter().rev() {
+                resolved.push(part);
+            }
+            return Some(normalize_lexical(&resolved));
+        }
+        suffix.push(ancestor.file_name()?.to_os_string());
+        ancestor = ancestor.parent()?;
+    }
+}
+
+fn refers_into_workspace(path: &Path, workspace: &Path, canonical_workspace: &Path) -> bool {
+    if !path.is_absolute() {
+        return false;
+    }
+    let lexical = normalize_lexical(path);
+    if lexical.starts_with(workspace) || lexical.starts_with(canonical_workspace) {
+        return true;
+    }
+    resolved_candidate(path, 0).is_some_and(|resolved| resolved.starts_with(canonical_workspace))
+}
+
+pub fn workspace_resources(workspace: &Path, sources: &[String]) -> WorkspaceResources {
+    let canonical_workspace =
+        fs::canonicalize(workspace).unwrap_or_else(|_| normalize_lexical(workspace));
+    let mut state = WorkspaceResources::Independent;
+    for source in sources {
+        let path = Path::new(source);
+        if !refers_into_workspace(path, workspace, &canonical_workspace) {
+            continue;
+        }
+        let usable = fs::metadata(path).is_ok_and(|metadata| metadata.is_file())
+            && fs::File::open(path).is_ok();
+        if usable {
+            if state == WorkspaceResources::Independent {
+                state = WorkspaceResources::Present;
+            }
+        } else {
+            return WorkspaceResources::Unavailable;
+        }
+    }
+    state
+}
+
 pub(super) fn extract_template(root: &Path, destination: &Path) -> Result<String> {
     let wire = read_template_wire(root)?;
     let (_, used) = resolve(root, &wire)?;
@@ -475,5 +571,105 @@ mod tests {
             assert_eq!(error.code, "resource");
             assert_eq!(error.location, source);
         }
+    }
+}
+
+#[cfg(test)]
+mod workspace_resource_tests {
+    use super::*;
+
+    fn workspace_with_resource() -> (tempfile::TempDir, PathBuf) {
+        let workspace = tempfile::tempdir().unwrap();
+        let resources = workspace.path().join("resources");
+        fs::create_dir(&resources).unwrap();
+        let file = resources.join("command.bin");
+        fs::write(&file, b"AB\r\n").unwrap();
+        (workspace, file)
+    }
+
+    fn state(workspace: &Path, sources: &[&Path]) -> WorkspaceResources {
+        let sources: Vec<String> = sources
+            .iter()
+            .map(|path| path.to_str().unwrap().to_owned())
+            .collect();
+        workspace_resources(workspace, &sources)
+    }
+
+    #[test]
+    fn present_missing_and_independent_sources_are_distinguished() {
+        let (workspace, file) = workspace_with_resource();
+        assert_eq!(
+            state(workspace.path(), &[&file]),
+            WorkspaceResources::Present
+        );
+        // A deleted staged file is still a dependency, never independence.
+        fs::remove_file(&file).unwrap();
+        assert_eq!(
+            state(workspace.path(), &[&file]),
+            WorkspaceResources::Unavailable
+        );
+        // A directory where the file was is equally unusable.
+        fs::create_dir(&file).unwrap();
+        assert_eq!(
+            state(workspace.path(), &[&file]),
+            WorkspaceResources::Unavailable
+        );
+        let outside = workspace.path().parent().unwrap().join("elsewhere.bin");
+        assert_eq!(
+            state(workspace.path(), &[&outside]),
+            WorkspaceResources::Independent
+        );
+        assert_eq!(
+            workspace_resources(workspace.path(), &[]),
+            WorkspaceResources::Independent
+        );
+        assert_eq!(
+            workspace_resources(workspace.path(), &["resources/command.bin".into()]),
+            WorkspaceResources::Independent
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn aliases_and_broken_links_into_the_workspace_stay_dependencies() {
+        let (workspace, file) = workspace_with_resource();
+        let outside = tempfile::tempdir().unwrap();
+        // Directory alias: the file is reached through a link to the
+        // workspace, then deleted behind that alias.
+        let alias_dir = outside.path().join("alias");
+        std::os::unix::fs::symlink(workspace.path(), &alias_dir).unwrap();
+        let via_alias = alias_dir.join("resources/command.bin");
+        assert_eq!(
+            state(workspace.path(), &[&via_alias]),
+            WorkspaceResources::Present
+        );
+        fs::remove_file(&file).unwrap();
+        assert_eq!(
+            state(workspace.path(), &[&via_alias]),
+            WorkspaceResources::Unavailable
+        );
+        // Broken link outside pointing at the deleted staged file.
+        let broken = outside.path().join("broken.bin");
+        std::os::unix::fs::symlink(&file, &broken).unwrap();
+        assert_eq!(
+            state(workspace.path(), &[&broken]),
+            WorkspaceResources::Unavailable
+        );
+        // A link inside the workspace pointing out still names a path that
+        // disappears with the workspace.
+        let external = outside.path().join("external.bin");
+        fs::write(&external, b"data").unwrap();
+        let inside_link = workspace.path().join("resources/link.bin");
+        std::os::unix::fs::symlink(&external, &inside_link).unwrap();
+        assert_eq!(
+            state(workspace.path(), &[&inside_link]),
+            WorkspaceResources::Present
+        );
+        // Dot-segment alias of the deleted file.
+        let dotted = workspace.path().join("resources/./command.bin");
+        assert_eq!(
+            state(workspace.path(), &[&dotted]),
+            WorkspaceResources::Unavailable
+        );
     }
 }

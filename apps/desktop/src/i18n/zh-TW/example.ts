@@ -384,6 +384,8 @@ export default {
   'example.closeExampleUnsavedChanges': '無論儲存或捨棄，尚未儲存的範例變更都會捨棄；取消則所有內容維持不變。',
   'example.closeExampleSaveAndKeep': '儲存並保留工作流程',
   'example.closeExampleDiscardWorkflow': '關閉並捨棄工作流程',
+  'example.closeExampleResourceMissing': '目前的工作流程使用範例內的執行資源，但暫存檔案已遺失或無法讀取，儲存也無法保留。請還原檔案後選擇「儲存並保留工作流程」，或關閉並捨棄工作流程，回到新建空白範本，圖表及最近一次執行結果也會清除。',
+  'example.closeExampleResourceMissingSaveFailed': '暫存執行檔案已遺失或無法讀取，無法儲存範本。沒有發布任何檔案，範例維持不變；請還原檔案後重試，或改為捨棄工作流程。',
   'example.closeExampleDiscardFailed': '無法捨棄工作流程並回到空白範本。範例維持不變，請重試或選擇其他關閉方式。',
   'example.librarySelected': '已選取範例',
   'example.libraryNoSelection': '尚未選取範例',

@@ -385,6 +385,8 @@ export default {
   'example.closeExampleUnsavedChanges': 'Either choice discards the unsaved Example changes; Cancel keeps everything unchanged.',
   'example.closeExampleSaveAndKeep': 'Save and keep Workflow',
   'example.closeExampleDiscardWorkflow': 'Close and discard Workflow',
+  'example.closeExampleResourceMissing': 'The current Workflow uses execution files from the Example, but a staged file is missing or cannot be read, so saving cannot preserve it. Restore the file and choose Save and keep Workflow, or close and discard the Workflow to return to a new blank Template, clearing charts and the latest run results.',
+  'example.closeExampleResourceMissingSaveFailed': 'Could not save the Template because a staged execution file is missing or cannot be read. Nothing was published and the Example is unchanged; restore the file and retry, or discard the Workflow instead.',
   'example.closeExampleDiscardFailed': 'Could not discard the Workflow and return to a blank Template. The Example is unchanged; retry or choose another way to close it.',
   'example.librarySelected': 'Selected Example',
   'example.libraryNoSelection': 'No example selected',

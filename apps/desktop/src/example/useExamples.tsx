@@ -518,7 +518,12 @@ export function useExamples(
         // the Example still intact.
         await change('close-example', { template: JSON.stringify(workflow), destination: null, approved: [] })
       } catch (problem) {
-        if (String(problem) !== 'destination-required') throw problem
+        // resource-missing: the Workflow still depends on staged files,
+        // but one is gone or unusable. The Example is retained either
+        // way; the same three choices apply, with wording that says the
+        // file is missing instead of implying saving will preserve it.
+        const missing = String(problem) === 'resource-missing'
+        if (!missing && String(problem) !== 'destination-required') throw problem
         // Keeping such a Workflow requires saving it with permanent
         // copies of its resources, but closing must not force that save:
         // the user may instead discard the Workflow, or cancel and keep
@@ -531,7 +536,8 @@ export function useExamples(
           cancel: t('cancel'),
         }
         const choice = await message(
-          t('closeExampleResources') + (unsavedExample ? '\n\n' + t('closeExampleUnsavedChanges') : ''),
+          t(missing ? 'closeExampleResourceMissing' : 'closeExampleResources')
+            + (unsavedExample ? '\n\n' + t('closeExampleUnsavedChanges') : ''),
           { buttons },
         )
         if (choice === buttons.no || choice === 'No') {
@@ -546,7 +552,15 @@ export function useExamples(
           const destination = await save({ ...templateFilter, defaultPath: snapshot.current.draft!.manifest.id + '.json' })
           if (!destination) throw cancelled
           const template = current()
-          await change('close-example', { template, destination, approved: await approved(template) })
+          try {
+            await change('close-example', { template, destination, approved: await approved(template) })
+          } catch (problem) {
+            // The staged file is still missing: saving published nothing
+            // and the Example is unchanged, so say so plainly.
+            if (String(problem) === 'resource-missing')
+              throw Error(t('closeExampleResourceMissingSaveFailed'))
+            throw problem
+          }
         } else {
           // Cancel, Escape and closing the dialog all keep the Example,
           // Workflow, charts and latest Run unchanged.

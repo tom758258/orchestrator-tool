@@ -3114,7 +3114,7 @@ async function mountResourceExampleClose({ saveExample = true } = {}) {
   const original = vi.mocked(invoke).getMockImplementation()!
   const blank = { ...structuredClone(draft), name: 'Untitled',
     workflow: { ...structuredClone(draft.workflow), steps: [] } }
-  const flags = { failPublish: false, failBlank: false, failReplace: false,
+  const flags = { failPublish: false, failBlank: false, failReplace: false, missingResource: false,
     failWindowClose: new Set<string>() }
   const calls = { probes: 0, published: 0, replacements: [] as (number | null)[],
     blankDrafts: 0, windowCloses: [] as string[], opened: [] as string[] }
@@ -3149,8 +3149,9 @@ async function mountResourceExampleClose({ saveExample = true } = {}) {
     if (change.action === 'close-example') {
       if (!change.destination) {
         calls.probes += 1
-        throw 'destination-required'
+        throw flags.missingResource ? 'resource-missing' : 'destination-required'
       }
+      if (flags.missingResource) throw 'resource-missing'
       if (flags.failPublish) throw Error('Could not publish resources')
       calls.published += 1
       const text = change.template!.replace(/\/workspace\/\d+\/send\.bin/, '/permanent/send.bin')
@@ -3333,6 +3334,41 @@ test('Close Example save-and-keep survives cancelling the location and a publish
   expect(calls.replacements).toEqual([])
   fireEvent.click(library.getByRole('button', { name: 'Close' }))
   expect((await savedDraft()).workflow.steps[0]).toMatchObject({ arguments: { path: '/permanent/send.bin' } })
+})
+
+test('Close Example with a missing staged resource keeps the choice and fails saving explicitly', async () => {
+  const { flags, calls, closeExample } = await mountResourceExampleClose()
+  flags.missingResource = true
+
+  // Cancel keeps the Example and Workflow; the wording names the missing
+  // file instead of implying saving would preserve it.
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  const library = await closeExample()
+  expect(message).toHaveBeenLastCalledWith(
+    expect.stringContaining('a staged file is missing or cannot be read'), expect.anything())
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.published).toBe(0)
+  expect(calls.replacements).toEqual([])
+
+  // Save-and-keep fails explicitly, publishes nothing, and retains the
+  // Example so the file can be restored or the Workflow discarded.
+  vi.mocked(message).mockResolvedValueOnce('Save and keep Workflow')
+  vi.mocked(save).mockResolvedValueOnce('permanent.json')
+  await closeExample()
+  expect(library.getByRole('alert').textContent)
+    .toMatch(/staged execution file is missing or cannot be read/)
+  expect(within(library.getByRole('region', { name: 'In Use' })).getByText('Training')).toBeTruthy()
+  expect(calls.published).toBe(0)
+  expect(calls.replacements).toEqual([])
+
+  // Discard still returns to a blank Template without saving.
+  vi.mocked(message).mockResolvedValueOnce('Close and discard Workflow')
+  await closeExample()
+  expect(library.queryByRole('region', { name: 'In Use' })).toBeNull()
+  expect(calls.replacements).toEqual([null])
+  expect(calls.published).toBe(0)
+  fireEvent.click(library.getByRole('button', { name: 'Close' }))
+  expect((await savedDraft()).workflow.steps).toEqual([])
 })
 
 test('Close Example with unsaved Example edits confirms before every closing choice', async () => {

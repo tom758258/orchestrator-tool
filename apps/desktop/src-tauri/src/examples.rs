@@ -2,10 +2,10 @@
 //! transaction and the viewer can read only applied files.
 use super::{ActiveRun, WorkflowControl, example_library::Source};
 use orchestrator_tool::example::{
-    Example, Mode, Workspace,
+    Example, Mode, Workspace, WorkspaceResources,
     editing::{Clipboard, Draft, Editor, FileRef},
     model::Identity,
-    template_resource_sources,
+    template_resource_sources, workspace_resources,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -485,19 +485,22 @@ impl Session {
                 approved,
             } => {
                 let editor = self.editor()?;
-                let workspace =
-                    std::fs::canonicalize(editor.current().lease().path()).map_err(err)?;
+                let workspace = editor.current().lease().path();
                 // A Send File path can refer to this workspace even if it
                 // differs from the path the editor originally installed.
-                let uses_workspace = template_resource_sources(&template)
-                    .map_err(err)?
-                    .iter()
-                    .filter(|path| Path::new(path).is_absolute())
-                    .any(|path| {
-                        std::fs::canonicalize(path).is_ok_and(|path| path.starts_with(&workspace))
-                    });
-                self.replacement_template = if uses_workspace {
-                    let destination = destination.ok_or("destination-required")?;
+                // A staged file that has disappeared is still a dependency:
+                // closing must not silently keep a Workflow that points at
+                // a file the workspace cleanup is about to remove.
+                let resources = workspace_resources(
+                    &workspace,
+                    &template_resource_sources(&template).map_err(err)?,
+                );
+                self.replacement_template = if resources != WorkspaceResources::Independent {
+                    let destination = destination.ok_or(match resources {
+                        WorkspaceResources::Unavailable => "resource-missing",
+                        _ => "destination-required",
+                    })?;
+                    let workspace = std::fs::canonicalize(&workspace).map_err(err)?;
                     let absolute = std::path::absolute(&destination).map_err(err)?;
                     let parent = absolute.parent().ok_or("Choose a Template file")?;
                     if std::fs::canonicalize(parent)
@@ -515,7 +518,15 @@ impl Session {
                         revised
                             .current()
                             .standalone_template(Some(&destination))
-                            .map_err(err)?,
+                            .map_err(|error| {
+                                if resources == WorkspaceResources::Unavailable
+                                    && error.code == "io"
+                                {
+                                    "resource-missing".to_owned()
+                                } else {
+                                    err(error)
+                                }
+                            })?,
                     )
                 } else {
                     None
@@ -1627,6 +1638,75 @@ mod tests {
             .unwrap();
         assert!(detached.draft.is_none());
         assert!(detached.template.is_none());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn close_example_with_a_deleted_staged_resource_fails_closed() {
+        let mut session = Session::default();
+        let run = ActiveRun::default();
+        let runs = super::super::StoredRuns::default();
+        let opened = session
+            .change(
+                session.version,
+                Change::OpenLibrary {
+                    source: Source::BuiltIn {
+                        id: "serial-send-file".into(),
+                        language: "en".into(),
+                    },
+                },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        let template = opened.template.clone().unwrap();
+        let files = template_resource_sources(&template).unwrap();
+        assert!(!files.is_empty());
+        let workspace = session.editor().unwrap().current().lease().path();
+        // The staged execution file disappears before closing.
+        std::fs::remove_file(&files[0]).unwrap();
+        let close = |destination| Change::CloseExample {
+            template: template.clone(),
+            destination,
+            approved: files.clone(),
+        };
+        // The probe must not report independence: the Example is retained
+        // so the user can still discard the Workflow or cancel.
+        assert_eq!(
+            session
+                .change(opened.version, close(None), &run, &runs)
+                .err()
+                .as_deref(),
+            Some("resource-missing")
+        );
+        assert_eq!(session.version, opened.version);
+        assert!(session.editor.is_some());
+        assert!(workspace.is_dir());
+        // Saving cannot preserve a missing file and fails explicitly,
+        // publishing nothing and retaining the Example.
+        let directory = super::super::unique_test_dir("close-example-missing");
+        let path = directory.join("template.json");
+        assert_eq!(
+            session
+                .change(opened.version, close(Some(path.clone())), &run, &runs)
+                .err()
+                .as_deref(),
+            Some("resource-missing")
+        );
+        assert!(!path.exists());
+        assert_eq!(session.version, opened.version);
+        assert!(session.editor.is_some());
+        // Discarding through replace-template still clears the Example.
+        let discarded = session
+            .change(
+                opened.version,
+                Change::ReplaceTemplate { run_id: None },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        assert!(discarded.draft.is_none());
+        assert!(!workspace.exists());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
