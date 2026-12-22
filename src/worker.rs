@@ -474,7 +474,7 @@ impl WorkerSession {
                 .lock()
                 .map_err(|_| "poisoned Job Tracker")?
                 .snapshot(event)?,
-            Some("job_finished") => self
+            Some("job_accepted" | "job_started" | "job_finished") => self
                 .jobs
                 .lock()
                 .map_err(|_| "poisoned Job Tracker")?
@@ -491,8 +491,8 @@ impl WorkerSession {
         if observation == JobObservation::Conflict {
             evidence
                 .protocol_errors
-                .push("conflicting async Job terminal".into());
-            return Err("conflicting async Job terminal".into());
+                .push("conflicting async Job evidence".into());
+            return Err("conflicting async Job evidence".into());
         }
         if event["event"] == "summary" {
             if evidence.summary.is_some() {
@@ -776,7 +776,7 @@ impl WorkerSession {
 
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
-                    self.force_cleanup()?;
+                    self.force_cleanup(&mut on_event)?;
                     return Err(WorkerShutdownError::GracefulTimeout(timeout));
                 }
                 thread::sleep(SHUTDOWN_POLL_INTERVAL.min(remaining));
@@ -785,7 +785,7 @@ impl WorkerSession {
 
         let now = Instant::now();
         if now >= deadline {
-            self.force_cleanup()?;
+            self.force_cleanup(&mut on_event)?;
             return Err(WorkerShutdownError::GracefulTimeout(timeout));
         }
 
@@ -812,7 +812,7 @@ impl WorkerSession {
 
                 let now = Instant::now();
                 if now >= deadline {
-                    self.force_cleanup()?;
+                    self.force_cleanup(&mut on_event)?;
                     return Err(WorkerShutdownError::Stop(error));
                 }
 
@@ -833,7 +833,7 @@ impl WorkerSession {
 
             let now = Instant::now();
             if now >= deadline {
-                self.force_cleanup()?;
+                self.force_cleanup(&mut on_event)?;
                 return Err(WorkerShutdownError::GracefulTimeout(timeout));
             }
 
@@ -952,7 +952,10 @@ impl WorkerSession {
         Ok(status)
     }
 
-    fn force_cleanup(&mut self) -> Result<(), WorkerShutdownError> {
+    fn force_cleanup(
+        &mut self,
+        on_event: &mut dyn FnMut(Value),
+    ) -> Result<(), WorkerShutdownError> {
         let process = self.process_mut();
         match process.try_wait().map_err(WorkerShutdownError::ProcessIo)? {
             Some(_) => {}
@@ -972,10 +975,18 @@ impl WorkerSession {
         }
 
         self.process.take();
-        // Worker termination closes stdout; dropping the event receiver allows the
-        // reader thread to switch to its existing drain path before joining.
-        drop(self.event_receiver.take());
+        // Neither sender blocks. Join first so even lines flushed while /stop
+        // timed out are in the queue, then consume them without another wait.
         let result = self.join_stdout_reader();
+        loop {
+            match self.recv_event(Duration::ZERO) {
+                Ok(event) => on_event(event),
+                Err(WorkerEventError::Disconnected | WorkerEventError::Timeout(_)) => break,
+                // A bad line must not hide subsequent Job evidence.
+                Err(_) => continue,
+            }
+        }
+        drop(self.event_receiver.take());
         self.join_stderr_reader();
         result
     }

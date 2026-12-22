@@ -194,6 +194,25 @@ test.each([0, 1, 2, 3])('Workflow presets show their Palette description in Prop
 }, 30000)
 
 
+test('Wavegen steps with null arguments can be selected after opening a template', async () => {
+  const actions = ['trigger', 'phase-sync', 'sync-on', 'sync-off']
+  state.loadedDraft.workflow.steps = actions.map(action => ({
+    type: 'tool-action', id: action, target: 'wavegen-1', action, arguments: JSON.parse('null'),
+  }))
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand wavegen details' })
+  click('Open Template')
+  await screen.findByText('Template loaded.')
+  tab('Workflow')
+  for (const action of actions) {
+    const step = screen.getByRole('button', { name: new RegExp(`^Step .*, ${action}$`) })
+    fireEvent.click(step)
+    expect(step.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('No editable parameters.')).toBeTruthy()
+  }
+  expect((await savedDraft()).workflow.steps).toEqual(state.loadedDraft.workflow.steps)
+})
+
 test('Wavegen Status keeps its target and channel when copied inside a loop and saved', async () => {
   state.newDraft.workflow.steps = [{ type: 'for', id: 'loop', variable: 'i',
     range: { start: '1', stop: '2', step: '1' }, steps: [

@@ -15,6 +15,7 @@ use crate::{
     tool_instance::ToolInstanceId,
     worker::WorkerLaunchSpec,
 };
+use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
@@ -342,13 +343,34 @@ pub(crate) fn validate_capability(
             ));
         }
     }
-    if let (Some(high), Some(low)) = (args["high_level_v"].as_f64(), args["low_level_v"].as_f64())
-        && (high <= low
-            || voltage["amplitude_vpp"][0]
-                .as_f64()
-                .is_some_and(|min| high - low < min))
+    // Match the Tool's decimal inputs at the exact lower bound and delay grid.
+    let decimal = |n: f64| {
+        Decimal::from_str_exact(&n.to_string())
+            .map_err(|_| format!("Wavegen value {n} exceeds decimal precision"))
+    };
+    if let (Some(high), Some(low)) = (args["high_level_v"].as_f64(), args["low_level_v"].as_f64()) {
+        let min = voltage["amplitude_vpp"][0]
+            .as_f64()
+            .ok_or("Missing Wavegen minimum amplitude")?;
+        // A tiny level outside Decimal's scale cannot cancel a level near
+        // the model's minimum. Preserve the ordinary comparison in that case.
+        let below_min = match (decimal(high), decimal(low)) {
+            (Ok(h), Ok(l)) => h.checked_sub(l).ok_or("Wavegen amplitude overflow")? < decimal(min)?,
+            _ => high - low < min,
+        };
+        if high <= low || below_min {
+            return Err("Wavegen high and low levels require a valid positive amplitude".into());
+        }
+    }
+    if let Some(delay) = args["trigger_delay_s"].as_f64()
+        && limits.get("trigger_delay_step_s").is_some()
     {
-        return Err("Wavegen high and low levels require a valid positive amplitude".into());
+        let step = limit("trigger_delay_step_s")?;
+        if step <= 0. || !(decimal(delay)? % decimal(step)?).is_zero() {
+            return Err(format!(
+                "Wavegen trigger_delay_s requires increments of {step} s"
+            ));
+        }
     }
     if let (Some(frequency), Some(deviation)) =
         (args["frequency_hz"].as_f64(), args["deviation_hz"].as_f64())
@@ -687,6 +709,66 @@ mod tests {
         assert!(
             validate_action("output-on", &json!({"channel":1}), ["channel"].into_iter()).is_err()
         );
+    }
+
+    #[test]
+    fn wavegen_decimal_limits_follow_advertised_minimum_and_delay_step() {
+        let mut caps = json!({"capabilities":{"channel_count":2},"settings_metadata":{
+            "operations":{"identify":{"simulate":true},"status":{"simulate":true},"configure-sine":{"simulate":true}},
+            "waveforms":["sine"],"advanced_modes_by_waveform":{"sine":["burst"]},
+            "parameter_choices":{"waveform_load":["50"]},"trigger_sources":{"counted_burst":["bus"]},
+            "limits":{"frequency_hz":[1e-6,20000000],"counted_burst_max_sine_square_frequency_hz":6000000,
+                "voltage_by_load":{"50":{"amplitude_vpp":[0.001,10],"peak_limit_v":5}},
+                "burst_count":[1,100],"trigger_delay_s":[0,1000],"trigger_delay_step_s":4e-9}}});
+        let valid = |args: &Value, caps: &Value| {
+            validate_capability("set-waveform", args, caps, ExecutionMode::Simulate).is_ok()
+        };
+        let mut args = json!({"channel":1,"waveform":"sine","frequency_hz":1000,
+            "high_level_v":1.001,"low_level_v":1,"advanced_mode":"counted","trigger_source":"bus","count":1});
+        assert!(valid(&args, &caps));
+        args["high_level_v"] = json!(1.0009999999999997);
+        assert!(!valid(&args, &caps));
+        args["high_level_v"] = json!(1.1);
+        args["low_level_v"] = json!(1e-30);
+        assert!(valid(&args, &caps));
+        args["low_level_v"] = json!(1);
+        for (delay, expected) in [
+            (0., true),
+            (1e-9, false),
+            (4e-9, true),
+            (12e-9, true),
+            (999.999999999, false),
+            (1000., true),
+        ] {
+            args["trigger_delay_s"] = json!(delay);
+            assert_eq!(valid(&args, &caps), expected, "{delay}");
+        }
+        caps["settings_metadata"]["limits"]["trigger_delay_step_s"] = json!(5e-9);
+        args["trigger_delay_s"] = json!(5e-9);
+        assert!(valid(&args, &caps));
+        caps["settings_metadata"]["limits"]["trigger_delay_step_s"] = json!(0);
+        assert!(!valid(&args, &caps));
+        caps["settings_metadata"]["limits"]
+            .as_object_mut()
+            .unwrap()
+            .remove("trigger_delay_step_s");
+        assert!(valid(&args, &caps));
+    }
+
+    #[test]
+    fn wavegen_output_accepts_native_load_precision_only() {
+        let valid = |load: Value, actual: &str| {
+            results::valid_result(
+                "configure-output",
+                &json!({"channel":1,"load":load}),
+                &json!({"channel":1,"output_state":"off","load":actual}),
+                2,
+            )
+        };
+        assert!(valid(json!(100.0 / 3.0), "33.3333333333333"));
+        assert!(!valid(json!(100.0 / 3.0), "33.3333333333334"));
+        assert!(!valid(json!(50), "75"));
+        assert!(!valid(json!("high-z"), "50"));
     }
 
     #[test]

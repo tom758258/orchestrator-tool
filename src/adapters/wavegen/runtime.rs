@@ -133,7 +133,8 @@ pub(crate) struct ForegroundWavegen {
     caps: Value,
     controls: Controls,
     connection: Option<LiveConnection>,
-    output_jobs: [Option<String>; 3],
+    // Keep the last confirmed OFF and subsequent writes that might contradict it.
+    output_jobs: [Vec<String>; 3],
     // CH1, CH2 and the instrument-wide Sync connector.
     outputs: [Responsibility; 3],
     synchronized: bool,
@@ -221,7 +222,7 @@ impl ForegroundWavegen {
             .job_tracker()
             .lock()
             .map_err(|_| "poisoned Job Tracker")?
-            .require_matching_results();
+            .require_matching_job_evidence();
         self.submit(session, "identify", &json!({}), timeout)?;
         for (i, controlled) in self
             .controls
@@ -318,12 +319,12 @@ impl ForegroundWavegen {
                 _ if args["channel"] == 2 => 1,
                 _ => 0,
             };
-            self.output_jobs[index] = Some(job_id.clone());
+            self.output_jobs[index].push(job_id.clone());
         }
         let prior = self.outputs;
         for &i in targets {
-            self.output_jobs[i] = Some(job_id.clone());
             self.outputs[i] = if on {
+                self.output_jobs[i].push(job_id.clone());
                 Responsibility::NeedsOff
             } else {
                 Responsibility::Unconfirmed
@@ -349,16 +350,30 @@ impl ForegroundWavegen {
                             .lock()
                             .map_err(|_| "poisoned Job Tracker")?
                             .rejected(&job_id)?;
-                        if on {
+                        // A busy or stopping Worker cannot take cleanup commands.
+                        // Still check for an active_job contradicting the rejection.
+                        let check_until = if status == 400 {
+                            deadline
+                        } else {
+                            deadline.min(Instant::now() + Duration::from_millis(300))
+                        };
+                        let idle = super::super::wait_idle(
+                            session,
+                            self.last_terminal.as_ref(),
+                            check_until,
+                        );
+                        self.synchronized = status == 400 && idle.is_ok();
+                        if on
+                            && session
+                                .job_tracker()
+                                .lock()
+                                .map_err(|_| "poisoned Job Tracker")?
+                                .job(&job_id)
+                                .is_some_and(|job| job.conflicts().is_empty())
+                        {
+                            // Keep the Job ID for any late JSONL admission evidence.
                             self.outputs = prior;
                         }
-                        self.synchronized = status == 400
-                            && super::super::wait_idle(
-                                session,
-                                self.last_terminal.as_ref(),
-                                deadline,
-                            )
-                            .is_ok();
                     }
                     return Err(format!("{error}. Wavegen rejection: {}", reply["error"]));
                 }
@@ -416,6 +431,8 @@ impl ForegroundWavegen {
                 confirmed = false;
             } else if !on {
                 self.outputs[i] = Responsibility::None;
+                self.output_jobs[i].clear();
+                self.output_jobs[i].push(job_id.clone());
             }
         }
         if !confirmed {
@@ -465,7 +482,7 @@ impl ForegroundWavegen {
                 }
                 _ => Err("Admission, communication or OFF evidence is uncertain".into()),
             };
-            events.push((self.output_jobs[i].take(), *name, result));
+            events.push((std::mem::take(&mut self.output_jobs[i]), *name, result));
         }
         PendingCleanup {
             instance: id.clone(),
@@ -480,7 +497,7 @@ impl ForegroundWavegen {
 pub(crate) struct PendingCleanup {
     instance: ToolInstanceId,
     jobs: std::sync::Arc<std::sync::Mutex<crate::common_job::JobTracker>>,
-    events: Vec<(Option<String>, &'static str, Result<bool, String>)>,
+    events: Vec<(Vec<String>, &'static str, Result<bool, String>)>,
 }
 
 impl PendingCleanup {
@@ -488,10 +505,11 @@ impl PendingCleanup {
         let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
         self.events
             .into_iter()
-            .map(|(job_id, name, mut result)| {
-                if result.is_ok()
-                    && let Some(job) = job_id.as_deref().and_then(|id| jobs.job(id))
-                {
+            .map(|(job_ids, name, mut result)| {
+                for job in job_ids.iter().filter_map(|id| jobs.job(id)) {
+                    if result.is_err() {
+                        break;
+                    }
                     if !job.conflicts().is_empty() {
                         result = Err(format!(
                             "Contradictory Worker evidence: {}",

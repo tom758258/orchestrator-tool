@@ -129,7 +129,15 @@ fn configured(args: &Value, r: &Value) -> bool {
                     "verify_readback" => r["readback_verified"] == true,
                     "mode" if matches!(value.as_str(), Some("counted" | "gated")) => true, // burst is untagged in results
                     "load" if value.is_number() => {
-                        actual.as_str().and_then(|v| v.parse::<f64>().ok()) == value.as_f64()
+                        // Wavegen formats numeric output loads with 15 significant
+                        // digits. Round only the request, never a mismatched reply.
+                        let requested = value.as_f64().unwrap();
+                        actual
+                            .as_str()
+                            .and_then(|v| v.parse::<f64>().ok())
+                            .is_some_and(|load| {
+                                load == requested || format!("{requested:.14e}").parse() == Ok(load)
+                            })
                     }
                     "high_level_v" | "low_level_v" => numbers(r, &["amplitude_vpp", "offset_v"]),
                     "frequencies_hz" => {

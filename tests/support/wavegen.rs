@@ -147,7 +147,8 @@ fn serve(scenario: &str, log: &Path) {
             ),
             "/stop" => {
                 match scenario {
-                    "late-conflict" | "late-explicit" | "late-same" | "late-setup" => {
+                    "late-conflict" | "late-explicit" | "late-same" | "late-setup"
+                    | "late-rejected" | "stall-conflict" => {
                         last["event"] = json!("job_finished");
                         if scenario != "late-same" {
                             last["result"]["output_state"] = json!("on");
@@ -174,6 +175,9 @@ fn serve(scenario: &str, log: &Path) {
                 }
                 trace.push("stop".to_owned());
                 fs::write(log, trace.join(" ")).unwrap();
+                if scenario == "stall-conflict" {
+                    thread::sleep(Duration::from_secs(5));
+                }
                 write_response(request.stream, 202, "{}");
                 return;
             }
@@ -207,6 +211,37 @@ fn serve(scenario: &str, log: &Path) {
                 trace.push(tag);
                 fs::write(log, trace.join(" ")).unwrap();
                 let id = format!("job-{}", trace.len());
+                if enabling && ch == 1 && scenario.starts_with("prior-") {
+                    let active = json!({"command":cmd,"job_id":job["job_id"],"worker_job_id":id,
+                        "state":"running","timestamp_utc":FIXTURE_UTC});
+                    match scenario {
+                        "prior-started" => {
+                            for event in ["job_accepted", "job_started"] {
+                                print_json_line(
+                                    &json!({"event":event,"command":cmd,
+                                    "job_id":job["job_id"],"worker_job_id":id})
+                                    .to_string(),
+                                );
+                            }
+                        }
+                        "prior-active" => print_json_line(
+                            &json!({"event":"status",
+                            "active_job":active,"last_job":last})
+                            .to_string(),
+                        ),
+                        _ => {}
+                    }
+                    write_response(request.stream, 400, r#"{"status":"error"}"#);
+                    continue;
+                }
+                if scenario == "late-rejected"
+                    && enabling
+                    && last["result"]["output_state"] == "off"
+                    && last["command"] == "output"
+                {
+                    write_response(request.stream, 400, r#"{"status":"error"}"#);
+                    continue;
+                }
                 if enabling && matches!(scenario, "busy" | "stopping") {
                     write_response(
                         request.stream,
@@ -402,6 +437,7 @@ pub(super) fn contract() {
                 "set-waveform"=>json!({"waveform":"sine","channel":1,"advanced_mode":"am","amplitude_vpp":1,"frequency_hz":1000,"modulation_frequency_hz":10,"depth_percent":50}),
                 "sync-on"|"trigger"|"phase-sync"=>json!({}),
                 "status" if scenario=="preserve" => json!({"channel":2}),
+                "output-on" if scenario.starts_with("prior-") && i == 0 => json!({"channel":2}),
                 _=>json!({"channel":if matches!(scenario,"all"|"server-error"|"ambiguous-off"|"partial-off"){json!("all")}else{json!(1)}})
             };
             json!({"type":"tool-action","id":format!("step-{i}"),"target":"fg","action":action,"arguments":args})
@@ -430,7 +466,11 @@ pub(super) fn contract() {
             &specs,
             timeout,
             Duration::from_millis(800),
-            timeout,
+            if scenario == "stall-conflict" {
+                Duration::from_millis(500)
+            } else {
+                timeout
+            },
             |event| {
                 if let WorkflowRunEvent::WavegenCleanup {
                     output,
@@ -478,10 +518,16 @@ pub(super) fn contract() {
         }
         match scenario {
             "setup" | "late-setup" | "late-conflict" | "late-explicit" | "tail-id"
-            | "tail-conflict" | "live-off" | "live-serial" | "rejected-terminal" => {
+            | "tail-conflict" | "live-off" | "live-serial" | "rejected-terminal"
+            | "late-rejected" | "stall-conflict" => {
                 assert_eq!(warnings, ["CH1"], "{scenario}")
             }
             "partial-off" => assert_eq!(warnings, ["CH2"]),
+            "prior-started" | "prior-active" => assert_eq!(warnings, ["CH1", "CH2"]),
+            "prior-rejected" => {
+                assert!(warnings.is_empty());
+                assert_eq!(cleanup, ["CH2"]);
+            }
             "server-error" | "ambiguous-off" => assert_eq!(warnings, ["CH1", "CH2"]),
             "server-sync" => assert_eq!(warnings, ["Sync"]),
             "wrong-kind" => assert_eq!(warnings, ["CH1"]),
@@ -497,6 +543,32 @@ pub(super) fn contract() {
         }
         println!("Wavegen {scenario} passed");
     };
+    run(
+        "stall-conflict",
+        &["output-on"],
+        "status1 on1 off1 stop",
+        "OFF unconfirmed",
+    );
+    run(
+        "late-rejected",
+        &["output-on", "output-off", "output-on"],
+        "status1 on1 off1 on1 stop",
+        "OFF unconfirmed",
+    );
+    for scenario in ["prior-started", "prior-active"] {
+        run(
+            scenario,
+            &["output-on", "output-on"],
+            "status1 status2 on2 on1 stop",
+            "OFF unconfirmed",
+        );
+    }
+    run(
+        "prior-rejected",
+        &["output-on", "output-on"],
+        "status1 status2 on2 on1 off2 stop",
+        "HTTP 400",
+    );
     for scenario in ["live-identify", "live-replaced"] {
         run(scenario, &["output-on"], "stop", "mismatched");
     }

@@ -463,7 +463,7 @@ export default function StepPropertiesEditor({
               stepLabel={step => stepLabel(step, workflowDraft.tool_instances)}
               onChange={next => updateStep(selectedToolAction.id, () => next)} />
           )}
-          {selectedToolAction && <PowersActionEditor
+          {selectedToolAction && selectedAction?.startsWith('powers/') && <PowersActionEditor
             selectedToolAction={selectedToolAction} selectedAction={selectedAction}
             selectedPowersAction={selectedPowersAction} selectedPowersModel={selectedPowersModel}
             selectedPowersCapabilities={selectedPowersCapabilities}
