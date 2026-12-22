@@ -136,6 +136,7 @@ fn serve(scenario: &str, log: &Path) {
         .to_string(),
     );
     let mut last = Value::Null;
+    let mut ch1_off_id = Value::Null;
     let mut trace = vec![];
     loop {
         let request = accept_request(&listener);
@@ -148,8 +149,12 @@ fn serve(scenario: &str, log: &Path) {
             "/stop" => {
                 match scenario {
                     "late-conflict" | "late-explicit" | "late-same" | "late-setup"
-                    | "late-rejected" | "stall-conflict" => {
+                    | "late-rejected" | "stall-conflict" | "crossed-off" => {
                         last["event"] = json!("job_finished");
+                        if scenario == "crossed-off" {
+                            // CH2's terminal names CH1's previously confirmed OFF.
+                            last["worker_job_id"] = ch1_off_id;
+                        }
                         if scenario != "late-same" {
                             last["result"]["output_state"] = json!("on");
                         }
@@ -282,6 +287,9 @@ fn serve(scenario: &str, log: &Path) {
                         r
                     }
                     "output" => {
+                        if !enabling && ch == 1 {
+                            ch1_off_id = json!(id);
+                        }
                         json!({"channel":ch,"output_state":if enabling||scenario=="bad-off"||scenario=="both-fail"{"on"}else{"off"}})
                     }
                     "sync-output" => json!({"sync_state":args["state"],"readback_verified":true}),
@@ -438,7 +446,7 @@ pub(super) fn contract() {
                 "sync-on"|"trigger"|"phase-sync"=>json!({}),
                 "status" if scenario=="preserve" => json!({"channel":2}),
                 "output-on" if scenario.starts_with("prior-") && i == 0 => json!({"channel":2}),
-                _=>json!({"channel":if matches!(scenario,"all"|"server-error"|"ambiguous-off"|"partial-off"){json!("all")}else{json!(1)}})
+                _=>json!({"channel":if matches!(scenario,"all"|"crossed-off"|"server-error"|"ambiguous-off"|"partial-off"){json!("all")}else{json!(1)}})
             };
             json!({"type":"tool-action","id":format!("step-{i}"),"target":"fg","action":action,"arguments":args})
         }).collect());
@@ -523,7 +531,9 @@ pub(super) fn contract() {
                 assert_eq!(warnings, ["CH1"], "{scenario}")
             }
             "partial-off" => assert_eq!(warnings, ["CH2"]),
-            "prior-started" | "prior-active" => assert_eq!(warnings, ["CH1", "CH2"]),
+            "prior-started" | "prior-active" | "crossed-off" => {
+                assert_eq!(warnings, ["CH1", "CH2"], "{scenario}")
+            }
             "prior-rejected" => {
                 assert!(warnings.is_empty());
                 assert_eq!(cleanup, ["CH2"]);
@@ -543,6 +553,12 @@ pub(super) fn contract() {
         }
         println!("Wavegen {scenario} passed");
     };
+    run(
+        "crossed-off",
+        &["output-on"],
+        "status1 status2 onall off1 off2 stop",
+        "OFF unconfirmed",
+    );
     run(
         "stall-conflict",
         &["output-on"],

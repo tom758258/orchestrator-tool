@@ -196,6 +196,35 @@ impl JobTracker {
         self.jobs.values().any(|job| !job.evidence.is_empty())
     }
 
+    // Cleanup may rely on either Job independently. Keep both original
+    // identities and terminals, and flag only the Jobs named by the report.
+    fn record_worker_id_conflict(
+        &mut self,
+        job_id: Option<&str>,
+        worker_job_id: &str,
+        evidence: impl FnOnce() -> String,
+    ) -> Result<bool, String> {
+        let Some(owner) = self.worker_ids.get(worker_job_id) else {
+            return Ok(false);
+        };
+        if job_id == Some(owner.as_str()) {
+            return Ok(false);
+        }
+        self.jobs
+            .get_mut(owner)
+            .ok_or("missing owner for correlated Worker job")?
+            .evidence
+            .push(evidence());
+        if let Some(id) = job_id
+            && let Some(job) = self.jobs.get_mut(id)
+        {
+            job.evidence.push(format!(
+                "Job {id} conflicts with worker_job_id {worker_job_id} owned by {owner}"
+            ));
+        }
+        Ok(true)
+    }
+
     pub fn accepted(
         &mut self,
         job_id: &str,
@@ -205,22 +234,22 @@ impl JobTracker {
         if worker_job_id.trim().is_empty() {
             return Err("empty worker_job_id".into());
         }
-        let Some(job) = self.jobs.get_mut(job_id) else {
+        if !self.jobs.contains_key(job_id) {
             return Err(format!("unregistered accepted job_id {job_id}"));
-        };
+        }
+        let conflict = || format!("Job admission conflict: {job_id}/{worker_job_id}");
+        if self.record_worker_id_conflict(Some(job_id), worker_job_id, conflict)? {
+            return Ok(JobObservation::Conflict);
+        }
+        let job = self.jobs.get_mut(job_id).unwrap();
         if job.rejected
             || job.command != command
             || job
                 .worker_job_id
                 .as_deref()
                 .is_some_and(|known| known != worker_job_id)
-            || self
-                .worker_ids
-                .get(worker_job_id)
-                .is_some_and(|owner| owner != job_id)
         {
-            job.evidence
-                .push(format!("Job admission conflict: {job_id}/{worker_job_id}"));
+            job.evidence.push(conflict());
             return Ok(JobObservation::Conflict);
         }
         let duplicate = job.worker_job_id.is_some();
@@ -312,19 +341,16 @@ impl JobTracker {
         version(value)?;
         self.check_run(value)?;
         let terminal = Terminal::from_value(value)?;
-        // An unknown client ID cannot hide a conflict with an already
-        // correlated Worker job identity.
-        if let Some(owner) = self.worker_ids.get(&terminal.worker_job_id).cloned()
-            && terminal.job_id.as_deref() != Some(owner.as_str())
-        {
-            self.jobs
-                .get_mut(&owner)
-                .ok_or("missing owner for correlated Worker job")?
-                .evidence
-                .push(format!(
+        if self.record_worker_id_conflict(
+            terminal.job_id.as_deref(),
+            &terminal.worker_job_id,
+            || {
+                format!(
                     "terminal client job_id conflicts with known worker_job_id {}: {value}",
                     terminal.worker_job_id
-                ));
+                )
+            },
+        )? {
             return Ok(JobObservation::Conflict);
         }
         let Some(job_id) = terminal.job_id.as_deref() else {
@@ -339,10 +365,6 @@ impl JobTracker {
                 .worker_job_id
                 .as_deref()
                 .is_some_and(|x| x != terminal.worker_job_id)
-            || self
-                .worker_ids
-                .get(&terminal.worker_job_id)
-                .is_some_and(|x| x != job_id)
         {
             job.evidence
                 .push(format!("terminal identity conflict for {job_id}"));
@@ -507,6 +529,31 @@ mod tests {
         );
         assert!(tracker.has_conflicts());
         assert!(tracker.job("client-1").unwrap().terminal().is_none());
+    }
+
+    #[test]
+    fn reused_worker_id_implicates_both_the_confirmed_and_rejected_jobs() {
+        let mut last = terminal();
+        last["job_id"] = json!("client-2");
+        let active = json!({"state":"running","worker_job_id":"worker-1",
+            "job_id":"client-2","command":"read","timestamp_utc":"2026-10-23T10:00:00Z"});
+        for (active, last) in [(active, Value::Null), (Value::Null, last)] {
+            let mut tracker = tracker();
+            tracker.require_matching_job_evidence();
+            tracker.event(&terminal()).unwrap();
+            tracker.register("client-2", "read").unwrap();
+            tracker.rejected("client-2").unwrap();
+            let status =
+                json!({"schema_version":3,"run_id":"run","active_job":active,"last_job":last});
+            assert_eq!(tracker.snapshot(&status).unwrap(), JobObservation::Conflict);
+            let original = tracker.job("client-1").unwrap();
+            let rejected = tracker.job("client-2").unwrap();
+            assert!(!original.conflicts().is_empty());
+            assert!(!rejected.conflicts().is_empty());
+            assert_eq!(original.terminal().unwrap().original, terminal());
+            assert!(rejected.terminal().is_none());
+            assert!(rejected.worker_job_id().is_none());
+        }
     }
 
     #[test]
