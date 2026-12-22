@@ -13,6 +13,7 @@ use super::ActiveRun;
 use crate::desktop_config::{load_desktop_config, resolve_built_in_tool_id};
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn read_and_drain_errors(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
@@ -21,6 +22,8 @@ pub(super) async fn read_and_drain_errors(
     execution_mode: ExecutionMode,
     confirmed_resource: Option<String>,
     confirmed_model_id: Option<String>,
+    confirmed_backend: Option<VisaBackend>,
+    confirmed_serial: Option<String>,
 ) -> Result<orchestrator_tool::error_queue::ErrorQueueResult, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -28,6 +31,18 @@ pub(super) async fn read_and_drain_errors(
         let instance = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
+        if tool == orchestrator_tool::tool::ToolId::wavegen()
+            && execution_mode == ExecutionMode::Live
+        {
+            validate_wavegen_manual_target(
+                &config,
+                &instance,
+                confirmed_resource.as_deref(),
+                confirmed_backend,
+                confirmed_model_id.as_deref(),
+                confirmed_serial.as_deref(),
+            )?;
+        }
         if tool == orchestrator_tool::tool::ToolId::electronicload()
             && execution_mode == ExecutionMode::Live
         {
@@ -259,6 +274,31 @@ pub(super) async fn get_tool_status(app: AppHandle) -> Result<Vec<ToolStatusDto>
 }
 
 #[tauri::command]
+pub(super) async fn get_wavegen_capabilities(
+    app: AppHandle,
+    model_id: Option<String>,
+    execution_mode: ExecutionMode,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use orchestrator_tool::adapters::wavegen::{SIMULATION_MODEL, capabilities};
+        let config = load_desktop_config(&app)?;
+        let exe = config
+            .executable_path(&orchestrator_tool::tool::ToolId::wavegen())
+            .ok_or("Configure Wavegen first")?;
+        let model = if execution_mode == ExecutionMode::Live {
+            model_id
+                .as_deref()
+                .ok_or("Identify the Wavegen resource first")?
+        } else {
+            SIMULATION_MODEL
+        };
+        capabilities(exe, model)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub(super) async fn get_electronicload_capabilities(
     app: AppHandle,
     model_id: Option<String>,
@@ -334,6 +374,27 @@ pub(super) async fn electronicload_settings_operation(
     result?
 }
 
+fn validate_wavegen_manual_target(
+    config: &Config,
+    id: &ToolInstanceId,
+    resource: Option<&str>,
+    backend: Option<VisaBackend>,
+    model: Option<&str>,
+    serial: Option<&str>,
+) -> Result<(), String> {
+    let saved = config.live_resource_identities().get(id.as_str());
+    if resource.is_none()
+        || resource != config.live_resource(id)
+        || backend != Some(config.live_backend(id))
+        || model.is_none()
+        || model != saved.and_then(|v| v.model_id.as_deref())
+        || serial != saved.and_then(|v| v.serial.as_deref())
+    {
+        return Err("Wavegen target changed. Identify and confirm again.".into());
+    }
+    Ok(())
+}
+
 fn validate_electronicload_manual_target(
     config: &Config,
     id: &ToolInstanceId,
@@ -361,6 +422,36 @@ fn validate_electronicload_manual_target(
 mod tests {
     use super::*;
     use orchestrator_tool::config::ResourceIdentity;
+
+    #[test]
+    fn wavegen_drain_rejects_replaced_serial_at_the_same_address() {
+        let id = ToolInstanceId::new("fg").unwrap();
+        let mut config = Config::default();
+        let address = "TCPIP0::fake::INSTR";
+        let model = "keysight-33512b";
+        config.set_live_resource_with_identity(
+            &id,
+            address,
+            Some(ResourceIdentity {
+                model_id: Some(model.into()),
+                serial: Some("new".into()),
+                ..Default::default()
+            }),
+        );
+        let check = |serial| {
+            validate_wavegen_manual_target(
+                &config,
+                &id,
+                Some(address),
+                Some(VisaBackend::System),
+                Some(model),
+                serial,
+            )
+        };
+        assert!(check(Some("new")).is_ok());
+        assert!(check(None).is_err());
+        assert!(check(Some("old")).is_err());
+    }
 
     #[test]
     fn electronicload_manual_target_must_match_saved_resource_and_model() {

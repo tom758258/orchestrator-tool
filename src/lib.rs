@@ -36,6 +36,7 @@ pub mod status;
 pub mod template;
 pub mod tool;
 pub mod tool_instance;
+pub mod wavegen_setup;
 pub mod worker;
 pub mod worker_http;
 pub mod workflow;

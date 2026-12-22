@@ -1,0 +1,560 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-square",
+      "kind": "step",
+      "target": "square"
+    },
+    {
+      "id": "step-observe",
+      "kind": "step",
+      "target": "observe"
+    },
+    {
+      "id": "step-read-waveform",
+      "kind": "step",
+      "target": "read-waveform"
+    },
+    {
+      "id": "step-read-output",
+      "kind": "step",
+      "target": "read-output"
+    },
+    {
+      "id": "step-read-advanced",
+      "kind": "step",
+      "target": "read-advanced"
+    },
+    {
+      "id": "step-read-sync",
+      "kind": "step",
+      "target": "read-sync"
+    },
+    {
+      "id": "step-save-rate",
+      "kind": "step",
+      "target": "save-rate"
+    },
+    {
+      "id": "step-save-duty",
+      "kind": "step",
+      "target": "save-duty"
+    },
+    {
+      "id": "step-save-mode",
+      "kind": "step",
+      "target": "save-mode"
+    },
+    {
+      "id": "step-save-load",
+      "kind": "step",
+      "target": "save-load"
+    },
+    {
+      "id": "step-save-sync",
+      "kind": "step",
+      "target": "save-sync"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "What you will check"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Pick a status field and compare four kinds of readback."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Let the workflow run the steps in order and save the observation you would normally write down."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tools"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In "
+                      },
+                      {
+                        "text": "External Tools",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", configure the executables for Wavegen."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". The tools model state in software. Leave Live resources empty. This does not verify wiring or hardware."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "Wavegen programs the signal",
+          "note": "Leave output setup empty. The steps below control when settings change in the simulated 33512B."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the sequence"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the steps in execution order",
+          "note": "Select a step in the main window. With Auto Follow on, this reader jumps to its explanation."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-square",
+          "teaching_title": "1 · Set the high portion of each cycle",
+          "step_summary": "Set the high portion of each cycle.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Duty cycle is the percentage spent high. Inspect this result before the next write replaces the waveform."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-observe",
+          "teaching_title": "2 · Capture current signal state",
+          "step_summary": "Capture current signal state.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Read after programming to capture the current function, frequency and output state together. Both-channel results use separate numbered paths."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-waveform",
+          "teaching_title": "3 · Inspect the active waveform",
+          "step_summary": "Inspect the active waveform.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Open settings to see timing details specific to the last waveform. A different waveform can have different fields."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-output",
+          "teaching_title": "4 · Inspect the output settings",
+          "step_summary": "Inspect the output settings.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Check load, polarity and limits under settings after the last write. An omitted write field need not describe current state."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-advanced",
+          "teaching_title": "5 · Identify the last active mode",
+          "step_summary": "Identify the last active mode.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Read advanced_mode independently after programming. Automatic verification belongs to the write result."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-sync",
+          "teaching_title": "6 · Observe the shared connector",
+          "step_summary": "Observe the shared connector.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Read settings/sync_state without specifying a signal channel. The connector has its own state."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-rate",
+          "teaching_title": "7 · Save Frequency (Hz)",
+          "step_summary": "Save Frequency (Hz).",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from observe → /frequency_hz. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-duty",
+          "teaching_title": "8 · Save Duty (%)",
+          "step_summary": "Save Duty (%).",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-waveform → /settings/duty_cycle_percent. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-mode",
+          "teaching_title": "9 · Save Mode",
+          "step_summary": "Save Mode.",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-advanced → /advanced_mode. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-load",
+          "teaching_title": "10 · Save Load",
+          "step_summary": "Save Load.",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-output → /settings/load. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-sync",
+          "teaching_title": "11 · Save Sync",
+          "step_summary": "Save Sync.",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-sync → /settings/sync_state. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and inspect Results"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select "
+                      },
+                      {
+                        "text": "Run Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". If startup fails, check executable paths and tool compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check that all steps succeeded. For a missing value, compare its source path with the producing step’s result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". With the initial settings, expect the following. Frequency (Hz) = 1000 and Duty (%) = 35. Also locate Mode, Load and Sync."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your copy"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the square duty cycle to 45%. Expect Duty (%) to follow while frequency stays fixed. Restore 35%."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from a blank workflow"
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the tool instances above and match their Setup. Keep Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in overview order. Match each channel, mode and argument above."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Recreate each Output on Results using the indicated step and path."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again and compare with the initial observations."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-limits",
+      "kind": "step",
+      "target": "limits"
+    },
+    {
+      "id": "step-read-output",
+      "kind": "step",
+      "target": "read-output"
+    },
+    {
+      "id": "step-save-limit",
+      "kind": "step",
+      "target": "save-limit"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "What you will check"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the load once and update just the polarity and voltage limits."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Let the workflow run the steps in order and save the observation you would normally write down."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tools"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In "
+                      },
+                      {
+                        "text": "External Tools",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", configure the executables for Wavegen."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". The tools model state in software. Leave Live resources empty. This does not verify wiring or hardware."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "Wavegen programs the signal",
+          "note": "Setup applies High-Z (high impedance) to CH1 once before the steps. A later waveform can overwrite this load."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the sequence"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the steps in execution order",
+          "note": "Select a step in the main window. With Auto Follow on, this reader jumps to its explanation."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-limits",
+          "teaching_title": "1 · Apply only the selected changes",
+          "step_summary": "Apply only the selected changes.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Inversion reverses polarity. Supply both bounds when enabling limits. Leave load unselected to keep the initial setting."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-output",
+          "teaching_title": "2 · Inspect the output settings",
+          "step_summary": "Inspect the output settings.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Check load, polarity and limits under settings after the last write. An omitted write field need not describe current state."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-limit",
+          "teaching_title": "3 · Save High limit (V)",
+          "step_summary": "Save High limit (V).",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-output → /settings/voltage_limit_high. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and inspect Results"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select "
+                      },
+                      {
+                        "text": "Run Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". If startup fails, check executable paths and tool compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check that all steps succeeded. For a missing value, compare its source path with the producing step’s result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". With the initial settings, expect the following. High limit (V) = 3. Look for high-z in the output readback."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your copy"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Lower the upper limit to 2 V. Expect 2 in Results, then restore 3 V."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from a blank workflow"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the tool instances above and match their Setup. Keep Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in overview order. Match each channel, mode and argument above."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Recreate each Output on Results using the indicated step and path."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again and compare with the initial observations."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

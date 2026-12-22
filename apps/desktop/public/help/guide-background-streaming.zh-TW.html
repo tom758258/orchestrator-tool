@@ -37,6 +37,7 @@
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
 <a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
 <a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-wavegen.zh-TW.html">Wavegen 步驟</a>
 <a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html" aria-current="page">背景擷取與 CSV</a>
@@ -478,9 +479,9 @@ manual export 不同。此區塊在程式啟動時預設收合，點擊標題可
 <li>只有 committed ResultRows 會寫入。</li>
 <li>每筆寫入的 row 都會 flush。</li>
 <li>已啟用的 CSV 若建立、寫入或最後 flush 失敗，Run 會失敗，停止後續串流寫入及普通步驟。</li>
-<li>對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF 安全收尾與 Powers Safe-Off。</li>
+<li>對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF、分別關閉本次負責的 Wavegen 通道或 Sync，以及 Powers Safe-Off。</li>
 <li>若在 Worker 啟動前已失敗，則不需派送 OFF。</li>
-<li>實機 Electronic Load 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施；請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
+<li>實機 Electronic Load 或 Wavegen 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施。請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
 <li>此失敗處理與 Graceful Loop Stop 獨立，保留已提交的資料列、已收到的 Background Samples 與部分 CSV。</li>
 <li>Workflow failure、Stop Workflow 或迴圈 Stop 後，已寫入的 committed CSV data 不會被刪除。</li>
 <li>Streaming 不產生 XLSX。</li>

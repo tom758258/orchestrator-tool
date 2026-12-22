@@ -4,6 +4,8 @@
 
 ## Navigate the Output tab
 
+For [Wavegen](../steps/wavegen.md), distinguish the last observed state from final automatic shutdown. Review each signal output and Sync separately. Committed rows remain available after a later failure.
+
 | Area | What to inspect |
 | --- | --- |
 | Last Run Execution Results | Step status and errors |

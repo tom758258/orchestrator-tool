@@ -9,6 +9,7 @@
 | Tool not configured or EXE rejected | Correct CLI/Worker EXE, version and compatibility |
 | Missing / Not a file | Whether the executable moved |
 | Live Resource missing/unsaved/duplicate | Setup address and Save Resource |
+| Wavegen command unavailable or OFF unconfirmed | Check the CLI version, model and backend. For uncertain output, verify the device independently before retrying. |
 | Electronic Load ASRL not found | System VISA, authorized ports, updated EXE supporting combined discovery |
 | Electronic Load OFF unconfirmed | Independently verify the physical state or use a cutoff |
 | Export unavailable | Run ended and exportable data exists |

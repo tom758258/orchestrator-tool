@@ -1,6 +1,6 @@
 //! Pre-run validation and per-instance Worker launch preparation.
 use crate::{
-    adapters::{electronicload, meters, powers, scopes, serial},
+    adapters::{electronicload, meters, powers, scopes, serial, wavegen},
     config::{Config, VisaBackend},
     discovery::{ExecutableStatus, built_in_tool_definitions},
     inspection::inspect_tool,
@@ -72,7 +72,7 @@ fn measure_count(steps: &[Step], target: &ToolInstanceId) -> Result<Option<usize
 fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
     if !matches!(
         instance.tool.as_str(),
-        "powers" | "meters" | "scopes" | "serial" | "electronicload"
+        "powers" | "meters" | "scopes" | "serial" | "electronicload" | "wavegen"
     ) {
         return Err(format!(
             "unsupported tool {} for instance {}",
@@ -172,6 +172,28 @@ fn canonical_usb_resource(resource: &str) -> Option<String> {
     ))
 }
 
+// VISA TCPIP INSTR defaults to board 0 and LAN device inst0. Do not
+// resolve hostnames or treat other devices or SOCKET ports as aliases.
+fn canonical_tcpip_resource(resource: &str) -> Option<String> {
+    let mut fields = resource.split("::");
+    let interface = fields.next()?.to_ascii_uppercase();
+    let board = match interface.strip_prefix("TCPIP")? {
+        "" => 0,
+        board => board.parse::<u32>().ok()?,
+    };
+    let host = fields.next()?.to_ascii_lowercase();
+    let next = fields.next()?;
+    let (device, class) = match fields.next() {
+        Some(class) => (next, class),
+        None => ("inst0", next),
+    };
+    if !host.is_empty() && class.eq_ignore_ascii_case("INSTR") && fields.next().is_none() {
+        Some(format!("TCPIP{board}::{host}::{device}::INSTR"))
+    } else {
+        None
+    }
+}
+
 fn validate_unique_live_resources(
     instances: &[&crate::tool_instance::ToolInstance],
     config: &Config,
@@ -207,7 +229,9 @@ fn validate_unique_live_resources(
                 format!("ASRL{board}::INSTR")
             }
         } else {
-            canonical_usb_resource(resource_key).unwrap_or_else(|| resource_key.to_owned())
+            canonical_usb_resource(resource_key)
+                .or_else(|| canonical_tcpip_resource(resource_key))
+                .unwrap_or_else(|| resource_key.to_owned())
         };
         if let Some(previous_instance) = assigned_resources.get(&identity) {
             return Err(format!(
@@ -229,6 +253,9 @@ pub(crate) fn validate_live_resource_instances(
     config: &Config,
 ) -> Result<(), String> {
     for instance in instances {
+        if instance.tool == ToolId::wavegen() {
+            wavegen::saved_target(config, &instance.id)?;
+        }
         if instance.tool == ToolId::electronicload() {
             let transport = config
                 .live_resource(&instance.id)
@@ -435,6 +462,17 @@ pub fn prepare_worker_launch_specs(
                         .expect("validated model"),
                     config.live_backend(&instance.id),
                 ),
+                (ExecutionMode::Live, "wavegen") => {
+                    let mut spec = wavegen::launch_spec(
+                        executable,
+                        Some(wavegen::saved_target(config, &instance.id)?),
+                    );
+                    spec.expected_serial = config.live_resource_identities()[instance.id.as_str()]
+                        .serial
+                        .clone();
+                    spec
+                }
+                (_, "wavegen") => wavegen::launch_spec(executable, None),
                 (_, "electronicload") => {
                     let (resource, model) = if execution_mode == ExecutionMode::Live {
                         (

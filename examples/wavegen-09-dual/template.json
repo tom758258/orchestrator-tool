@@ -1,0 +1,102 @@
+{
+  "name": "Two channels and joint output",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "sine",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "cw",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "second",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "triangle",
+          "advanced_mode": "cw",
+          "channel": 2,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 2000
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "enable",
+        "target": "fg",
+        "action": "output-on",
+        "arguments": {
+          "channel": "all"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "observe",
+        "target": "fg",
+        "action": "status",
+        "arguments": {
+          "channel": "all"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "disable",
+        "target": "fg",
+        "action": "output-off",
+        "arguments": {
+          "channel": "all"
+        }
+      },
+      {
+        "type": "output",
+        "id": "channel-1",
+        "page": "Results",
+        "name": "CH1 (Hz)",
+        "value": {
+          "source": "step-output",
+          "step_id": "observe",
+          "pointer": "/channel_status/1/frequency_hz"
+        }
+      },
+      {
+        "type": "output",
+        "id": "channel-2",
+        "page": "Results",
+        "name": "CH2 (Hz)",
+        "value": {
+          "source": "step-output",
+          "step_id": "observe",
+          "pointer": "/channel_status/2/frequency_hz"
+        }
+      }
+    ]
+  }
+}

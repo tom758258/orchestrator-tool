@@ -1,0 +1,90 @@
+{
+  "name": "Sync connector and phase synchronization",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "sine",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "cw",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "align",
+        "target": "fg",
+        "action": "phase-sync",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "route",
+        "target": "fg",
+        "action": "set-sync",
+        "arguments": {
+          "source_channel": 1,
+          "mode": "normal",
+          "polarity": "normal"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "sync-on",
+        "target": "fg",
+        "action": "sync-on",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "read-sync",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "sync"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "sync-off",
+        "target": "fg",
+        "action": "sync-off",
+        "arguments": {}
+      },
+      {
+        "type": "output",
+        "id": "save-sync",
+        "page": "Results",
+        "name": "Sync",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-sync",
+          "pointer": "/settings/sync_state"
+        }
+      }
+    ]
+  }
+}

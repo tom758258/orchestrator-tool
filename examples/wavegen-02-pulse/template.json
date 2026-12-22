@@ -1,0 +1,77 @@
+{
+  "name": "Square and pulse timing",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "square",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "square",
+          "advanced_mode": "cw",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "duty_cycle_percent": 40
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "pulse",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "pulse",
+          "advanced_mode": "cw",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "pulse_width_s": 0.0002,
+          "edge_time_s": 1e-08
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-waveform",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "waveform",
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-width",
+        "page": "Results",
+        "name": "Width (s)",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-waveform",
+          "pointer": "/settings/pulse_width_s"
+        }
+      }
+    ]
+  }
+}

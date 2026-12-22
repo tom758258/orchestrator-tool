@@ -13,10 +13,11 @@ Orchestrator Tool（圖形介面）
         +-- Powers Tool  --> 電源供應器
         +-- Scopes Tool  --> 示波器
         +-- Serial Tool  --> UART / TCP 設備
+        +-- Wavegen Tool --> 波形產生器
         +-- Electronic Load Tool --> 電子負載
 ```
 
-上圖為真實硬體模式的概念示意。模擬模式則使用各工具的模擬器。Wavegen 是另一個獨立專案，目前尚不支援在 Orchestrator 的工作流程中執行。
+上圖為真實硬體模式的概念示意。模擬模式則使用各工具的模擬器。
 
 ### 工具支援範圍
 
@@ -27,7 +28,7 @@ Orchestrator Tool（圖形介面）
 | Scopes | 支援 | 支援 | 支援 | 支援 | 部分支援 |
 | Serial | 支援 | 支援 | 支援 | 支援 | 支援 |
 | Electronic Load | 支援 | 支援 | 支援 | 不支援 | 不支援 |
-| Wavegen | 不支援執行 | 不支援執行 | 不支援 | 不支援 | 不支援 |
+| Wavegen | 支援 | 支援 | 支援 | 不支援 | 不支援 |
 
 這是軟體支援範圍，不代表所有實體型號或連線均已驗證。各工具的背景功能及限制請參閱[背景擷取](background-streaming.zh-TW.md)。
 
@@ -102,6 +103,6 @@ Orchestrator Tool（圖形介面）
 - 執行模式適用於整次操作，不由各工具實例分別選擇。
 - 畫面及每張工具實例卡片顯示 **模擬 · 無硬體 I/O（SIMULATION · NO HARDWARE I/O）** 或 **真實硬體 · 實際硬體操作（LIVE · REAL HARDWARE）**。
 - 工作流程或手動外部操作期間無法切換模式。
-- 模式是暫時設定，不會寫入範本或本機設定；標示不代表 Wavegen 已支援執行。
+- 模式是暫時設定，不會寫入範本或本機設定。
 
 操作實體儀器前，請先閱讀[模擬與真實硬體執行](execution.zh-TW.md)及安全注意事項。

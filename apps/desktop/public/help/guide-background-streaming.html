@@ -37,6 +37,7 @@
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
 <a class="help-page" href="steps-scopes.html">Scopes Steps</a>
 <a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-wavegen.html">Wavegen Steps</a>
 <a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html" aria-current="page">Background Streaming and Streaming CSV</a>
@@ -452,7 +453,7 @@ folder:</p>
 <li>Only committed ResultRows are written.</li>
 <li>Each written row is flushed.</li>
 <li>Any enabled CSV creation, write or final-flush failure fails the run, stops further streaming attempts and prevents further ordinary Steps.</li>
-<li>The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF safety cleanup and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Electronic Load OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff; see <a href="guide-execution.html">Run Simulation and Live</a>.</li>
+<li>The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF, individual Wavegen channel or Sync shutdown where required, and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Live OFF cannot be confirmed for Electronic Load or Wavegen, independently verify the physical state or use a cutoff. See <a href="guide-execution.html">Run Simulation and Live</a>.</li>
 <li>This failure handling is independent of Graceful Loop Stop and preserves committed rows, received Background samples and partial CSV files.</li>
 <li>CSV data already written from committed rows remains after workflow failure
   or Stop Workflow / loop Stop.</li>

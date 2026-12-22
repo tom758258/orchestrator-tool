@@ -13,10 +13,11 @@ Orchestrator Tool (Desktop)
         +-- Powers Tool  --> power supply
         +-- Scopes Tool  --> oscilloscope
         +-- Serial Tool  --> UART / TCP device
+        +-- Wavegen Tool --> signal generator
         +-- Electronic Load Tool --> electronic load
 ```
 
-This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead. Wavegen is a separate project; Workflow execution with Wavegen is not supported yet.
+This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead.
 
 ### Supported tools
 
@@ -27,7 +28,7 @@ This is a conceptual diagram for Live mode. Simulation uses the tools' simulator
 | Scopes | Yes | Yes | Yes | Yes | Partial |
 | Serial | Yes | Yes | Yes | Yes | Yes |
 | Electronic Load | Yes | Yes | Yes | No | No |
-| Wavegen | Not supported | Not supported | No | No | No |
+| Wavegen | Yes | Yes | Yes | No | No |
 
 This is software feature support, not validation of every physical model or connection. See [Background acquisition](background-streaming.md) for tool-specific features and limits.
 
@@ -99,6 +100,6 @@ If an instrument category is unavailable, check whether you added the matching T
 - One mode applies to the entire execution, not to individual Tool Instances.
 - The mode label and each instance show **SIMULATION · NO HARDWARE I/O** or **LIVE · REAL HARDWARE**.
 - The selector is locked during a workflow or manual external operation.
-- The choice is temporary and is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.
+- The choice is temporary and is not saved in a Template or local configuration.
 
 For real instruments, read [Run Simulation and Live](execution.md) and its safety requirements before changing the mode.

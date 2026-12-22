@@ -1,0 +1,82 @@
+{
+  "name": "Linear and logarithmic sweeps",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "linear",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "sweep",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "spacing": "linear",
+          "start_frequency_hz": 100,
+          "stop_frequency_hz": 10000,
+          "sweep_time_s": 1,
+          "trigger_source": "immediate"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "logarithmic",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "sweep",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "spacing": "logarithmic",
+          "start_frequency_hz": 100,
+          "stop_frequency_hz": 10000,
+          "sweep_time_s": 1,
+          "trigger_source": "immediate"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-advanced",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "advanced",
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-mode",
+        "page": "Results",
+        "name": "Mode",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-advanced",
+          "pointer": "/advanced_mode"
+        }
+      }
+    ]
+  }
+}

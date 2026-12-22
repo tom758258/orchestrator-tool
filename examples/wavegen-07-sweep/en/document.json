@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-linear",
+      "kind": "step",
+      "target": "linear"
+    },
+    {
+      "id": "step-logarithmic",
+      "kind": "step",
+      "target": "logarithmic"
+    },
+    {
+      "id": "step-read-advanced",
+      "kind": "step",
+      "target": "read-advanced"
+    },
+    {
+      "id": "step-save-mode",
+      "kind": "step",
+      "target": "save-mode"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "What you will check"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Change sweep spacing while keeping the endpoints fixed."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Let the workflow run the steps in order and save the observation you would normally write down."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tools"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In "
+                      },
+                      {
+                        "text": "External Tools",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", configure the executables for Wavegen."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". The tools model state in software. Leave Live resources empty. This does not verify wiring or hardware."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "Wavegen programs the signal",
+          "note": "Leave output setup empty. The steps below control when settings change in the simulated 33512B."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the sequence"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the steps in execution order",
+          "note": "Select a step in the main window. With Auto Follow on, this reader jumps to its explanation."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-linear",
+          "teaching_title": "1 · Sweep by equal frequency differences",
+          "step_summary": "Sweep by equal frequency differences.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "The start and stop bound the frequency span. Sweep time sets how long one pass takes."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-logarithmic",
+          "teaching_title": "2 · Sweep by equal ratios",
+          "step_summary": "Sweep by equal ratios.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Compare the spacing with the preceding write. Equal time intervals now correspond to equal frequency ratios."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-advanced",
+          "teaching_title": "3 · Identify the last active mode",
+          "step_summary": "Identify the last active mode.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Read advanced_mode independently after programming. Automatic verification belongs to the write result."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-mode",
+          "teaching_title": "4 · Save Mode",
+          "step_summary": "Save Mode.",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from read-advanced → /advanced_mode. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and inspect Results"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select "
+                      },
+                      {
+                        "text": "Run Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". If startup fails, check executable paths and tool compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check that all steps succeeded. For a missing value, compare its source path with the producing step’s result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". With the initial settings, expect the following. Both writes are verified. The last advanced mode is sweep."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your copy"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the second sweep time to 2 s. Check sweep_time_s in its result and restore 1 s."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from a blank workflow"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the tool instances above and match their Setup. Keep Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in overview order. Match each channel, mode and argument above."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Recreate each Output on Results using the indicated step and path."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again and compare with the initial observations."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

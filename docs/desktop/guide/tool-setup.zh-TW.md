@@ -40,7 +40,7 @@ Tool Instance
 | 允許值 | 中文、英文、數字、空格；不同實例可同名 |
 | 留空或全空白 | 顯示原始 Instance ID；離開欄位或保存時去除前後空白 |
 | 顯示位置 | Setup 標題、Workflow Target 及序列目標摘要即時更新；保留 ID、可用的型號及序號資訊 |
-| 保存與執行 | 隨範本保存；忙碌時不可編輯。名稱不改變流程引用、執行模式或實體連線；Wavegen 尚未支援執行仍可保存名稱 |
+| 保存與執行 | 隨範本保存；忙碌時不可編輯。名稱不改變流程引用、執行模式或實體連線 |
 
 數值欄位可直接輸入，或用上下方向鍵調整。
 
@@ -106,7 +106,7 @@ Meters 的 **量測設定（Measurement Setup）** 預設展開，可用 **− /
 | Meters、Powers、Scopes | 選擇 VISA 後端（VISA Backend），再列出資源（List Resources）或手動輸入 |
 | Serial | UART 的 COM 連接埠（COM Port）或 TCP 的 Host / Port；詳見 [Serial 步驟](../steps/serial.zh-TW.md) |
 | Electronic Load | 僅支援系統 VISA（System VISA），列出資源或手動輸入 USB/ASRL INSTR 位址 |
-| Wavegen | 尚不支援工作流程執行 |
+| Wavegen | 系統 VISA USB／區域網路，33510B 和 33521B 也支援 @py 區域網路 |
 
 1. 展開實例的即時裝置（Live Device）。
 2. 選擇適用的後端或通訊方式。
@@ -138,7 +138,7 @@ Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源
 
 ### 讀取並排空錯誤佇列（Read & Drain Errors）
 
-- 展開 Meters、Powers、Scopes 或 Electronic Load 實例的 **即時裝置（Live Device）**，在 **錯誤佇列** 按下 **讀取並排空錯誤佇列**。
+- 展開 Meters、Powers、Scopes、Wavegen 或 Electronic Load 實例的 **即時裝置（Live Device）**，在 **錯誤佇列** 按下 **讀取並排空錯誤佇列**。
 - Meters 需要支援 `read-errors` 命令的 CLI。
 - Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。
 - 若在同一路徑更換 Meters 執行檔，請在 **工具（Tools）** 選擇 **重新整理（Refresh）**，重新確認支援。
@@ -290,6 +290,12 @@ Meters 直流電流使用 **10 A terminal** 時，還須確認實體導線接在
 | TCP | TCP I/O 逾時（ms）（TCP I/O Timeout (ms)） | 通訊 I/O 逾時，正整數；預設顯示 1000。 |
 
 UART 參數應與設備一致；TCP 不提供探索，模擬不需要 Host 或 Port。詳細接收完成條件及逾時規則見 [Serial 步驟](../steps/serial.zh-TW.md)。
+
+## Wavegen 輸出設定
+
+所有設定都不勾選時會跳過初始化。若要在第一個步驟之前更新部分設定，請按通道選取所需欄位。可選取負載阻抗（1 至 10000 Ω 或高阻抗）、極性、電壓限制及自動範圍。電壓上下限須成對設定，同時變更阻抗與上下限時也要指定是否啟用限制。啟用限制時須提供上下限。後續設定波形可能改變阻抗。
+
+即使在模擬模式，也要先取得授權才能**列出資源**。系統 VISA 可能探測 ASRL。搜尋到設備不代表可以控制。**儲存資源**會再次識別所選位址。實機執行或讀取錯誤佇列前請先儲存目前位址及後端。若序號變更或無法重新載入已儲存的識別資料，請核對設備並重新儲存。讀取會消耗佇列，最多讀取 20 次，包含確認空佇列的查詢。若回報的設備資料矛盾，即使已讀到部分錯誤，也無法確認佇列狀態。達上限或讀取失敗時，請先檢查已取得的證據再決定是否繼續。詳見 [Wavegen 步驟](../steps/wavegen.zh-TW.md)。
 
 ## Electronic Load：保護與輔助設定
 

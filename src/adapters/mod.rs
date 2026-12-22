@@ -5,6 +5,54 @@ pub mod meters;
 pub mod powers;
 pub mod scopes;
 pub mod serial;
+pub mod wavegen;
+
+use crate::worker::WorkerSession;
+use serde_json::Value;
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+
+// Async Tools must wait for the matching idle snapshot before submitting another job.
+fn wait_idle(
+    session: &WorkerSession,
+    terminal: Option<&Value>,
+    deadline: Instant,
+) -> Result<(), String> {
+    let expected_job = terminal.and_then(|terminal| terminal["worker_job_id"].as_str());
+    loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(
+                "Worker idle status could not be confirmed within the action deadline".into(),
+            );
+        }
+        if let Some(status) = session.job_status(remaining.min(Duration::from_millis(300)))? {
+            if status["worker_state"] != "running" || !status["fatal_error"].is_null() {
+                return Err("Worker cannot accept another command".into());
+            }
+            if status["active_job"].is_null()
+                && expected_job.is_none_or(|id| status["last_job"]["worker_job_id"] == id)
+            {
+                if let Some(expected) = terminal
+                    && ["job_id", "command", "state", "ok", "result", "error"]
+                        .iter()
+                        .any(|key| status["last_job"][*key] != expected[*key])
+                {
+                    return Err("Worker terminal conflicts with its idle status snapshot".into());
+                }
+                return Ok(());
+            }
+            if status["active_job"].is_object()
+                && status["active_job"]["worker_job_id"].as_str() != expected_job
+            {
+                return Err("Worker reported an unexpected active job".into());
+            }
+        }
+        thread::sleep(remaining.min(Duration::from_millis(20)));
+    }
+}
 
 /// Current domain adapter requirements, separate from the Common v3 parser.
 /// A new Tool registers its own thin adapter; no Common parser branch changes.
@@ -14,7 +62,7 @@ pub fn validate_existing_worker_integration(
 ) -> Result<(), String> {
     let (model, binding, async_jobs) = match tool.as_str() {
         "meters" => ("run_bound", "startup", false),
-        "powers" | "electronicload" => ("multi_job", "per_command", true),
+        "powers" | "electronicload" | "wavegen" => ("multi_job", "per_command", true),
         "scopes" => ("multi_job", "startup", true),
         "serial" => ("multi_job", "startup", true),
         other => return Err(format!("no existing domain adapter for {other}")),
@@ -30,6 +78,9 @@ pub fn validate_existing_worker_integration(
     }
     if tool == &crate::tool::ToolId::electronicload() {
         electronicload::validate_manifest(manifest)?;
+    }
+    if tool == &crate::tool::ToolId::wavegen() {
+        wavegen::validate_manifest(manifest)?;
     }
     if tool.as_str() == "serial" {
         if manifest.feature("common.streaming").is_none() {

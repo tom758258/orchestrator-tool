@@ -49,6 +49,7 @@ export function createToolConfigurationFixture() {
           if (state.loadError) throw new Error('Cannot load Template')
           return JSON.stringify(state.loadedDraft)
         case 'get_tool_status': return [...state.tools]
+        case 'get_wavegen_capabilities': return { capabilities: { channel_count: 2 } }
         case 'get_live_resources': return { ...state.resources }
         case 'get_live_resource_identities': return { ...state.identities }
         case 'get_live_backends': return { ...state.backends }

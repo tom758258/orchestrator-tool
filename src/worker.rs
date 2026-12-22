@@ -38,6 +38,7 @@ pub struct WorkerLaunchSpec {
     bounded_events: bool,
     per_command_context: Option<Value>,
     versioned_stop_body: bool,
+    pub(crate) expected_serial: Option<String>,
 }
 
 impl WorkerLaunchSpec {
@@ -54,6 +55,7 @@ impl WorkerLaunchSpec {
             bounded_events: false,
             per_command_context: None,
             versioned_stop_body: false,
+            expected_serial: None,
         }
     }
 
@@ -251,6 +253,12 @@ impl WorkerSession {
             self.ready.features(),
             false,
         )?;
+        if self.ready.features().get("common.async_jobs").is_some() {
+            let mut jobs = self.jobs.lock().map_err(|_| "poisoned Job Tracker")?;
+            if jobs.snapshot(&status)? == JobObservation::Conflict || jobs.has_conflicts() {
+                return Err("conflicting async Job snapshot".into());
+            }
+        }
         Ok(Some(status))
     }
 
@@ -460,22 +468,32 @@ impl WorkerSession {
         if event["event"] == "status" {
             common_v3::async_status_snapshots(event, self.ready.features())?;
         }
-        if event["event"] == "job_finished"
-            && self
+        let observation = match event["event"].as_str() {
+            Some("status") if self.ready.features().get("common.async_jobs").is_some() => self
                 .jobs
                 .lock()
                 .map_err(|_| "poisoned Job Tracker")?
-                .event(event)?
-                == JobObservation::Conflict
-        {
-            self.evidence
+                .snapshot(event)?,
+            Some("job_accepted" | "job_started" | "job_finished") => self
+                .jobs
                 .lock()
-                .map_err(|_| "poisoned run evidence")?
-                .protocol_errors
-                .push("conflicting async Job terminal".into());
-            return Err("conflicting async Job terminal".into());
-        }
+                .map_err(|_| "poisoned Job Tracker")?
+                .event(event)?,
+            _ => JobObservation::Ignored,
+        };
         let mut evidence = self.evidence.lock().map_err(|_| "poisoned run evidence")?;
+        if (event["event"] == "error" && event["fatal"] == true)
+            || (event["event"] == "status"
+                && (event["worker_state"] == "failed" || !event["fatal_error"].is_null()))
+        {
+            evidence.fatal.push(event.to_string());
+        }
+        if observation == JobObservation::Conflict {
+            evidence
+                .protocol_errors
+                .push("conflicting async Job evidence".into());
+            return Err("conflicting async Job evidence".into());
+        }
         if event["event"] == "summary" {
             if evidence.summary.is_some() {
                 evidence
@@ -484,9 +502,6 @@ impl WorkerSession {
             } else {
                 evidence.summary = Some(event.clone());
             }
-        }
-        if event["event"] == "error" && event["fatal"] == true {
-            evidence.fatal.push(event.to_string());
         }
         drop(evidence);
         if event["event"] == "status"
@@ -660,7 +675,8 @@ impl WorkerSession {
 
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
+            // A zero timeout polls the channel without blocking.
+            if !timeout.is_zero() && remaining.is_zero() {
                 return Err(WorkerEventError::Timeout(timeout));
             }
 
@@ -760,7 +776,7 @@ impl WorkerSession {
 
                 let remaining = deadline.saturating_duration_since(Instant::now());
                 if remaining.is_zero() {
-                    self.force_cleanup()?;
+                    self.force_cleanup(&mut on_event)?;
                     return Err(WorkerShutdownError::GracefulTimeout(timeout));
                 }
                 thread::sleep(SHUTDOWN_POLL_INTERVAL.min(remaining));
@@ -769,7 +785,7 @@ impl WorkerSession {
 
         let now = Instant::now();
         if now >= deadline {
-            self.force_cleanup()?;
+            self.force_cleanup(&mut on_event)?;
             return Err(WorkerShutdownError::GracefulTimeout(timeout));
         }
 
@@ -796,7 +812,7 @@ impl WorkerSession {
 
                 let now = Instant::now();
                 if now >= deadline {
-                    self.force_cleanup()?;
+                    self.force_cleanup(&mut on_event)?;
                     return Err(WorkerShutdownError::Stop(error));
                 }
 
@@ -817,7 +833,7 @@ impl WorkerSession {
 
             let now = Instant::now();
             if now >= deadline {
-                self.force_cleanup()?;
+                self.force_cleanup(&mut on_event)?;
                 return Err(WorkerShutdownError::GracefulTimeout(timeout));
             }
 
@@ -881,10 +897,26 @@ impl WorkerSession {
         // A non-zero actual process exit is independently conclusive failure.
         // Return the real exit status so callers preserve its numeric evidence;
         // summary validation below is required before declaring exit 0 successful.
+        let evidence = self.evidence.lock().unwrap_or_else(|e| e.into_inner());
+        if let (Some(summary), Some(actual)) = (evidence.summary.as_ref(), status.code())
+            && let Some(intended) = summary["exit_code"].as_i64()
+            && intended != i64::from(actual)
+        {
+            let _ = writeln!(
+                io::stderr(),
+                "Worker {} Summary intended exit {intended}, actual exit {actual}",
+                self.ready.run_id()
+            );
+        }
+        if !evidence.fatal.is_empty() {
+            return Err(WorkerShutdownError::Contract(format!(
+                "Worker fatal errors: {} ({status})",
+                evidence.fatal.join("; ")
+            )));
+        }
         if !status.success() && !check_nonzero_evidence {
             return Ok(status);
         }
-        let evidence = self.evidence.lock().unwrap_or_else(|e| e.into_inner());
         if !evidence.eof {
             return Err(WorkerShutdownError::Contract(
                 "stdout EOF not confirmed".into(),
@@ -906,12 +938,6 @@ impl WorkerSession {
                 "async Job terminal conflict survived until shutdown".into(),
             ));
         }
-        if !evidence.fatal.is_empty() {
-            return Err(WorkerShutdownError::Contract(format!(
-                "Worker fatal errors: {}",
-                evidence.fatal.join("; ")
-            )));
-        }
         let summary = evidence
             .summary
             .as_ref()
@@ -926,7 +952,10 @@ impl WorkerSession {
         Ok(status)
     }
 
-    fn force_cleanup(&mut self) -> Result<(), WorkerShutdownError> {
+    fn force_cleanup(
+        &mut self,
+        on_event: &mut dyn FnMut(Value),
+    ) -> Result<(), WorkerShutdownError> {
         let process = self.process_mut();
         match process.try_wait().map_err(WorkerShutdownError::ProcessIo)? {
             Some(_) => {}
@@ -946,10 +975,18 @@ impl WorkerSession {
         }
 
         self.process.take();
-        // Worker termination closes stdout; dropping the event receiver allows the
-        // reader thread to switch to its existing drain path before joining.
-        drop(self.event_receiver.take());
+        // Neither sender blocks. Join first so even lines flushed while /stop
+        // timed out are in the queue, then consume them without another wait.
         let result = self.join_stdout_reader();
+        loop {
+            match self.recv_event(Duration::ZERO) {
+                Ok(event) => on_event(event),
+                Err(WorkerEventError::Disconnected | WorkerEventError::Timeout(_)) => break,
+                // A bad line must not hide subsequent Job evidence.
+                Err(_) => continue,
+            }
+        }
+        drop(self.event_receiver.take());
         self.join_stderr_reader();
         result
     }

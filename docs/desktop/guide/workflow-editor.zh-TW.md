@@ -22,6 +22,7 @@
 | Powers | 電源控制與保護 | [Powers 步驟](../steps/powers.zh-TW.md) |
 | Scopes | 通道、觸發、量測與擷取 | [Scopes 步驟](../steps/scopes.zh-TW.md) |
 | Serial | 資料傳送與接收 | [Serial 步驟](../steps/serial.zh-TW.md) |
+| Wavegen | 訊號、輸出、觸發與讀回 | [Wavegen 步驟](../steps/wavegen.zh-TW.md) |
 | Electronic Load | 負載控制、量測與保護 | [Electronic Load 步驟](../steps/electronicload.zh-TW.md) |
 
 各步驟的用途及限制見對應章節。Output 是輸出資料欄位，不是電源供應器的 Power Output ON。

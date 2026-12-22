@@ -1,0 +1,66 @@
+{
+  "name": "Output settings",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {
+        "output": {
+          "channels": [
+            {
+              "channel": 1,
+              "load": "high-z"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "limits",
+        "target": "fg",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "polarity": "inverted",
+          "voltage_limit_low": -3,
+          "voltage_limit_high": 3,
+          "voltage_limits_enabled": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-output",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "output",
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-limit",
+        "page": "Results",
+        "name": "High limit (V)",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-output",
+          "pointer": "/settings/voltage_limit_high"
+        }
+      }
+    ]
+  }
+}

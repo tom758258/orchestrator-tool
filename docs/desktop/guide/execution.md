@@ -52,7 +52,7 @@ Template when it starts.
 | Failed | Incompatibility shown; correct and recheck before running |
 
 - Select **Live** in Execution Mode; the same Run control becomes **Run Live**.
-- Desktop automatically checks fixed Powers, Scopes and Electronic Load Workflow parameters and Setup against each referenced instance's saved model capabilities.
+- Desktop automatically checks fixed Powers, Scopes, Wavegen and Electronic Load Workflow parameters and Setup against each referenced instance's saved model capabilities.
 - **Live Preflight: Checking** blocks Run while checking; **Passed** allows the existing Live confirmation flow.
 - **Failed** shows the known incompatibilities in red and blocks Run until corrected and checked successfully.
 - Required capabilities or model IDs that cannot be obtained also block Live.
@@ -88,10 +88,10 @@ hardware. The run validates that both backends and resources still exactly match
 what was confirmed. A changed backend or resource, or duplicate resource, causes Live execution to
 be rejected and require a new confirmation.
 
-- The currently supported Live external tools are Meters, Powers, Scopes, Serial, and Electronic Load.
-- Powers, Scopes and Electronic Load preflight use saved canonical model IDs.
+- The currently supported Live external tools are Meters, Powers, Scopes, Serial, Wavegen and Electronic Load.
+- Powers, Scopes, Wavegen and Electronic Load preflight use saved canonical model IDs.
 - Scopes uses the exact saved Resource; unknown identities fail without a fallback.
-- Wavegen runtime execution remains unsupported.
+- For [Wavegen](../steps/wavegen.md), start with the affected outputs OFF. The Live confirmation warns about signal or Sync ON. On completion, failure or Stop the summary lists automatic OFF confirmed, unnecessary or unconfirmed separately for CH1, CH2 and Sync per instance. If unconfirmed, verify the physical output before continuing.
 - Scopes Shutdown does not reset or restore instrument settings.
 
 ## Powers steps and safe cleanup

@@ -1,0 +1,472 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-sine",
+      "kind": "step",
+      "target": "sine"
+    },
+    {
+      "id": "step-second",
+      "kind": "step",
+      "target": "second"
+    },
+    {
+      "id": "step-enable",
+      "kind": "step",
+      "target": "enable"
+    },
+    {
+      "id": "step-observe",
+      "kind": "step",
+      "target": "observe"
+    },
+    {
+      "id": "step-disable",
+      "kind": "step",
+      "target": "disable"
+    },
+    {
+      "id": "step-channel-1",
+      "kind": "step",
+      "target": "channel-1"
+    },
+    {
+      "id": "step-channel-2",
+      "kind": "step",
+      "target": "channel-2"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "要核對的結果"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "分別設定通道，用一次狀態查詢擷取兩者。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讓工作流程依序操作，保存原本要手動記錄的觀察值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在"
+                      },
+                      {
+                        "text": "外部工具",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "設定以下執行檔 Wavegen。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "使用"
+                      },
+                      {
+                        "text": "模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，工具以軟體模擬狀態。實機資源留空。這無法驗證接線及硬體。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "由 Wavegen 設定訊號",
+          "note": "輸出初始設定留空。以下步驟決定何時變更模擬 33512B 的設定。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依序查看步驟"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依執行順序追蹤步驟",
+          "note": "在主視窗選取步驟。啟用自動跟隨時，閱讀器會跳到對應說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sine",
+          "teaching_title": "1 · 在關閉輸出時設定 CH1",
+          "step_summary": "在關閉輸出時設定 CH1。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "頻率表示每秒週期數。振幅以 Vpp 表示最高與最低電壓之差。這一步會套用自己的阻抗。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-second",
+          "teaching_title": "2 · 替 CH2 設定另一種波形",
+          "step_summary": "替 CH2 設定另一種波形。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "使用三角波和不同頻率，方便辨認通道引用是否相反。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable",
+          "teaching_title": "3 · 開啟已設定的輸出",
+          "step_summary": "開啟已設定的輸出。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "完成設定後才開啟。下一個操作前先核對選取的通道。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-observe",
+          "teaching_title": "4 · 擷取目前訊號狀態",
+          "step_summary": "擷取目前訊號狀態。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "設定後一起取得波形、頻率與輸出狀態。雙通道結果使用分開編號的路徑。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable",
+          "teaching_title": "5 · 結束輸出區間",
+          "step_summary": "結束輸出區間。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "確認剛才開啟的通道均已關閉。先前儲存的觀察值仍會保留。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-channel-1",
+          "teaching_title": "6 · 儲存 CH1 (Hz)",
+          "step_summary": "儲存 CH1 (Hz)。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 observe → /channel_status/1/frequency_hz。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-channel-2",
+          "teaching_title": "7 · 儲存 CH2 (Hz)",
+          "step_summary": "儲存 CH2 (Hz)。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 observe → /channel_status/2/frequency_hz。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行並查看 Results"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇"
+                      },
+                      {
+                        "text": "執行模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。若啟動失敗，請檢查執行檔路徑及相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每一步都成功。若缺值，對照來源路徑與產生資料之步驟的結果。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。使用初始設定時，請核對以下結果。CH1 (Hz) 為 1000，CH2 (Hz) 為 2000。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將 CH2 改為 2500 Hz。確認只有 CH2 (Hz) 改變，再還原為 2000 Hz。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白工作流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增上方工具實例，依照說明套用初始設定，保持模擬模式。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依總覽順序新增步驟，核對上方各通道、模式與參數。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依照標示的來源步驟和路徑，在 Results 重建各個輸出。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "再次執行，與初始觀察結果比較。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

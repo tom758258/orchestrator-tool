@@ -9,7 +9,7 @@ const sourceHelp = (t: Translate) => ({
 })
 import { useI18n } from './i18n/I18nProvider'
 import { ELAPSED_TIME_FORMATS, type ElapsedTimeFormat, type OutputTimeFormat } from './outputTime'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { bindProcessStringTransfers, decodeProcessString, encodeProcessString } from './processString'
 import { bindProcessStringHistory, syncProcessStringHistory } from './processStringHistory'
@@ -291,8 +291,8 @@ export function ExpressionOperandEditor({ value, onChange, side, allowBooleanLit
   )
 }
 
-export function ProcessOperandEditor({ value, onChange, label, literalDefault, help, ...references }:
-  Omit<OperandEditorProps, 'literalLabel'> & { label: string; literalDefault: number | string; help?: string }) {
+export function ProcessOperandEditor({ value, onChange, label, literalDefault, literalEditor, help, ...references }:
+  Omit<OperandEditorProps, 'literalLabel'> & { label: string; literalDefault: number | string; literalEditor?: ReactNode; help?: string }) {
   const { t } = useI18n()
   const helpId = useId()
   return (
@@ -305,8 +305,9 @@ export function ProcessOperandEditor({ value, onChange, label, literalDefault, h
         </select>
       </label>
       <p className="value-source-help">{sourceHelp(t)[value.source]}</p>
-      <OperandEditor {...references} value={value} onChange={onChange}
-        fixedStringLiteral={typeof literalDefault === 'string'} literalLabel={label} />
+      {value.source === 'literal' && literalEditor ? literalEditor :
+        <OperandEditor {...references} value={value} onChange={onChange}
+          fixedStringLiteral={typeof literalDefault === 'string'} literalLabel={label} />}
       {help && <p id={helpId} className="value-source-help">{help}</p>}
     </div>
   )

@@ -1,5 +1,6 @@
 import { english, type Translate } from './i18n/index.ts'
 import { SCOPES_ACTIONS, scopesActionArguments, type ScopesAction } from './scopesActions'
+import { WAVE_ACTIONS, waveArguments, type WaveAction } from './wavegen'
 import { LOAD_ACTIONS, loadArguments, type LoadAction } from './electronicload'
 import type { ToolInstance } from './toolSetup/types'
 import { allWorkflowSteps } from './workflow'
@@ -9,6 +10,7 @@ export type StepPreset =
   | 'bg-command' | 'bg-get-latest' | 'bg-wait-next' | 'bg-get-result' | 'bg-get-buffer-data' | 'bg-get-buffer-status'
   | 'background-worker-on' | 'background-worker-off' | 'background-capture-on' | 'background-capture-off'
   | `scope-${ScopesAction}`
+  | `wavegen-${WaveAction}`
   | `electronicload-${LoadAction}`
   | 'serial-send' | 'serial-send-file' | 'serial-receive' | 'serial-query'
   | 'for'
@@ -46,6 +48,7 @@ export const STEP_CATEGORY_KEYS: Record<string, string> = {
   "Powers": "steps.category.powers",
   "Scopes": "steps.category.scopes",
   "Serial": "steps.category.serial",
+  "Wavegen": "wave.title",
   "Electronic Load": "load.title"
 }
 
@@ -57,6 +60,7 @@ export const STEP_CATEGORIES = [
   { category: 'Powers', tool: 'powers' },
   { category: 'Scopes', tool: 'scopes' },
   { category: 'Serial', tool: 'serial' },
+  { category: 'Wavegen', tool: 'wavegen' },
   { category: 'Electronic Load', tool: 'electronicload' },
 ] as const
 
@@ -84,6 +88,10 @@ export function createPresetStep(preset: StepPreset, id: string, target: string)
   if (preset.startsWith('background-')) {
     const action = preset.slice(11) as import('./workflow').BackgroundAction
     return { type: 'background', id, background_id: target, action, capture: action === 'worker-off' }
+  }
+  if (preset.startsWith('wavegen-')) {
+    const action = preset.slice('wavegen-'.length)
+    return { type: 'tool-action', id, target, action, arguments: waveArguments(action) }
   }
   if (preset.startsWith('electronicload-')) {
     const action = preset.slice('electronicload-'.length)
@@ -182,6 +190,10 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
       value: `serial-${action}` as StepPreset, label: t(`steps.serial.${action}`),
       prefix: `serial-${action}`, category: 'Serial', tool: 'serial' as const,
     })),
+    ...WAVE_ACTIONS.map(action => ({
+      value: `wavegen-${action}` as const, label: t('steps.wavegen.' + action),
+      prefix: `wavegen-${action}`, category: 'Wavegen', tool: 'wavegen' as const,
+    })),
     ...LOAD_ACTIONS.map(action => ({
       value: `electronicload-${action}` as const, label: t('steps.electronicload.' + action),
       prefix: `load-${action}`, category: 'Electronic Load', tool: 'electronicload' as const,
@@ -208,6 +220,7 @@ export function getStepPresets(t: Translate): StepPresetOption[] {
 }
 
 const TOOL_ACTION_LABEL_KEYS: Record<string, string> = {
+  ...Object.fromEntries(WAVE_ACTIONS.map(action => [`wavegen/${action}`, 'steps.wavegen.' + action])),
   ...Object.fromEntries(LOAD_ACTIONS.map(action => [`electronicload/${action}`, 'steps.electronicload.' + action])),
   'serial/send': "app.serialSend",
   'serial/send-file': "app.serialSendFile",

@@ -1,0 +1,142 @@
+{
+  "name": "Status and independent readback",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "square",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "square",
+          "advanced_mode": "cw",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "duty_cycle_percent": 35
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "observe",
+        "target": "fg",
+        "action": "status",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-waveform",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "waveform",
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-output",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "output",
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-advanced",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "advanced",
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-sync",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "sync"
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-rate",
+        "page": "Results",
+        "name": "Frequency (Hz)",
+        "value": {
+          "source": "step-output",
+          "step_id": "observe",
+          "pointer": "/frequency_hz"
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-duty",
+        "page": "Results",
+        "name": "Duty (%)",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-waveform",
+          "pointer": "/settings/duty_cycle_percent"
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-mode",
+        "page": "Results",
+        "name": "Mode",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-advanced",
+          "pointer": "/advanced_mode"
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-load",
+        "page": "Results",
+        "name": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-output",
+          "pointer": "/settings/load"
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-sync",
+        "page": "Results",
+        "name": "Sync",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-sync",
+          "pointer": "/settings/sync_state"
+        }
+      }
+    ]
+  }
+}

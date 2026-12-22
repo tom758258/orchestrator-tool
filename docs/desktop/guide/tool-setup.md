@@ -49,7 +49,6 @@ are not saved in the Template or local settings.
 - Sequence summaries that show a target also show its name and ID; step type and parameter summaries keep their existing format. Names are saved with the Template and restored on loading.
 - Leading and trailing spaces are trimmed on leaving the field or saving; clearing the name or entering only whitespace restores the ID. Editing is disabled while busy.
 - Renaming does not change Workflow references, Simulation/Live mode, or saved Live Resources.
-- Wavegen names can be saved even though its Workflow steps are not yet supported.
 
 Numeric fields use direct typing and native ArrowUp / ArrowDown stepping;
 spinner buttons are hidden.
@@ -117,7 +116,7 @@ A Live Resource is the real device address for an instance, stored locally. Last
 | Meters, Powers, Scopes | Select VISA Backend, then List Resources or enter manually |
 | Serial | UART COM Port or TCP Host / Port; see [Serial steps](../steps/serial.md) |
 | Electronic Load | System VISA only; List Resources or enter a USB/ASRL INSTR address |
-| Wavegen | Workflow execution is not supported |
+| Wavegen | System VISA USB/LAN or @py LAN on 33510B and 33521B |
 
 1. Expand Live Device.
 2. Choose the applicable backend or transport.
@@ -158,7 +157,7 @@ resource in local configuration.
 
 ### Read & Drain Errors
 
-- Open **Live Device** in a Meters, Powers, Scopes, or Electronic Load instance and select **Read & Drain Errors** in **Error Queue**. Meters requires a CLI with the `read-errors` command.
+- Open **Live Device** in a Meters, Powers, Scopes, Wavegen or Electronic Load instance and select **Read & Drain Errors** in **Error Queue**. Meters requires a CLI with the `read-errors` command.
 - Desktop checks the CLI and any known saved Meters model without connecting to the instrument.
 - If you replace the Meters executable at the same path, select **Refresh** in **Tools** to check support again.
 - In Live, save a discovered Scopes resource so Desktop can verify model support.
@@ -320,6 +319,12 @@ Choose UART (COM Port) or TCP Client in Communication Setup. Communication setti
 | TCP | I/O Timeout (ms) | Positive integer communication I/O timeout; displayed default 1000. |
 
 Match UART settings to the device. TCP has no discovery; Simulation needs no Host or Port. See [Serial steps](../steps/serial.md) for RX completion and timeout rules.
+
+## Wavegen output setup
+
+Leave all settings unchecked to skip initialization. To apply a partial update once before the first step, select the channel settings you need. Select load (1–10000 Ω or High-Z), polarity, voltage limits or autorange as needed. Enter both voltage bounds together. When changing load and bounds together, also choose whether to enable the limits. Enabling limits requires both bounds. A later waveform can change the load.
+
+Only use **List Resources** with authorization, even in Simulation. System VISA can probe ASRL. Discovery does not guarantee control. **Save Resource** identifies the selected address again. Save the current address and backend before Live execution or reading the error queue. If the serial changes or the saved identity cannot be reloaded, check the device and save it again. Reading consumes up to 20 entries including an empty check. A conflicting device report leaves the queue unconfirmed even if entries were read. If the limit is reached or a read fails, review the available evidence before reading again. See [Wavegen Steps](../steps/wavegen.md).
 
 ## Electronic Load protection and auxiliary setup
 

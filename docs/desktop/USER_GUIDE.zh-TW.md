@@ -37,6 +37,7 @@ Windows 發行包提供兩個使用者操作入口：
 - [Powers 步驟](steps/powers.zh-TW.md)
 - [Scopes 步驟](steps/scopes.zh-TW.md)
 - [Serial 步驟](steps/serial.zh-TW.md)
+- [Wavegen 步驟](steps/wavegen.zh-TW.md)說明波形設定、適用的讀回欄位及輸出檢查。
 - [Electronic Load 步驟](steps/electronicload.zh-TW.md)
 
 ### 進階擷取

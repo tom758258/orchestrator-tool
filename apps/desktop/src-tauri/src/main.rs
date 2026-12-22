@@ -323,6 +323,15 @@ async fn run_workflow_live(
         let outcome = (|| {
             let mut authorizations = Vec::new();
             for instance in template.referenced_tool_instances() {
+                if instance.tool == ToolId::wavegen() {
+                    orchestrator_tool::adapters::wavegen::authorize_live_writes(
+                        launch_specs
+                            .get_mut(&instance.id)
+                            .expect("referenced instance was prepared"),
+                        instance,
+                        template.workflow().steps(),
+                    );
+                }
                 if instance.tool == ToolId::electronicload() {
                     orchestrator_tool::adapters::electronicload::authorize_live_input_on(
                         launch_specs
@@ -905,6 +914,9 @@ fn help_navigation_target(
             | "guide-workflow-editor"
             | "steps-input-values"
             | "steps-powers"
+            | "steps-wavegen"
+            | "steps-meters"
+            | "steps-electronicload"
             | "steps-workflow"
             | "steps-scopes"
             | "steps-background"
@@ -1021,6 +1033,8 @@ fn main() {
         open_help,
         tool_commands::get_tool_status,
         tool_commands::list_live_resources,
+        tool_commands::get_wavegen_capabilities,
+        desktop_config::identify_and_save_wavegen_resource,
         tool_commands::get_electronicload_capabilities,
         tool_commands::discover_electronicload_resources,
         tool_commands::electronicload_settings_operation,
@@ -1689,29 +1703,29 @@ mod regression_tests {
     #[test]
     fn help_navigation_preserves_chapter_and_preferences() {
         let main = tauri::Url::parse("http://tauri.localhost/index.html").unwrap();
-        let chapter = tauri::Url::parse(
-            "http://tauri.localhost/help/steps-powers.html?theme=dark#power-measure",
-        )
-        .unwrap();
-        assert!(
-            help_navigation_target(&main, &chapter, &help_url("en", "dark").unwrap())
-                .unwrap()
-                .is_none()
-        );
-        assert_eq!(
-            help_navigation_target(&main, &chapter, &help_url("zh-TW", "dark").unwrap())
-                .unwrap()
-                .unwrap()
-                .as_str(),
-            "http://tauri.localhost/help/steps-powers.zh-TW.html?theme=dark"
-        );
-        assert_eq!(
-            help_navigation_target(&main, &chapter, &help_url("en", "light").unwrap())
-                .unwrap()
-                .unwrap()
-                .as_str(),
-            "http://tauri.localhost/help/steps-powers.html?theme=light"
-        );
+        for tool in ["powers", "wavegen", "meters", "electronicload"] {
+            let path = format!("http://tauri.localhost/help/steps-{tool}");
+            let chapter = tauri::Url::parse(&format!("{path}.html?theme=dark#section")).unwrap();
+            assert!(
+                help_navigation_target(&main, &chapter, &help_url("en", "dark").unwrap())
+                    .unwrap()
+                    .is_none()
+            );
+            let localized =
+                help_navigation_target(&main, &chapter, &help_url("zh-TW", "dark").unwrap())
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(localized.as_str(), format!("{path}.zh-TW.html?theme=dark"));
+            for current in [&chapter, &localized] {
+                assert_eq!(
+                    help_navigation_target(&main, current, &help_url("en", "light").unwrap())
+                        .unwrap()
+                        .unwrap()
+                        .as_str(),
+                    format!("{path}.html?theme=light")
+                );
+            }
+        }
     }
 
     #[test]

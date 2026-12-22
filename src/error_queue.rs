@@ -113,6 +113,62 @@ pub fn read_and_drain_errors(
     instance: &ToolInstanceId,
     mode: ExecutionMode,
 ) -> Result<ErrorQueueResult, String> {
+    if tool == &ToolId::wavegen() {
+        use crate::adapters::wavegen::{backend_name, identify_resource, saved_target};
+        let exe = diagnostic_executable(application_dir, config, tool)?;
+        let mut args = vec!["read-errors", "--max-reads", "20", "--json"];
+        let mut target = None;
+        if mode == ExecutionMode::Live {
+            let (resource, backend, model) = saved_target(config, instance)?;
+            let identity = identify_resource(&exe, resource, backend)?;
+            let saved = &config.live_resource_identities()[instance.as_str()];
+            if identity.model_id.as_deref() != Some(model)
+                || (saved.serial.is_some() && saved.serial != identity.serial)
+            {
+                return Err("Wavegen target changed. Identify and confirm again.".into());
+            }
+            target = Some((resource, backend, identity));
+            args.extend(["--resource", resource, "--backend", backend_name(backend)]);
+        } else {
+            args.push("--simulate");
+        }
+        let output = run_output_with_timeout(&exe, args, READ_TIMEOUT)
+            .map_err(|e| format!("Wavegen queue state unconfirmed: {e:?}"))?;
+        let data: Value = serde_json::from_slice(&output.stdout)
+            .map_err(|e| format!("Invalid Wavegen error queue JSON: {e}"))?;
+        let mut report = parse_wavegen_queue(&data, output.status.success(), mode)?;
+        if let Some((resource, backend, identity)) = target {
+            let transport = crate::adapters::wavegen::transport(
+                resource,
+                backend,
+                identity.model_id.as_deref(),
+            )?;
+            if data["backend"] != backend_name(backend)
+                || data["transport"] != transport
+                || data["model"].as_str() != identity.model.as_deref()
+                || data
+                    .get("manufacturer")
+                    .is_some_and(|v| v.as_str() != identity.manufacturer.as_deref())
+                || data.get("resource").is_some_and(|v| v != resource)
+                || data
+                    .get("canonical_model_id")
+                    .is_some_and(|v| v.as_str() != identity.model_id.as_deref())
+                || data
+                    .get("serial")
+                    .is_some_and(|v| v.as_str() != identity.serial.as_deref())
+            {
+                report.status = ErrorQueueStatus::Failed;
+                report.error = Some(format!(
+                    "Wavegen queue target unconfirmed. Check the device before reading again. {}",
+                    report.error.unwrap_or_default()
+                ));
+                if let Some(evidence) = &mut report.read_evidence {
+                    evidence.empty_confirmed = None;
+                }
+            }
+        }
+        return Ok(report);
+    }
     if tool == &ToolId::electronicload() {
         return read_electronicload_queue(config, instance, mode);
     }
@@ -153,6 +209,69 @@ pub fn read_and_drain_errors(
         Diagnostic::Powers => {}
     }
     Ok(read_queue(diagnostic, &executable, live, READ_TIMEOUT))
+}
+
+fn parse_wavegen_queue(
+    data: &Value,
+    exited: bool,
+    mode: ExecutionMode,
+) -> Result<ErrorQueueResult, String> {
+    let invalid = "Malformed Wavegen Error Queue evidence";
+    let success = data["success"].as_bool().ok_or(invalid)?;
+    let count = data["read_count"].as_u64().ok_or(invalid)?;
+    let empty = data["empty_confirmed"].as_bool().ok_or(invalid)?;
+    let limit = data["limit_reached"].as_bool().ok_or(invalid)?;
+    let entries = data["errors"]
+        .as_array()
+        .ok_or(invalid)?
+        .iter()
+        .map(|item| {
+            let code = item["code"].as_i64().filter(|n| *n != 0).ok_or(invalid)?;
+            let message = item["message"].as_str().unwrap_or_default();
+            Ok(ErrorQueueEntry {
+                code: code.to_string(),
+                message: message.to_owned(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let parsed = entries.len() as u64 + u64::from(empty);
+    if data["action"] != "read-errors"
+        || (data["simulated"] == true) != (mode == ExecutionMode::Simulate)
+        || data["max_reads"] != 20
+        || count > 20
+        || data["has_errors"] != !entries.is_empty()
+        || (limit && (empty || count != 20))
+        || parsed > count
+        || count > parsed + 1
+        || (success && (count != parsed || empty == limit))
+    {
+        return Err(invalid.into());
+    }
+    let status = if !success || !exited {
+        ErrorQueueStatus::Failed
+    } else if limit {
+        ErrorQueueStatus::NotFullyDrained
+    } else if entries.is_empty() {
+        ErrorQueueStatus::QueueEmpty
+    } else {
+        ErrorQueueStatus::Drained
+    };
+    Ok(ErrorQueueResult {
+        status,
+        entries,
+        error: (!exited || !success).then(|| {
+            data["error"]
+                .as_str()
+                .unwrap_or("Wavegen exited unsuccessfully")
+                .to_owned()
+        }),
+        read_evidence: Some(ErrorQueueReadEvidence {
+            read_count: count,
+            max_reads: Some(20),
+            empty_confirmed: Some(empty),
+            limit_reached: Some(limit),
+        }),
+    })
 }
 
 fn read_electronicload_queue(
@@ -833,4 +952,35 @@ mod electronicload_tests {
             assert!(result.error.unwrap().contains("query_failed"));
         }
     }
+}
+
+#[test]
+fn wavegen_queue_preserves_partial_reads_and_requires_empty_evidence() {
+    use serde_json::json;
+    let parse = |data: &Value| parse_wavegen_queue(data, true, ExecutionMode::Simulate);
+    let mut data = json!({"action":"read-errors","success":true,"simulated":true,"errors":[],"has_errors":false,
+        "read_count":1,"max_reads":20,"empty_confirmed":true,"limit_reached":false});
+    assert_eq!(parse(&data).unwrap().status, ErrorQueueStatus::QueueEmpty);
+    let error = json!({"code":-100,"message":"command error"});
+    data["errors"] = json!([error]);
+    data["has_errors"] = json!(true);
+    data["read_count"] = json!(2);
+    assert_eq!(parse(&data).unwrap().status, ErrorQueueStatus::Drained);
+    data["empty_confirmed"] = json!(false);
+    assert!(parse(&data).is_err());
+    data["success"] = json!(false);
+    data["error"] = json!("read failed");
+    let partial = parse(&data).unwrap();
+    assert_eq!(partial.status, ErrorQueueStatus::Failed);
+    assert_eq!(partial.entries.len(), 1);
+    data["success"] = json!(true);
+    data["errors"] = json!(vec![error; 20]);
+    data["read_count"] = json!(20);
+    data["limit_reached"] = json!(true);
+    assert_eq!(
+        parse(&data).unwrap().status,
+        ErrorQueueStatus::NotFullyDrained
+    );
+    data["empty_confirmed"] = json!(true);
+    assert!(parse(&data).is_err());
 }

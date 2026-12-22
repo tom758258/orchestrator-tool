@@ -134,7 +134,7 @@ test.each(['Simulation', 'Live'] as const)('Error Queue stays disabled for every
         source: 'configured', tool_version: '1.0', worker_schema_versions: [3], reason: null,
       }))
       case 'get_live_resources': return Object.fromEntries(state.currentDraft.tool_instances.map(({ id }) => [id, `${id}::SAVED`]))
-      case 'get_live_resource_identities': return { 'scopes-1': { model_id: 'keysight-dsox4024a' } }
+      case 'get_live_resource_identities': return { 'scopes-1': { model_id: 'keysight-dsox4024a' }, 'wavegen-1': { model_id: 'keysight-33512b' } }
       case 'get_scopes_capabilities': return { analog_channels: 4, check_error_supported: true }
       case 'check_meters_error_queue_support': return undefined
       default: return existing(command, args)
@@ -144,7 +144,7 @@ test.each(['Simulation', 'Live'] as const)('Error Queue stays disabled for every
   await mount()
   if (mode === 'Live') await selectLive()
   tab('Setup')
-  await waitFor(() => expect(buttons().map(button => button.disabled)).toEqual([false, false, false, false]))
+  await waitFor(() => expect(buttons().map(button => button.disabled)).toEqual([false, false, false, false, false]))
   tab('Workflow')
   fireEvent.click(runButton(mode))
   await waitFor(() => expect(runCalls()).toHaveLength(1))
@@ -170,12 +170,20 @@ test('Run summary distinguishes Electronic Load cleanup confirmation from no aut
   await waitFor(() => expect(runCalls()).toHaveLength(1))
   const result: RunMetadataDto = {
     ...metadata(51),
+    wavegen_cleanup: [
+      { instance: 'fg', output: 'CH1', off_confirmed: true, failure: null },
+      { instance: 'fg', output: 'CH2', off_confirmed: false, failure: null },
+      { instance: 'fg', output: 'Sync', off_confirmed: false, failure: 'No Sync response' },
+    ],
     electronicload_cleanup: [
       { instance: 'load-1', off_confirmed: true, failure: null },
       { instance: 'load-2', off_confirmed: false, failure: null },
     ],
   }
   await act(async () => state.run.resolve(result))
+  expect(screen.getByText(/fg · CH1 · OFF confirmed/)).toBeTruthy()
+  expect(screen.getByText(/fg · CH2 · No automatic shutdown needed/)).toBeTruthy()
+  expect(screen.getByText(/fg · Sync · OFF unconfirmed/)).toBeTruthy()
   expect(screen.getByText('load-1: Automatic Input OFF confirmed.')).toBeTruthy()
   expect(screen.getByText('load-2: Automatic Input OFF was not required.')).toBeTruthy()
 })

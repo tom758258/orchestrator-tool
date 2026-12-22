@@ -16,9 +16,9 @@ This file does not change or replace those contracts.
 - Runtime `ready.features`, not the Manifest alone, determines features adopted
   by this Worker session. Status snapshots must agree with the validated
   `run_id`, endpoint origin, and Runtime feature adoption.
-- Current Workflow-domain adapters are Meters, Powers, Scopes, Serial and Electronic Load.
+- Current Workflow-domain adapters are Meters, Powers, Scopes, Serial, Wavegen and Electronic Load.
   Common v3 protocol parsing is deliberately independent of tool IDs.
-  Wavegen runtime Workflow actions are not yet supported.
+  [Wavegen](wavegen-integration.md) uses per-command context and async jobs.
 
 ## Responsibility split
 

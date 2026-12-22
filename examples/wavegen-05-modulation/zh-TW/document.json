@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-am",
+      "kind": "step",
+      "target": "am"
+    },
+    {
+      "id": "step-fm",
+      "kind": "step",
+      "target": "fm"
+    },
+    {
+      "id": "step-read-advanced",
+      "kind": "step",
+      "target": "read-advanced"
+    },
+    {
+      "id": "step-save-mode",
+      "kind": "step",
+      "target": "save-mode"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "要核對的結果"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "比較兩種以內部訊號改變載波的方法。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讓工作流程依序操作，保存原本要手動記錄的觀察值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在"
+                      },
+                      {
+                        "text": "外部工具",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "設定以下執行檔 Wavegen。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "使用"
+                      },
+                      {
+                        "text": "模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，工具以軟體模擬狀態。實機資源留空。這無法驗證接線及硬體。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "由 Wavegen 設定訊號",
+          "note": "輸出初始設定留空。以下步驟決定何時變更模擬 33512B 的設定。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依序查看步驟"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依執行順序追蹤步驟",
+          "note": "在主視窗選取步驟。啟用自動跟隨時，閱讀器會跳到對應說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-am",
+          "teaching_title": "1 · 改變載波振幅",
+          "step_summary": "改變載波振幅。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "深度決定內部正弦波改變振幅的程度。先查看 readback_verified，再比較下一項設定。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-fm",
+          "teaching_title": "2 · 改變載波頻率",
+          "step_summary": "改變載波頻率。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "以 Hz 表示的偏差決定頻率擺幅。三角波是調變訊號，這次設定會取代 AM。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-advanced",
+          "teaching_title": "3 · 辨識最後啟用的模式",
+          "step_summary": "辨識最後啟用的模式。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "設定後獨立讀取 advanced_mode。自動驗證的旗標屬於寫入結果。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-mode",
+          "teaching_title": "4 · 儲存 Mode",
+          "step_summary": "儲存 Mode。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 read-advanced → /advanced_mode。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行並查看 Results"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇"
+                      },
+                      {
+                        "text": "執行模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。若啟動失敗，請檢查執行檔路徑及相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每一步都成功。若缺值，對照來源路徑與產生資料之步驟的結果。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。使用初始設定時，請核對以下結果。兩次寫入都通過驗證，Mode 顯示最後的 FM。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將 FM 偏差改為 150 Hz。在 FM 結果確認 deviation_hz，再還原為 100 Hz。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白工作流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增上方工具實例，依照說明套用初始設定，保持模擬模式。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依總覽順序新增步驟，核對上方各通道、模式與參數。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依照標示的來源步驟和路徑，在 Results 重建各個輸出。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "再次執行，與初始觀察結果比較。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

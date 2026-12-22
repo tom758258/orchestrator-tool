@@ -10,7 +10,22 @@ fn pack_built_ins() -> Result<(), Box<dyn std::error::Error>> {
     let output = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR"));
     println!("cargo:rerun-if-changed={}", sources.display());
     let mut catalogue = String::from("&[\n");
-    for id in ["basic-dc-voltage", "serial-send-file"] {
+    for id in [
+        "basic-dc-voltage",
+        "serial-send-file",
+        "wavegen-01-sine",
+        "wavegen-02-pulse",
+        "wavegen-03-output",
+        "wavegen-04-readback",
+        "wavegen-05-modulation",
+        "wavegen-06-burst",
+        "wavegen-07-sweep",
+        "wavegen-08-list",
+        "wavegen-09-dual",
+        "wavegen-10-sync",
+        "wavegen-11-scopes",
+        "wavegen-12-meters",
+    ] {
         let source = sources.join(id);
         catalogue.push_str(&format!("BuiltIn {{ id: {id:?}, editions: &[\n"));
         for language in ["en", "zh-TW"] {

@@ -37,6 +37,7 @@
 <a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
 <a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
 <a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-wavegen.zh-TW.html">Wavegen 步驟</a>
 <a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
 <div class="help-page-group">進階擷取</div>
 <a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
@@ -114,7 +115,7 @@
 </tr>
 <tr>
 <td>保存與執行</td>
-<td>隨範本保存；忙碌時不可編輯。名稱不改變流程引用、執行模式或實體連線；Wavegen 尚未支援執行仍可保存名稱</td>
+<td>隨範本保存；忙碌時不可編輯。名稱不改變流程引用、執行模式或實體連線</td>
 </tr>
 </tbody>
 </table>
@@ -248,7 +249,7 @@
 </tr>
 <tr>
 <td>Wavegen</td>
-<td>尚不支援工作流程執行</td>
+<td>系統 VISA USB／區域網路，33510B 和 33521B 也支援 @py 區域網路</td>
 </tr>
 </tbody>
 </table>
@@ -278,7 +279,7 @@
 <p>Live 若缺少型號識別或能力資訊，請選擇並儲存受支援的資源後再新增保護設定。Simulation 使用 Powers 模擬器型號的能力，不需要探索或儲存連線。切換至不支援的型號時，範本既有設定仍會顯示。</p>
 <h3 id="讀取並排空錯誤佇列read-drain-errors">讀取並排空錯誤佇列（Read &amp; Drain Errors）</h3>
 <ul>
-<li>展開 Meters、Powers、Scopes 或 Electronic Load 實例的 <strong>即時裝置（Live Device）</strong>，在 <strong>錯誤佇列</strong> 按下 <strong>讀取並排空錯誤佇列</strong>。</li>
+<li>展開 Meters、Powers、Scopes、Wavegen 或 Electronic Load 實例的 <strong>即時裝置（Live Device）</strong>，在 <strong>錯誤佇列</strong> 按下 <strong>讀取並排空錯誤佇列</strong>。</li>
 <li>Meters 需要支援 <code>read-errors</code> 命令的 CLI。</li>
 <li>Desktop 會離線檢查 CLI 及已知的 Meters 保存型號。</li>
 <li>若在同一路徑更換 Meters 執行檔，請在 <strong>工具（Tools）</strong> 選擇 <strong>重新整理（Refresh）</strong>，重新確認支援。</li>
@@ -525,6 +526,9 @@
 </tbody>
 </table>
 <p>UART 參數應與設備一致；TCP 不提供探索，模擬不需要 Host 或 Port。詳細接收完成條件及逾時規則見 <a href="steps-serial.zh-TW.html">Serial 步驟</a>。</p>
+<h2 id="wavegen-輸出設定">Wavegen 輸出設定</h2>
+<p>所有設定都不勾選時會跳過初始化。若要在第一個步驟之前更新部分設定，請按通道選取所需欄位。可選取負載阻抗（1 至 10000 Ω 或高阻抗）、極性、電壓限制及自動範圍。電壓上下限須成對設定，同時變更阻抗與上下限時也要指定是否啟用限制。啟用限制時須提供上下限。後續設定波形可能改變阻抗。</p>
+<p>即使在模擬模式，也要先取得授權才能<strong>列出資源</strong>。系統 VISA 可能探測 ASRL。搜尋到設備不代表可以控制。<strong>儲存資源</strong>會再次識別所選位址。實機執行或讀取錯誤佇列前請先儲存目前位址及後端。若序號變更或無法重新載入已儲存的識別資料，請核對設備並重新儲存。讀取會消耗佇列，最多讀取 20 次，包含確認空佇列的查詢。若回報的設備資料矛盾，即使已讀到部分錯誤，也無法確認佇列狀態。達上限或讀取失敗時，請先檢查已取得的證據再決定是否繼續。詳見 <a href="steps-wavegen.zh-TW.html">Wavegen 步驟</a>。</p>
 <h2 id="electronic-load保護與輔助設定">Electronic Load：保護與輔助設定</h2>
 <ul>
 <li>新增 Electronic Load 工具實例後，可分別展開預設收合的 <strong>保護設定（Protection Setup）</strong> 與 <strong>輔助設定（Auxiliary Setup）</strong>。</li>

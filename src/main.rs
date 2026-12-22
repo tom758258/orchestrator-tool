@@ -10,7 +10,7 @@ use std::{
 use clap::{Parser, Subcommand};
 use orchestrator_tool::{
     PRODUCT_NAME, VERSION,
-    adapters::{electronicload, meters, powers},
+    adapters::{electronicload, meters, powers, wavegen},
     config::{Config, ConfigError},
     discovery::{
         ExecutablePathSource, ExecutableStatus, built_in_tool_definitions, current_application_dir,
@@ -86,6 +86,7 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
         "powers" => ToolId::powers(),
+        "wavegen" => ToolId::wavegen(),
         "electronicload" => ToolId::electronicload(),
         _ => {
             eprintln!("{PRODUCT_NAME}: worker check is not supported for tool {raw_tool_id:?}");
@@ -154,6 +155,13 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
         )
         .err()
         .map(|error| error.to_string()),
+        "wavegen" => wavegen::run_worker_smoke(
+            inspection.resolved().path().expect("available executable"),
+            Duration::from_secs(10),
+            Duration::from_secs(10),
+            Duration::from_secs(5),
+        )
+        .err(),
         "electronicload" => electronicload::run_worker_smoke(
             inspection
                 .resolved()
@@ -397,10 +405,14 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
             println!("    schema-versions: {versions}");
             println!();
             let compatibility = probe.manifest().worker_compatibility();
-            let integration_issue = if tool_id == ToolId::electronicload()
+            let integration_issue = if matches!(tool_id.as_str(), "electronicload" | "wavegen")
                 && compatibility == WorkerCompatibility::Compatible
             {
-                electronicload::validate_integration(
+                (if tool_id == ToolId::wavegen() {
+                    wavegen::validate_integration
+                } else {
+                    electronicload::validate_integration
+                })(
                     inspection
                         .resolved()
                         .path()
@@ -556,7 +568,7 @@ mod tests {
 
     #[test]
     fn tools_worker_check_commands_parse() {
-        for expected in ["powers", "meters", "electronicload"] {
+        for expected in ["powers", "meters", "electronicload", "wavegen"] {
             let cli = Cli::try_parse_from(["orchestrator-tool", "tools", "worker-check", expected])
                 .unwrap();
 
