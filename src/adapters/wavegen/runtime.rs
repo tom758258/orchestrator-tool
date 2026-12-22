@@ -156,8 +156,13 @@ impl ForegroundWavegen {
     ) -> Result<(), String> {
         let controls = Controls::scan(instance, steps);
         self.submit(session, "identify", &json!({}), timeout)?;
-        for i in 0..self.channel_count() {
-            if controls.main[i] && !stop.is_requested() {
+        for (i, controlled) in controls
+            .main
+            .into_iter()
+            .take(self.channel_count())
+            .enumerate()
+        {
+            if controlled && !stop.is_requested() {
                 let status = self.submit(session, "status", &json!({"channel":i+1}), timeout)?;
                 if status["output_state"] != "off" {
                     return Err(format!("Wavegen CH{} control requires initial OFF", i + 1));
