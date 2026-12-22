@@ -1,6 +1,25 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
-import { outputDefaults, useWavegenCapabilities, type WavegenSetup, type WavegenTarget } from '../wavegen'
+import {
+  canUncheckOutputSetting, outputDefaults, selectedOutputKeys, useWavegenCapabilities,
+  type WavegenSetup, type WavegenTarget,
+} from '../wavegen'
+
+const unit = (key: string) => key === 'load' ? 'Ω' : key.startsWith('voltage_limit_') ? 'V' : undefined
+
+function OutputAlerts({ args, bound, prefix = '' }: {
+  args: Record<string, unknown>; bound?: Record<string, unknown>; prefix?: string
+}) {
+  const { t } = useI18n()
+  const selected = (key: string) => selectedOutputKeys(args, bound).includes(key)
+  return <>
+    {(selected('voltage_limit_low') !== selected('voltage_limit_high') ||
+      (args.voltage_limits_enabled === true && !selected('voltage_limit_low'))) &&
+      <p role="alert">{prefix}{t('wave.bounds')}</p>}
+    {selected('load') && selected('voltage_limit_low') && selected('voltage_limit_high') && !selected('voltage_limits_enabled') &&
+      <p role="alert">{prefix}{t('wave.limitState')}</p>}
+  </>
+}
 
 type OutputProps = {
   args: Record<string, unknown>
@@ -10,35 +29,42 @@ type OutputProps = {
   change: (key: string, value?: unknown) => void
 }
 
+// Step presentation, aligned with Powers Set Output: the checkbox stays
+// visible, the editor appears only while checked, and the last selected
+// setting cannot be unchecked.
 export function OutputFields({ args, bound, numeric, disabled, change }: OutputProps) {
   const { t } = useI18n()
-  const selected = (key: string) => Object.hasOwn(args, key) || Object.hasOwn(bound ?? {}, key)
-  const input = (key: string) => numeric ? numeric(key) : <label className="step-property-field">
-    <span className="step-property-label">{t('wave.' + key)} ({key === 'load' ? 'Ω' : 'V'})</span>
-    <input type="number" step="any" disabled={disabled} value={String(args[key] ?? '')}
-      onChange={e => change(key, e.target.value === '' ? null : e.target.valueAsNumber)} />
-  </label>
+  const selected = (key: string) => selectedOutputKeys(args, bound).includes(key)
   return <>
-    {Object.entries(outputDefaults).map(([key, initial]) => <div key={key} className="step-property-field">
-      <label><input type="checkbox" disabled={disabled} checked={selected(key)}
-        onChange={e => change(key, e.target.checked ? initial : undefined)} /> {t('wave.' + key)}</label>
+    {Object.entries(outputDefaults).map(([key, initial]) => <div key={key} className="step-properties-fields">
+      <label className="step-property-field step-property-checkbox">
+        <input type="checkbox" disabled={disabled || (selected(key) && !canUncheckOutputSetting(args, bound, key))}
+          checked={selected(key)}
+          onChange={e => {
+            if (!e.target.checked && !canUncheckOutputSetting(args, bound, key)) return
+            change(key, e.target.checked ? initial : undefined)
+          }} />
+        <span className="step-property-label">{t('wave.' + key)}</span>
+      </label>
       {selected(key) && (key === 'polarity' || typeof initial === 'boolean'
-        ? <select aria-label={t('wave.' + key)} disabled={disabled} value={String(args[key])}
-            onChange={e => change(key, key === 'polarity' ? e.target.value : e.target.value === 'true')}>
-            {(key === 'polarity' ? ['normal', 'inverted'] : ['true', 'false']).map(value =>
-              <option key={value} value={value}>{t('wave.' + value)}</option>)}
-          </select>
+        ? <label className="step-property-field">
+            <span className="step-property-label">{t('wave.' + key)}</span>
+            <select aria-label={t('wave.' + key)} disabled={disabled} value={String(args[key])}
+              onChange={e => change(key, key === 'polarity' ? e.target.value : e.target.value === 'true')}>
+              {(key === 'polarity' ? ['normal', 'inverted'] : ['true', 'false']).map(value =>
+                <option key={value} value={value}>{t('wave.' + value)}</option>)}
+            </select>
+          </label>
         : key === 'load' ? <>
-            <label><input type="checkbox" disabled={disabled} checked={args.load === 'high-z'}
-              onChange={e => change(key, e.target.checked ? 'high-z' : 50)} /> High-Z</label>
-            {args.load !== 'high-z' && input(key)}
-          </> : input(key))}
+            <label className="step-property-field step-property-checkbox">
+              <input type="checkbox" disabled={disabled} checked={args.load === 'high-z'}
+                onChange={e => change(key, e.target.checked ? 'high-z' : 50)} />
+              <span className="step-property-label">High-Z</span>
+            </label>
+            {args.load !== 'high-z' && numeric?.(key)}
+          </> : numeric?.(key))}
     </div>)}
-    {(selected('voltage_limit_low') !== selected('voltage_limit_high') ||
-      (args.voltage_limits_enabled === true && !selected('voltage_limit_low'))) &&
-      <p role="alert">{t('wave.bounds')}</p>}
-    {selected('load') && selected('voltage_limit_low') && selected('voltage_limit_high') && !selected('voltage_limits_enabled') &&
-      <p role="alert">{t('wave.limitState')}</p>}
+    <OutputAlerts args={args} bound={bound} />
   </>
 }
 
@@ -46,29 +72,93 @@ export default function WavegenSetupFields({ value, disabled, onChange, ...targe
   value: WavegenSetup; disabled: boolean; onChange: (next: WavegenSetup) => void
 }) {
   const { t } = useI18n()
+  const [expanded, setExpanded] = useState(false)
   const query = useWavegenCapabilities(target)
   const channels = value.output?.channels ?? []
   const count = query?.caps?.capabilities.channel_count
-  return <>
-    <h4>{t('wave.outputSetup')}</h4>
-    <p className="tool-setup-hint">{t('wave.optional')}</p>
+  const rows = [1, 2].flatMap(channel => {
+    const existing = channels.find(item => item.channel === channel)
+    const unsupported = count === 1 && channel === 2
+    return (!count || unsupported) && !existing ? [] : [{ channel, existing, unsupported }]
+  })
+  const update = (channel: number, existing: (Record<string, unknown> & { channel: number }) | undefined,
+    key: string, setting?: unknown) => {
+    const next = channels.filter(item => item.channel !== channel)
+    const updated: Record<string, unknown> & { channel: number } = { ...existing, channel }
+    if (setting === undefined) delete updated[key]
+    else updated[key] = setting
+    if (Object.keys(updated).length > 1) next.push(updated)
+    onChange(next.length ? { output: { channels: next.sort((a, b) => a.channel - b.channel) } } : {})
+  }
+  return <div className="powers-protection-fields">
+    <h4 className="powers-section-heading">
+      <button type="button" className="action-button tool-setup-toggle" aria-expanded={expanded}
+        aria-label={t('wave.outputSetupToggle', { value1: expanded ? t('toolSetupEditor.collapse') : t('toolSetupEditor.expand') })}
+        onClick={() => setExpanded(!expanded)}>
+        {expanded ? '−' : '+'}
+      </button>{t('wave.outputSetup')}</h4>
     {query?.error && <p role="alert">{query.error}</p>}
-    {!count && !query?.error && <p className="tool-setup-hint">{t('wave.unavailable')}</p>}
-    {[1, 2].map(channel => {
-      const existing = channels.find(item => item.channel === channel)
-      const unsupported = count === 1 && channel === 2
-      if ((!count || unsupported) && !existing) return null
-      return <fieldset key={channel}><legend>CH{channel}</legend>
-        {unsupported && <p role="alert">{t('wave.unsupported')}</p>}
-        <OutputFields args={existing ?? { channel }} disabled={disabled || !count} change={(key, setting) => {
-          const next = channels.filter(item => item.channel !== channel)
-          const updated: Record<string, unknown> & { channel: number } = { ...existing, channel }
-          if (setting === undefined) delete updated[key]
-          else updated[key] = setting
-          if (Object.keys(updated).length > 1) next.push(updated)
-          onChange(next.length ? { output: { channels: next.sort((a, b) => a.channel - b.channel) } } : {})
-        }} />
-      </fieldset>
-    })}
-  </>
+    <div hidden={!expanded}>
+      <p className="tool-setup-hint">{t('wave.optional')}</p>
+      {!count && !query?.error && <p className="tool-setup-hint">{t('wave.unavailable')}</p>}
+      {rows.length > 0 && <div className="powers-table-scroll">
+        <table className="powers-protection-table wavegen-output-table">
+          <thead><tr>
+            <th scope="col">{t('wave.channel')}</th>
+            {Object.keys(outputDefaults).map(key => <th key={key} scope="col">
+              {t('wave.' + key)}{unit(key) ? ` (${unit(key)})` : ''}
+            </th>)}
+          </tr></thead>
+          <tbody>{rows.map(({ channel, existing, unsupported }) => {
+            const args: Record<string, unknown> = existing ?? { channel }
+            const applyDisabled = disabled || !count
+            return <tr key={channel}>
+              <th scope="row">CH{channel}
+                {unsupported && <span role="alert" className="tool-setup-hint">{t('wave.unsupported')}</span>}
+              </th>
+              {Object.entries(outputDefaults).map(([key, initial]) => {
+                const checked = Object.hasOwn(args, key)
+                const editorDisabled = applyDisabled || !checked
+                const label = t('wave.channelSetting', { value1: channel, value2: t('wave.' + key) })
+                  + (unit(key) ? ` (${unit(key)})` : '')
+                const editor = key === 'polarity' || typeof initial === 'boolean'
+                  ? <select aria-label={label} disabled={editorDisabled}
+                      value={String(checked ? args[key] : initial)}
+                      onChange={e => update(channel, existing, key,
+                        key === 'polarity' ? e.target.value : e.target.value === 'true')}>
+                      {(key === 'polarity' ? ['normal', 'inverted'] : ['true', 'false']).map(option =>
+                        <option key={option} value={option}>{t('wave.' + option)}</option>)}
+                    </select>
+                  : key === 'load' ? <span className="wavegen-output-load">
+                      <label className="wavegen-output-highz">
+                        <input type="checkbox" disabled={editorDisabled} checked={args.load === 'high-z'}
+                          aria-label={t('wave.channelSetting', { value1: channel, value2: 'High-Z' })}
+                          onChange={e => update(channel, existing, key, e.target.checked ? 'high-z' : 50)} />
+                        High-Z
+                      </label>
+                      <input type="number" step="any" aria-label={label}
+                        disabled={editorDisabled || args.load === 'high-z'}
+                        value={String(checked && args.load !== 'high-z' ? args.load ?? '' : 50)}
+                        onChange={e => update(channel, existing, key,
+                          e.target.value === '' ? null : e.target.valueAsNumber)} />
+                    </span>
+                  : <input type="number" step="any" aria-label={label} disabled={editorDisabled}
+                      value={String(checked ? args[key] ?? '' : initial)}
+                      onChange={e => update(channel, existing, key,
+                        e.target.value === '' ? null : e.target.valueAsNumber)} />
+                return <td key={key}><span className="wavegen-output-cell">
+                  <input type="checkbox" disabled={applyDisabled} checked={checked}
+                    aria-label={t('wave.applyChannelSetting', { value1: channel, value2: t('wave.' + key) })}
+                    onChange={e => update(channel, existing, key, e.target.checked ? initial : undefined)} />
+                  <span className="wavegen-output-editor">{editor}</span>
+                </span></td>
+              })}
+            </tr>
+          })}</tbody>
+        </table>
+      </div>}
+      {rows.map(({ channel, existing }) =>
+        <OutputAlerts key={channel} args={existing ?? { channel }} prefix={`CH${channel}: `} />)}
+    </div>
+  </div>
 }

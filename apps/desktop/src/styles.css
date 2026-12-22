@@ -1894,6 +1894,38 @@ textarea:disabled {
   font-weight: normal;
 }
 
+.wavegen-output-table {
+  min-width: 980px;
+}
+
+.wavegen-output-table input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}
+
+.wavegen-output-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.wavegen-output-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.wavegen-output-load {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.wavegen-output-highz {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .powers-status-table th:last-child {
   width: 220px;
 }
