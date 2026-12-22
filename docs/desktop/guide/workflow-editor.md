@@ -22,6 +22,7 @@
 | Powers | Power supply control and protection | [Powers Steps](../steps/powers.md) |
 | Scopes | Channel, trigger, measurement and capture | [Scopes Steps](../steps/scopes.md) |
 | Serial | Transmit and receive data | [Serial Steps](../steps/serial.md) |
+| Wavegen | Signal, output, trigger and readback | [Wavegen Steps](../steps/wavegen.md) |
 | Electronic Load | Load control, measurement and protection | [Electronic Load Steps](../steps/electronicload.md) |
 
 See the corresponding step references for purposes and limitations. Output creates a data column, not a power supply output.
@@ -35,7 +36,7 @@ See the corresponding step references for purposes and limitations. Output creat
 | FG/BG Interaction | Background binding and Enable FG/BG Interaction |
 | Instrument category | Matching Tool Instance in the Template |
 
-- The **Steps** categories keep this fixed relative order: **Workflow**, **Background Workflow**, **FG/BG Interaction**, **Meters**, **Powers**, **Scopes**, **Serial**, **Electronic Load**. Available categories appear first.
+- The **Steps** categories keep this fixed relative order: **Workflow**, **Background Workflow**, **FG/BG Interaction**, **Meters**, **Powers**, **Scopes**, **Serial**, **Wavegen**, **Electronic Load**. Available categories appear first.
 - Locked categories are moved to **Unavailable categories (N)** at the bottom of the list.
 - This group starts collapsed; expand it to see each locked category and its existing reason. When no categories are locked, the group is hidden. Workflow is always available.
 - Background Workflow requires a Background binding in Setup; FG/BG Interaction also requires **Enable FG/BG Interaction** in the Workflow sidebar.

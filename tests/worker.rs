@@ -62,6 +62,8 @@ mod scopes_tests;
 mod serial_rx_tests;
 #[path = "support/serial_tx.rs"]
 mod serial_tx_tests;
+#[path = "support/wavegen.rs"]
+mod wavegen_tests;
 #[path = "support/worker_fixture.rs"]
 mod worker_fixture;
 #[path = "support/worker_protocol.rs"]
@@ -115,6 +117,20 @@ const CLEANUP_MARKER_ENV: &str = "ORCHESTRATOR_TEST_CLEANUP_MARKER";
 
 fn main() {
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if wavegen_tests::fixture(&arguments) {
+        return;
+    }
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == "--wavegen-tests")
+    {
+        wavegen_tests::contract();
+        electronicload_tests::safety_contract();
+        invalid_ready_protocol_is_rejected();
+        partial_startup_failure_shuts_down_started_worker();
+        shutdown_timeout_forces_cleanup();
+        return;
+    }
     if electronicload_tests::run_fixture_if_selected(&arguments) {
         return;
     }
@@ -307,6 +323,7 @@ fn main() {
         return;
     }
 
+    wavegen_tests::contract();
     electronicload_tests::discovery_contract();
     electronicload_tests::safety_contract();
     valid_ready_starts_worker_session();

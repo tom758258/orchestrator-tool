@@ -19,7 +19,7 @@ test-record or run-history database.
   same Tool Type.
 - Compose Tool Actions, expressions, If, For, While, Output Pages, and
   String, Byte and Array processing.
-- Run supported Meters, Powers, Scopes, Serial and Electronic Load workflows in Simulation or
+- Run supported Meters, Powers, Scopes, Serial, Wavegen and Electronic Load workflows in Simulation or
   Live mode; inspect progress and stop a run.
 - Use supported Meters, Scopes and Serial Background Streaming, capture,
   interaction and optional Data Buffer features within their tool-specific limits.
@@ -29,11 +29,11 @@ test-record or run-history database.
 - Optionally save chart definitions with the Template; keep runtime results,
   external EXE paths and Live Resources separate from portable Templates.
 - Configure external tools, inspect status, manifests and Worker compatibility,
-  and run bounded Meters and Powers Worker Simulation diagnostics from CLI.
+  and run bounded Meters, Powers, Wavegen and Electronic Load Worker Simulation diagnostics from CLI.
 - Use English or Traditional Chinese Desktop UI, System/Light/Dark appearance,
   and bilingual offline Help in both Desktop and CLI.
 
-Wavegen is registered but does not yet support Workflow execution. External
+[Wavegen](docs/contracts/wavegen-integration.md) supports foreground signal generation and readback. External
 tools remain separate projects and distributions. Simulation does not perform
 physical instrument I/O; Live requires explicitly configured resources and
 operator confirmation. Supported Scopes settings are read back and verified;

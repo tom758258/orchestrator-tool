@@ -15,8 +15,9 @@ The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engine
 | `orchestrator-tool tools worker-check meters` | Run the bounded Meters Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check powers` | Run the bounded Powers Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
 
-`--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax. The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool. In particular, `worker-check` currently accepts only `meters`, `powers` and `electronicload`.
+`--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax. The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool. In particular, `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
 
 ## Example engineering commands
 
@@ -54,7 +55,7 @@ The paths above are illustrative; use paths to your installed tools. Relative ex
 
 ## Status and exit behavior
 
-`doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves. `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status. Electronic Load inspection also checks required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail.
+`doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves. `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status. Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail.
 
 `worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. Tool diagnostics remain human-readable. Only `example validate` provides a JSON output flag.
 

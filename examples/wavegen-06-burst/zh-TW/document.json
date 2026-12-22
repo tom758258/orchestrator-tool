@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-burst",
+      "kind": "step",
+      "target": "burst"
+    },
+    {
+      "id": "step-enable",
+      "kind": "step",
+      "target": "enable"
+    },
+    {
+      "id": "step-fire",
+      "kind": "step",
+      "target": "fire"
+    },
+    {
+      "id": "step-disable",
+      "kind": "step",
+      "target": "disable"
+    },
+    {
+      "id": "step-verified",
+      "kind": "step",
+      "target": "verified"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "要核對的結果"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "設定有限個週期，再送出一次匯流排觸發。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讓工作流程依序操作，保存原本要手動記錄的觀察值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在"
+                      },
+                      {
+                        "text": "外部工具",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "設定以下執行檔 Wavegen。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "使用"
+                      },
+                      {
+                        "text": "模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，工具以軟體模擬狀態。實機資源留空。這無法驗證接線及硬體。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "由 Wavegen 設定訊號",
+          "note": "輸出初始設定留空。以下步驟決定何時變更模擬 33512B 的設定。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依序查看步驟"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依執行順序追蹤步驟",
+          "note": "在主視窗選取步驟。啟用自動跟隨時，閱讀器會跳到對應說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-burst",
+          "teaching_title": "1 · 準備一組週期",
+          "step_summary": "準備一組週期。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "計數決定每組的週期數。匯流排模式會等待命令。範例明確指定初始延遲為零。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable",
+          "teaching_title": "2 · 開啟已設定的輸出",
+          "step_summary": "開啟已設定的輸出。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "完成設定後才開啟。下一個操作前先核對選取的通道。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-fire",
+          "teaching_title": "3 · 要求一次突發",
+          "step_summary": "要求一次突發。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "開啟輸出後才送出匯流排觸發。此命令作用於整台儀器，須考量所有等待觸發的通道。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable",
+          "teaching_title": "4 · 結束輸出區間",
+          "step_summary": "結束輸出區間。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "確認剛才開啟的通道均已關閉。先前儲存的觀察值仍會保留。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-verified",
+          "teaching_title": "5 · 儲存 Verified",
+          "step_summary": "儲存 Verified。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 burst → /readback_verified。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行並查看 Results"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇"
+                      },
+                      {
+                        "text": "執行模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。若啟動失敗，請檢查執行檔路徑及相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每一步都成功。若缺值，對照來源路徑與產生資料之步驟的結果。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。使用初始設定時，請核對以下結果。Verified 為 true，且觸發及關閉都成功。此旗標只驗證設定。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將週期數改為 3。核對結果中的突發週期數，再還原為 5。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白工作流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增上方工具實例，依照說明套用初始設定，保持模擬模式。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依總覽順序新增步驟，核對上方各通道、模式與參數。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依照標示的來源步驟和路徑，在 Results 重建各個輸出。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "再次執行，與初始觀察結果比較。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

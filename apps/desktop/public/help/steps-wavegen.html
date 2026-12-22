@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<!-- Generated file. Do not edit directly. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wavegen Steps</title>
+  <script>
+    (() => {
+      const query = new URLSearchParams(location.search).get('theme');
+      const preference = ['system', 'light', 'dark'].includes(query) ? query : 'system';
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      const update = () => {
+        document.documentElement.dataset.theme = preference === 'system'
+          ? (media.matches ? 'dark' : 'light') : preference;
+      };
+      update();
+      if (preference === 'system') media.addEventListener('change', update);
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <aside class="help-sidebar">
+    <div class="help-sidebar-title">Orchestrator Help</div>
+    <div class="help-page-nav"><a class="help-page" href="desktop.html">Home</a>
+<div class="help-page-group">First use</div>
+<a class="help-page" href="guide-getting-started.html">Getting Started</a>
+<a class="help-page" href="guide-external-tools.html">Configure External Tools</a>
+<a class="help-page" href="guide-tool-setup.html">Tool Setup and Instances</a>
+<a class="help-page" href="guide-workflow-editor.html">Workflow Editor</a>
+<a class="help-page" href="guide-execution.html">Run Simulation and Live</a>
+<div class="help-page-group">Basic operations and step reference</div>
+<a class="help-page" href="steps-input-values.html">Input Values and Data Flow</a>
+<a class="help-page" href="steps-workflow.html">Workflow Steps</a>
+<a class="help-page" href="steps-meters.html">Meters Steps</a>
+<a class="help-page" href="steps-powers.html">Powers Steps</a>
+<a class="help-page" href="steps-scopes.html">Scopes Steps</a>
+<a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-wavegen.html" aria-current="page">Wavegen Steps</a>
+<a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
+<div class="help-page-group">Advanced acquisition</div>
+<a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
+<a class="help-page" href="steps-background.html">Background Interaction Steps</a>
+<div class="help-page-group">Results, templates and troubleshooting</div>
+<a class="help-page" href="guide-results.html">Run Results</a>
+<a class="help-page" href="guide-charts.html">Charts</a>
+<a class="help-page" href="guide-results-and-export.html">Output Data and Export</a>
+<a class="help-page" href="guide-templates-and-settings.html">Templates and Preferences</a>
+<a class="help-page" href="guide-troubleshooting.html">Troubleshooting and Safety</a></div>
+    <div id="toc-title">Contents</div>
+    <nav id="toc" aria-labelledby="toc-title"></nav>
+  </aside>
+  <main class="help-content" id="help-content">
+<h1>Wavegen Steps</h1>
+<h2 id="prepare-the-signal-generator">Prepare the signal generator</h2>
+<ol>
+<li>In <strong>Tools</strong>, select the installed Wavegen CLI executable. In <strong>Setup</strong>, add one Wavegen instance per instrument. CH1 and CH2 share an instance.</li>
+<li>Use <strong>Simulation</strong> first. The workflow models a Keysight 33512B without a Live resource. Try the Wavegen lessons in the Example Library. The last two pair frequencies with simulated Scopes or Meters readings. The simulators have no electrical connection and the charts show readings without calculating gain.</li>
+<li>For <strong>Live</strong>, check wiring, voltage limits and termination. Select the backend and save the identified device in <a href="guide-tool-setup.html">Tool Setup</a>. System VISA supports USB and LAN. PyVISA-py supports LAN on 33510B and 33521B only. The 33521B has CH1 only. Check the model if a saved selection is unavailable.</li>
+<li>In <strong>Workflow</strong>, add a Wavegen step and choose the target. Wavegen runs in the foreground alongside supported background work from other tools.</li>
+</ol>
+<h2 id="choose-steps">Choose steps</h2>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>When to use it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Set Waveform</td>
+<td>Program one channel before enabling it. Choose the waveform, voltage, load and mode.</td>
+</tr>
+<tr>
+<td>Set Output</td>
+<td>Select one or more settings to change. Unchecked fields are omitted.</td>
+</tr>
+<tr>
+<td>Output ON / Output OFF</td>
+<td>Switch a channel or both channels on dual-channel models.</td>
+</tr>
+<tr>
+<td>Status</td>
+<td>Observe a channel or both channels together.</td>
+</tr>
+<tr>
+<td>Readback</td>
+<td>Get a separate snapshot of waveform, output, advanced or Sync settings.</td>
+</tr>
+<tr>
+<td>Set Sync</td>
+<td>Select the source channel, normal or carrier mode and polarity for the shared connector.</td>
+</tr>
+<tr>
+<td>Sync ON / Sync OFF</td>
+<td>Switch the Sync connector independently.</td>
+</tr>
+<tr>
+<td>Trigger</td>
+<td>Send one bus trigger to the instrument after arming the signal.</td>
+</tr>
+<tr>
+<td>Phase Sync</td>
+<td>Synchronize phases across the instrument. This step also works on the single-channel model.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="set-waveform">Set Waveform</h2>
+<p>Each waveform applies its own <strong>Load</strong>, initially 50 Ω. Select High-Z for high impedance. This can replace an earlier Setup or Set Output load. For those two operations you may also enter 1–10000 Ω. Check the actual termination before enabling output. To enable voltage limits, enter both bounds. The tool can reject a load change while limits are enabled.</p>
+<p>Use amplitude in Vpp (peak to peak) and offset, or select <strong>Use high and low levels</strong> and enter both levels. DC uses a single voltage.</p>
+<table>
+<thead>
+<tr>
+<th>Waveform</th>
+<th>Basic settings</th>
+<th>Advanced choices</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sine, Triangle</td>
+<td>Frequency, amplitude and phase</td>
+<td>AM, FM, PM, FSK, BPSK, Sum, Burst, Sweep, List Sweep</td>
+</tr>
+<tr>
+<td>Square, Ramp</td>
+<td>As above, plus duty cycle for Square or symmetry for Ramp</td>
+<td>Same as Sine</td>
+</tr>
+<tr>
+<td>Pulse</td>
+<td>Frequency, width, phase and either shared edge time or both edges separately</td>
+<td>AM, PWM, Sum, Burst</td>
+</tr>
+<tr>
+<td>DC, Noise</td>
+<td>Voltage for DC, bandwidth and amplitude for Noise</td>
+<td>Basic only</td>
+</tr>
+<tr>
+<td>PRBS</td>
+<td>Bit rate, amplitude, pattern and edge time</td>
+<td>Burst</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Modulation</strong> uses an internal signal. AM changes depth and supports suppressed carrier. FM, PM and PWM change frequency, phase or time deviation. Sum adds a percentage of amplitude. Choose the modulation frequency and shape. FSK and BPSK use a rate with a hop frequency or phase shift.</li>
+<li><strong>Burst</strong> uses a start phase in place of ordinary phase. Counted sends a set number of cycles. Immediate requires a period. Gated uses a gate polarity.</li>
+<li><strong>Sweep</strong> moves from start to stop with linear or logarithmic spacing. Set sweep time and optionally hold and return times.</li>
+<li><strong>List sweep</strong> takes 1–128 numbers in Hz in the entered order, including repeats. Choose fixed points, a variable or a previous step’s numeric array. Immediate needs a dwell time per point. Bus advances on triggers.</li>
+<li><strong>Trigger source</strong> for counted burst and ordinary sweep can be immediate, bus, timer with interval or external with slope. Select Trigger delay to specify a value, including zero. Leave it unchecked to omit it. Gated burst and List Sweep have no delay setting.</li>
+</ul>
+<p>Advanced writes automatically verify settings. A failed verification stops the step. Use a separate Readback step only when you need an independent observation.</p>
+<h2 id="save-and-check-a-result">Save and check a result</h2>
+<ol>
+<li>Add an Output after Status. Choose Step Output and select the status step. Use <code>/frequency_hz</code> or <code>/output_state</code>. For both channels use <code>/channel_status/2/frequency_hz</code> for CH2.</li>
+<li>For Readback use <code>/settings/duty_cycle_percent</code> on a square wave or <code>/settings/sync_state</code> on Sync. Use <code>/advanced_mode</code> on advanced readback. An advanced write exposes <code>/readback_verified</code>. A List Sweep returns <code>/frequencies_hz</code>.</li>
+<li>Save numeric fields on the same Output page for a chart. Inspect committed rows and <a href="guide-results-and-export.html">export CSV or XLSX</a>. A failed run can still contain earlier rows.</li>
+</ol>
+<h2 id="before-and-after-enabling-output">Before and after enabling output</h2>
+<p>Begin with the outputs you will control OFF. Trigger and Phase Sync check all signal channels. Read-only workflows preserve existing states. Use explicit OFF after the operation. On completion, failure or Stop, inspect each channel and Sync in the <a href="guide-execution.html">run summary</a>. If OFF is unconfirmed, check the physical output independently and use a safe cutoff if necessary. Do not retry blindly.</p>
+  </main>
+  <script>
+    (() => {
+      if (document.documentElement.lang === 'zh-TW') {
+        document.getElementById('toc-title').textContent = '章節導覽';
+        document.querySelector('.help-sidebar-title').textContent = 'Orchestrator 使用說明';
+      }
+      const theme = new URLSearchParams(location.search).get('theme');
+      if (['system', 'light', 'dark'].includes(theme)) {
+        document.querySelectorAll('a.help-page, #help-content a[href$=".html"]').forEach(link => {
+          const url = new URL(link.getAttribute('href'), location.href);
+          url.searchParams.set('theme', theme);
+          link.href = url.href;
+        });
+      }
+      const headings = [...document.querySelectorAll('#help-content h2[id], #help-content h3[id]')];
+      const toc = document.getElementById('toc');
+      const links = headings.map(heading => {
+        const link = document.createElement('a');
+        link.href = '#' + heading.id;
+        link.textContent = heading.textContent;
+        if (heading.tagName === 'H3') link.className = 'level-3';
+        toc.appendChild(link);
+        return link;
+      });
+      let scheduled = false;
+      function updateActiveSection() {
+        scheduled = false;
+        let active = 0;
+        headings.forEach((heading, index) => {
+          if (heading.getBoundingClientRect().top <= 48) active = index;
+        });
+        if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+          active = headings.length - 1;
+        }
+        links.forEach((link, index) => {
+          link.classList.toggle('active', index === active);
+          if (index === active) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      }
+      function scheduleUpdate() {
+        if (!scheduled) {
+          scheduled = true;
+          requestAnimationFrame(updateActiveSection);
+        }
+      }
+      window.addEventListener('scroll', scheduleUpdate, { passive: true });
+      window.addEventListener('resize', scheduleUpdate);
+      window.addEventListener('load', scheduleUpdate);
+      updateActiveSection();
+    })();
+  </script>
+</body>
+</html>

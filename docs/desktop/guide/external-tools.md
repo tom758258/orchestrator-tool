@@ -13,7 +13,7 @@ External tools are separate programs. Orchestrator stores a path to each one and
 | [Scopes](https://github.com/tom758258/scopes-tool) | Oscilloscope | `scopes-tool.exe` |
 | [Serial](https://github.com/tom758258/serial-tool) | UART / TCP communication | `serial-tool.exe` |
 | [Electronic Load](https://github.com/tom758258/electronicload-tool) | Foreground load control, measurement, and readback | `electronicload-tool.exe` |
-| [Wavegen](https://github.com/tom758258/wavegen-tool) | Waveform generator | Workflow execution not supported yet. The separate project currently documents a Python CLI, not a standalone Windows release. |
+| [Wavegen](https://github.com/tom758258/wavegen-tool) | Foreground waveform generation, trigger and readback | Installed CLI `wavegen-tool.exe` |
 
 Choose only tools you need. Consult each project's release instructions for compatible versions and supported instruments. The file name alone is not proof of compatibility.
 

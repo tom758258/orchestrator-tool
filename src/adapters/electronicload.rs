@@ -3,12 +3,12 @@
 use std::{
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
-    thread,
     time::{Duration, Instant},
 };
 
 use serde_json::{Map, Value, json};
 
+use super::wait_idle;
 use crate::{
     config::{Config, VisaBackend},
     electronicload_setup::ElectronicLoadSetup,
@@ -961,46 +961,6 @@ impl ForegroundLoad {
         Err(format!(
             "{detail}. Input OFF unconfirmed. Verify the device independently or use the physical cutoff."
         ))
-    }
-}
-
-fn wait_idle(
-    session: &WorkerSession,
-    terminal: Option<&Value>,
-    deadline: Instant,
-) -> Result<(), String> {
-    let expected_job = terminal.and_then(|terminal| terminal["worker_job_id"].as_str());
-    loop {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err("Electronic Load Worker idle status could not be confirmed within the action deadline".into());
-        }
-        if let Some(status) = session.job_status(remaining.min(Duration::from_millis(300)))? {
-            if status["worker_state"] != "running" || !status["fatal_error"].is_null() {
-                return Err("Electronic Load Worker cannot accept another command".into());
-            }
-            if status["active_job"].is_null()
-                && expected_job.is_none_or(|id| status["last_job"]["worker_job_id"] == id)
-            {
-                if let Some(expected) = terminal
-                    && ["job_id", "command", "state", "ok", "result", "error"]
-                        .iter()
-                        .any(|key| status["last_job"][*key] != expected[*key])
-                {
-                    return Err(
-                        "Electronic Load Worker terminal conflicts with its idle status snapshot"
-                            .into(),
-                    );
-                }
-                return Ok(());
-            }
-            if status["active_job"].is_object()
-                && status["active_job"]["worker_job_id"].as_str() != expected_job
-            {
-                return Err("Electronic Load Worker reported an unexpected active job".into());
-            }
-        }
-        thread::sleep(remaining.min(Duration::from_millis(20)));
     }
 }
 

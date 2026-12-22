@@ -357,6 +357,8 @@ function App() {
   const powersTool = tools.find(status => status.tool_id === 'powers')
   const scopesTool = tools.find(tool => tool.tool_id === 'scopes')
   const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
+  const wavegenTool = tools.find(tool => tool.tool_id === 'wavegen')
+  const wavegenExecutableKey = JSON.stringify([wavegenTool?.source, wavegenTool?.path, wavegenTool?.tool_version, toolRefreshRevision])
   const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
   const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision, loadExecutableUnconfirmed])
   const loadExecutableReady = !loadExecutableUnconfirmed && loadTool?.executable_status === 'available'
@@ -1438,7 +1440,7 @@ function App() {
     [refresh, toolConfigBusy],
   )
 
-  const handleResource = useCallback(async (toolId: string, clear: boolean, identifyLoad = false) => {
+  const handleResource = useCallback(async (toolId: string, clear: boolean, identifyLoad = false, identifyWavegen = false) => {
     if (toolConfigBusy !== null || (identifyLoad && !clear && !loadExecutableReady)) {
       return
     }
@@ -1457,7 +1459,12 @@ function App() {
           ? loadReadbackPeers(savedResources, [resourceDrafts[toolId]]) : []
         invalidateLoadReadbacks([toolId, ...peers])
       }
-      if (identifyLoad && !clear) {
+      if (identifyWavegen && !clear) {
+        await invoke('identify_and_save_wavegen_resource', {
+          instanceId: toolId, resource: resourceDrafts[toolId] ?? '', backend: backendDrafts[toolId] ?? 'system',
+          expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
+        })
+      } else if (identifyLoad && !clear) {
         await invoke('identify_and_save_electronicload_resource', {
           instanceId: toolId, resource: resourceDrafts[toolId] ?? '',
           expectedModelId: resourceIdentityDrafts[toolId]?.model_id ?? null,
@@ -1637,17 +1644,18 @@ function App() {
         invalidateLoadReadbacks(loadReadbackPeers(savedResources, [savedResource])
           .filter(id => id !== instanceId), 'queue')
       }
-      if (toolId === 'electronicload') onDispatched()
+      if (toolId === 'electronicload' || toolId === 'wavegen') onDispatched()
       return await invoke<ErrorQueueResult>('read_and_drain_errors', {
         toolId, instanceId, executionMode,
-        ...(toolId === 'electronicload' && executionMode === 'live'
+        ...(toolId === 'wavegen' && executionMode === 'live' ? { confirmedBackend: savedBackends[instanceId] ?? 'system' } : {}),
+        ...((toolId === 'electronicload' || toolId === 'wavegen') && executionMode === 'live'
           ? { confirmedResource: savedResource, confirmedModelId: savedModelId } : {}),
       })
     } finally {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, invalidateLoadReadbacks])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, savedBackends, invalidateLoadReadbacks])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -1793,7 +1801,6 @@ function App() {
       const confirmedResources: Record<string, string> = {}
       const confirmedBackends: Record<string, VisaBackend> = {}
       const resources = referenced.map(instance => {
-        if (instance.tool !== 'powers' && instance.tool !== 'meters' && instance.tool !== 'scopes' && instance.tool !== 'serial' && instance.tool !== 'electronicload') throw new Error(`Unsupported tool ${instance.tool} for instance ${instance.id}.`)
         const draftResource = resourceDrafts[instance.id]
         const persistedResource = bindings[instance.id]
         if ((draftResource ?? '') !== (persistedResource ?? '') ||
@@ -1808,6 +1815,11 @@ function App() {
         return formatLiveResourceConfirmation(instance, resource, backend, persistedIdentities[instance.id], t)
       })
       const confirmation = [...resources, t("app.thisWorkflowWillRunExternalToolsInLiveMode")]
+      if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action'
+        && ['output-on', 'sync-on'].includes(step.action)
+        && referenced.some(instance => instance.id === step.target && instance.tool === 'wavegen'))) {
+        confirmation.push(t('wave.liveOnConfirm'))
+      }
       if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.action === 'input-on'
         && referenced.some(instance => instance.id === step.target && instance.tool === 'electronicload'))) {
         confirmation.push(t('load.liveOnConfirm'))
@@ -2542,7 +2554,7 @@ function App() {
                 metersExecutableKey={metersExecutableKey}
                 powersExecutableKey={powersExecutableKey}
                 scopesExecutableKey={scopesExecutableKey}
-                loadExecutableKey={loadExecutableKey} loadReadbackRevisions={loadReadbackRevisions} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
+                wavegenExecutableKey={wavegenExecutableKey} loadExecutableKey={loadExecutableKey} loadReadbackRevisions={loadReadbackRevisions} loadSettingsBusy={toolConfigBusy !== null || errorQueueBusy}
                 loadExecutableReady={loadExecutableReady} loadResourceReady={loadResourceReady} onLoadSettingOperation={handleLoadSettingOperation}
                 steps={allWorkflowSteps(workflowDraft.workflow.steps).filter(step => (step.type !== 'for' && step.type !== 'while' && step.type !== 'if'))}
                 renderPowersDeviceStatus={instance => {
@@ -2575,7 +2587,6 @@ function App() {
                   />
                 }}
                 renderResource={instance => {
-                  if (instance.tool === 'wavegen') return null
                   const { id, tool } = instance
                   const savedResource = savedResources[id]
                   const identity = resourceIdentities[id]
@@ -2595,9 +2606,13 @@ function App() {
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
+                      ...(tool === 'wavegen' ? [wavegenExecutableKey, resourceDrafts[id], backendDrafts[id], identity?.serial] : []),
                       ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0, loadReadbackRevisions[id]?.queue ?? 0] : [])]),
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
-                    targetReady: loadTargetReady,
+                    targetReady: tool === 'wavegen'
+                      ? Boolean(savedModelId && resourceDrafts[id] === savedResource && resourceIdentityDrafts[id]?.model_id === savedModelId
+                        && (backendDrafts[id] ?? 'system') === (savedBackends[id] ?? 'system'))
+                      : loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,
                     onRead: (onDispatched: () => void) => handleErrorQueue(tool, id, savedResource, savedModelId, onDispatched),
                   }
@@ -2620,7 +2635,7 @@ function App() {
                     onTcpPortChange={handleTcpPortChange}
                     onResourceDraftChange={handleResourceDraftChange}
                     onListResources={handleListResources}
-                    onSaveResource={(id, clear) => handleResource(id, clear, tool === 'electronicload')}
+                    onSaveResource={(id, clear) => handleResource(id, clear, tool === 'electronicload', tool === 'wavegen')}
                     onResourceCandidateSelect={(instanceId, resource) => {
                       if (discoveryAvailable) handleResourceCandidateSelect(instanceId, resource)
                     }}
@@ -2886,7 +2901,7 @@ function App() {
                   templateUiGeneration={templateUiGeneration} interactionCommandDrafts={interactionCommandDrafts}
                   setInteractionCommandDrafts={setInteractionCommandDrafts}
                   resourceIdentityDrafts={resourceIdentityDrafts} executionMode={executionMode}
-                  scopesExecutableKey={scopesExecutableKey} loadExecutableKey={loadExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
+                  scopesExecutableKey={scopesExecutableKey} wavegenExecutableKey={wavegenExecutableKey} loadExecutableKey={loadExecutableKey} powersCapabilityChannels={powersCapabilityChannels}
                   powersCapabilityKey={powersCapabilityKey} outputSteps={outputSteps} pages={pages}
                   stepPresets={STEP_PRESETS}
                 />

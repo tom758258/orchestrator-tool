@@ -1,0 +1,80 @@
+{
+  "name": "Amplitude and frequency modulation",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "am",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "am",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "depth_percent": 50,
+          "shape": "sine",
+          "modulation_frequency_hz": 10
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "fm",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "fm",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "deviation_hz": 100,
+          "shape": "triangle",
+          "modulation_frequency_hz": 10
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-advanced",
+        "target": "fg",
+        "action": "readback",
+        "arguments": {
+          "kind": "advanced",
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-mode",
+        "page": "Results",
+        "name": "Mode",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-advanced",
+          "pointer": "/advanced_mode"
+        }
+      }
+    ]
+  }
+}

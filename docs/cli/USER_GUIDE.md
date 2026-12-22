@@ -46,7 +46,7 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 | doctor | Environment and external EXE status |
 | tools list | Tool list and configured paths |
 | tools inspect | Tool identity and compatibility checks |
-| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Electronic Load) |
+| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Wavegen, Electronic Load) |
 
 ## 2. Point the CLI to tool executables
 
@@ -56,9 +56,10 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 | Powers | powers-tool.exe |
 | Scopes | scopes-tool.exe |
 | Serial | serial-tool.exe |
+| Wavegen | wavegen-tool.exe |
 | Electronic Load | electronicload-tool.exe |
 
-Select the CLI/Worker, not the Desktop EXE with spaces in its name, WebUI Launcher, or private Host. Extract Meters, Powers and Scopes onedir packages completely and retain the adjacent `_internal` directory and other files. Serial's Windows package instead contains two standalone EXEs. Wavegen does not currently document a standalone Windows release build; do not assume completed Workflow integration.
+Select the CLI/Worker, not the Desktop EXE with spaces in its name, WebUI Launcher, or private Host. Extract Meters, Powers and Scopes onedir packages completely and retain the adjacent `_internal` directory and other files. Serial's Windows package instead contains two standalone EXEs. Use the Wavegen CLI installed with the external tool. Run `tools inspect wavegen` to verify the command table and offline capabilities. Worker Check uses simulated 33512B identity and channel status.
 
 Without a `--config` option, the CLI uses an empty configuration. Create a TOML file if you want to check installed tools, for example `orchestrator.toml`:
 
@@ -91,9 +92,10 @@ If the configured EXE exists, inspection runs a manifest probe and reports its W
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
 ```
 
-These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. `worker-check` currently does **not** support Scopes, Serial or Wavegen. Do not interpret a passed Worker simulation as physical device verification.
+These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. `worker-check` currently does **not** support Scopes or Serial. Do not interpret a passed Worker simulation as physical device verification.
 
 ## 5. Common problems and limits
 
@@ -103,7 +105,7 @@ These checks launch the configured external executable in a bounded Worker simul
 | `missing` or `not-file` | Correct the configured EXE path or point it to a regular file |
 | Manifest `not-probed` | The EXE was not available; fix its status before inspecting the manifest |
 | Manifest probe or Worker check fails | Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract |
-| `worker check is not supported` | Only `meters`, `powers` and `electronicload` are accepted |
+| `worker check is not supported` | Only `meters`, `powers`, `wavegen` and `electronicload` are accepted |
 | Invalid configuration or Tool ID | Check TOML syntax, registered IDs and the command spelling |
 
 The CLI has no `run` or visual workflow editor. For complete command syntax and exit behavior, use the CLI README and built-in `--help`.

@@ -1,0 +1,78 @@
+{
+  "name": "Counted burst with a bus trigger",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "burst",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "counted",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequency_hz": 1000,
+          "count": 5,
+          "trigger_source": "bus",
+          "start_phase_deg": 0,
+          "trigger_delay_s": 0
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "enable",
+        "target": "fg",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "fire",
+        "target": "fg",
+        "action": "trigger",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "disable",
+        "target": "fg",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "verified",
+        "page": "Results",
+        "name": "Verified",
+        "value": {
+          "source": "step-output",
+          "step_id": "burst",
+          "pointer": "/readback_verified"
+        }
+      }
+    ]
+  }
+}

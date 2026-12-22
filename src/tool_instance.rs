@@ -56,6 +56,7 @@ pub enum ToolSetup {
     Scopes(ScopesSetup),
     Serial(SerialSetup),
     ElectronicLoad(ElectronicLoadSetup),
+    Wavegen(crate::wavegen_setup::WavegenSetup),
     Empty(EmptySetup),
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

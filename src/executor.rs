@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use crate::{
     adapters::electronicload::ForegroundLoad,
+    adapters::wavegen::ForegroundWavegen,
     data_context::DataContext,
     run::ExecutionMode,
     template::Template,
@@ -96,6 +97,7 @@ pub fn execute_workflow_with_loop_stop(
         None,
         crate::run::WorkflowStop::default(),
         &mut HashMap::new(),
+        &mut HashMap::new(),
     )?;
     Ok(WorkflowRunResult::new(
         execution.executions.expect("retained executions"),
@@ -149,6 +151,7 @@ pub fn execute_workflow_streaming_with_loop_stop_and_scopes_output(
         None,
         crate::run::WorkflowStop::default(),
         &mut HashMap::new(),
+        &mut HashMap::new(),
     )?;
     Ok(WorkflowRunSummary::with_stop(
         execution.failure,
@@ -170,6 +173,7 @@ pub(crate) fn execute_workflow_internal(
     background: Option<&mut crate::background::BackgroundManager>,
     workflow_stop: crate::run::WorkflowStop,
     loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
+    waves: &mut HashMap<ToolInstanceId, ForegroundWavegen>,
 ) -> Result<ExecutionResult, WorkflowExecutionError> {
     let workflow = template.workflow();
     if workflow.steps().is_empty() {
@@ -193,6 +197,7 @@ pub(crate) fn execute_workflow_internal(
         background,
         workflow_stop,
         loads,
+        waves,
     };
     let stopped = matches!(
         execution.scope(workflow.steps(), &[], None),
@@ -237,6 +242,7 @@ struct Execution<'a> {
     background: Option<&'a mut crate::background::BackgroundManager>,
     workflow_stop: crate::run::WorkflowStop,
     loads: &'a mut HashMap<ToolInstanceId, ForegroundLoad>,
+    waves: &'a mut HashMap<ToolInstanceId, ForegroundWavegen>,
 }
 
 enum ControlFlow {
@@ -578,6 +584,7 @@ impl Execution<'_> {
                             self.action_timeout,
                             self.scopes_output_folder,
                             self.loads,
+                            self.waves,
                         ),
                         ControlFlow::Continue,
                     ),
@@ -819,6 +826,7 @@ fn execute_non_loop_step(
     action_timeout: Duration,
     scopes_output_folder: Option<&Path>,
     loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
+    waves: &mut HashMap<ToolInstanceId, ForegroundWavegen>,
 ) -> StepOutcome {
     match step.kind() {
         StepKind::Assert { condition, message } => {
@@ -916,6 +924,7 @@ fn execute_non_loop_step(
                 action_timeout,
                 scopes_output_folder,
                 loads,
+                waves,
             ),
             Err(message) => StepOutcome::Failed { message },
         },
@@ -1078,6 +1087,7 @@ fn dispatch_tool_action(
     timeout: Duration,
     scopes_output_folder: Option<&Path>,
     loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
+    waves: &mut HashMap<ToolInstanceId, ForegroundWavegen>,
 ) -> StepOutcome {
     let Some(instance) = template
         .tool_instances()
@@ -1095,7 +1105,8 @@ fn dispatch_tool_action(
     let is_scopes = tool == &ToolId::scopes();
     let is_serial = tool == &ToolId::serial();
     let is_load = tool == &ToolId::electronicload();
-    if !is_powers && !is_meters && !is_scopes && !is_serial && !is_load {
+    let is_wavegen = tool == &ToolId::wavegen();
+    if !is_wavegen && !is_powers && !is_meters && !is_scopes && !is_serial && !is_load {
         return StepOutcome::Failed {
             message: format!("unsupported tool {tool}"),
         };
@@ -1107,7 +1118,16 @@ fn dispatch_tool_action(
         };
     };
 
-    if is_load {
+    if is_wavegen {
+        match waves
+            .get_mut(target)
+            .ok_or_else(|| "Wavegen requires managed Run setup and cleanup".to_owned())
+            .and_then(|wave| wave.action(session, action.as_str(), arguments, timeout))
+        {
+            Ok(output) => StepOutcome::Succeeded { output },
+            Err(message) => StepOutcome::Failed { message },
+        }
+    } else if is_load {
         match loads
             .get_mut(target)
             .ok_or_else(|| "Electronic Load requires managed Run setup and cleanup".to_owned())

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { executionModeLabel, type ExecutionMode } from './executionMode'
 import BackgroundSetup from './BackgroundSetup'
 import type { BackgroundConfig, WorkflowStep } from './workflow'
+import WavegenSetupFields from './toolSetup/WavegenSetupFields'
 import ElectronicLoadSetupFields from './toolSetup/ElectronicLoadSetupFields'
 import type { LoadReadbackRevision, LoadSettingOperation } from './electronicload'
 import MetersSetupFields from './toolSetup/MetersSetupFields'
@@ -13,7 +14,7 @@ import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
 
-export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate, onLocated, onFollowTool }: {
+export default function ToolSetupEditor({ value, configuredToolTypes, steps, onChange, disabled, renderResource, renderPowersDeviceStatus, resourceIdentities, savedResources, executionMode, metersExecutableKey, powersExecutableKey, scopesExecutableKey, wavegenExecutableKey, loadExecutableKey, loadReadbackRevisions, loadSettingsBusy, loadExecutableReady, loadResourceReady, onLoadSettingOperation, backgrounds = [], onBackgroundsChange, locate, onLocated, onFollowTool }: {
   locate?: { id: string; sequence: number } | null
   onLocated?: (sequence: number) => void; onFollowTool?: (instanceId: string) => void
   value: ToolInstance[]; steps: WorkflowStep[]; onChange: (value: ToolInstance[]) => void; disabled: boolean
@@ -24,6 +25,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   metersExecutableKey: string
   powersExecutableKey: string
   scopesExecutableKey: string
+  wavegenExecutableKey?: string
   loadExecutableKey?: string
   loadReadbackRevisions?: Record<string, LoadReadbackRevision>
   loadSettingsBusy?: boolean
@@ -38,6 +40,10 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   const { t } = useI18n()
   function setupSummary(instance: ToolInstance, background?: BackgroundConfig): string {
     const type = toolTypeLabel(instance.tool)
+    if (instance.tool === 'wavegen') {
+      const channels = instance.setup.output?.channels.map(item => 'CH' + item.channel)
+      return [type, channels?.length ? t('wave.outputSetup') + ' ' + channels.join(', ') : t('wave.unchanged')].join(' · ')
+    }
     if (instance.tool === 'electronicload') {
       const { protection, average, von } = instance.setup
       const protectionSummary = Object.values(protection ?? {}).some(value => value !== undefined)
@@ -223,13 +229,10 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
               : instance.tool === 'serial'
                 ? <SerialSetupFields value={instance.setup} onChange={setup =>
                     onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />
-              : <>
-                  <p>{t("toolSetupEditor.noAdditionalSetup")}</p>
-                  <p className="tool-setup-hint">{executionMode === 'simulate'
-                    ? t("toolSetupEditor.simulationSelectedOrchestratorRuntimeActionsForThisToolType")
-                    : t("toolSetupEditor.orchestratorRuntimeActionsForThisToolTypeAreNot")}</p>
-                </>}
-          {onBackgroundsChange && instance.tool !== 'electronicload' && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}
+              : <WavegenSetupFields value={instance.setup} executionMode={executionMode} disabled={disabled}
+                  modelId={resourceIdentities[instance.id]?.model_id} executableKey={wavegenExecutableKey ?? ''}
+                  onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />}
+          {onBackgroundsChange && instance.tool !== 'electronicload' && instance.tool !== 'wavegen' && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}
             executionMode={executionMode} modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : null}
             scopesExecutableKey={scopesExecutableKey} />}
           {renderResource(instance)}

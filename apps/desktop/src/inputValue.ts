@@ -146,6 +146,51 @@ const BACKGROUND_SAMPLE_FIELDS = {
   serial: ACTION_RESULT_FIELDS['serial/receive'].slice(0, 2).map(({ label, pointer }) => ({ label, pointer })),
 } as const
 
+function wavegenFields(step: StepOutputCandidate, t: Translate): CuratedResultField[] {
+  const a = step.arguments ?? {}
+  const fields = (keys: string[], base = '', prefix = '') => keys.map(key => ({
+    label: prefix + t('wave.' + key), pointer: base + '/' + key,
+  }))
+  const output = ['output_state', 'load']
+  const signal = ['function', 'frequency_hz', 'offset_v', ...output]
+  switch (step.action) {
+    case 'status': return a.channel === 'all'
+      ? [1, 2].flatMap(ch => fields([...signal, 'amplitude_vpp', 'phase_deg'], '/channel_status/' + ch, 'CH' + ch + ' · '))
+      : fields(['channel', ...signal, 'amplitude', 'bandwidth_hz', 'bit_rate_bps'])
+    case 'set-output': return fields(['channel', ...output, 'polarity', 'voltage_limit_low', 'voltage_limit_high'])
+    case 'output-on': case 'output-off': return a.channel === 'all'
+      ? [1, 2].map(ch => ({ label: 'CH' + ch + ' · ' + t('wave.output_state'), pointer: '/output_states/' + ch }))
+      : fields(['channel', 'output_state'])
+    case 'sync-on': case 'sync-off': return fields(['sync_state', 'readback_verified'])
+    case 'set-sync': return fields(['sync_state', 'sync_mode', 'source_channel', 'polarity', 'readback_verified'])
+    case 'readback':
+      if (a.kind === 'sync') return [...fields(['source_channel']), ...fields(['sync_state', 'sync_mode', 'polarity'], '/settings')]
+      if (a.kind === 'advanced') return fields(['channel', 'advanced_mode', 'settings'])
+      if (a.kind === 'output') return [...fields(['channel']), ...fields([...output, 'polarity', 'voltage_limit_low', 'voltage_limit_high'], '/settings')]
+      return [...fields(['channel', 'function']), ...fields([...output, 'frequency_hz', 'amplitude', 'offset_v',
+        'phase_deg', 'duty_cycle_percent', 'pulse_width_s'], '/settings')]
+    case 'set-waveform': {
+      const keys = ['channel', ...output]
+      if (a.waveform === 'dc') keys.push('voltage_v')
+      else {
+        keys.push('amplitude_vpp', 'offset_v')
+        if (a.waveform === 'noise') keys.push('bandwidth_hz')
+        else if (a.waveform === 'prbs') keys.push('bit_rate_bps')
+        else {
+          if (a.advanced_mode === 'list-sweep') keys.push('frequencies_hz')
+          else if (a.advanced_mode === 'sweep') keys.push('start_frequency_hz', 'stop_frequency_hz')
+          else keys.push('frequency_hz')
+          if (!['counted', 'gated'].includes(String(a.advanced_mode))) keys.push('phase_deg')
+          if (a.waveform === 'square') keys.push('duty_cycle_percent')
+        }
+      }
+      if (a.advanced_mode && a.advanced_mode !== 'cw') keys.push('readback_verified')
+      return fields(keys)
+    }
+    default: return []
+  }
+}
+
 export function curatedResultFields(
   step: StepOutputCandidate | undefined,
   instances: readonly ToolIdentity[],
@@ -158,6 +203,7 @@ export function curatedResultFields(
     fields = [{ label: "resultFields.processValue", pointer: '/value' }]
   } else if (step?.type === 'tool-action') {
     const tool = instances.find(instance => instance.id === step.target)?.tool
+    if (tool === 'wavegen') return wavegenFields(step, t)
     fields = ACTION_RESULT_FIELDS[`${tool}/${step.action}`] ?? []
     if (tool === 'serial' && (step.action === 'receive' || step.action === 'query') &&
       step.arguments?.enable_rx_text === true) {

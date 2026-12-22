@@ -37,6 +37,7 @@
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
 <a class="help-page" href="steps-scopes.html">Scopes Steps</a>
 <a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-wavegen.html">Wavegen Steps</a>
 <a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
@@ -150,7 +151,7 @@ Template when it starts.</p>
 </table>
 <ul>
 <li>Select <strong>Live</strong> in Execution Mode; the same Run control becomes <strong>Run Live</strong>.</li>
-<li>Desktop automatically checks fixed Powers, Scopes and Electronic Load Workflow parameters and Setup against each referenced instance's saved model capabilities.</li>
+<li>Desktop automatically checks fixed Powers, Scopes, Wavegen and Electronic Load Workflow parameters and Setup against each referenced instance's saved model capabilities.</li>
 <li><strong>Live Preflight: Checking</strong> blocks Run while checking; <strong>Passed</strong> allows the existing Live confirmation flow.</li>
 <li><strong>Failed</strong> shows the known incompatibilities in red and blocks Run until corrected and checked successfully.</li>
 <li>Required capabilities or model IDs that cannot be obtained also block Live.</li>
@@ -184,10 +185,10 @@ hardware. The run validates that both backends and resources still exactly match
 what was confirmed. A changed backend or resource, or duplicate resource, causes Live execution to
 be rejected and require a new confirmation.</p>
 <ul>
-<li>The currently supported Live external tools are Meters, Powers, Scopes, Serial, and Electronic Load.</li>
-<li>Powers, Scopes and Electronic Load preflight use saved canonical model IDs.</li>
+<li>The currently supported Live external tools are Meters, Powers, Scopes, Serial, Wavegen and Electronic Load.</li>
+<li>Powers, Scopes, Wavegen and Electronic Load preflight use saved canonical model IDs.</li>
 <li>Scopes uses the exact saved Resource; unknown identities fail without a fallback.</li>
-<li>Wavegen runtime execution remains unsupported.</li>
+<li>For <a href="steps-wavegen.html">Wavegen</a>, start with the affected outputs OFF. The Live confirmation warns about signal or Sync ON. On completion, failure or Stop the summary lists automatic OFF confirmed, unnecessary or unconfirmed separately for CH1, CH2 and Sync per instance. If unconfirmed, verify the physical output before continuing.</li>
 <li>Scopes Shutdown does not reset or restore instrument settings.</li>
 </ul>
 <h2 id="powers-steps-and-safe-cleanup">Powers steps and safe cleanup</h2>

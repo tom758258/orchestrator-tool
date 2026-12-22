@@ -49,7 +49,7 @@
 | Failed | 顯示不相容原因，修正及重新檢查前不能執行 |
 
 - 在 Execution Mode 選擇 **真實硬體（Live）** 後，同一個 Run control 會變成 **執行真實硬體（Run Live）**。
-- Desktop 會自動依每個 referenced instance 已保存的型號 Capability，檢查 Powers、Scopes 與 Electronic Load 的 Workflow 固定參數及 Setup。
+- Desktop 會自動依每個 referenced instance 已保存的型號 Capability，檢查 Powers、Scopes、Wavegen 與 Electronic Load 的 Workflow 固定參數及 Setup。
 - **Live Preflight: Checking** 表示檢查中，此時不能 Run；**Passed** 才能進入既有的 Live confirmation 流程。
 - **Failed** 會以紅色顯示已發現的不相容設定，修正並重新檢查成功前不能 Run。
 - 無法取得必要 Capability 或 Model ID 也會阻擋 Live。型號與能力檢查只針對引用的實例及必要欄位；未使用的選用 Capability 欄位不會阻擋。
@@ -74,10 +74,11 @@
 
 請確認位址和實際設備相符。執行前會再次比對後端與位址是否與確認時完全一致；若改變或有資源重複使用，會拒絕執行並要求重新確認。
 
-- 目前支援 Live 的外部工具為 Meters、Powers、Scopes、Serial、Electronic Load。
-- Powers、Scopes 與 Electronic Load 的預檢使用已保存的標準型號識別碼。
+- 目前支援 Live 的外部工具為 Meters、Powers、Scopes、Serial、Wavegen、Electronic Load。
+- Powers、Scopes、Wavegen 與 Electronic Load 的預檢使用已保存的標準型號識別碼。
 - Scopes 使用原樣保存的連線位址；未知設備不會自動替換為其他型號。
-- Wavegen 尚未支援執行；Scopes 關閉 Worker 時不重設或還原儀器設定。
+- [Wavegen](../steps/wavegen.zh-TW.md) 開始時須先關閉受影響的輸出。實機確認會提醒訊號或同步輸出可能開啟。完成、失敗或停止時，摘要依實例分列 CH1、CH2 和同步接頭的自動關閉結果，顯示已確認、無須關閉或無法確認。若無法確認，請先檢查實體輸出。
+- Scopes 關閉 Worker 時不重設或還原儀器設定。
 
 ## Powers：執行後的安全收尾
 

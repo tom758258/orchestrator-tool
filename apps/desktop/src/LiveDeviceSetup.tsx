@@ -5,7 +5,7 @@ import { deviceName, formatResourceCandidate, tcpEndpointParts, type ResourceIde
 import type { ExecutionMode } from './executionMode'
 import type { ToolInstance } from './toolSetup/types'
 
-type LiveDeviceInstance = Exclude<ToolInstance, { tool: 'wavegen' }>
+type LiveDeviceInstance = ToolInstance
 
 type Props = {
   instance: LiveDeviceInstance
@@ -76,6 +76,7 @@ export default function LiveDeviceSetup({
         {!isLoad && <option value="@py">{t("app.pyVISAPyPy")}</option>}
       </select>
     </label>}
+    {instance.tool === 'wavegen' && <p className="tool-setup-hint">{t('wave.discovery')}</p>}
     {isLoad && <p className="tool-setup-hint">{t('load.discoveryHint')}</p>}
     {instance.tool === 'serial' && instance.setup.transport === 'tcp' ? <>
       <label className="step-property-field">

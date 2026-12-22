@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-sine",
+      "kind": "step",
+      "target": "sine"
+    },
+    {
+      "id": "step-enable",
+      "kind": "step",
+      "target": "enable"
+    },
+    {
+      "id": "step-observe",
+      "kind": "step",
+      "target": "observe"
+    },
+    {
+      "id": "step-disable",
+      "kind": "step",
+      "target": "disable"
+    },
+    {
+      "id": "step-save-state",
+      "kind": "step",
+      "target": "save-state"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "What you will check"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Capture the state while a sine signal is enabled, then turn it off."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Let the workflow run the steps in order and save the observation you would normally write down."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tools"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In "
+                      },
+                      {
+                        "text": "External Tools",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", configure the executables for Wavegen."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". The tools model state in software. Leave Live resources empty. This does not verify wiring or hardware."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "Wavegen programs the signal",
+          "note": "Leave output setup empty. The steps below control when settings change in the simulated 33512B."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the sequence"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the steps in execution order",
+          "note": "Select a step in the main window. With Auto Follow on, this reader jumps to its explanation."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sine",
+          "teaching_title": "1 · Prepare CH1 with its output off",
+          "step_summary": "Prepare CH1 with its output off.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Frequency sets cycles per second. Amplitude in Vpp is the difference between the highest and lowest voltage. This step applies its own load."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable",
+          "teaching_title": "2 · Enable the configured outputs",
+          "step_summary": "Enable the configured outputs.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Only enable after programming. Verify the selected channels before the next operation."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-observe",
+          "teaching_title": "3 · Capture current signal state",
+          "step_summary": "Capture current signal state.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Read after programming to capture the current function, frequency and output state together. Both-channel results use separate numbered paths."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable",
+          "teaching_title": "4 · Finish the active interval",
+          "step_summary": "Finish the active interval.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Confirm OFF on the same channels you enabled. Stored observations survive this change."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-state",
+          "teaching_title": "5 · Save During signal",
+          "step_summary": "Save During signal.",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from observe → /output_state. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and inspect Results"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select "
+                      },
+                      {
+                        "text": "Run Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". If startup fails, check executable paths and tool compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check that all steps succeeded. For a missing value, compare its source path with the producing step’s result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". With the initial settings, expect the following. During signal = on. Check that disable also succeeds."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your copy"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the frequency from 1000 to 2000 Hz. Inspect frequency_hz in observe, then restore 1000 Hz."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from a blank workflow"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the tool instances above and match their Setup. Keep Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in overview order. Match each channel, mode and argument above."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Recreate each Output on Results using the indicated step and path."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again and compare with the initial observations."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

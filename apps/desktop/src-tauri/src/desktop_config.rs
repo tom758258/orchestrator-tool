@@ -70,6 +70,12 @@ fn set_desktop_tool_executable(
         return Err(format!("{tool_id} Worker protocol is incompatible"));
     }
     let mut config = load_desktop_config_from_path(config_path)?;
+    if tool_id == &ToolId::wavegen() {
+        orchestrator_tool::adapters::wavegen::validate_integration(
+            &executable_path,
+            probe.manifest(),
+        )?;
+    }
     config.set_executable_path(tool_id, executable_path);
     if tool_id == &ToolId::electronicload() {
         use orchestrator_tool::adapters::electronicload::{SIMULATION_MODEL, capabilities};
@@ -175,6 +181,41 @@ pub(super) fn set_live_resource(
 #[tauri::command]
 pub(super) fn remove_live_resource(app: AppHandle, instance_id: String) -> Result<(), String> {
     edit_desktop_live_resource(&desktop_config_path(&app)?, &instance_id, None, None, None)
+}
+
+#[tauri::command]
+pub(super) async fn identify_and_save_wavegen_resource(
+    app: AppHandle,
+    state: tauri::State<'_, super::ActiveRun>,
+    instance_id: String,
+    resource: String,
+    backend: VisaBackend,
+    expected_model_id: Option<String>,
+) -> Result<(), String> {
+    let path = desktop_config_path(&app)?;
+    state.register_manual()?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let config = load_desktop_config_from_path(&path)?;
+        let exe = config
+            .executable_path(&ToolId::wavegen())
+            .ok_or("Configure Wavegen first")?;
+        let identity =
+            orchestrator_tool::adapters::wavegen::identify_resource(exe, &resource, backend)?;
+        if expected_model_id.is_some() && identity.model_id != expected_model_id {
+            return Err("Wavegen model changed since discovery".into());
+        }
+        edit_desktop_live_resource(
+            &path,
+            &instance_id,
+            Some(&resource),
+            Some(identity),
+            Some(backend),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string());
+    state.clear();
+    result?
 }
 
 #[tauri::command]

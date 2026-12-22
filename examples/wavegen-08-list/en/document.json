@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "step-list",
+      "kind": "step",
+      "target": "list"
+    },
+    {
+      "id": "step-reuse",
+      "kind": "step",
+      "target": "reuse"
+    },
+    {
+      "id": "step-save-list",
+      "kind": "step",
+      "target": "save-list"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "What you will check"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Reuse an ordered list including a repeated frequency on another waveform."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Let the workflow run the steps in order and save the observation you would normally write down."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tools"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In "
+                      },
+                      {
+                        "text": "External Tools",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ", configure the executables for Wavegen."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use "
+                      },
+                      {
+                        "text": "Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". The tools model state in software. Leave Live resources empty. This does not verify wiring or hardware."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "Wavegen programs the signal",
+          "note": "Leave output setup empty. The steps below control when settings change in the simulated 33512B."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the sequence"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the steps in execution order",
+          "note": "Select a step in the main window. With Auto Follow on, this reader jumps to its explanation."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-list",
+          "teaching_title": "1 · Enter points in playback order",
+          "step_summary": "Enter points in playback order.",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "Immediate triggering requires a dwell time per point. Repeating a frequency visits it again."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-reuse",
+          "teaching_title": "2 · Pass the full array to a square wave",
+          "step_summary": "Pass the full array to a square wave.",
+          "fields": [
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Bind Frequencies to the list step’s /frequencies_hz. Bus advances on triggers, so omit dwell time. This example checks configuration only."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-list",
+          "teaching_title": "3 · Save Frequencies (Hz)",
+          "step_summary": "Save Frequencies (Hz).",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "Choose Step Output from reuse → /frequencies_hz. This copies the captured value to Results without querying the device again."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and inspect Results"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select "
+                      },
+                      {
+                        "text": "Run Simulation",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". If startup fails, check executable paths and tool compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check that all steps succeeded. For a missing value, compare its source path with the producing step’s result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": ". With the initial settings, expect the following. Frequencies (Hz) contains 100, 200, 500, 200 in that order."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your copy"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the first list’s third point to 600 Hz. Check that reuse receives 600 in position three. Restore 500 Hz."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from a blank workflow"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the tool instances above and match their Setup. Keep Simulation selected."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in overview order. Match each channel, mode and argument above."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Recreate each Output on Results using the indicated step and path."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again and compare with the initial observations."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

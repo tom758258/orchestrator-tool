@@ -104,6 +104,14 @@ pub struct MessageCountDto {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct WavegenCleanupDto {
+    pub instance: String,
+    pub output: String,
+    pub off_confirmed: bool,
+    pub failure: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct ElectronicLoadCleanupDto {
     pub instance: String,
     pub off_confirmed: bool,
@@ -123,6 +131,8 @@ pub struct RunMetadataDto {
     pub pages: Vec<PageMetadataDto>,
     pub step_summaries: Vec<StepSummaryDto>,
     pub messages: Vec<MessageCountDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wavegen_cleanup: Vec<WavegenCleanupDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub electronicload_cleanup: Vec<ElectronicLoadCleanupDto>,
 }
@@ -286,6 +296,7 @@ pub struct StoredRun {
     step_summaries: BTreeMap<String, StepSummary>,
     pages: BTreeMap<String, StoredPage>,
     messages: [StoredMessages; 3],
+    wavegen_cleanup: Vec<WavegenCleanupDto>,
     electronicload_cleanup: Vec<ElectronicLoadCleanupDto>,
 }
 
@@ -406,6 +417,7 @@ impl StoredRun {
             step_summaries: BTreeMap::new(),
             pages,
             messages: std::array::from_fn(|_| StoredMessages::new()),
+            wavegen_cleanup: Vec::new(),
             electronicload_cleanup: Vec::new(),
         }
     }
@@ -424,6 +436,17 @@ impl StoredRun {
                 self.messages[record.target().index()].append(record.text().to_owned());
             }
             orchestrator_tool::workflow::WorkflowRunEvent::PowersCleanup { .. } => {}
+            orchestrator_tool::workflow::WorkflowRunEvent::WavegenCleanup {
+                instance,
+                output,
+                off_confirmed,
+                failure,
+            } => self.wavegen_cleanup.push(WavegenCleanupDto {
+                instance: instance.to_string(),
+                output: output.clone(),
+                off_confirmed: *off_confirmed,
+                failure: failure.clone(),
+            }),
             orchestrator_tool::workflow::WorkflowRunEvent::ElectronicLoadCleanup {
                 instance,
                 off_confirmed,
@@ -546,6 +569,7 @@ impl StoredRun {
                 .iter()
                 .map(|(step_id, summary)| summary.dto(step_id))
                 .collect(),
+            wavegen_cleanup: self.wavegen_cleanup.clone(),
             electronicload_cleanup: self.electronicload_cleanup.clone(),
             messages: MessageTarget::ALL
                 .iter()
@@ -1414,6 +1438,43 @@ mod tests {
         assert_eq!(
             run.messages("message-1", 0, 10).unwrap().messages,
             vec!["1\n".to_owned()]
+        );
+    }
+
+    #[test]
+    fn wavegen_cleanup_is_scoped_to_output_and_run() {
+        let runs = StoredRuns::default();
+        let first = runs.begin(message_template());
+        for (output, off_confirmed, failure) in [
+            ("CH1", true, None),
+            ("CH2", false, None),
+            ("Sync", false, Some("unconfirmed".to_owned())),
+        ] {
+            first
+                .write()
+                .unwrap()
+                .append_event(&WorkflowRunEvent::WavegenCleanup {
+                    instance: orchestrator_tool::tool_instance::ToolInstanceId::new("fg").unwrap(),
+                    output: output.to_owned(),
+                    off_confirmed,
+                    failure,
+                });
+        }
+        let metadata = serde_json::to_value(first.read().unwrap().metadata()).unwrap();
+        assert_eq!(
+            metadata["wavegen_cleanup"],
+            serde_json::json!([
+                {"instance":"fg","output":"CH1","off_confirmed":true,"failure":null},
+                {"instance":"fg","output":"CH2","off_confirmed":false,"failure":null},
+                {"instance":"fg","output":"Sync","off_confirmed":false,"failure":"unconfirmed"}
+            ])
+        );
+        let next = runs.begin(message_template());
+        assert!(
+            serde_json::to_value(next.read().unwrap().metadata())
+                .unwrap()
+                .get("wavegen_cleanup")
+                .is_none()
         );
     }
 

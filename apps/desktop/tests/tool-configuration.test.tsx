@@ -5,6 +5,9 @@ import { invoke } from '@tauri-apps/api/core'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../src/App'
 import { loadReadbackPeers } from '../src/electronicload'
+import WavegenActionEditor from '../src/WavegenActionEditor'
+import { waveforms, waveformDefaults } from '../src/wavegen'
+import { curatedResultFields } from '../src/inputValue'
 import ElectronicLoadActionEditor from '../src/ElectronicLoadActionEditor'
 import ScopesActionEditor from '../src/ScopesActionEditor'
 import { ExpressionOperandEditor } from '../src/InputValueEditor'
@@ -161,19 +164,24 @@ test('all Tool instances place Background Streaming between tool setup and Live 
     metersExecutableKey="" powersExecutableKey="" scopesExecutableKey="" onBackgroundsChange={vi.fn()}
     renderResource={item => <h4>Live Device {item.id}</h4>} renderPowersDeviceStatus={() => null} />)
   const headings = { meters: 'Measurement Setup', powers: 'Protection Setup', scopes: 'Channel Configuration',
-    serial: 'Communication Setup', wavegen: 'No additional setup', electronicload: 'Protection Setup' }
+    serial: 'Communication Setup', wavegen: 'Output Setup', electronicload: 'Protection Setup' }
   const toolTypes = screen.getByRole('combobox', { name: 'Tool type' }) as HTMLSelectElement
   expect([...toolTypes.options].find(option => option.value === 'scopes')?.textContent).toBe('Scopes')
   expect([...toolTypes.options].find(option => option.value === 'meters')?.textContent).toBe('Meters')
   for (const item of instances) {
     const card = instance(item.id)
     const setup = card.getByText(headings[item.tool])
+    if (item.tool === 'wavegen') {
+      expect(card.queryByLabelText('Enable Background Streaming')).toBeNull()
+      expect(setup.compareDocumentPosition(card.getByText('Live Device ' + item.id)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      continue
+    }
     const background = card.getByRole('heading', { name: /Background Streaming$/ })
     const resource = card.getByRole('heading', { name: `Live Device ${item.id}` })
     expect(setup.compareDocumentPosition(background) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(background.compareDocumentPosition(resource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect((card.getByLabelText('Enable Background Streaming') as HTMLInputElement).disabled)
-      .toBe(item.tool === 'powers' || item.tool === 'wavegen')
+      .toBe(item.tool === 'powers')
   }
 })
 
@@ -2256,3 +2264,126 @@ test('Buffer settings and Steps save the current contract with Array input refer
 
 // This is an operator-facing requirement: every available Step must explain
 // its purpose in Properties, using the same description as the Palette.
+
+test('Wavegen changes carrier, trigger and array sources without stale arguments or bindings', async () => {
+  const caps = { capabilities: { channel_count: 2 }, settings_metadata: {
+    waveforms, advanced_modes_by_waveform: {}, parameter_units: { frequency_hz: 'Hz' }, parameter_choices: {},
+    trigger_sources: {}, limits: { frequency_hz: [0.000001, 20000000], ramp_triangle_max_frequency_hz: 200000 },
+  } }
+  vi.mocked(invoke).mockResolvedValue(caps)
+  let step: ToolActionStep = { type: 'tool-action', id: 'program', target: 'fg', action: 'set-waveform',
+    arguments: waveformDefaults('sine', 'cw', 2) }
+  const instances: ToolInstance[] = [{ id: 'fg', tool: 'wavegen', setup: {} }]
+  const editor = (live = false) => <WavegenActionEditor step={step} instances={instances} earlierSteps={[]}
+    earlierVariables={['points']} backgrounds={[]} stepLabel={s => s.id} disabled={false} executableKey="tool"
+    executionMode={live ? 'live' : 'simulate'} modelId="keysight-33521b"
+    onChange={next => { step = next; rerender(editor()) }} />
+  const { rerender } = render(editor())
+  await screen.findByText(/20000000 Hz/)
+  const choose = (label: string, value: string) => fireEvent.change(screen.getByRole('combobox', { name: label }), { target: { value } })
+  for (const [wave, field] of Object.entries({ sine: 'frequency_hz', square: 'duty_cycle_percent', ramp: 'symmetry_percent',
+    triangle: 'phase_deg', noise: 'bandwidth_hz', dc: 'voltage_v', prbs: 'pattern', pulse: 'pulse_width_s' })) {
+    choose('Waveform', wave)
+    expect(step.arguments).toHaveProperty(field)
+    expect(step.arguments.channel).toBe(2)
+    expect(step.arguments.load).toBe('50')
+  }
+  fireEvent.click(screen.getByLabelText('Set edges separately'))
+  fireEvent.click(screen.getByLabelText('Use high and low levels'))
+  expect(step.arguments).not.toHaveProperty('edge_time_s')
+  expect(step.arguments).not.toHaveProperty('amplitude_vpp')
+  choose('Advanced mode', 'pwm')
+  expect(step.arguments).toHaveProperty('deviation_s')
+  choose('Waveform', 'sine')
+  expect(step.arguments).not.toHaveProperty('deviation_s')
+  choose('Advanced mode', 'counted')
+  choose('Trigger source', 'timer')
+  expect(step.arguments).not.toHaveProperty('period_s')
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Trigger delay' }))
+  choose('Trigger source', 'external')
+  expect(step.arguments).toMatchObject({ trigger_delay_s: 0, trigger_slope: 'positive' })
+  expect(step.arguments).not.toHaveProperty('trigger_timer_s')
+  choose('Advanced mode', 'list-sweep')
+  expect(step.arguments).not.toHaveProperty('trigger_delay_s')
+  choose('Trigger source', 'bus')
+  expect(step.arguments).not.toHaveProperty('dwell_s')
+  fireEvent.change(screen.getByLabelText('Frequency list (Hz) 3'), { target: { value: '100' } })
+  expect(step.arguments.frequencies_hz).toEqual([100, 500, 100])
+  const source = within(screen.getByRole('group', { name: 'Frequency list (Hz)' })).getByRole('combobox')
+  fireEvent.change(source, { target: { value: 'variable' } })
+  expect(step.bindings?.frequencies_hz).toEqual({ source: 'variable', variable: 'points' })
+  expect(step.arguments).not.toHaveProperty('frequencies_hz')
+  expect(curatedResultFields(step, instances).map(f => f.pointer)).toContain('/frequencies_hz')
+  const joint = { ...step, action: 'output-on', arguments: { channel: 'all' } }
+  expect(curatedResultFields(joint, instances).map(f => f.pointer)).toEqual(['/output_states/1', '/output_states/2'])
+  choose('Advanced mode', 'cw')
+  expect(step.bindings).toBeUndefined()
+  vi.mocked(invoke).mockResolvedValue({ ...caps, capabilities: { channel_count: 1 } })
+  rerender(editor(true))
+  expect(await screen.findByText(/does not support this setting/)).toBeTruthy()
+  expect(step.arguments.channel).toBe(2)
+  expect(invoke).toHaveBeenCalledWith('get_wavegen_capabilities', { executionMode: 'live', modelId: 'keysight-33521b' })
+})
+
+test('Wavegen Setup, identify, save and drain respect the confirmed backend and retain failed edits', async () => {
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  const id = 'wavegen-1'
+  let reject = false
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_wavegen_capabilities') return { capabilities: { channel_count: 2 } }
+    if (command === 'identify_and_save_wavegen_resource') {
+      if (reject) throw new Error('Identity mismatch')
+      const { resource, backend } = args as { resource: string; backend: '@py' }
+      state.resources[id] = resource
+      state.backends[id] = backend
+      state.identities[id] = { model: '33510B', model_id: 'keysight-33510b', manufacturer: 'Keysight', serial: 'fixture', identity: null }
+      return
+    }
+    if (command === 'remove_live_resource') {
+      delete state.resources[id]
+      delete state.identities[id]
+      delete state.backends[id]
+      return
+    }
+    if (command === 'read_and_drain_errors') return {
+      status: 'not_fully_drained', entries: [{ code: '-200', message: 'Device error' }], error: null,
+      read_evidence: { read_count: 20, max_reads: 20, empty_confirmed: false, limit_reached: true },
+    }
+    return existing(command, args)
+  })
+  await mount()
+  const card = instance(id)
+  const load = (await card.findAllByRole<HTMLInputElement>('checkbox', { name: 'Load' }))[0]
+  expect(load.checked).toBe(false)
+  fireEvent.click(load)
+  expect((await savedDraft()).tool_instances.find((item: ToolInstance) => item.id === id)?.setup).toEqual({ output: { channels: [{ channel: 1, load: 50 }] } })
+  fireEvent.click(load)
+  expect((await savedDraft()).tool_instances.find((item: ToolInstance) => item.id === id)?.setup).toEqual({})
+  click('Live')
+  const button = (name: string) => card.getByRole<HTMLButtonElement>('button', { name })
+  const read = () => button('Read & Drain Errors')
+  const input = card.getByRole<HTMLInputElement>('textbox', { name: 'Live Resource' })
+  expect(read().disabled).toBe(true)
+  fireEvent.change(card.getByRole('combobox', { name: 'VISA Backend' }), { target: { value: '@py' } })
+  fireEvent.click(button('List Resources'))
+  await card.findByRole('combobox', { name: 'Discovered Resources' })
+  expect(invoke).toHaveBeenCalledWith('list_live_resources', { toolId: 'wavegen', backend: '@py' })
+  expect(input.value).toBe('')
+  const address = 'TCPIP0::test::INSTR'
+  fireEvent.change(input, { target: { value: address } })
+  fireEvent.click(button('Save Resource'))
+  await waitFor(() => expect(read().disabled).toBe(false))
+  fireEvent.click(read())
+  await card.findByText(/Read limit reached Yes/)
+  expect(invoke).toHaveBeenCalledWith('read_and_drain_errors', { toolId: 'wavegen', instanceId: id,
+    executionMode: 'live', confirmedBackend: '@py', confirmedResource: address, confirmedModelId: 'keysight-33510b' })
+  reject = true
+  fireEvent.change(input, { target: { value: 'TCPIP0::other::INSTR' } })
+  fireEvent.click(button('Save Resource'))
+  await screen.findByText(/Identity mismatch/)
+  expect(state.resources[id]).toBe(address)
+  expect(input.value).toContain('other')
+  expect(read().disabled).toBe(true)
+  fireEvent.click(button('Clear Resource'))
+  await waitFor(() => expect(input.value).toBe(''))
+}, 15000)

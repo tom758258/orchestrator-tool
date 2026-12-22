@@ -267,7 +267,7 @@ Streaming behavior:
 - Only committed ResultRows are written.
 - Each written row is flushed.
 - Any enabled CSV creation, write or final-flush failure fails the run, stops further streaming attempts and prevents further ordinary Steps.
-- The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF safety cleanup and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Electronic Load OFF cannot be confirmed in Live, independently verify the physical state or use a cutoff; see [Run Simulation and Live](execution.md).
+- The run performs applicable cleanup for started Workers, including Background cleanup, Electronic Load Input OFF, individual Wavegen channel or Sync shutdown where required, and Powers Safe-Off. A failure before Worker startup does not require an OFF command. If Live OFF cannot be confirmed for Electronic Load or Wavegen, independently verify the physical state or use a cutoff. See [Run Simulation and Live](execution.md).
 - This failure handling is independent of Graceful Loop Stop and preserves committed rows, received Background samples and partial CSV files.
 - CSV data already written from committed rows remains after workflow failure
   or Stop Workflow / loop Stop.

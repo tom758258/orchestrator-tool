@@ -4,7 +4,7 @@ import type { ExecutionMode } from './executionMode'
 import { useI18n } from './i18n/I18nProvider'
 import type { ScopesCapabilities } from './scopesSetup'
 
-export type ErrorQueueTool = 'powers' | 'meters' | 'scopes' | 'electronicload'
+export type ErrorQueueTool = 'powers' | 'meters' | 'scopes' | 'electronicload' | 'wavegen'
 
 export type ErrorQueueResult = {
   status: 'queue_empty' | 'drained' | 'not_fully_drained' | 'failed'
@@ -48,14 +48,14 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
     pending: boolean
     lastRead: { key: string; result: ErrorQueueResult } | null
   }>({ bindingKey, generation: 0, pending: false, lastRead: null })
-  // Expire Electronic Load evidence when the target changes, without
+  // Expire device evidence when the target changes, without
   // remounting the resource editor (which would interrupt keyboard input).
-  if (tool === 'electronicload' && readback.bindingKey !== bindingKey) {
+  if ((tool === 'electronicload' || tool === 'wavegen') && readback.bindingKey !== bindingKey) {
     setReadback({ bindingKey, generation: readback.generation + 1, pending: false, lastRead: null })
   }
   const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
   useEffect(() => {
-    if (tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
+    if (tool === 'wavegen' || tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
     let cancelled = false
     const check = tool === 'meters'
       ? invoke<void>('check_meters_error_queue_support', { instanceId, executionMode }).then(() => true)
@@ -74,6 +74,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   if (!available) unavailable = t('app.errorQueueToolUnavailable')
   else if (live && !savedResource?.trim()) unavailable = t('app.errorQueueSaveResource')
   else if (tool === 'electronicload' && live && (!modelId || targetReady === false)) unavailable = t('load.identifyFirst')
+  else if (tool === 'wavegen' && live && (!modelId || !targetReady)) unavailable = t('wave.identifyFirst')
   else if (tool === 'meters') {
     if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingMetersSupport')
     else if (!capability.supported) unavailable = t('app.errorQueueMetersSupportUnavailable', { reason: capability.error ?? '' })
@@ -142,6 +143,9 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
         {!live && <> · {t('app.errorQueueNoHardware')}</>}
         {result.read_evidence && <> · {t('load.readCount', { count: result.read_evidence.read_count, limit: result.read_evidence.max_reads ?? 20 })}</>}
       </p>
+      {tool === 'wavegen' && result.read_evidence && <p>
+        {t('wave.hasErrors')} {t('wave.' + (result.entries.length > 0))} · {t('wave.emptyConfirmed')} {t('wave.' + (result.read_evidence.empty_confirmed ?? 'unknown'))} · {t('wave.limitReached')} {t('wave.' + (result.read_evidence.limit_reached ?? 'unknown'))}
+      </p>}
       {result.error && <p className="error" role="alert">{result.error}</p>}
       {result.entries.length > 0 && <table>
         <thead><tr><th scope="col">{t('app.errorQueueCode')}</th><th scope="col">{t('app.errorQueueMessage')}</th></tr></thead>

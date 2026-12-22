@@ -13,6 +13,7 @@ use super::ActiveRun;
 use crate::desktop_config::{load_desktop_config, resolve_built_in_tool_id};
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn read_and_drain_errors(
     app: AppHandle,
     state: tauri::State<'_, ActiveRun>,
@@ -21,6 +22,7 @@ pub(super) async fn read_and_drain_errors(
     execution_mode: ExecutionMode,
     confirmed_resource: Option<String>,
     confirmed_model_id: Option<String>,
+    confirmed_backend: Option<VisaBackend>,
 ) -> Result<orchestrator_tool::error_queue::ErrorQueueResult, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -28,6 +30,18 @@ pub(super) async fn read_and_drain_errors(
         let instance = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
+        if tool == orchestrator_tool::tool::ToolId::wavegen()
+            && execution_mode == ExecutionMode::Live
+            && (confirmed_resource.as_deref() != config.live_resource(&instance)
+                || confirmed_backend != Some(config.live_backend(&instance))
+                || confirmed_model_id.as_ref()
+                    != config
+                        .live_resource_identities()
+                        .get(instance.as_str())
+                        .and_then(|v| v.model_id.as_ref()))
+        {
+            return Err("Wavegen target changed. Identify and confirm again.".into());
+        }
         if tool == orchestrator_tool::tool::ToolId::electronicload()
             && execution_mode == ExecutionMode::Live
         {
@@ -256,6 +270,31 @@ pub(super) async fn get_tool_status(app: AppHandle) -> Result<Vec<ToolStatusDto>
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub(super) async fn get_wavegen_capabilities(
+    app: AppHandle,
+    model_id: Option<String>,
+    execution_mode: ExecutionMode,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use orchestrator_tool::adapters::wavegen::{SIMULATION_MODEL, capabilities};
+        let config = load_desktop_config(&app)?;
+        let exe = config
+            .executable_path(&orchestrator_tool::tool::ToolId::wavegen())
+            .ok_or("Configure Wavegen first")?;
+        let model = if execution_mode == ExecutionMode::Live {
+            model_id
+                .as_deref()
+                .ok_or("Identify the Wavegen resource first")?
+        } else {
+            SIMULATION_MODEL
+        };
+        capabilities(exe, model)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

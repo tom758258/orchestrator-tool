@@ -263,7 +263,8 @@ fn fixture_http_json(status_code: u16, body: &str) -> String {
                     .jobs
                     .insert(worker.clone(), (client.clone(), command.clone()));
             }
-            value = json!({"schema_version":3,"run_id":state.run_id,
+            let run_id = value["run_id"].as_str().unwrap_or(&state.run_id);
+            value = json!({"schema_version":3,"run_id":run_id,
                 "status":"accepted","error":null,"command":command,"job_id":client,
                 "kind":kind,"worker_job_id":if kind == "control" {
                     json!(null)
@@ -352,6 +353,7 @@ pub(super) fn write_response(mut stream: TcpStream, status: u16, body: &str) {
     let reason = match status {
         200 => "OK",
         202 => "Accepted",
+        409 => "Conflict",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
         _ => unreachable!(),

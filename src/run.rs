@@ -304,7 +304,7 @@ fn run_workflow_internal(
         .filter(|instance| {
             matches!(
                 instance.tool.as_str(),
-                "powers" | "meters" | "scopes" | "serial" | "electronicload"
+                "powers" | "meters" | "scopes" | "serial" | "electronicload" | "wavegen"
             )
         })
         .filter(|instance| !template.is_background_instance(&instance.id))
@@ -354,6 +354,7 @@ fn run_workflow_internal(
 
     let mut sessions = Vec::with_capacity(referenced_specs.len());
     let mut loads = HashMap::new();
+    let mut waves = HashMap::new();
     for (instance, spec) in referenced_specs {
         if options.workflow_stop.is_requested() {
             break;
@@ -392,6 +393,12 @@ fn run_workflow_internal(
             }
             crate::adapters::validate_existing_worker_integration(&declared_tool, &manifest)
                 .map_err(WorkerStartError::InvalidContract)?;
+            if declared_tool == ToolId::wavegen() {
+                let wave =
+                    crate::adapters::wavegen::ForegroundWavegen::prepare(spec, execution_mode)
+                        .map_err(WorkerStartError::InvalidContract)?;
+                waves.insert(instance.clone(), wave);
+            }
             if declared_tool == ToolId::electronicload() {
                 let load = ForegroundLoad::prepare(spec, execution_mode)
                     .map_err(WorkerStartError::InvalidContract)?;
@@ -419,7 +426,7 @@ fn run_workflow_internal(
                     },
                     None => startup,
                 };
-                return Err(with_load_shutdown_evidence(error, shutdown.load));
+                return Err(with_output_shutdown_evidence(error, shutdown));
             }
         }
     }
@@ -432,6 +439,25 @@ fn run_workflow_internal(
         for (id, session) in &sessions {
             if options.workflow_stop.is_requested() {
                 break;
+            }
+            if let Some(wave) = waves.get_mut(id) {
+                let instance = template
+                    .tool_instances()
+                    .iter()
+                    .find(|item| item.id == *id)
+                    .expect("referenced Wavegen");
+                wave.setup(
+                    session,
+                    instance,
+                    template.workflow().steps(),
+                    action_timeout,
+                    &options.workflow_stop,
+                )
+                .map_err(|detail| WorkflowRunError::WavegenSetup {
+                    instance: id.clone(),
+                    detail,
+                })?;
+                continue;
             }
             if let Some(load) = loads.get_mut(id) {
                 let instance = template
@@ -547,7 +573,7 @@ fn run_workflow_internal(
             },
             None => error,
         };
-        return Err(with_load_shutdown_evidence(error, shutdown.load));
+        return Err(with_output_shutdown_evidence(error, shutdown));
     }
     let mut background = crate::background::BackgroundManager::new(
         template,
@@ -573,6 +599,7 @@ fn run_workflow_internal(
         Some(&mut background),
         options.workflow_stop.clone(),
         &mut loads,
+        &mut waves,
     )
     .map(|result| {
         if retain_results {
@@ -593,15 +620,29 @@ fn run_workflow_internal(
         Err(error) => Some(error.to_string()),
         Ok(results) => results.failure(),
     };
-    let mut load_failures = Vec::new();
+    let mut output_failures = Vec::new();
+    let mut wavegen_failed = false;
     for (id, session) in &sessions {
+        if let Some(wave) = waves.get_mut(id) {
+            for event in wave.cleanup(id, session, action_timeout) {
+                if let WorkflowRunEvent::WavegenCleanup {
+                    failure: Some(error),
+                    ..
+                } = &event
+                {
+                    wavegen_failed = true;
+                    output_failures.push(error.clone());
+                }
+                notify_progress(&mut on_event, event);
+            }
+        }
         let Some(load) = loads.get_mut(id) else {
             continue;
         };
         let (off_confirmed, failure) = match load.cleanup(session, action_timeout) {
             Ok(confirmed) => (confirmed, None),
             Err(error) => {
-                load_failures.push(format!(
+                output_failures.push(format!(
                     "{id} Electronic Load safety cleanup failed: {error}"
                 ));
                 (false, Some(error))
@@ -647,12 +688,12 @@ fn run_workflow_internal(
         &mut on_event,
     );
     let shutdown_error = shutdown.other;
-    if !load_failures.is_empty() || !shutdown.load.is_empty() {
+    if !output_failures.is_empty() || !shutdown.outputs.is_empty() {
         let mut failures = Vec::new();
         failures.extend(execution_failure);
         failures.extend(options.failure.check().err());
         failures.extend(background_cleanup.err());
-        failures.extend(load_failures);
+        failures.extend(output_failures);
         if let Some((instance, source)) = cleanup {
             failures.push(
                 WorkflowRunError::SafetyCleanup {
@@ -664,8 +705,11 @@ fn run_workflow_internal(
             );
         }
         failures.extend(shutdown_error.map(|error| error.to_string()));
-        failures.extend(shutdown.load);
-        return Err(WorkflowRunError::ElectronicLoadCleanup(failures));
+        failures.extend(shutdown.outputs);
+        return Err(output_cleanup_error(
+            failures,
+            wavegen_failed || shutdown.wavegen_failed,
+        ));
     }
     if let Some((instance, source)) = cleanup {
         let prior_failure = execution_failure
@@ -748,15 +792,30 @@ type PowersCleanupFailure = (ToolInstanceId, PowersActionError);
 #[derive(Default)]
 struct WorkerShutdownFailures {
     other: Option<WorkflowRunError>,
-    load: Vec<String>,
+    outputs: Vec<String>,
+    wavegen_failed: bool,
 }
 
-fn with_load_shutdown_evidence(error: WorkflowRunError, failures: Vec<String>) -> WorkflowRunError {
-    if failures.is_empty() {
+fn output_cleanup_error(failures: Vec<String>, wavegen_failed: bool) -> WorkflowRunError {
+    if wavegen_failed {
+        WorkflowRunError::WavegenCleanup(failures)
+    } else {
+        WorkflowRunError::ElectronicLoadCleanup(failures)
+    }
+}
+
+fn with_output_shutdown_evidence(
+    error: WorkflowRunError,
+    shutdown: WorkerShutdownFailures,
+) -> WorkflowRunError {
+    if shutdown.outputs.is_empty() {
         return error;
     }
-    WorkflowRunError::ElectronicLoadCleanup(
-        std::iter::once(error.to_string()).chain(failures).collect(),
+    output_cleanup_error(
+        std::iter::once(error.to_string())
+            .chain(shutdown.outputs)
+            .collect(),
+        shutdown.wavegen_failed,
     )
 }
 
@@ -815,17 +874,19 @@ fn shutdown_workers(
 ) -> WorkerShutdownFailures {
     let mut failures = WorkerShutdownFailures::default();
     for (instance, session) in sessions {
-        let is_load = template
+        let tool = template
             .tool_instances()
             .iter()
-            .any(|item| item.id == instance && item.tool == ToolId::electronicload());
+            .find(|item| item.id == instance)
+            .map(|item| item.tool.as_str());
         let error = match session.shutdown(shutdown_timeout) {
             Ok(status) if status.success() => continue,
             Ok(status) => WorkflowRunError::WorkerExit { instance, status },
             Err(source) => WorkflowRunError::WorkerShutdown { instance, source },
         };
-        if is_load {
-            failures.load.push(error.to_string());
+        if matches!(tool, Some("electronicload" | "wavegen")) {
+            failures.wavegen_failed |= tool == Some("wavegen");
+            failures.outputs.push(error.to_string());
         } else if failures.other.is_none() {
             failures.other = Some(error);
         }
@@ -838,11 +899,16 @@ fn shutdown_workers(
 #[derive(Debug)]
 pub enum WorkflowRunError {
     Background(String),
+    WavegenSetup {
+        instance: ToolInstanceId,
+        detail: String,
+    },
     ElectronicLoadSetup {
         instance: ToolInstanceId,
         detail: String,
     },
     ElectronicLoadCleanup(Vec<String>),
+    WavegenCleanup(Vec<String>),
     ScopesSetup {
         instance: ToolInstanceId,
         detail: String,
@@ -878,11 +944,16 @@ impl fmt::Display for WorkflowRunError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Background(message) => formatter.write_str(message),
+            Self::WavegenSetup { instance, detail } => {
+                write!(formatter, "{instance} Wavegen setup failed: {detail}")
+            }
             Self::ElectronicLoadSetup { instance, detail } => write!(
                 formatter,
                 "{instance} Electronic Load Setup failed: {detail}"
             ),
-            Self::ElectronicLoadCleanup(failures) => formatter.write_str(&failures.join("\n")),
+            Self::ElectronicLoadCleanup(failures) | Self::WavegenCleanup(failures) => {
+                formatter.write_str(&failures.join("\n"))
+            }
             Self::ScopesSetup { instance, detail } => {
                 write!(formatter, "{instance} Scopes Setup failed: {detail}")
             }
@@ -931,8 +1002,10 @@ impl Error for WorkflowRunError {
             Self::ProtectionSetup { .. }
             | Self::ScopesSetup { .. }
             | Self::Background(_)
+            | Self::WavegenSetup { .. }
             | Self::ElectronicLoadSetup { .. }
-            | Self::ElectronicLoadCleanup(_) => None,
+            | Self::ElectronicLoadCleanup(_)
+            | Self::WavegenCleanup(_) => None,
             Self::WorkerStartup { source, .. } => Some(source),
             Self::WorkflowExecution(source) => Some(source),
             Self::WorkerShutdown { source, .. } => Some(source),

@@ -274,6 +274,11 @@ impl Template {
                         TemplateError::Instance(format!("{} Serial setup: {error}", instance.id))
                     })?;
                 }
+                ToolSetup::Wavegen(setup) if instance.tool == ToolId::wavegen() => {
+                    setup.validate().map_err(|err| {
+                        TemplateError::Instance(format!("{} Wavegen setup: {err}", instance.id))
+                    })?;
+                }
                 ToolSetup::ElectronicLoad(setup) if instance.tool == ToolId::electronicload() => {
                     setup.validate().map_err(|error| {
                         TemplateError::Instance(format!(
@@ -285,7 +290,7 @@ impl Template {
                 ToolSetup::Empty(_)
                     if !matches!(
                         instance.tool.as_str(),
-                        "meters" | "powers" | "scopes" | "serial" | "electronicload"
+                        "meters" | "powers" | "scopes" | "serial" | "electronicload" | "wavegen"
                     ) => {}
                 _ => {
                     return Err(TemplateError::Instance(format!(
@@ -780,6 +785,27 @@ fn validate_tool_action_parameters(
                 if *tool == ToolId::powers() && action.as_str() == "set-voltage" {
                     return Err(error("action", "obsolete Powers action; use set-output"));
                 }
+                if *tool == ToolId::wavegen() {
+                    crate::adapters::wavegen::validate_action(
+                        action.as_str(),
+                        arguments,
+                        bindings.keys().map(String::as_str),
+                    )
+                    .map_err(|reason| error("arguments", &reason))?;
+                    for (key, input) in bindings {
+                        if key == "frequencies_hz" {
+                            if !matches!(input, InputValue::Variable(_) | InputValue::StepOutput(_))
+                            {
+                                return Err(error(
+                                    key,
+                                    "requires an array Variable or Step Output",
+                                ));
+                            }
+                        } else {
+                            numeric_source(input, true).map_err(|e| error(key, e))?;
+                        }
+                    }
+                }
                 if *tool == ToolId::electronicload() {
                     crate::adapters::electronicload::validate_action(
                         action.as_str(),
@@ -1207,6 +1233,10 @@ fn instances_from_wire(
                 ToolSetup::Scopes(
                     serde_json::from_value::<ScopesSetup>(instance.setup)
                         .map_err(|_| invalid_setup())?,
+                )
+            } else if tool == ToolId::wavegen() {
+                ToolSetup::Wavegen(
+                    serde_json::from_value(instance.setup).map_err(|_| invalid_setup())?,
                 )
             } else if tool == ToolId::electronicload() {
                 ToolSetup::ElectronicLoad(
@@ -2302,6 +2332,7 @@ mod tests {
             "missing-background",
             "foreground",
             "unsupported",
+            "wavegen",
             "count",
             "combination",
             "risk",
@@ -2316,6 +2347,7 @@ mod tests {
                 "missing-target" => invalid["backgrounds"][0]["tool_instance_id"]=json!("missing"),
                 "missing-background" => invalid["workflow"]["steps"][0]["background_id"]=json!("missing"),
                 "foreground" => invalid["workflow"]["steps"].as_array_mut().unwrap().push(json!({"type":"tool-action","id":"measure","target":"meter","action":"measure","arguments":{}})),
+                "wavegen" => {invalid["tool_instances"][0]["tool"]=json!("wavegen");invalid["tool_instances"][0]["setup"]=json!({});},
                 "unsupported" => {invalid["tool_instances"][0]["tool"]=json!("scopes");invalid["tool_instances"][0]["setup"]=json!({});},
                 "count" => invalid["backgrounds"][0]["limit_count"]=json!(0),
                 "combination" => invalid["workflow"]["steps"][0]["action"]=json!("capture-off"),
@@ -3376,18 +3408,13 @@ mod tests {
     #[test]
     fn tool_action_parameter_rules_use_tool_identity_and_only_designated_fields() {
         for (tool, action, parameter, arguments) in [
-            ("wavegen", "set-voltage", "voltage", json!({})),
+            ("other", "set-voltage", "voltage", json!({})),
             ("powers", "channel-scale", "volts_per_division", json!({})),
-            ("wavegen", "channel-offset", "volts", json!({})),
-            (
-                "wavegen",
-                "timebase-scale",
-                "seconds_per_division",
-                json!({}),
-            ),
-            ("wavegen", "timebase-position", "seconds", json!({})),
-            ("wavegen", "trigger-edge", "level", json!({})),
-            ("wavegen", "set-output", "current", json!({})),
+            ("other", "channel-offset", "volts", json!({})),
+            ("other", "timebase-scale", "seconds_per_division", json!({})),
+            ("other", "timebase-position", "seconds", json!({})),
+            ("other", "trigger-edge", "level", json!({})),
+            ("other", "set-output", "current", json!({})),
             (
                 "scopes",
                 "channel-display",
@@ -3398,7 +3425,7 @@ mod tests {
             ("powers", "output-on", "channel", json!({})),
             ("powers", "output-off", "channel", json!({})),
             ("powers", "protection-status", "channel", json!({})),
-            ("wavegen", "capture", "points", json!({})),
+            ("other", "capture", "points", json!({})),
             ("scopes", "channel-offset", "channel", json!({"volts":0})),
             ("powers", "set-output", "channel", json!({"voltage":0})),
         ] {

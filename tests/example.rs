@@ -4202,8 +4202,8 @@ fn html_export_readable_reference_full_matrix() {
         json!({"type":"tool-action","id":"load-input-state","target":"load-a","action":"input-state","arguments":{}}),
         json!({"type":"tool-action","id":"load-readback","target":"load-a","action":"readback","arguments":{}}),
         json!({"type":"tool-action","id":"load-protection","target":"load-a","action":"protection-status","arguments":{}}),
-        json!({"type":"tool-action","id":"wavegen-set","target":"wavegen-a","action":"set-output","arguments":{"channel":1,"voltage":3.3,"frequency":1000,"amplitude":2,"offset":-0.5,"duty_cycle":50,"phase":90,"waveform":"sine"}}),
-        json!({"type":"tool-action","id":"wavegen-custom","target":"wavegen-a","action":"custom-action","arguments":{"custom_flag":true,"mode":"fifo","type":"line","baud":9600,"tx_format":"text","range":"auto","format":"seconds","kind":"background"}}),
+        json!({"type":"tool-action","id":"wavegen-set","target":"wavegen-a","action":"set-waveform","arguments":{"channel":1,"frequency_hz":1000,"amplitude_vpp":2,"offset_v":-0.5,"duty_cycle_percent":50,"phase_deg":90,"waveform":"square"}}),
+        json!({"type":"tool-action","id":"wavegen-custom","target":"custom-a","action":"custom-action","arguments":{"custom_flag":true,"mode":"fifo","type":"line","baud":9600,"tx_format":"text","range":"auto","format":"seconds","kind":"background"}}),
         json!({"type":"tool-action","id":"custom-act","target":"custom-a","action":"do-thing","arguments":{"voltage":1,"custom":[1,null,{},"",0,false],"channel":"all"}}),
         json!({"type":"wait","id":"wait-zero","duration_ms":0}),
         json!({"type":"wait","id":"wait-half","duration_ms":500}),
@@ -4619,14 +4619,14 @@ fn html_export_readable_reference_full_matrix() {
     // Every legal action, parameter, enumeration and step kind in the
     // matrix renders with editor labels in both languages; raw keys
     // survive only for genuinely unknown fields (custom_flag,
-    // unknown_field, and tx_format on a Wavegen action).
+    // unknown_field, and tx_format on a custom action).
     for expected in [
         "Display: Off",
-        "Amplitude: 2",
-        "Duty cycle: 50",
-        "Offset: -0.5",
-        "Phase: 90",
-        "Waveform: sine",
+        "Amplitude (Vpp): 2",
+        "Duty cycle (%): 50",
+        "Offset (V): -0.5",
+        "Phase (°): 90",
+        "Waveform: square",
         "flag: Fixed value False",
         "Big1: Fixed value 1000000000000000, Page name: Results",
         "Big2: Fixed value 1e+21, Page name: Results",
@@ -4671,7 +4671,7 @@ fn html_export_readable_reference_full_matrix() {
         "tx_hex",
         "1000000000000000.0",
         "Fixed value Off",
-        // Unknown Wavegen fields must not borrow other editors'
+        // Unknown custom fields must not borrow other editors'
         // enumerations.
         "Type: Line",
         "Kind: Background data",
@@ -4731,11 +4731,11 @@ fn html_export_readable_reference_full_matrix() {
     let zh = fs::read_to_string(&zh_path).unwrap();
     for expected in [
         "顯示：關閉",
-        "振幅：2",
-        "工作週期：50",
-        "偏移：-0.5",
-        "相位：90",
-        "波形：sine",
+        "振幅 (Vpp)：2",
+        "工作週期 (%)：50",
+        "偏移 (V)：-0.5",
+        "相位 (°)：90",
+        "波形：square",
         "固定值 假",
         "時間格式：秒",
         "包含日期：開啟",

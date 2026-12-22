@@ -1,0 +1,511 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-fg",
+      "kind": "tool",
+      "target": "fg"
+    },
+    {
+      "id": "tool-probe",
+      "kind": "tool",
+      "target": "probe"
+    },
+    {
+      "id": "step-points",
+      "kind": "step",
+      "target": "points"
+    },
+    {
+      "id": "step-program",
+      "kind": "step",
+      "target": "program"
+    },
+    {
+      "id": "step-enable",
+      "kind": "step",
+      "target": "enable"
+    },
+    {
+      "id": "step-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "step-disable",
+      "kind": "step",
+      "target": "disable"
+    },
+    {
+      "id": "step-save-rate",
+      "kind": "step",
+      "target": "save-rate"
+    },
+    {
+      "id": "step-save-volts",
+      "kind": "step",
+      "target": "save-volts"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "要核對的結果"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "將設定頻率與示波器模擬讀值配對。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讓工作流程依序操作，保存原本要手動記錄的觀察值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在"
+                      },
+                      {
+                        "text": "外部工具",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "設定以下執行檔 Wavegen + Scopes。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "使用"
+                      },
+                      {
+                        "text": "模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "，工具以軟體模擬狀態。實機資源留空。這無法驗證接線及硬體。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-fg",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "由 Wavegen 設定訊號",
+          "note": "輸出初始設定留空。以下步驟決定何時變更模擬 33512B 的設定。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-probe",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "取得獨立讀值",
+          "note": "讀取 CH1 峰對峰電壓，也就是最高與最低電位之差。 模擬器之間沒有電氣連接，讀值不一定等於設定值。"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依序查看步驟"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依執行順序追蹤步驟",
+          "note": "在主視窗選取步驟。啟用自動跟隨時，閱讀器會跳到對應說明。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-points",
+          "teaching_title": "1 · 每個頻率執行一次",
+          "step_summary": "每個頻率執行一次。",
+          "fields": [
+            "name",
+            "position",
+            "arguments"
+          ],
+          "note": "For 迴圈包含兩個端點。每輪以 hz 將當前頻率提供給內層步驟。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-program",
+          "teaching_title": "2 · 使用當前迴圈值",
+          "step_summary": "使用當前迴圈值。",
+          "fields": [
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選擇變數，將 frequency_hz 綁定到 hz。每輪量測之前都設定新的頻率。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-enable",
+          "teaching_title": "3 · 開啟已設定的輸出",
+          "step_summary": "開啟已設定的輸出。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "完成設定後才開啟。下一個操作前先核對選取的通道。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-measure",
+          "teaching_title": "4 · 輸出期間取樣",
+          "step_summary": "輸出期間取樣。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "讀取 CH1 峰對峰電壓，也就是最高與最低電位之差。 在關閉訊號前讀取，將結果留給同一輪使用。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-disable",
+          "teaching_title": "5 · 結束輸出區間",
+          "step_summary": "結束輸出區間。",
+          "fields": [
+            "position",
+            "target",
+            "arguments"
+          ],
+          "note": "確認剛才開啟的通道均已關閉。先前儲存的觀察值仍會保留。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-rate",
+          "teaching_title": "6 · 儲存 Frequency (Hz)",
+          "step_summary": "儲存 Frequency (Hz)。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 program → /frequency_hz。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-save-volts",
+          "teaching_title": "7 · 儲存 Reading (V)",
+          "step_summary": "儲存 Reading (V)。",
+          "fields": [
+            "name",
+            "position",
+            "bindings"
+          ],
+          "note": "選擇步驟輸出，來源為 measure → /value。將先前擷取的值複製到 Results，無須再次查詢設備。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行並查看 Results"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇"
+                      },
+                      {
+                        "text": "執行模擬",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。若啟動失敗，請檢查執行檔路徑及相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每一步都成功。若缺值，對照來源路徑與產生資料之步驟的結果。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 "
+                      },
+                      {
+                        "text": "Results",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "。使用初始設定時，請核對以下結果。確認 1000、2000、3000 Hz 各有一筆讀值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "frequency-response",
+          "teaching_title": "配對各頻率與讀值",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "使用 Results 散佈圖。X 軸 Frequency (Hz) 來自產生器，Y 軸 Reading (V) 來自同輪量測。這只驗證資料流，未計算增益。",
+          "expected_text": "確認 1000、2000、3000 Hz 各有一筆讀值。"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將迴圈終點改為 4000。確認多出第四點，再還原為 3000。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白工作流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增上方工具實例，依照說明套用初始設定，保持模擬模式。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依總覽順序新增步驟，核對上方各通道、模式與參數。將六個子步驟放入 For。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依照標示的來源步驟和路徑，在 Results 重建各個輸出。依上方座標軸新增散佈圖。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "再次執行，與初始觀察結果比較。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -184,6 +184,7 @@ export type RunMetadataDto = {
   pages: RunPageMetadata[]
   step_summaries: StepSummaryDto[]
   messages: { target: MessageTargetWire; total: number; revision: number }[]
+  wavegen_cleanup?: { instance: string; output: string; off_confirmed: boolean; failure: string | null }[]
   electronicload_cleanup?: { instance: string; off_confirmed: boolean; failure: string | null }[]
 }
 

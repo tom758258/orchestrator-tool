@@ -473,7 +473,7 @@ Setup. Powers instances with `"setup": {}` are valid. Scopes uses optional
 acquisition/channel settings; an empty Scopes setup remains valid.
 Electronic Load uses optional `protection`, `average`, and `von` settings.
 See [Electronic Load integration](electronicload-integration.md) for its
-foreground Actions and run setup contract. Wavegen continues to use an empty setup object. See [Scopes integration](scopes-integration.md) for
+foreground Actions and run setup contract. Wavegen accepts an empty object or optional output.channels records. See [Scopes integration](scopes-integration.md) for
 its setup shape, selected actions, and runtime file-output boundary.
 
 For example, a Powers instance may contain:
@@ -535,8 +535,10 @@ External modes optionally accept `hw_trigger_slope` (`pos` or `neg`) and
 `--hw-trigger-slope` and `--hw-trigger-delay-s`. Omission uses the Tool defaults;
 other modes do not forward these fields. The Tool validates its hardware limits.
 
-Declaring a Wavegen instance does not imply that its runtime actions are
-supported. Scopes supports the selected Foreground actions documented in its integration reference.
+[Wavegen integration](wavegen-integration.md) defines the foreground actions,
+optional single-run output initialization and numeric array binding for List Sweep.
+Wavegen arguments stay flat until resolution. Authorization and simulation model
+selection are never stored in the Template. Scopes supports the selected Foreground actions documented in its integration reference.
 
 ## Workflow steps
 

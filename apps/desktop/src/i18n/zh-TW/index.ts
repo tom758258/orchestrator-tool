@@ -9,6 +9,7 @@ import chartSettings from './chartSettings.ts'
 import chartType from './chartType.ts'
 import chartValidation from './chartValidation.ts'
 import collapsible from './collapsible.ts'
+import wavegen from './wavegen.ts'
 import electronicload from './electronicload.ts'
 import executionMode from './executionMode.ts'
 import example from './example.ts'
@@ -50,6 +51,7 @@ export default {
   ...chartValidation,
   ...collapsible,
   ...executionMode,
+  ...wavegen,
   ...electronicload,
   ...example,
   ...failureDetails,

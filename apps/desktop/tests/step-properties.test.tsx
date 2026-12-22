@@ -134,7 +134,7 @@ test('operand UI accepts String literals only when explicitly allowed', () => {
 })
 
 // Keep each full-App test bounded: adding Steps grows the rendered Workflow and Properties.
-test.each([0, 1, 2])('Workflow presets show their Palette description in Properties (batch %i)', async batchIndex => {
+test.each([0, 1, 2, 3])('Workflow presets show their Palette description in Properties (batch %i)', async batchIndex => {
   state.tools = [...state.tools, toolStatus('serial')]
   state.newDraft = {
     ...original,
@@ -151,11 +151,11 @@ test.each([0, 1, 2])('Workflow presets show their Palette description in Propert
   tab('Workflow')
   const categories = within(screen.getByRole('region', { name: 'Step categories' }))
   const presets = categories.getAllByRole('button').filter(button => button.hasAttribute('aria-pressed'))
-  expect(presets).toHaveLength(42)
+  expect(presets).toHaveLength(53)
   const properties = within(screen.getByRole('region', { name: 'Properties' }))
   const serialQuery = categories.getByRole('button', { name: 'Serial Query' })
   const batch = presets.slice(batchIndex * 14, (batchIndex + 1) * 14)
-  expect(batch).toHaveLength(14)
+  expect(batch).toHaveLength(batchIndex === 3 ? 11 : 14)
   for (const preset of batch) {
     const description = preset.getAttribute('title')?.split('\n')[1] ?? ''
     expect(description).toBeTruthy()
@@ -193,6 +193,39 @@ test.each([0, 1, 2])('Workflow presets show their Palette description in Propert
   }
 }, 30000)
 
+
+test('Wavegen Status keeps its target and channel when copied inside a loop and saved', async () => {
+  state.newDraft.workflow.steps = [{ type: 'for', id: 'loop', variable: 'i',
+    range: { start: '1', stop: '2', step: '1' }, steps: [
+      { type: 'tool-action', id: 'observe', target: 'wavegen-1', action: 'status', arguments: { channel: 1 } },
+    ] }]
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand wavegen details' })
+  tab('Workflow')
+  const panel = screen.getByRole('tabpanel', { name: 'Workflow' })
+  const category = screen.getByRole('button', { name: 'Wavegen' })
+  expect(category.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*Wavegen Status, observe$/ }))
+  const channel = screen.getByRole('combobox', { name: 'Channel' })
+  await within(channel).findByRole('option', { name: 'CH2' })
+  fireEvent.change(channel, { target: { value: '2' } })
+  fireEvent.keyDown(panel, { key: 'c', ctrlKey: true })
+  fireEvent.keyDown(panel, { key: 'v', ctrlKey: true })
+  expect(screen.getAllByRole('button', { name: /Step .*Wavegen Status,/ })).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: /Step .*Wavegen Status, observe$/ }))
+  fireEvent.keyDown(panel, { key: 'Delete' })
+  const saved = await savedDraft()
+  const nested = saved.workflow.steps[0].steps
+  expect(nested).toHaveLength(1)
+  expect(nested[0].id).not.toBe('observe')
+  expect(nested[0]).toMatchObject({ target: 'wavegen-1', action: 'status', arguments: { channel: 2 } })
+  try {
+    click('Switch language to 繁體中文')
+    expect(screen.getByRole('button', { name: '波形產生器狀態' })).toBeTruthy()
+  } finally {
+    localStorage.removeItem('orchestrator-tool.locale')
+  }
+}, 15000)
 
 test('Electronic Load uses the common Workflow category, action names and Properties behavior', async () => {
   const actions = [

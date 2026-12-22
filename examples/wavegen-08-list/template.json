@@ -1,0 +1,78 @@
+{
+  "name": "Reuse a frequency list",
+  "tool_instances": [
+    {
+      "id": "fg",
+      "tool": "wavegen",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "list",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "sine",
+          "advanced_mode": "list-sweep",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "frequencies_hz": [
+            100,
+            200,
+            500,
+            200
+          ],
+          "trigger_source": "immediate",
+          "dwell_s": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "reuse",
+        "target": "fg",
+        "action": "set-waveform",
+        "arguments": {
+          "waveform": "square",
+          "advanced_mode": "list-sweep",
+          "channel": 1,
+          "amplitude_vpp": 1,
+          "offset_v": 0,
+          "load": "50",
+          "trigger_source": "bus"
+        },
+        "bindings": {
+          "frequencies_hz": {
+            "source": "step-output",
+            "step_id": "list",
+            "pointer": "/frequencies_hz"
+          }
+        }
+      },
+      {
+        "type": "output",
+        "id": "save-list",
+        "page": "Results",
+        "name": "Frequencies (Hz)",
+        "value": {
+          "source": "step-output",
+          "step_id": "reuse",
+          "pointer": "/frequencies_hz"
+        }
+      }
+    ]
+  }
+}

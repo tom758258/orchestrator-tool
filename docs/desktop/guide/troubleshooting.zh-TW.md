@@ -9,6 +9,7 @@
 | 工具未設定或 EXE 被拒絕 | 正確的 CLI／Worker EXE、工具版本及相容性 |
 | Missing / Not a file | 執行檔是否已搬移 |
 | 真實硬體資源（Live Resource）遺失／未儲存／重複 | Setup 的連線位址及儲存資源（Save Resource） |
+| Wavegen 命令無法使用或無法確認關閉 | 檢查 CLI 版本、型號與後端。若輸出狀態不明，請獨立檢查實體設備後再決定是否重試。 |
 | Electronic Load 找不到 ASRL | 系統 VISA（System VISA）、授權的連接埠、支援合併搜尋的新版 EXE |
 | Electronic Load 無法確認 OFF | 獨立確認實體狀態或使用切斷措施 |
 | 無法匯出 | 是否已結束執行且有可匯出的資料 |

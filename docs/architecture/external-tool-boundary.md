@@ -117,8 +117,9 @@ guessed.
 Scopes supports optional acquisition/channel Setup and selected Worker
 actions. Its adapter validates startup identity, correlates terminal jobs, and
 assigns runtime artifact paths; instrument-specific validation remains external.
-Wavegen may be represented as a Tool Instance, but its runtime actions remain
-unsupported.
+[Wavegen](../contracts/wavegen-integration.md) uses one foreground Worker per
+instance. Core tracks signal and Sync output responsibility separately.
+Wavegen owns device interlocks and native verification.
 
 ## Powers execution lifecycle
 

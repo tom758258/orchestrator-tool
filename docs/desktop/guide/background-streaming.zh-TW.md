@@ -269,9 +269,9 @@ Streaming behavior：
 - 只有 committed ResultRows 會寫入。
 - 每筆寫入的 row 都會 flush。
 - 已啟用的 CSV 若建立、寫入或最後 flush 失敗，Run 會失敗，停止後續串流寫入及普通步驟。
-- 對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF 安全收尾與 Powers Safe-Off。
+- 對已啟動的 Worker 執行適用的清理，包含 Background 收尾、Electronic Load Input OFF、分別關閉本次負責的 Wavegen 通道或 Sync，以及 Powers Safe-Off。
 - 若在 Worker 啟動前已失敗，則不需派送 OFF。
-- 實機 Electronic Load 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施；請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
+- 實機 Electronic Load 或 Wavegen 無法確認 OFF 時，須獨立確認實體狀態或使用切斷措施。請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
 - 此失敗處理與 Graceful Loop Stop 獨立，保留已提交的資料列、已收到的 Background Samples 與部分 CSV。
 - Workflow failure、Stop Workflow 或迴圈 Stop 後，已寫入的 committed CSV data 不會被刪除。
 - Streaming 不產生 XLSX。

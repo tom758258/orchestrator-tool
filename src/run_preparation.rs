@@ -1,6 +1,6 @@
 //! Pre-run validation and per-instance Worker launch preparation.
 use crate::{
-    adapters::{electronicload, meters, powers, scopes, serial},
+    adapters::{electronicload, meters, powers, scopes, serial, wavegen},
     config::{Config, VisaBackend},
     discovery::{ExecutableStatus, built_in_tool_definitions},
     inspection::inspect_tool,
@@ -72,7 +72,7 @@ fn measure_count(steps: &[Step], target: &ToolInstanceId) -> Result<Option<usize
 fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
     if !matches!(
         instance.tool.as_str(),
-        "powers" | "meters" | "scopes" | "serial" | "electronicload"
+        "powers" | "meters" | "scopes" | "serial" | "electronicload" | "wavegen"
     ) {
         return Err(format!(
             "unsupported tool {} for instance {}",
@@ -229,6 +229,9 @@ pub(crate) fn validate_live_resource_instances(
     config: &Config,
 ) -> Result<(), String> {
     for instance in instances {
+        if instance.tool == ToolId::wavegen() {
+            wavegen::saved_target(config, &instance.id)?;
+        }
         if instance.tool == ToolId::electronicload() {
             let transport = config
                 .live_resource(&instance.id)
@@ -434,6 +437,14 @@ pub fn prepare_worker_launch_specs(
                         .as_deref()
                         .expect("validated model"),
                     config.live_backend(&instance.id),
+                ),
+                (_, "wavegen") => wavegen::launch_spec(
+                    executable,
+                    if execution_mode == ExecutionMode::Live {
+                        Some(wavegen::saved_target(config, &instance.id)?)
+                    } else {
+                        None
+                    },
                 ),
                 (_, "electronicload") => {
                     let (resource, model) = if execution_mode == ExecutionMode::Live {

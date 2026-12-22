@@ -640,6 +640,46 @@ function setupLines(ctx: Context, tool: Tool): ReadableLine[] {
 // shown by its data source, so a stored fixed value is never presented
 // as the effective value when the workflow will replace it.
 type ParamSpec = { label: string; suffix?: string; format?: (value: unknown) => string | null }
+const wavegenUnits: Record<string, string> = {
+  "amplitude_vpp": "Vpp",
+  "offset_v": "V",
+  "high_level_v": "V",
+  "low_level_v": "V",
+  "voltage_v": "V",
+  "voltage_limit_low": "V",
+  "voltage_limit_high": "V",
+  "frequency_hz": "Hz",
+  "bandwidth_hz": "Hz",
+  "start_frequency_hz": "Hz",
+  "stop_frequency_hz": "Hz",
+  "frequencies_hz": "Hz",
+  "bit_rate_bps": "bit/s",
+  "phase_deg": "°",
+  "start_phase_deg": "°",
+  "duty_cycle_percent": "%",
+  "symmetry_percent": "%",
+  "depth_percent": "%",
+  "amplitude_percent": "%",
+  "pulse_width_s": "s",
+  "edge_time_s": "s",
+  "leading_edge_s": "s",
+  "trailing_edge_s": "s",
+  "sweep_time_s": "s",
+  "hold_time_s": "s",
+  "return_time_s": "s",
+  "dwell_s": "s",
+  "period_s": "s",
+  "trigger_timer_s": "s",
+  "trigger_delay_s": "s",
+  "deviation_s": "s",
+  "modulation_frequency_hz": "Hz",
+  "rate_hz": "Hz",
+  "deviation_hz": "Hz",
+  "hop_frequency_hz": "Hz",
+  "deviation_deg": "°",
+  "phase_shift_deg": "°"
+}
+
 function paramSpec(ctx: Context, toolKind: string | undefined, action: string, key: string): ParamSpec | null {
   const t = ctx.t
   const choice = (labelKey: string, labels: Record<string, string>): ParamSpec =>
@@ -652,10 +692,13 @@ function paramSpec(ctx: Context, toolKind: string | undefined, action: string, k
     'seconds_per_division', 'seconds', 'level', 'slope', 'item', 'trigger_timeout_ms',
     'trigger_poll_interval_ms', 'points', 'format', 'acquire_mode']
   const loadKeys = ['vdrop', 'mode', 'range', 'rise_slew', 'fall_slew']
-  // Keys whose meaning is tool-specific stay gated; universal quantities
-  // (channel, voltage, frequency, amplitude, ...) keep their readable
-  // label and unit even for a tool without a dedicated handler, such as
-  // Wavegen.
+  if (toolKind === 'wavegen' && key !== 'channel' && key !== 'source_channel' && key !== 'waveform') {
+    const name = t('wave.' + key)
+    if (name !== 'wave.' + key) {
+      const unit = wavegenUnits[key]
+      return { label: name + (unit ? ' (' + unit + ')' : '') }
+    }
+  }
   if (serialKeys.includes(key) && toolKind !== 'serial') return null
   if (scopesKeys.includes(key) && toolKind !== 'scopes') return null
   if (loadKeys.includes(key) && toolKind !== 'electronicload') return null

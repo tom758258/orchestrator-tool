@@ -77,11 +77,15 @@ pub fn inspect_built_in_tool_statuses(
 
         let integration_issue = match (&manifest, &executable) {
             (ManifestStatus::Probed(probe), Ok(inspection))
-                if tool_id == ToolId::electronicload()
+                if matches!(tool_id.as_str(), "electronicload" | "wavegen")
                     && probe.manifest().worker_compatibility()
                         == crate::manifest::WorkerCompatibility::Compatible =>
             {
-                crate::adapters::electronicload::validate_integration(
+                (if tool_id == ToolId::wavegen() {
+                    crate::adapters::wavegen::validate_integration
+                } else {
+                    crate::adapters::electronicload::validate_integration
+                })(
                     inspection
                         .resolved()
                         .path()

@@ -1,6 +1,6 @@
 //! Fixed Live capability checks shared by application frontends.
 use crate::{
-    adapters::{electronicload, powers, scopes},
+    adapters::{electronicload, powers, scopes, wavegen},
     config::Config,
     run::ExecutionMode,
     template::Template,
@@ -44,6 +44,13 @@ fn query_capabilities(
             scopes::get_capabilities_for_mode(application_dir, config, ExecutionMode::Live, model)
                 .map(Capabilities::Scopes)
         }
+        "wavegen" => wavegen::capabilities(
+            config
+                .executable_path(&instance.tool)
+                .ok_or("Configure the Wavegen executable")?,
+            model.ok_or("Identify the Wavegen resource")?,
+        )
+        .map(Capabilities::Wavegen),
         "electronicload" => electronicload::capabilities(
             config,
             electronicload::saved_model(config, &instance.id, ExecutionMode::Live)?,
@@ -154,6 +161,7 @@ pub fn validate_live_preflight_draft(
 }
 
 enum Capabilities {
+    Wavegen(Value),
     ElectronicLoad(Value),
     Powers(powers::PowersCapabilities),
     Scopes(scopes::ScopesCapabilities),
@@ -179,7 +187,7 @@ fn validate_instances_with_capabilities(
     for instance in instances {
         if !matches!(
             instance.tool.as_str(),
-            "powers" | "scopes" | "electronicload"
+            "powers" | "scopes" | "electronicload" | "wavegen"
         ) {
             continue;
         }
@@ -206,6 +214,20 @@ fn validate_instances_with_capabilities(
                 caps,
                 &mut check,
             ),
+            Capabilities::Wavegen(caps) => {
+                if let crate::tool_instance::ToolSetup::Wavegen(setup) = &instance.setup {
+                    for args in setup.channels() {
+                        if let Err(error) = wavegen::validate_capability(
+                            "set-output",
+                            args,
+                            caps,
+                            ExecutionMode::Live,
+                        ) {
+                            check.invalid("output", &error);
+                        }
+                    }
+                }
+            }
             Capabilities::ElectronicLoad(caps) => {
                 if let Err(error) = electronicload::validate_setup_capabilities(
                     instance
@@ -298,6 +320,13 @@ fn check_action<'a>(
         }
         Capabilities::Scopes(caps) => {
             scopes::validate_preflight_action(action, &fixed, caps, check)
+        }
+        Capabilities::Wavegen(caps) => {
+            if let Err(error) =
+                wavegen::validate_capability(action, &fixed, caps, ExecutionMode::Live)
+            {
+                check.invalid("arguments", &error);
+            }
         }
         Capabilities::ElectronicLoad(caps) => {
             if let Err(error) = electronicload::validate_action_capability(

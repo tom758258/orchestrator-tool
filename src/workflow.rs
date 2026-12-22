@@ -1271,6 +1271,12 @@ pub enum WorkflowRunEvent {
         result: Option<crate::adapters::powers::PowersSafeOffResult>,
         failure: Option<String>,
     },
+    WavegenCleanup {
+        instance: ToolInstanceId,
+        output: String,
+        off_confirmed: bool,
+        failure: Option<String>,
+    },
     ElectronicLoadCleanup {
         instance: ToolInstanceId,
         /// True only if an automatic Input OFF was submitted and confirmed.

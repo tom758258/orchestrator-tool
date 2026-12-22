@@ -68,7 +68,7 @@ pub fn list_live_resources(
     let mut arguments = vec!["list-resources", "--live-only", "--json"];
     if backend == VisaBackend::Py {
         arguments.extend([
-            if tool == &ToolId::powers() {
+            if matches!(tool.as_str(), "powers" | "wavegen") {
                 "--backend"
             } else {
                 "--visa-library"
@@ -85,6 +85,11 @@ pub fn list_live_resources(
         },
     )?;
     if !output.status.success() {
+        if tool == &ToolId::wavegen()
+            && let Ok(reply) = serde_json::from_slice::<Value>(&output.stdout)
+        {
+            return Err(format!("Wavegen discovery failed: {}", reply["error"]));
+        }
         if tool == &ToolId::scopes() {
             let detail =
                 crate::adapters::scopes::cli_error_detail("list-resources", &output.stdout)
@@ -171,7 +176,7 @@ fn list_serial_ports(
 
 fn resource_field(tool: &ToolId) -> Result<&'static str, String> {
     match tool.as_str() {
-        "meters" | "scopes" => Ok("resource"),
+        "meters" | "scopes" | "wavegen" => Ok("resource"),
         "powers" => Ok("name"),
         _ => Err(format!("{tool} live resource discovery is not supported")),
     }
@@ -183,6 +188,30 @@ fn parse_resources(tool: &ToolId, stdout: &[u8]) -> Result<Vec<LiveResourceCandi
         .map_err(|error| format!("{tool} resource discovery returned invalid JSON: {error}"))?;
     let unexpected =
         || format!("{tool} resource discovery returned an unexpected list-resources success shape");
+    if tool == &ToolId::wavegen() {
+        if response["success"] != true || response["simulated"] == true {
+            return Err(unexpected());
+        }
+        return response["resources"]
+            .as_array()
+            .ok_or_else(unexpected)?
+            .iter()
+            .map(|row| {
+                let resource = row["resource"]
+                    .as_str()
+                    .filter(|v| !v.trim().is_empty())
+                    .ok_or_else(unexpected)?;
+                Ok(LiveResourceCandidate {
+                    resource: resource.to_owned(),
+                    manufacturer: row["manufacturer"].as_str().map(str::to_owned),
+                    model: row["model"].as_str().map(str::to_owned),
+                    model_id: row["model_id"].as_str().map(str::to_owned),
+                    serial: None,
+                    identity: None,
+                })
+            })
+            .collect();
+    }
     if response["schema_version"].as_u64() != Some(2) {
         return Err(unexpected());
     }
@@ -568,7 +597,10 @@ mod tests {
 
     #[test]
     fn unsupported_tools_are_rejected_before_inspection() {
-        for tool in [ToolId::wavegen(), ToolId::new("unknown").unwrap()] {
+        for tool in [
+            ToolId::new("unknown").unwrap(),
+            ToolId::new("unsupported").unwrap(),
+        ] {
             assert!(
                 list_live_resources(
                     Path::new("unused"),

@@ -37,6 +37,7 @@
 <a class="help-page" href="steps-powers.html">Powers Steps</a>
 <a class="help-page" href="steps-scopes.html">Scopes Steps</a>
 <a class="help-page" href="steps-serial.html">Serial Steps</a>
+<a class="help-page" href="steps-wavegen.html">Wavegen Steps</a>
 <a class="help-page" href="steps-electronicload.html">Electronic Load Steps</a>
 <div class="help-page-group">Advanced acquisition</div>
 <a class="help-page" href="guide-background-streaming.html">Background Streaming and Streaming CSV</a>
@@ -60,9 +61,10 @@
         +-- Powers Tool  --&gt; power supply
         +-- Scopes Tool  --&gt; oscilloscope
         +-- Serial Tool  --&gt; UART / TCP device
+        +-- Wavegen Tool --&gt; signal generator
         +-- Electronic Load Tool --&gt; electronic load
 </code></pre>
-<p>This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead. Wavegen is a separate project; Workflow execution with Wavegen is not supported yet.</p>
+<p>This is a conceptual diagram for Live mode. Simulation uses the tools' simulators instead.</p>
 <h3 id="supported-tools">Supported tools</h3>
 <table>
 <thead>
@@ -118,9 +120,9 @@
 </tr>
 <tr>
 <td>Wavegen</td>
-<td>Not supported</td>
-<td>Not supported</td>
-<td>No</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
 <td>No</td>
 <td>No</td>
 </tr>
@@ -277,7 +279,7 @@ Save Template: Save the reusable workflow
 <li>One mode applies to the entire execution, not to individual Tool Instances.</li>
 <li>The mode label and each instance show <strong>SIMULATION · NO HARDWARE I/O</strong> or <strong>LIVE · REAL HARDWARE</strong>.</li>
 <li>The selector is locked during a workflow or manual external operation.</li>
-<li>The choice is temporary and is not saved in a Template or local configuration. A badge does not indicate that Wavegen execution is supported.</li>
+<li>The choice is temporary and is not saved in a Template or local configuration.</li>
 </ul>
 <p>For real instruments, read <a href="guide-execution.html">Run Simulation and Live</a> and its safety requirements before changing the mode.</p>
   </main>
