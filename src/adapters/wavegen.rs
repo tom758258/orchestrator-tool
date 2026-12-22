@@ -1,8 +1,9 @@
 //! Wavegen foreground jobs. Instrument policy and readback tolerances belong to Wavegen.
 mod actions;
+mod results;
 mod runtime;
 pub(crate) use actions::validate_action;
-pub(crate) use runtime::ForegroundWavegen;
+pub(crate) use runtime::{ForegroundWavegen, PendingCleanup};
 pub use runtime::{authorize_live_writes, run_worker_smoke};
 
 use crate::{
@@ -81,6 +82,15 @@ fn channels(model: &str) -> Result<u64, String> {
     }
 }
 
+fn choices(list: &Value, required: &str) -> bool {
+    list.as_array().is_some_and(|items| {
+        items.iter().any(|v| v == required)
+            && items
+                .iter()
+                .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+    })
+}
+
 pub fn capabilities(executable: &Path, model: &str) -> Result<Value, String> {
     let count = channels(model)?;
     let output = run_output_with_timeout(
@@ -102,20 +112,37 @@ pub fn capabilities(executable: &Path, model: &str) -> Result<Value, String> {
         || !meta["waveforms"].as_array().is_some_and(|a| {
             !a.is_empty()
                 && a.iter().all(|wave| {
-                    wave.as_str()
-                        .is_some_and(|w| meta["advanced_modes_by_waveform"][w].is_array())
+                    wave.as_str().is_some_and(|w| {
+                        meta["advanced_modes_by_waveform"][w]
+                            .as_array()
+                            .is_some_and(|values| values.iter().all(Value::is_string))
+                    })
                 })
         })
-        || !meta["modulation_shapes"].is_array()
-        || !["waveform_load", "polarity", "prbs_pattern", "sync_mode"]
-            .iter()
-            .all(|k| meta["parameter_choices"][*k].is_array())
+        || !choices(&meta["waveforms"], "sine")
+        || !choices(&meta["modulation_shapes"], "sine")
+        || !meta["parameter_choices"]["source_channel"]
+            .as_array()
+            .is_some_and(|channels| {
+                channels.len() == count as usize
+                    && (1..=count).all(|n| channels.iter().any(|v| v == n))
+            })
+        || ![
+            ("waveform_load", "50"),
+            ("polarity", "normal"),
+            ("prbs_pattern", "PN7"),
+            ("sync_mode", "normal"),
+        ]
+        .iter()
+        .all(|(key, default)| choices(&meta["parameter_choices"][*key], default))
         || !["counted_burst", "sweep", "list_sweep"]
             .iter()
-            .all(|k| meta["trigger_sources"][*k].is_array())
+            .all(|k| choices(&meta["trigger_sources"][*k], "immediate"))
+        || !meta["parameter_units"]
+            .as_object()
+            .is_some_and(|o| o.values().all(Value::is_string))
         || !meta["advanced_modes_by_waveform"].is_object()
         || !meta["operations"].is_object()
-        || !meta["parameter_units"].is_object()
         || !meta["parameter_choices"].is_object()
         || !meta["limits"]["frequency_hz"]
             .as_array()
@@ -138,20 +165,61 @@ pub(crate) fn validate_capability(
 ) -> Result<(), String> {
     let cmd = actions::command(action, args);
     let meta = &caps["settings_metadata"];
-    let op = &meta["operations"][&cmd];
     let count = caps["capabilities"]["channel_count"]
         .as_u64()
         .ok_or("Missing Wavegen channel count")?;
-    if (mode == ExecutionMode::Simulate && op["simulate"] != true)
-        || (mode == ExecutionMode::Live
-            && (meta["product_live_model"] != true || op["product_live"] != "admitted"))
-    {
-        return Err(format!("Wavegen {cmd} unavailable in {mode}"));
+    // Include the queries performed implicitly before the first control.
+    let initial = match action {
+        "readback" | "status" => None,
+        "set-sync" | "sync-on" | "sync-off" => Some("readback-sync"),
+        _ => Some("status"),
+    };
+    for name in ["identify", &cmd].into_iter().chain(initial) {
+        let op = &meta["operations"][name];
+        if (mode == ExecutionMode::Simulate && op["simulate"] != true)
+            || (mode == ExecutionMode::Live
+                && (meta["product_live_model"] != true || op["product_live"] != "admitted"))
+        {
+            return Err(format!("Wavegen {name} unavailable in {mode}"));
+        }
     }
     if count < 2
         && (args["channel"] == 2 || args["channel"] == "all" || args["source_channel"] == 2)
     {
         return Err("Wavegen model only supports CH1".into());
+    }
+    let offered = |field: &str, selected: &str, items: &Value| {
+        if items
+            .as_array()
+            .is_some_and(|values| values.iter().any(|v| v == selected))
+        {
+            Ok(())
+        } else {
+            Err(format!("Wavegen {field} does not support {selected}"))
+        }
+    };
+    let choices = &meta["parameter_choices"];
+    for (field, key) in [
+        ("polarity", "polarity"),
+        ("mode", "sync_mode"),
+        ("pattern", "prbs_pattern"),
+    ] {
+        if let Some(value) = args[field].as_str() {
+            offered(field, value, &choices[key])?;
+        }
+    }
+    let restrictions = &meta["product_live_parameter_restrictions"];
+    if mode == ExecutionMode::Live && restrictions.is_object() {
+        if matches!(action, "sync-on" | "sync-off") {
+            offered(
+                "sync_output",
+                if action == "sync-on" { "on" } else { "off" },
+                &restrictions["sync_output"],
+            )?;
+        }
+        if args.get("trigger_delay_s").is_some() && restrictions["explicit_trigger_delay"] != true {
+            return Err("Wavegen explicit trigger delay unavailable in Live".into());
+        }
     }
     if action != "set-waveform" {
         return Ok(());
@@ -176,8 +244,128 @@ pub(crate) fn validate_capability(
             "Wavegen Capability does not allow {wave}/{advanced}"
         ));
     }
+    let selected = args["advanced_mode"].as_str().unwrap_or("cw");
+    let source = args["trigger_source"].as_str().unwrap_or("immediate");
+    let group = match selected {
+        "counted" => Some("counted_burst"),
+        "sweep" => Some("sweep"),
+        "list-sweep" => Some("list_sweep"),
+        _ => None,
+    };
+    if let Some(group) = group {
+        offered("trigger_source", source, &meta["trigger_sources"][group])?;
+    }
+    if mode == ExecutionMode::Live && restrictions.is_object() {
+        if selected == "sweep" {
+            offered(
+                "trigger_source",
+                source,
+                &restrictions["sweep_trigger_sources"],
+            )?;
+        }
+        if matches!(selected, "am" | "fm" | "pm" | "pwm" | "sum") {
+            offered(
+                "shape",
+                args["shape"].as_str().unwrap_or("sine"),
+                &restrictions["modulation_shape"],
+            )?;
+            offered("source", "internal", &restrictions["modulation_source"])?;
+        }
+    }
+    if matches!(selected, "am" | "fm" | "pm" | "pwm" | "sum") {
+        offered(
+            "shape",
+            args["shape"].as_str().unwrap_or("sine"),
+            &meta["modulation_shapes"],
+        )?;
+    }
+    offered(
+        "load",
+        args["load"].as_str().unwrap_or("50"),
+        &choices["waveform_load"],
+    )?;
     let limits = &meta["limits"];
     let voltage = &limits["voltage_by_load"][args["load"].as_str().unwrap_or("50")];
+    let limit = |key: &str| {
+        limits[key]
+            .as_f64()
+            .ok_or_else(|| format!("Missing Wavegen limit for {key}"))
+    };
+    if let Some(bandwidth) = args["bandwidth_hz"].as_f64()
+        && bandwidth
+            > caps["capabilities"]["max_sine_square_pulse_noise_frequency_hz"]
+                .as_f64()
+                .ok_or("Missing Wavegen bandwidth limit")?
+    {
+        return Err("Wavegen bandwidth_hz exceeds model limit".into());
+    }
+    if let Some(width) = args["pulse_width_s"].as_f64()
+        && width < limit("pulse_min_width_s")?
+    {
+        return Err("Wavegen pulse_width_s below minimum".into());
+    }
+    if let Some(rate) = args["frequency_hz"]
+        .as_f64()
+        .or_else(|| args["bit_rate_bps"].as_f64())
+        && selected == "counted"
+        && ((matches!(source, "immediate" | "timer")
+            && rate < limit("counted_burst_min_timed_carrier_rate_hz")?)
+            || (matches!(wave, "sine" | "square")
+                && rate > limit("counted_burst_max_sine_square_frequency_hz")?))
+    {
+        return Err("Wavegen counted burst carrier rate outside model limits".into());
+    }
+    if let Some(points) = args["frequencies_hz"].as_array() {
+        let bounds = &limits["list_points"];
+        if !matches!((bounds[0].as_u64(),bounds[1].as_u64()), (Some(min),Some(max)) if (min..=max).contains(&(points.len() as u64)))
+        {
+            return Err("Wavegen frequency list length outside model limits".into());
+        }
+    }
+    if ["high_level_v", "low_level_v", "amplitude_vpp"]
+        .iter()
+        .any(|key| args[*key].is_number())
+    {
+        let peak = voltage["peak_limit_v"]
+            .as_f64()
+            .ok_or("Missing Wavegen peak voltage limit")?;
+        for name in ["high_level_v", "low_level_v"] {
+            if args[name].as_f64().is_some_and(|n| n.abs() > peak) {
+                return Err(format!("Wavegen {name} exceeds peak voltage {peak} V"));
+            }
+        }
+        if let Some(amplitude) = args["amplitude_vpp"].as_f64()
+            && args["offset_v"].as_f64().unwrap_or(0.).abs() + amplitude / 2. > peak
+        {
+            return Err(format!(
+                "Wavegen amplitude and offset exceed peak voltage {peak} V"
+            ));
+        }
+    }
+    if let (Some(high), Some(low)) = (args["high_level_v"].as_f64(), args["low_level_v"].as_f64())
+        && (high <= low
+            || voltage["amplitude_vpp"][0]
+                .as_f64()
+                .is_some_and(|min| high - low < min))
+    {
+        return Err("Wavegen high and low levels require a valid positive amplitude".into());
+    }
+    if let (Some(frequency), Some(deviation)) =
+        (args["frequency_hz"].as_f64(), args["deviation_hz"].as_f64())
+    {
+        let max = if matches!(wave, "ramp" | "triangle") {
+            limit("ramp_triangle_max_frequency_hz")?
+        } else {
+            limits["frequency_hz"][1]
+                .as_f64()
+                .ok_or("Missing Wavegen frequency limit")?
+        };
+        if deviation > frequency
+            || frequency + deviation > max + limit("fm_upper_frequency_margin_hz")?
+        {
+            return Err("Wavegen FM deviation outside carrier limits".into());
+        }
+    }
     for (field, value) in args.as_object().ok_or("Expected Wavegen arguments")? {
         let range = match field.as_str() {
             "frequency_hz" | "start_frequency_hz" | "stop_frequency_hz" | "frequencies_hz" => {
@@ -226,7 +414,11 @@ pub(crate) fn validate_capability(
             if matches!(wave, "triangle" | "ramp")
                 && matches!(
                     field.as_str(),
-                    "frequency_hz" | "start_frequency_hz" | "stop_frequency_hz" | "frequencies_hz"
+                    "frequency_hz"
+                        | "start_frequency_hz"
+                        | "stop_frequency_hz"
+                        | "frequencies_hz"
+                        | "hop_frequency_hz"
                 )
             {
                 max = limits["ramp_triangle_max_frequency_hz"]
@@ -255,7 +447,7 @@ pub(crate) fn backend_name(backend: VisaBackend) -> &'static str {
         VisaBackend::Py => "@py",
     }
 }
-fn transport(
+pub(crate) fn transport(
     resource: &str,
     backend: VisaBackend,
     model: Option<&str>,
@@ -323,6 +515,7 @@ pub fn identify_resource(
         || data["backend"] != backend_name(backend)
         || data["transport"] != expected
         || data["simulated"] == true
+        || data.get("resource").is_some_and(|v| v != resource)
     {
         return Err(format!(
             "Wavegen Identify did not confirm a supported device: {}",
@@ -406,7 +599,7 @@ mod tests {
                 model != SIMULATION_MODEL
             );
             let caps = json!({"capabilities":{"channel_count":count},"settings_metadata":{"waveforms":["sine"],"product_live_model":true,
-                "operations":{"configure-sine":{"product_live":"admitted"},"output":{"product_live":"admitted"}},"limits":{"frequency_hz":[1e-6,max]}}});
+                "parameter_choices":{"waveform_load":["50"]},"operations":{"identify":{"product_live":"admitted"},"status":{"product_live":"admitted"},"configure-sine":{"product_live":"admitted"},"output":{"product_live":"admitted"}},"limits":{"frequency_hz":[1e-6,max]}}});
             for ch in [json!(2), json!("all")] {
                 assert_eq!(
                     validate_capability(
@@ -439,8 +632,12 @@ mod tests {
         ))
         .unwrap();
         let mut config = Config::default();
-        let address = "TCPIP0::fixture::INSTR";
         for instance in template.tool_instances() {
+            let address = if instance.tool == ToolId::wavegen() {
+                "TCPIP::fixture::INSTR"
+            } else {
+                "TCPIP0::fixture::inst0::INSTR"
+            };
             let identity = ResourceIdentity {
                 model_id: Some(SIMULATION_MODEL.into()),
                 ..Default::default()
@@ -482,6 +679,8 @@ mod tests {
             json!({"channel":1}),
             json!({"channel":1,"voltage_limits_enabled":true}),
             json!({"channel":1,"load":null}),
+            json!({"channel":1,"voltage_limit_low":-1}),
+            json!({"channel":1,"load":50,"voltage_limit_low":-1,"voltage_limit_high":1}),
         ] {
             assert!(actions::request("set-output", &args, false).is_err());
         }

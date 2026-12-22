@@ -96,6 +96,7 @@ pub struct TrackedJob {
     command: String,
     worker_job_id: Option<String>,
     terminal: Option<Terminal>,
+    rejected: bool,
     evidence: Vec<String>,
     unconfirmed: Option<String>,
 }
@@ -120,6 +121,7 @@ pub struct JobTracker {
     run_id: String,
     jobs: HashMap<String, TrackedJob>,
     worker_ids: HashMap<String, String>,
+    compare_results: bool,
 }
 
 impl JobTracker {
@@ -131,7 +133,24 @@ impl JobTracker {
             run_id: run_id.to_owned(),
             jobs: HashMap::new(),
             worker_ids: HashMap::new(),
+            compare_results: false,
         })
+    }
+
+    /// Opt in only for adapters whose snapshots repeat the complete domain result.
+    pub(crate) fn require_matching_results(&mut self) {
+        self.compare_results = true;
+    }
+
+    pub(crate) fn rejected(&mut self, job_id: &str) -> Result<(), String> {
+        let job = self.jobs.get_mut(job_id).ok_or("unknown rejected Job")?;
+        job.rejected = true;
+        if job.terminal.is_some() {
+            job.evidence
+                .push(format!("terminal for rejected Job {job_id}"));
+            return Err(format!("conflicting rejection for Job {job_id}"));
+        }
+        Ok(())
     }
 
     /// Register before sending HTTP, so a terminal may arrive before Accepted.
@@ -148,6 +167,7 @@ impl JobTracker {
                 command: command.to_owned(),
                 worker_job_id: None,
                 terminal: None,
+                rejected: false,
                 evidence: Vec::new(),
                 unconfirmed: None,
             },
@@ -286,7 +306,8 @@ impl JobTracker {
         let Some(job) = self.jobs.get_mut(job_id) else {
             return Ok(JobObservation::Ignored);
         };
-        if job.command != terminal.command
+        if job.rejected
+            || job.command != terminal.command
             || job
                 .worker_job_id
                 .as_deref()
@@ -301,7 +322,10 @@ impl JobTracker {
             return Ok(JobObservation::Conflict);
         }
         if let Some(existing) = &job.terminal {
-            if existing.common_equivalent(&terminal) {
+            if existing.common_equivalent(&terminal)
+                && (!self.compare_results
+                    || existing.result == terminal.result && existing.error == terminal.error)
+            {
                 return Ok(JobObservation::Duplicate);
             }
             job.evidence

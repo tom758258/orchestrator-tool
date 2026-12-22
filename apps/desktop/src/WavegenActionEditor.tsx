@@ -22,7 +22,8 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
   const query = useWavegenCapabilities({ executionMode, modelId, executableKey })
   const count = query?.caps?.capabilities.channel_count
   const meta = query?.caps?.settings_metadata
-  const { arguments: args, action, bindings } = step
+  const { action, bindings } = step
+  const args = step.arguments ?? {}
   const { disabled } = refs
   const wave = String(args.waveform ?? 'sine')
   const mode = String(args.advanced_mode ?? 'cw')

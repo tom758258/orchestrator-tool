@@ -2265,12 +2265,26 @@ test('Buffer settings and Steps save the current contract with Array input refer
 // This is an operator-facing requirement: every available Step must explain
 // its purpose in Properties, using the same description as the Palette.
 
+const wavegenCaps = { capabilities: { channel_count: 2 }, settings_metadata: {
+  waveforms, advanced_modes_by_waveform: {}, parameter_units: { frequency_hz: 'Hz' }, parameter_choices: {},
+  trigger_sources: {}, limits: { frequency_hz: [0.000001, 20000000], ramp_triangle_max_frequency_hz: 200000 },
+} }
+
+test('Wavegen accepts parameterless steps and keeps the current selection on invalid capability data', async () => {
+  vi.mocked(invoke).mockResolvedValue({ ...wavegenCaps,
+    settings_metadata: { ...wavegenCaps.settings_metadata, parameter_choices: { waveform_load: [null] } } })
+  const props = { instances: [], earlierSteps: [], earlierVariables: [], backgrounds: [], stepLabel: (s: WorkflowStep) => s.id,
+    disabled: false, executableKey: 'fixture', executionMode: 'simulate' as const, onChange: vi.fn() }
+  const step: ToolActionStep = JSON.parse('{"type":"tool-action","id":"a","target":"fg","action":"trigger","arguments":null}')
+  const view = render(<WavegenActionEditor {...props} step={step} />)
+  await screen.findByRole('alert')
+  view.rerender(<WavegenActionEditor {...props} step={{ ...step, action: 'set-waveform', arguments: waveformDefaults('square', 'cw') }} />)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Waveform' }).value).toBe('square')
+  expect(props.onChange).not.toHaveBeenCalled()
+})
+
 test('Wavegen changes carrier, trigger and array sources without stale arguments or bindings', async () => {
-  const caps = { capabilities: { channel_count: 2 }, settings_metadata: {
-    waveforms, advanced_modes_by_waveform: {}, parameter_units: { frequency_hz: 'Hz' }, parameter_choices: {},
-    trigger_sources: {}, limits: { frequency_hz: [0.000001, 20000000], ramp_triangle_max_frequency_hz: 200000 },
-  } }
-  vi.mocked(invoke).mockResolvedValue(caps)
+  vi.mocked(invoke).mockResolvedValue(wavegenCaps)
   let step: ToolActionStep = { type: 'tool-action', id: 'program', target: 'fg', action: 'set-waveform',
     arguments: waveformDefaults('sine', 'cw', 2) }
   const instances: ToolInstance[] = [{ id: 'fg', tool: 'wavegen', setup: {} }]
@@ -2318,7 +2332,7 @@ test('Wavegen changes carrier, trigger and array sources without stale arguments
   expect(curatedResultFields(joint, instances).map(f => f.pointer)).toEqual(['/output_states/1', '/output_states/2'])
   choose('Advanced mode', 'cw')
   expect(step.bindings).toBeUndefined()
-  vi.mocked(invoke).mockResolvedValue({ ...caps, capabilities: { channel_count: 1 } })
+  vi.mocked(invoke).mockResolvedValue({ ...wavegenCaps, capabilities: { channel_count: 1 } })
   rerender(editor(true))
   expect(await screen.findByText(/does not support this setting/)).toBeTruthy()
   expect(step.arguments.channel).toBe(2)
@@ -2329,14 +2343,16 @@ test('Wavegen Setup, identify, save and drain respect the confirmed backend and 
   const existing = vi.mocked(invoke).getMockImplementation()!
   const id = 'wavegen-1'
   let reject = false
+  let failReload = false
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (failReload && command === 'get_live_resource_identities') throw new Error('Reload failed')
     if (command === 'get_wavegen_capabilities') return { capabilities: { channel_count: 2 } }
     if (command === 'identify_and_save_wavegen_resource') {
       if (reject) throw new Error('Identity mismatch')
       const { resource, backend } = args as { resource: string; backend: '@py' }
       state.resources[id] = resource
       state.backends[id] = backend
-      state.identities[id] = { model: '33510B', model_id: 'keysight-33510b', manufacturer: 'Keysight', serial: 'fixture', identity: null }
+      state.identities[id] = { model: '33510B', model_id: 'keysight-33510b', manufacturer: 'Keysight', serial: failReload ? 'replacement' : 'fixture', identity: null }
       return
     }
     if (command === 'remove_live_resource') {
@@ -2376,7 +2392,14 @@ test('Wavegen Setup, identify, save and drain respect the confirmed backend and 
   fireEvent.click(read())
   await card.findByText(/Read limit reached Yes/)
   expect(invoke).toHaveBeenCalledWith('read_and_drain_errors', { toolId: 'wavegen', instanceId: id,
-    executionMode: 'live', confirmedBackend: '@py', confirmedResource: address, confirmedModelId: 'keysight-33510b' })
+    executionMode: 'live', confirmedBackend: '@py', confirmedSerial: 'fixture', confirmedResource: address, confirmedModelId: 'keysight-33510b' })
+  failReload = true
+  fireEvent.click(button('Save Resource'))
+  await screen.findByText(/Reload failed/)
+  expect(input.value).toBe(address)
+  expect(read().disabled).toBe(true)
+  expect(card.queryByText(/fixture/)).toBeNull()
+  failReload = false
   reject = true
   fireEvent.change(input, { target: { value: 'TCPIP0::other::INSTR' } })
   fireEvent.click(button('Save Resource'))
@@ -2387,3 +2410,25 @@ test('Wavegen Setup, identify, save and drain respect the confirmed backend and 
   fireEvent.click(button('Clear Resource'))
   await waitFor(() => expect(input.value).toBe(''))
 }, 15000)
+
+test('Wavegen invalidates an earlier queue report when a peer drains the same device', async () => {
+  const existing = vi.mocked(invoke).getMockImplementation()!
+  state.newDraft.tool_instances.push({ id: 'fg-peer', tool: 'wavegen', setup: {} })
+  for (const id of ['wavegen-1', 'fg-peer']) {
+    state.resources[id] = 'TCPIP0::fixture::INSTR'
+    state.identities[id] = { manufacturer: 'Keysight', model: '33512B', model_id: 'keysight-33512b', serial: '123', identity: null }
+  }
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => cmd === 'read_and_drain_errors' ? {
+    status: 'drained', entries: [{ code: '-100', message: 'Shared queue' }], error: null,
+  } : existing(cmd, args))
+  await mount()
+  click('Live')
+  const first = instance('wavegen-1')
+  for (const card of [first, instance('fg-peer')]) {
+    const button = card.getByRole<HTMLButtonElement>('button', { name: 'Read & Drain Errors' })
+    await waitFor(() => expect(button.disabled).toBe(false))
+    fireEvent.click(button)
+    await card.findByText(/Shared queue/)
+  }
+  expect(first.queryByText(/Shared queue/)).toBeNull()
+})

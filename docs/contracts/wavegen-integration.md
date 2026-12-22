@@ -32,7 +32,7 @@ Empty setup is `{}`. Optional initial settings use this form.
 {"output":{"channels":[{"channel":1,"load":"high-z","polarity":"normal"}]}}
 ```
 
-Use one nonempty record per selected channel. The same options apply to set-output. Load accepts 1–10000 Ω or high-z. Polarity accepts normal or inverted. The optional booleans are autorange_enabled and voltage_limits_enabled. Enabling limits requires voltage_limit_low and voltage_limit_high. Setup runs once before workflow actions. A failed setup stops execution.
+Use one nonempty record per selected channel. The same options apply to set-output. Load accepts 1–10000 Ω or high-z. Polarity accepts normal or inverted. The optional booleans are autorange_enabled and voltage_limits_enabled. Supply voltage_limit_low and voltage_limit_high together. Enabling limits requires both. When changing load and both bounds together, supply voltage_limits_enabled explicitly. Setup runs once before workflow actions. A failed setup stops execution.
 
 Waveform fields use native names, flat in arguments and bindings. Channel, waveform, advanced_mode, load and structural choices are fixed. Numeric values support the existing InputValue sources. Resolve all bindings before converting to Worker arguments. For example, the following configuration moves depth_percent and modulation_frequency_hz into the am object.
 
@@ -51,9 +51,11 @@ Waveform fields use native names, flat in arguments and bindings. Channel, wavef
 
 Each referenced instance has its own Worker for the run. Scan Setup and nested branches and loops before launch. Only a confirmed Live run requiring writes beyond OFF gets --allow-output-writes. Only actual Live ON requests include confirm_output. Neither authorization is portable.
 
-Identify and check initial OFF for each potentially controlled output. Trigger and phase-sync require both available signal channels to be checked. Sync is independent. Read-only operations preserve existing states. A later bus trigger may run after explicit ON.
+Check the advertised operations including implicit queries, supported choices and nominal limits before control. Check resolved values again after binding. Identify and check initial OFF for each potentially controlled output. Trigger and phase-sync require both available signal channels to be checked. Sync is independent. Read-only operations preserve existing states. A later bus trigger may run after explicit ON.
 
-Record possible ON before submission. A valid rejection can rule out execution. Correlate the admission and terminal with the run and job, then check matching idle status. Never retry an uncertain command. An explicit OFF must supply evidence for each selected output, including each member of output_states for a joint action. A confirmed OFF releases that responsibility.
+For Live, compare every successful result against the configured resource, backend, transport and canonical model. Check Identify against the saved serial when present. Check subsequent serials against Identify when supplied. Joint commands can return compact identities. Conflicts stop further instrument commands. Manual queue reads retain partial entries without confirming an empty queue if the reported target conflicts with Identify.
+
+Record possible ON before submission. Only a matching 400, 409 or 429 rejection with no conflicting evidence can rule out execution. HTTP 500 leaves admission uncertain. An unexpected ON in a configuration result, including during Setup, requires an output warning. Correlate the admission and terminal with the run and job, then check matching idle status. Never retry an uncertain command. An explicit OFF must supply evidence for each selected output, including each member of output_states for a joint action. Reject contradictory joint execution and requested state before considering individual channels. A confirmed OFF releases that responsibility. Compare repeated terminal data including JSONL status through shutdown before publishing the final cleanup report.
 
 On completion, failure or Stop, attempt individual OFF for remaining responsibilities while communication remains trustworthy. Keep joint-output restrictions intact. Never disable coupling, tracking or combine, or substitute an all-channel shutdown. Report confirmed automatic OFF, no automatic shutdown needed or unconfirmed OFF per instance and output. Preserve the original failure with cleanup and shutdown diagnostics. Worker Stop alone proves no output state. Validate Summary, EOF and process exit through the shared Worker lifecycle.
 

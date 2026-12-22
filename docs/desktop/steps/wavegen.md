@@ -25,7 +25,7 @@
 
 ## Set Waveform
 
-Each waveform applies its own **Load**, initially 50 Ω. Select High-Z for high impedance. This can replace an earlier Setup or Set Output load. For those two operations you may also enter 1–10000 Ω. Check the actual termination before enabling output. To enable voltage limits, enter both bounds. The tool can reject a load change while limits are enabled.
+Each waveform applies its own **Load**, initially 50 Ω. Select High-Z for high impedance. This can replace an earlier Setup or Set Output load. For those two operations you may also enter 1–10000 Ω. Check the actual termination before enabling output. Enter voltage limits as a pair. When changing the load and both bounds together, specify whether to enable the limits. Enabling limits requires both bounds. The tool can reject a load change while limits are enabled.
 
 Use amplitude in Vpp (peak to peak) and offset, or select **Use high and low levels** and enter both levels. DC uses a single voltage.
 
@@ -48,9 +48,9 @@ Advanced writes automatically verify settings. A failed verification stops the s
 ## Save and check a result
 
 1. Add an Output after Status. Choose Step Output and select the status step. Use `/frequency_hz` or `/output_state`. For both channels use `/channel_status/2/frequency_hz` for CH2.
-2. For Readback use `/settings/duty_cycle_percent` on a square wave or `/settings/sync_state` on Sync. Use `/advanced_mode` on advanced readback. An advanced write exposes `/readback_verified`. A List Sweep returns `/frequencies_hz`.
+2. Waveform Readback only includes fields for the active waveform. Use `/settings/voltage_v` for DC, `/settings/frequency_hz` for periodic signals and `/settings/pulse_width_s` for pulses. For Readback use `/settings/duty_cycle_percent` on a square wave or `/settings/sync_state` on Sync. Use `/advanced_mode` on advanced readback. An advanced write exposes `/readback_verified`. A List Sweep returns `/frequencies_hz`.
 3. Save numeric fields on the same Output page for a chart. Inspect committed rows and [export CSV or XLSX](../guide/results-and-export.md). A failed run can still contain earlier rows.
 
 ## Before and after enabling output
 
-Begin with the outputs you will control OFF. Trigger and Phase Sync check all signal channels. Read-only workflows preserve existing states. Use explicit OFF after the operation. On completion, failure or Stop, inspect each channel and Sync in the [run summary](../guide/execution.md). If OFF is unconfirmed, check the physical output independently and use a safe cutoff if necessary. Do not retry blindly.
+Begin with the outputs you will control OFF. Trigger and Phase Sync check all signal channels. Read-only workflows preserve existing states. Use explicit OFF after the operation. On completion, failure or Stop, inspect each channel and Sync in the [run summary](../guide/execution.md). An unexpected ON during setup, an uncertain ON request or contradictory shutdown reports can leave an output unconfirmed. If OFF is unconfirmed, check the physical output independently and use a safe cutoff if necessary. Do not retry blindly.

@@ -1486,7 +1486,8 @@ function App() {
       setResourceIdentityDrafts(current => ({ ...current, [toolId]: identities[toolId] ?? null }))
       setBackendDrafts(current => ({ ...current, [toolId]: backends[toolId] ?? 'system' }))
     } catch (message) {
-      if (identifyLoad) {
+      if (identifyLoad || identifyWavegen) {
+        if (identifyWavegen) setResourceIdentityDrafts(current => ({ ...current, [toolId]: null }))
         // The write may have succeeded even when its reply or configuration
         // readback failed. Keep the editable draft, not a confirmed binding.
         setSavedResources(current => {
@@ -1638,7 +1639,7 @@ function App() {
         })
         if (!approved || runInFlightRef.current) return null
       }
-      if (toolId === 'electronicload' && executionMode === 'live') {
+      if ((toolId === 'electronicload' || toolId === 'wavegen') && executionMode === 'live') {
         // Draining consumes a shared device queue, even if the reply is lost.
         // Invalidate peers separately; the requester keeps its component to receive the reply.
         invalidateLoadReadbacks(loadReadbackPeers(savedResources, [savedResource])
@@ -1647,7 +1648,7 @@ function App() {
       if (toolId === 'electronicload' || toolId === 'wavegen') onDispatched()
       return await invoke<ErrorQueueResult>('read_and_drain_errors', {
         toolId, instanceId, executionMode,
-        ...(toolId === 'wavegen' && executionMode === 'live' ? { confirmedBackend: savedBackends[instanceId] ?? 'system' } : {}),
+        ...(toolId === 'wavegen' && executionMode === 'live' ? { confirmedBackend: savedBackends[instanceId] ?? 'system', confirmedSerial: resourceIdentities[instanceId]?.serial ?? null } : {}),
         ...((toolId === 'electronicload' || toolId === 'wavegen') && executionMode === 'live'
           ? { confirmedResource: savedResource, confirmedModelId: savedModelId } : {}),
       })
@@ -1655,7 +1656,7 @@ function App() {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, savedBackends, invalidateLoadReadbacks])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, resourceIdentities, savedBackends, invalidateLoadReadbacks])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -2606,11 +2607,12 @@ function App() {
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
                       ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
-                      ...(tool === 'wavegen' ? [wavegenExecutableKey, resourceDrafts[id], backendDrafts[id], identity?.serial] : []),
+                      ...(tool === 'wavegen' ? [wavegenExecutableKey, resourceDrafts[id], backendDrafts[id], identity?.serial, loadReadbackRevisions[id]?.queue ?? 0] : []),
                       ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0, loadReadbackRevisions[id]?.queue ?? 0] : [])]),
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',
                     targetReady: tool === 'wavegen'
                       ? Boolean(savedModelId && resourceDrafts[id] === savedResource && resourceIdentityDrafts[id]?.model_id === savedModelId
+                        && resourceIdentityDrafts[id]?.serial === identity?.serial
                         && (backendDrafts[id] ?? 'system') === (savedBackends[id] ?? 'system'))
                       : loadTargetReady,
                     disabled: workflowBusy || loading || toolConfigBusy !== null,

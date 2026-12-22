@@ -18,34 +18,48 @@ struct Controls {
 }
 
 impl Controls {
-    fn scan(instance: &ToolInstance, steps: &[Step]) -> Self {
+    fn scan(instance: &ToolInstance, steps: &[Step], mut check: impl FnMut(&str, &Value)) -> Self {
         let mut controls = Self::default();
         if let ToolSetup::Wavegen(setup) = &instance.setup {
             for args in setup.channels() {
+                check("set-output", args);
                 controls.include("set-output", args);
             }
         }
-        controls.visit(&instance.id, steps);
+        controls.visit(&instance.id, steps, &mut check);
         controls
     }
 
-    fn visit(&mut self, id: &ToolInstanceId, steps: &[Step]) {
+    fn visit(&mut self, id: &ToolInstanceId, steps: &[Step], check: &mut impl FnMut(&str, &Value)) {
         for step in steps {
             match step.kind() {
                 StepKind::ToolAction {
                     target,
                     action,
                     arguments,
-                    ..
-                } if target == id => self.include(action.as_str(), arguments),
-                StepKind::For { body, .. } | StepKind::While { body, .. } => self.visit(id, body),
+                    bindings,
+                } if target == id => {
+                    self.include(action.as_str(), arguments);
+                    if bindings.is_empty() {
+                        check(action.as_str(), arguments);
+                    } else {
+                        let mut fixed = arguments.clone();
+                        if let Some(fields) = fixed.as_object_mut() {
+                            fields.retain(|key, _| !bindings.contains_key(key));
+                        }
+                        check(action.as_str(), &fixed);
+                    }
+                }
+                StepKind::For { body, .. } | StepKind::While { body, .. } => {
+                    self.visit(id, body, check)
+                }
                 StepKind::If {
                     then_steps,
                     else_steps,
                     ..
                 } => {
-                    self.visit(id, then_steps);
-                    self.visit(id, else_steps);
+                    self.visit(id, then_steps, check);
+                    self.visit(id, else_steps, check);
                 }
                 _ => {}
             }
@@ -72,7 +86,7 @@ pub fn authorize_live_writes(spec: &mut WorkerLaunchSpec, instance: &ToolInstanc
     if spec
         .per_command_context()
         .is_some_and(|c| c["mode"] == "live")
-        && Controls::scan(instance, steps).writes
+        && Controls::scan(instance, steps, |_, _| {}).writes
     {
         spec.add_argument("--allow-output-writes");
     }
@@ -85,11 +99,41 @@ enum Responsibility {
     Unconfirmed,
 }
 
+struct LiveConnection {
+    resource: String,
+    backend: &'static str,
+    transport: &'static str,
+    serial: Option<String>,
+}
+
+impl LiveConnection {
+    fn matches(&mut self, cmd: &str, result: &Value) -> bool {
+        if result["backend"] != self.backend
+            || result["transport"] != self.transport
+            || result["resource"] != self.resource
+        {
+            return false;
+        }
+        let serial = &result["identity"]["serial"];
+        // Joint operations carry a compact identity. Check every supplied serial.
+        if let Some(known) = &self.serial {
+            if cmd == "identify" || !serial.is_null() {
+                return serial == known;
+            }
+        } else if cmd == "identify" {
+            self.serial = serial.as_str().map(str::to_owned);
+        }
+        serial.is_null() || serial.is_string()
+    }
+}
+
 pub(crate) struct ForegroundWavegen {
     mode: ExecutionMode,
     context: Value,
     caps: Value,
-    connection: Option<(&'static str, &'static str)>,
+    controls: Controls,
+    connection: Option<LiveConnection>,
+    output_jobs: [Option<String>; 3],
     // CH1, CH2 and the instrument-wide Sync connector.
     outputs: [Responsibility; 3],
     synchronized: bool,
@@ -119,12 +163,16 @@ impl ForegroundWavegen {
                 Some("@py") => VisaBackend::Py,
                 _ => return Err("Invalid Wavegen backend".into()),
             };
-            let transport = transport(
-                arg("--resource").ok_or("Missing Wavegen resource")?,
-                backend,
-                Some(model),
-            )?;
-            (model, Some((backend_name(backend), transport)))
+            let resource = arg("--resource").ok_or("Missing Wavegen resource")?;
+            (
+                model,
+                Some(LiveConnection {
+                    resource: resource.into(),
+                    backend: backend_name(backend),
+                    transport: transport(resource, backend, Some(model))?,
+                    serial: spec.expected_serial.clone(),
+                }),
+            )
         } else {
             if context["planning_model_id"] != SIMULATION_MODEL {
                 return Err("Wavegen simulation requires 33512B".into());
@@ -135,7 +183,9 @@ impl ForegroundWavegen {
             mode,
             context: context.clone(),
             caps: capabilities(spec.executable(), model)?,
+            controls: Controls::default(),
             connection,
+            output_jobs: Default::default(),
             outputs: [Responsibility::None; 3],
             synchronized: true,
             last_terminal: None,
@@ -146,17 +196,35 @@ impl ForegroundWavegen {
         self.caps["capabilities"]["channel_count"].as_u64().unwrap() as usize
     }
 
+    pub(crate) fn preflight(
+        &mut self,
+        instance: &ToolInstance,
+        steps: &[Step],
+    ) -> Result<(), String> {
+        let mut checked = Ok(());
+        self.controls = Controls::scan(instance, steps, |action, args| {
+            if checked.is_ok() {
+                checked = validate_capability(action, args, &self.caps, self.mode);
+            }
+        });
+        checked
+    }
+
     pub(crate) fn setup(
         &mut self,
         session: &WorkerSession,
         instance: &ToolInstance,
-        steps: &[Step],
         timeout: Duration,
         stop: &WorkflowStop,
     ) -> Result<(), String> {
-        let controls = Controls::scan(instance, steps);
+        session
+            .job_tracker()
+            .lock()
+            .map_err(|_| "poisoned Job Tracker")?
+            .require_matching_results();
         self.submit(session, "identify", &json!({}), timeout)?;
-        for (i, controlled) in controls
+        for (i, controlled) in self
+            .controls
             .main
             .into_iter()
             .take(self.channel_count())
@@ -169,7 +237,7 @@ impl ForegroundWavegen {
                 }
             }
         }
-        if controls.sync
+        if self.controls.sync
             && !stop.is_requested()
             && self.submit(session, "readback-sync", &json!({}), timeout)?["settings"]["sync_state"]
                 != "off"
@@ -211,6 +279,28 @@ impl ForegroundWavegen {
             return Err(format!("Wavegen Worker unavailable for {cmd}"));
         }
         let deadline = Instant::now() + timeout;
+        // HTTP may have confirmed the previous job ahead of JSONL. Consume
+        // already queued evidence before allowing another instrument command.
+        self.synchronized = false;
+        loop {
+            if Instant::now() >= deadline {
+                return Err("Wavegen action deadline expired before submission".into());
+            }
+            match session.recv_event(Duration::ZERO) {
+                Err(crate::worker::WorkerEventError::Timeout(_)) => break,
+                Err(error) => return Err(error.to_string()),
+                Ok(event)
+                    if event["event"] == "summary"
+                        || event["fatal"] == true
+                        || (event["event"] == "status"
+                            && (event["worker_state"] != "running"
+                                || !event["fatal_error"].is_null())) =>
+                {
+                    return Err(format!("Wavegen Worker unavailable: {event}"));
+                }
+                Ok(_) => {}
+            }
+        }
         let targets: &[usize] = match cmd {
             "sync-output" => &[2],
             "output" if args["channel"] == "all" => &[0, 1],
@@ -219,8 +309,20 @@ impl ForegroundWavegen {
             _ => &[],
         };
         let on = args["enabled"] == true || args["state"] == "on";
+        let job_id = format!("wavegen-{}", NEXT_JOB.fetch_add(1, Ordering::Relaxed));
+        // A configuration may report unexpected ON even when its terminal
+        // arrives only during shutdown, or the idle check subsequently fails.
+        if cmd.starts_with("configure-") {
+            let index = match cmd {
+                "configure-sync" => 2,
+                _ if args["channel"] == 2 => 1,
+                _ => 0,
+            };
+            self.output_jobs[index] = Some(job_id.clone());
+        }
         let prior = self.outputs;
         for &i in targets {
+            self.output_jobs[i] = Some(job_id.clone());
             self.outputs[i] = if on {
                 Responsibility::NeedsOff
             } else {
@@ -228,26 +330,37 @@ impl ForegroundWavegen {
             };
         }
         // No further instrument commands until admission, terminal and idle agree.
-        self.synchronized = false;
         let mut rejection = None;
         let terminal = match session.run_async_job_with_rejection(
             cmd,
             args,
             Some(self.context.clone()),
-            &format!("wavegen-{}", NEXT_JOB.fetch_add(1, Ordering::Relaxed)),
-            timeout,
-            |status, reply| rejection = Some((status, reply["error"].clone())),
+            &job_id,
+            deadline.saturating_duration_since(Instant::now()),
+            |status, reply| rejection = Some((status, reply.clone())),
         ) {
             Ok(t) => t,
             Err(error) => {
-                if let Some((status, detail)) = rejection {
-                    if on {
-                        self.outputs = prior;
-                    }
-                    self.synchronized = status == 400
-                        && super::super::wait_idle(session, self.last_terminal.as_ref(), deadline)
+                if let Some((status, reply)) = rejection {
+                    // HTTP 500 and a mismatched kind say nothing about execution.
+                    if matches!(status, 400 | 409 | 429) && reply["kind"] == "async_job" {
+                        session
+                            .job_tracker()
+                            .lock()
+                            .map_err(|_| "poisoned Job Tracker")?
+                            .rejected(&job_id)?;
+                        if on {
+                            self.outputs = prior;
+                        }
+                        self.synchronized = status == 400
+                            && super::super::wait_idle(
+                                session,
+                                self.last_terminal.as_ref(),
+                                deadline,
+                            )
                             .is_ok();
-                    return Err(format!("{error}. Wavegen rejection: {detail}"));
+                    }
+                    return Err(format!("{error}. Wavegen rejection: {}", reply["error"]));
                 }
                 return Err(error);
             }
@@ -264,20 +377,32 @@ impl ForegroundWavegen {
             ) && error["details"]["domain_error"]
                 .get("cleanup_errors")
                 .is_none();
+            if terminal["state"] == "cancelled" && error.is_null() {
+                return Err(format!("Wavegen {cmd} cancelled"));
+            }
             return Err(format!("Wavegen {cmd} failed: {error}"));
         }
         let result = &terminal["result"];
         if result["identity"]["canonical_model_id"] != self.caps["model"]["model_id"]
-            || self.connection.is_some_and(|(backend, transport)| {
-                result["backend"] != backend || result["transport"] != transport
-            })
+            || result
+                .get("canonical_model_id")
+                .is_some_and(|id| id != &self.caps["model"]["model_id"])
+            || self
+                .connection
+                .as_mut()
+                .is_some_and(|c| !c.matches(cmd, result))
         {
             return Err(format!(
-                "Wavegen {cmd} missing or mismatched model/connection evidence"
+                "Wavegen {cmd} missing or mismatched model/connection evidence. Check the resource and serial, then identify again."
             ));
         }
         self.synchronized = true;
         let state = if on { "on" } else { "off" };
+        if !super::results::valid_result(cmd, args, result, self.channel_count()) {
+            return Err(format!(
+                "Malformed or unconfirmed Wavegen {cmd} result: {result}"
+            ));
+        }
         let mut confirmed = true;
         for &i in targets {
             let matches = if i == 2 {
@@ -293,7 +418,7 @@ impl ForegroundWavegen {
                 self.outputs[i] = Responsibility::None;
             }
         }
-        if !confirmed || !valid_result(cmd, args, result) {
+        if !confirmed {
             return Err(format!(
                 "Malformed or unconfirmed Wavegen {cmd} result: {result}"
             ));
@@ -306,7 +431,7 @@ impl ForegroundWavegen {
         id: &ToolInstanceId,
         session: &WorkerSession,
         timeout: Duration,
-    ) -> Vec<WorkflowRunEvent> {
+    ) -> PendingCleanup {
         let mut events = Vec::new();
         for (i, name) in ["CH1", "CH2", "Sync"].iter().enumerate() {
             if i == 1 && self.channel_count() == 1 {
@@ -340,107 +465,62 @@ impl ForegroundWavegen {
                 }
                 _ => Err("Admission, communication or OFF evidence is uncertain".into()),
             };
-            events.push(WorkflowRunEvent::WavegenCleanup {
-                instance: id.clone(),
-                output: name.to_string(),
-                off_confirmed: result == Ok(true),
-                failure: result.err().map(|e| {
-                    format!("{id} {name} OFF unconfirmed. Check the physical output. {e}")
-                }),
-            });
+            events.push((self.output_jobs[i].take(), *name, result));
         }
-        events
+        PendingCleanup {
+            instance: id.clone(),
+            jobs: session.shared_job_tracker(),
+            events,
+        }
     }
 }
 
-fn valid_result(cmd: &str, args: &Value, r: &Value) -> bool {
-    let state = |v: &Value| matches!(v.as_str(), Some("on" | "off"));
-    let selected = r["channel"] == args["channel"];
-    if args["verify_readback"] == true && r["readback_verified"] != true {
-        return false;
-    }
-    match cmd {
-        "identify" => {
-            r["identity"]["model_supported"] == true && r["identity"]["manufacturer"].is_string()
-        }
-        "status" => {
-            selected
-                && state(&r["output_state"])
-                && r["function"].is_string()
-                && r["load"].is_string()
-                && r["offset_v"].is_number()
-                && ["frequency_hz", "amplitude", "bandwidth_hz", "bit_rate_bps"]
-                    .iter()
-                    .all(|key| r.get(*key).is_some_and(|v| v.is_null() || v.is_number()))
-        }
-        "dual-channel-status" => ["1", "2"].iter().all(|ch| {
-            state(&r["channel_status"][*ch]["output_state"])
-                && r["channel_status"][*ch]["function"].is_string()
-        }),
-        "readback-advanced" => {
-            selected && r["settings"].is_object() && r["advanced_mode"].is_string()
-        }
-        "readback-sync" => {
-            state(&r["settings"]["sync_state"])
-                && matches!(r["source_channel"].as_u64(), Some(1 | 2))
-        }
-        "readback-output" | "readback-waveform" => {
-            selected
-                && state(&r["settings"]["output_state"])
-                && r["settings"]["load"].is_string()
-                && (cmd != "readback-waveform" || r["function"].is_string())
-        }
-        "configure-sync" => {
-            r["readback_verified"] == true
-                && r["source_channel"] == args["source_channel"]
-                && r["sync_state"] == "off"
-                && r["sync_mode"] == args["mode"]
-                && r["polarity"] == args["polarity"]
-        }
-        "phase-sync" => r["executed"] == true && r["phase_settings_preserved"] == true,
-        "output" | "sync-output" => true, // Per-output evidence checked separately.
-        "trigger" => r["identity"]["model_supported"] == true,
-        "configure-output" => {
-            selected
-                && r["output_state"] == "off"
-                && args.as_object().is_some_and(|fields| {
-                    fields.iter().all(|(key, value)| match key.as_str() {
-                        "load" => r[key].is_string(),
-                        "voltage_limit_low" | "voltage_limit_high" => r[key].is_number(),
-                        _ => r[key] == *value,
-                    })
-                })
-        }
-        _ => {
-            selected
-                && r["output_state"] == "off"
-                && r["load"].is_string()
-                && (if cmd == "configure-dc" {
-                    r["voltage_v"].is_number()
-                } else {
-                    r["amplitude_vpp"].is_number()
-                        && r["offset_v"].is_number()
-                        && match cmd {
-                            "configure-noise" => r["bandwidth_hz"].is_number(),
-                            "configure-prbs" => r["bit_rate_bps"].is_number(),
-                            c if c.ends_with("-list-sweep") => {
-                                r["frequencies_hz"].as_array().is_some_and(|list| {
-                                    list.len()
-                                        == args["frequencies_hz"].as_array().map_or(0, Vec::len)
-                                        && list.iter().all(Value::is_number)
-                                })
-                            }
-                            c if c.ends_with("-sweep") => {
-                                r["start_frequency_hz"].is_number()
-                                    && r["stop_frequency_hz"].is_number()
-                            }
-                            _ => r["frequency_hz"].is_number(),
-                        }
-                })
-                && ["am", "fm", "pm", "fsk", "bpsk", "sum", "pwm", "burst"]
-                    .iter()
-                    .all(|key| !args[*key].is_object() || r[*key].is_object())
-        }
+// OFF commands run before Worker Stop. Publish their verdicts only once the
+// JSONL stream has been drained, including late repeats of HTTP last_job.
+pub(crate) struct PendingCleanup {
+    instance: ToolInstanceId,
+    jobs: std::sync::Arc<std::sync::Mutex<crate::common_job::JobTracker>>,
+    events: Vec<(Option<String>, &'static str, Result<bool, String>)>,
+}
+
+impl PendingCleanup {
+    pub(crate) fn finish(self) -> Vec<WorkflowRunEvent> {
+        let jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        self.events
+            .into_iter()
+            .map(|(job_id, name, mut result)| {
+                if result.is_ok()
+                    && let Some(job) = job_id.as_deref().and_then(|id| jobs.job(id))
+                {
+                    if !job.conflicts().is_empty() {
+                        result = Err(format!(
+                            "Contradictory Worker evidence: {}",
+                            job.conflicts().join("; ")
+                        ));
+                    } else if let Some(t) = job.terminal()
+                        && t.command.starts_with("configure-")
+                        && t.result[if t.command == "configure-sync" {
+                            "sync_state"
+                        } else {
+                            "output_state"
+                        }] == "on"
+                    {
+                        result = Err(format!("{} unexpectedly reported ON", t.command));
+                    }
+                }
+                WorkflowRunEvent::WavegenCleanup {
+                    instance: self.instance.clone(),
+                    output: name.to_string(),
+                    off_confirmed: result == Ok(true),
+                    failure: result.err().map(|e| {
+                        format!(
+                            "{} {name} OFF unconfirmed. Check the physical output. {e}",
+                            self.instance
+                        )
+                    }),
+                }
+            })
+            .collect()
     }
 }
 

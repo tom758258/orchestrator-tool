@@ -167,8 +167,12 @@ function wavegenFields(step: StepOutputCandidate, t: Translate): CuratedResultFi
       if (a.kind === 'sync') return [...fields(['source_channel']), ...fields(['sync_state', 'sync_mode', 'polarity'], '/settings')]
       if (a.kind === 'advanced') return fields(['channel', 'advanced_mode', 'settings'])
       if (a.kind === 'output') return [...fields(['channel']), ...fields([...output, 'polarity', 'voltage_limit_low', 'voltage_limit_high'], '/settings')]
-      return [...fields(['channel', 'function']), ...fields([...output, 'frequency_hz', 'amplitude', 'offset_v',
-        'phase_deg', 'duty_cycle_percent', 'pulse_width_s'], '/settings')]
+      return [...fields(['channel', 'function']), ...fields([...output, 'offset_v'], '/settings'),
+        ...fields(['frequency_hz', 'phase_deg'], '/settings', t('wave.periodicOnly') + ' · '),
+        ...fields(['amplitude'], '/settings', t('wave.nonDc') + ' · '),
+        ...fields(['voltage_v'], '/settings', t('wave.dc') + ' · '),
+        ...fields(['duty_cycle_percent'], '/settings', t('wave.square') + ' · '),
+        ...fields(['pulse_width_s'], '/settings', t('wave.pulse') + ' · ')]
     case 'set-waveform': {
       const keys = ['channel', ...output]
       if (a.waveform === 'dc') keys.push('voltage_v')

@@ -108,7 +108,7 @@
 </tbody>
 </table>
 <h2 id="set-waveform">Set Waveform</h2>
-<p>Each waveform applies its own <strong>Load</strong>, initially 50 Ω. Select High-Z for high impedance. This can replace an earlier Setup or Set Output load. For those two operations you may also enter 1–10000 Ω. Check the actual termination before enabling output. To enable voltage limits, enter both bounds. The tool can reject a load change while limits are enabled.</p>
+<p>Each waveform applies its own <strong>Load</strong>, initially 50 Ω. Select High-Z for high impedance. This can replace an earlier Setup or Set Output load. For those two operations you may also enter 1–10000 Ω. Check the actual termination before enabling output. Enter voltage limits as a pair. When changing the load and both bounds together, specify whether to enable the limits. Enabling limits requires both bounds. The tool can reject a load change while limits are enabled.</p>
 <p>Use amplitude in Vpp (peak to peak) and offset, or select <strong>Use high and low levels</strong> and enter both levels. DC uses a single voltage.</p>
 <table>
 <thead>
@@ -157,11 +157,11 @@
 <h2 id="save-and-check-a-result">Save and check a result</h2>
 <ol>
 <li>Add an Output after Status. Choose Step Output and select the status step. Use <code>/frequency_hz</code> or <code>/output_state</code>. For both channels use <code>/channel_status/2/frequency_hz</code> for CH2.</li>
-<li>For Readback use <code>/settings/duty_cycle_percent</code> on a square wave or <code>/settings/sync_state</code> on Sync. Use <code>/advanced_mode</code> on advanced readback. An advanced write exposes <code>/readback_verified</code>. A List Sweep returns <code>/frequencies_hz</code>.</li>
+<li>Waveform Readback only includes fields for the active waveform. Use <code>/settings/voltage_v</code> for DC, <code>/settings/frequency_hz</code> for periodic signals and <code>/settings/pulse_width_s</code> for pulses. For Readback use <code>/settings/duty_cycle_percent</code> on a square wave or <code>/settings/sync_state</code> on Sync. Use <code>/advanced_mode</code> on advanced readback. An advanced write exposes <code>/readback_verified</code>. A List Sweep returns <code>/frequencies_hz</code>.</li>
 <li>Save numeric fields on the same Output page for a chart. Inspect committed rows and <a href="guide-results-and-export.html">export CSV or XLSX</a>. A failed run can still contain earlier rows.</li>
 </ol>
 <h2 id="before-and-after-enabling-output">Before and after enabling output</h2>
-<p>Begin with the outputs you will control OFF. Trigger and Phase Sync check all signal channels. Read-only workflows preserve existing states. Use explicit OFF after the operation. On completion, failure or Stop, inspect each channel and Sync in the <a href="guide-execution.html">run summary</a>. If OFF is unconfirmed, check the physical output independently and use a safe cutoff if necessary. Do not retry blindly.</p>
+<p>Begin with the outputs you will control OFF. Trigger and Phase Sync check all signal channels. Read-only workflows preserve existing states. Use explicit OFF after the operation. On completion, failure or Stop, inspect each channel and Sync in the <a href="guide-execution.html">run summary</a>. An unexpected ON during setup, an uncertain ON request or contradictory shutdown reports can leave an output unconfirmed. If OFF is unconfirmed, check the physical output independently and use a safe cutoff if necessary. Do not retry blindly.</p>
   </main>
   <script>
     (() => {

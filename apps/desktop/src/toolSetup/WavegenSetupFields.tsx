@@ -34,8 +34,11 @@ export function OutputFields({ args, bound, numeric, disabled, change }: OutputP
             {args.load !== 'high-z' && input(key)}
           </> : input(key))}
     </div>)}
-    {args.voltage_limits_enabled === true && (!selected('voltage_limit_low') || !selected('voltage_limit_high')) &&
+    {(selected('voltage_limit_low') !== selected('voltage_limit_high') ||
+      (args.voltage_limits_enabled === true && !selected('voltage_limit_low'))) &&
       <p role="alert">{t('wave.bounds')}</p>}
+    {selected('load') && selected('voltage_limit_low') && selected('voltage_limit_high') && !selected('voltage_limits_enabled') &&
+      <p role="alert">{t('wave.limitState')}</p>}
   </>
 }
 

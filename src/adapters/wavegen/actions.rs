@@ -112,6 +112,14 @@ pub(crate) fn validate_action<'a>(
                 }
             }
             numbers.extend(["voltage_limit_low", "voltage_limit_high"]);
+            if has("voltage_limit_low") != has("voltage_limit_high") {
+                return Err("Set both voltage limits together".into());
+            }
+            if has("load") && has("voltage_limit_low") && !has("voltage_limits_enabled") {
+                return Err(
+                    "Specify voltage_limits_enabled when changing load and limits together".into(),
+                );
+            }
             if args["voltage_limits_enabled"] == true {
                 required.extend(["voltage_limit_low", "voltage_limit_high"]);
             }

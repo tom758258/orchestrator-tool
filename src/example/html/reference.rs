@@ -824,7 +824,11 @@ impl<'a> References<'a> {
             // never presented as a fixed value or a same-named new step.
             return self.unavailable_text(step_id, zh);
         };
-        let field = pointer_label(pointer, entry.value, zh);
+        let wavegen = entry.value["target"]
+            .as_str()
+            .and_then(|id| self.tool_by_id(id))
+            .is_some_and(|tool| tool["tool"] == "wavegen");
+        let field = pointer_label(pointer, entry.value, wavegen, zh);
         if zh {
             format!("取第 {} 步的{field}", entry.position)
         } else if pointer.is_empty() {
@@ -2187,6 +2191,9 @@ fn label(key: &str, zh: bool, ctx: &str) -> String {
             "hop_frequency_hz" => tr(zh, "Hop frequency (Hz)", "跳頻頻率 (Hz)"),
             "deviation_deg" => tr(zh, "Phase deviation (°)", "相位偏差 (°)"),
             "phase_shift_deg" => tr(zh, "Phase shift (°)", "相位移 (°)"),
+            "sync_state" => tr(zh, "Sync state", "同步狀態"),
+            "sync_mode" => tr(zh, "Sync mode", "同步模式"),
+            "output_state" => tr(zh, "Output state", "輸出狀態"),
             "load" => tr(zh, "Load", "負載阻抗"),
             "polarity" => tr(zh, "Polarity", "極性"),
             "voltage_limits_enabled" => tr(zh, "Enable voltage limits", "啟用電壓限制"),
@@ -2726,7 +2733,7 @@ fn operator_symbol(operator: &str, zh: bool) -> &str {
     }
 }
 
-fn pointer_label(pointer: &str, source_step: &Value, zh: bool) -> String {
+fn pointer_label(pointer: &str, source_step: &Value, wavegen: bool, zh: bool) -> String {
     if pointer.is_empty() {
         return tr(zh, "result", "結果").to_owned();
     }
@@ -2741,6 +2748,18 @@ fn pointer_label(pointer: &str, source_step: &Value, zh: bool) -> String {
     // /result/tx_hex or /values/<measurement>/value. Unknown segments
     // stay recognizable verbatim.
     let segment_label = |segment: &str| -> String {
+        if wavegen && source_step["action"] == "readback" {
+            if segment == "settings" {
+                return match source_step["arguments"]["kind"].as_str() {
+                    Some("waveform") => tr(zh, "waveform settings", "波形設定"),
+                    Some("sync") => tr(zh, "Sync settings", "同步設定"),
+                    Some("output") => tr(zh, "output settings", "輸出設定"),
+                    _ => tr(zh, "advanced settings", "進階設定"),
+                }
+                .into();
+            }
+            return label(segment, zh, "wavegen/readback");
+        }
         let known = match segment {
             "value" if segments.len() == 1 => {
                 if source_step["type"] == "tool-action" {

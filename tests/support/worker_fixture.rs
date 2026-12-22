@@ -275,7 +275,9 @@ fn fixture_http_json(status_code: u16, body: &str) -> String {
             value["run_id"] = json!(state.run_id);
             value["command"] = state.current_body["command"].clone();
             value["job_id"] = state.current_body["job_id"].clone();
-            value["kind"] = json!("async_job");
+            if value.get("kind").is_none() {
+                value["kind"] = json!("async_job");
+            }
             value["worker_job_id"] = json!(null);
             value["error"] = json!({"category":"admission","code":"queue_full",
                 "message":"queue_full","details":{}});
@@ -353,6 +355,8 @@ pub(super) fn write_response(mut stream: TcpStream, status: u16, body: &str) {
     let reason = match status {
         200 => "OK",
         202 => "Accepted",
+        400 => "Bad Request",
+        500 => "Internal Server Error",
         409 => "Conflict",
         429 => "Too Many Requests",
         503 => "Service Unavailable",

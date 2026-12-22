@@ -23,6 +23,7 @@ pub(super) async fn read_and_drain_errors(
     confirmed_resource: Option<String>,
     confirmed_model_id: Option<String>,
     confirmed_backend: Option<VisaBackend>,
+    confirmed_serial: Option<String>,
 ) -> Result<orchestrator_tool::error_queue::ErrorQueueResult, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -32,15 +33,15 @@ pub(super) async fn read_and_drain_errors(
         let config = load_desktop_config(&app)?;
         if tool == orchestrator_tool::tool::ToolId::wavegen()
             && execution_mode == ExecutionMode::Live
-            && (confirmed_resource.as_deref() != config.live_resource(&instance)
-                || confirmed_backend != Some(config.live_backend(&instance))
-                || confirmed_model_id.as_ref()
-                    != config
-                        .live_resource_identities()
-                        .get(instance.as_str())
-                        .and_then(|v| v.model_id.as_ref()))
         {
-            return Err("Wavegen target changed. Identify and confirm again.".into());
+            validate_wavegen_manual_target(
+                &config,
+                &instance,
+                confirmed_resource.as_deref(),
+                confirmed_backend,
+                confirmed_model_id.as_deref(),
+                confirmed_serial.as_deref(),
+            )?;
         }
         if tool == orchestrator_tool::tool::ToolId::electronicload()
             && execution_mode == ExecutionMode::Live
@@ -373,6 +374,27 @@ pub(super) async fn electronicload_settings_operation(
     result?
 }
 
+fn validate_wavegen_manual_target(
+    config: &Config,
+    id: &ToolInstanceId,
+    resource: Option<&str>,
+    backend: Option<VisaBackend>,
+    model: Option<&str>,
+    serial: Option<&str>,
+) -> Result<(), String> {
+    let saved = config.live_resource_identities().get(id.as_str());
+    if resource.is_none()
+        || resource != config.live_resource(id)
+        || backend != Some(config.live_backend(id))
+        || model.is_none()
+        || model != saved.and_then(|v| v.model_id.as_deref())
+        || serial != saved.and_then(|v| v.serial.as_deref())
+    {
+        return Err("Wavegen target changed. Identify and confirm again.".into());
+    }
+    Ok(())
+}
+
 fn validate_electronicload_manual_target(
     config: &Config,
     id: &ToolInstanceId,
@@ -400,6 +422,36 @@ fn validate_electronicload_manual_target(
 mod tests {
     use super::*;
     use orchestrator_tool::config::ResourceIdentity;
+
+    #[test]
+    fn wavegen_drain_rejects_replaced_serial_at_the_same_address() {
+        let id = ToolInstanceId::new("fg").unwrap();
+        let mut config = Config::default();
+        let address = "TCPIP0::fake::INSTR";
+        let model = "keysight-33512b";
+        config.set_live_resource_with_identity(
+            &id,
+            address,
+            Some(ResourceIdentity {
+                model_id: Some(model.into()),
+                serial: Some("new".into()),
+                ..Default::default()
+            }),
+        );
+        let check = |serial| {
+            validate_wavegen_manual_target(
+                &config,
+                &id,
+                Some(address),
+                Some(VisaBackend::System),
+                Some(model),
+                serial,
+            )
+        };
+        assert!(check(Some("new")).is_ok());
+        assert!(check(None).is_err());
+        assert!(check(Some("old")).is_err());
+    }
 
     #[test]
     fn electronicload_manual_target_must_match_saved_resource_and_model() {

@@ -117,6 +117,7 @@ pub fn read_and_drain_errors(
         use crate::adapters::wavegen::{backend_name, identify_resource, saved_target};
         let exe = diagnostic_executable(application_dir, config, tool)?;
         let mut args = vec!["read-errors", "--max-reads", "20", "--json"];
+        let mut target = None;
         if mode == ExecutionMode::Live {
             let (resource, backend, model) = saved_target(config, instance)?;
             let identity = identify_resource(&exe, resource, backend)?;
@@ -126,6 +127,7 @@ pub fn read_and_drain_errors(
             {
                 return Err("Wavegen target changed. Identify and confirm again.".into());
             }
+            target = Some((resource, backend, identity));
             args.extend(["--resource", resource, "--backend", backend_name(backend)]);
         } else {
             args.push("--simulate");
@@ -134,7 +136,38 @@ pub fn read_and_drain_errors(
             .map_err(|e| format!("Wavegen queue state unconfirmed: {e:?}"))?;
         let data: Value = serde_json::from_slice(&output.stdout)
             .map_err(|e| format!("Invalid Wavegen error queue JSON: {e}"))?;
-        return parse_wavegen_queue(&data, output.status.success(), mode);
+        let mut report = parse_wavegen_queue(&data, output.status.success(), mode)?;
+        if let Some((resource, backend, identity)) = target {
+            let transport = crate::adapters::wavegen::transport(
+                resource,
+                backend,
+                identity.model_id.as_deref(),
+            )?;
+            if data["backend"] != backend_name(backend)
+                || data["transport"] != transport
+                || data["model"].as_str() != identity.model.as_deref()
+                || data
+                    .get("manufacturer")
+                    .is_some_and(|v| v.as_str() != identity.manufacturer.as_deref())
+                || data.get("resource").is_some_and(|v| v != resource)
+                || data
+                    .get("canonical_model_id")
+                    .is_some_and(|v| v.as_str() != identity.model_id.as_deref())
+                || data
+                    .get("serial")
+                    .is_some_and(|v| v.as_str() != identity.serial.as_deref())
+            {
+                report.status = ErrorQueueStatus::Failed;
+                report.error = Some(format!(
+                    "Wavegen queue target unconfirmed. Check the device before reading again. {}",
+                    report.error.unwrap_or_default()
+                ));
+                if let Some(evidence) = &mut report.read_evidence {
+                    evidence.empty_confirmed = None;
+                }
+            }
+        }
+        return Ok(report);
     }
     if tool == &ToolId::electronicload() {
         return read_electronicload_queue(config, instance, mode);

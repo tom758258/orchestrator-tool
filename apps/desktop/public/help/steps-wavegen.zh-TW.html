@@ -108,7 +108,7 @@
 </tbody>
 </table>
 <h2 id="設定波形">設定波形</h2>
-<p>每次設定波形都會套用自己的<strong>負載阻抗</strong>，初始值為 50 Ω。高阻抗請選 High-Z。這可能會覆蓋工具初始設定或「設定輸出」的阻抗。後兩者也可輸入 1 至 10000 Ω。開啟輸出前請確認實際終端阻抗。啟用電壓限制時須輸入上下限。工具可能會在已啟用限制時拒絕變更阻抗。</p>
+<p>每次設定波形都會套用自己的<strong>負載阻抗</strong>，初始值為 50 Ω。高阻抗請選 High-Z。這可能會覆蓋工具初始設定或「設定輸出」的阻抗。後兩者也可輸入 1 至 10000 Ω。開啟輸出前請確認實際終端阻抗。電壓上下限須成對設定。同時變更負載阻抗及上下限時，請指定是否啟用限制。啟用限制時兩者皆必填。工具可能會在已啟用限制時拒絕變更阻抗。</p>
 <p>輸入峰對峰振幅（Vpp）與偏移，或勾選<strong>使用高低電位</strong>並填寫兩個電位。直流只需一個電壓值。</p>
 <table>
 <thead>
@@ -157,11 +157,11 @@
 <h2 id="儲存與核對結果">儲存與核對結果</h2>
 <ol>
 <li>在狀態步驟後新增輸出，選擇步驟輸出及該狀態步驟。使用 <code>/frequency_hz</code> 或 <code>/output_state</code>。若查詢雙通道，可用 <code>/channel_status/2/frequency_hz</code> 取得 CH2 頻率。</li>
-<li>讀回方波可選 <code>/settings/duty_cycle_percent</code>，同步可選 <code>/settings/sync_state</code>，進階讀回可選 <code>/advanced_mode</code>。進階寫入結果提供 <code>/readback_verified</code>。列表掃頻會傳回 <code>/frequencies_hz</code>。</li>
+<li>波形讀回只包含目前波形適用的欄位。直流選 <code>/settings/voltage_v</code>，週期波形可選 <code>/settings/frequency_hz</code>，脈衝可選 <code>/settings/pulse_width_s</code>。讀回方波可選 <code>/settings/duty_cycle_percent</code>，同步可選 <code>/settings/sync_state</code>，進階讀回可選 <code>/advanced_mode</code>。進階寫入結果提供 <code>/readback_verified</code>。列表掃頻會傳回 <code>/frequencies_hz</code>。</li>
 <li>將數值欄位儲存在同一輸出頁以繪圖。查看已提交的列並<a href="guide-results-and-export.zh-TW.html">匯出 CSV 或 XLSX</a>。執行失敗時仍可保留先前已提交的資料。</li>
 </ol>
 <h2 id="開啟輸出前後">開啟輸出前後</h2>
-<p>開始時，準備控制的輸出必須關閉。觸發及相位同步會檢查所有訊號通道。唯讀流程保留原始狀態。操作後請明確關閉輸出。完成、失敗或停止時，在<a href="guide-execution.zh-TW.html">執行摘要</a>逐一確認各通道及同步接頭。若無法確認關閉，請獨立檢查實體輸出，必要時採取安全切斷措施。請勿直接重送命令。</p>
+<p>開始時，準備控制的輸出必須關閉。觸發及相位同步會檢查所有訊號通道。唯讀流程保留原始狀態。操作後請明確關閉輸出。完成、失敗或停止時，在<a href="guide-execution.zh-TW.html">執行摘要</a>逐一確認各通道及同步接頭。初始化期間異常開啟、開啟命令是否受理不明或關閉回報互相矛盾，都可能使輸出狀態無法確認。若無法確認關閉，請獨立檢查實體輸出，必要時採取安全切斷措施。請勿直接重送命令。</p>
   </main>
   <script>
     (() => {

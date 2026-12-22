@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useState } from 'react'
+import { useI18n } from './i18n/I18nProvider'
 import type { ExecutionMode } from './executionMode'
 
 export const WAVE_ACTIONS = ['set-waveform', 'set-output', 'output-on', 'output-off', 'status', 'readback',
@@ -26,19 +27,33 @@ type Capabilities = {
 }
 
 export function useWavegenCapabilities({ executionMode, modelId, executableKey }: WavegenTarget) {
+  const { t } = useI18n()
   const model = executionMode === 'live' ? modelId ?? null : null
   const key = JSON.stringify([executionMode, model, executableKey])
-  const [query, setQuery] = useState<{ key: string; caps?: Capabilities; error?: string }>()
+  const [query, setQuery] = useState<{ key: string; caps?: Capabilities; error?: string; invalid?: boolean }>()
   useEffect(() => {
     if (executionMode === 'live' && !model) return
     let current = true
     void Promise.resolve(invoke<Capabilities>('get_wavegen_capabilities', { executionMode, modelId: model })).then(
-      caps => { if (current) setQuery({ key, caps }) },
+      caps => {
+        if (!current) return
+        const meta = caps?.settings_metadata
+        const menus = meta && [meta.waveforms, meta.modulation_shapes,
+          ...Object.values(meta.advanced_modes_by_waveform ?? {}), ...Object.values(meta.trigger_sources ?? {}),
+          ...['waveform_load', 'polarity', 'prbs_pattern', 'sync_mode'].map(k => meta.parameter_choices?.[k])]
+        const invalid = ![1, 2].includes(caps?.capabilities?.channel_count)
+          || (meta !== undefined && (!meta?.waveforms || !meta.parameter_choices || !meta.advanced_modes_by_waveform
+            || !meta.trigger_sources || !meta.parameter_units || !meta.limits))
+          || menus?.some(items => items !== undefined &&
+            (!Array.isArray(items) || items.some(item => typeof item !== 'string' || !item.trim())))
+        setQuery(invalid ? { key, invalid } : { key, caps })
+      },
       error => { if (current) setQuery({ key, error: String(error) }) },
     )
     return () => { current = false }
   }, [executionMode, model, key])
-  return query?.key === key ? query : undefined
+  if (query?.key !== key) return undefined
+  return query.invalid ? { ...query, error: t('wave.invalidCapabilities') } : query
 }
 
 export function waveModes(wave: string, supported?: string[]) {
