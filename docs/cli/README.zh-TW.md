@@ -1,17 +1,14 @@
-[English](README.md)
-
 # Orchestrator Tool CLI
 
-[CLI 使用者指南](USER_GUIDE.zh-TW.md) | [Core](../core/README.zh-TW.md) | [專案 README](../../README.zh-TW.md)
-`orchestrator-tool` 執行檔（Windows 為 `orchestrator-tool.exe`）是使用共用 Rust Core 的工程診斷介面，可檢查本機工具設定、EXE 狀態、外部工具 Manifest 與部分 Worker 啟動流程。CLI **不提供** Workflow Template 編輯或執行功能。
+本文件是 `crates/orchestrator-tool-cli` 的工程與指令詳細參考。一般操作流程請看 [CLI 使用指南](USER_GUIDE.zh-TW.md)；機器可讀欄位及生命週期則以 [contracts](../contracts/) 為準，不以一般說明或翻譯取代正式 Schema。
 
-## 用途與開發
+`orchestrator-tool` 執行檔（Windows 為 `orchestrator-tool.exe`）是使用共用 Rust Core 的工程診斷介面，可檢查本機工具設定、EXE 狀態、外部工具 Manifest 與部分 Worker 啟動流程。CLI **不提供** Workflow Template 編輯或執行功能。根工作區套件 `orchestrator-tool-cli` 使用 Clap 並直接依賴 Core，不依賴 Desktop；入口為 `crates/orchestrator-tool-cli/src/main.rs`。
 
-根工作區套件 `orchestrator-tool-cli` 使用 Clap 並直接依賴 Core，不依賴 Desktop；入口為 `crates/orchestrator-tool-cli/src/main.rs`。
+## 開發
 
 從 Repository 根目錄執行：
 
-```powershell
+```sh
 cargo build --locked -p orchestrator-tool-cli
 cargo test --locked -p orchestrator-tool-cli
 cargo run --locked -p orchestrator-tool-cli -- --help
@@ -22,12 +19,33 @@ cargo run --locked -p orchestrator-tool-cli -- tools list
 
 若使用已發行的 CLI，從完整 Windows 發行套件目錄以 `.\orchestrator-tool.exe` 直接帶入 `cargo run ... --` 後的 CLI 參數，無須 Cargo。Cargo build 與 test 指令仍須從原始碼副本執行。
 
-## 指令總覽
+Unit Test 位於 CLI 原始碼中，`crates/orchestrator-tool-cli/tests/` 包含 CLI 參數、Example 與需 CLI 執行檔的自訂 Fake Worker Harness。共用 Fixture 位於 `tests/fixtures/`。Core 的業務邏輯由 Core 測試負責。依上述開發指令選擇聚焦測試，再視修改範圍進行適用基準；預設不需要硬體。
+
+## 文件與整合
+
+- [CLI 使用指南](USER_GUIDE.zh-TW.md)：一般操作與問題排除。
+- [Core README](../core/README.zh-TW.md)：共用 Runtime 所有權。
+- [Repository 架構（英文）](../architecture/overview.md)：元件分工。
+- [External Tool Boundary（英文）](../architecture/external-tool-boundary.md)：外部執行規則。
+- [Example 相關合約](../contracts/)：封裝、文件、元件及資源規格。
+- [Common Worker v3](../contracts/common-worker-v3-integration.md)：共用 Worker 合約。
+- [AGENTS.md](../../AGENTS.md)、[Testing Guidelines](../testing-guidelines.md)：所有權與測試規範。
+
+## CLI 基本指令
+
+在 Root Workspace 使用 `cargo run --locked -p orchestrator-tool-cli -- <command>`，或直接執行建置好的 `orchestrator-tool`；下列通用指令從 PATH 已包含執行檔的 Shell 執行，Windows 發行套件目錄亦可使用 `.\orchestrator-tool.exe`：
+
+```sh
+orchestrator-tool --help
+orchestrator-tool --version
+orchestrator-tool user-guide
+orchestrator-tool user-guide --lang zh-TW
+```
 
 | 指令 | 功能 |
 | --- | --- |
 | `orchestrator-tool --help`／`--version` | 顯示指令說明或產品版本 |
-| `orchestrator-tool user-guide [--lang en\|zh-TW]` | 以預設瀏覽器開啟內建離線 CLI 使用者指南 |
+| `orchestrator-tool user-guide [--lang en\|zh-TW]` | 不需要網路連線，以預設瀏覽器開啟內建離線 CLI 使用指南 |
 | `orchestrator-tool doctor` | 彙整外部工具 EXE 的設定與可用性 |
 | `orchestrator-tool tools list` | 列出註冊的 Tool ID、EXE 路徑、來源與狀態 |
 | `orchestrator-tool tools inspect <TOOL_ID>` | 檢查單一工具；EXE 可用時探測 Manifest |
@@ -36,7 +54,11 @@ cargo run --locked -p orchestrator-tool-cli -- tools list
 | `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
 
-`--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。全域 `--config` 由診斷命令讀取，不是所有子命令都會使用。目前 `worker-check` 只接受 `meters`、`powers`、`wavegen` 與 `electronicload`。
+- **參數：** `--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。
+- **Registry：** 內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。
+- **語言：** 語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。
+- **設定檔：** 全域 `--config` 由診斷命令讀取，不是所有子命令都會使用。
+- **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`wavegen` 與 `electronicload`。
 
 ## 設定檔
 
@@ -104,7 +126,11 @@ powers = "C:/Example/Powers/powers-tool.exe"
 | `example extract-template <SOURCE> <DESTINATION>` | 寫入新的獨立 Template 及其永久資源 |
 | `example export-html <SOURCE> <DESTINATION> [--overwrite]` | 匯出單一離線 HTML 文件 |
 
-`--strict` 適用於 validate 和 pack；預設 Normal。Strict 將無法解析的合法教學參照視為錯誤，未使用的檔案在兩種模式中均為警告；無效結構或不安全資源在兩種模式均失敗。只有 init 搭配 `--template` 時才可指定 `--import-resources`；初始資料來源必須是獨立 Template。unpack 與 extract-template 以新目的地輸出，不支援 overwrite。pack 在發布前驗證暫存 ZIP 封裝，須明確選擇 `--overwrite` 才可替換既有檔案。export-html 的 `--overwrite` 僅可替換可辨識的 HTML 文件或空白／僅有空白字元的占位檔；非 HTML 檔案（包括改名為 .html 的 Example 封裝）、不安全的目的地、Example 來源資料夾內的檔案，以及來源／已儲存的 Example 封裝均受到保護。請選擇獨立的 HTML 目的地。
+- **驗證模式：** `--strict` 適用於 validate 和 pack；預設 Normal。Strict 將無法解析的合法教學參照視為錯誤，未使用的檔案在兩種模式中均為警告；無效結構或不安全資源在兩種模式均失敗。
+- **初始化：** 只有 init 搭配 `--template` 時才可指定 `--import-resources`；初始資料來源必須是獨立 Template。
+- **新目的地：** unpack 與 extract-template 以新目的地輸出，不支援 overwrite。
+- **封裝：** pack 在發布前驗證暫存 ZIP 封裝，須明確選擇 `--overwrite` 才可替換既有檔案。
+- **HTML 匯出：** export-html 的 `--overwrite` 僅可替換可辨識的 HTML 文件或空白／僅有空白字元的占位檔；非 HTML 檔案（包括改名為 .html 的 Example 封裝）、不安全的目的地、Example 來源資料夾內的檔案，以及來源／已儲存的 Example 封裝均受到保護。請選擇獨立的 HTML 目的地。
 
 從已解壓的 Windows 發行套件目錄執行（`demo-example`、ZIP 與 HTML 目的地原先不存在）：
 
@@ -123,12 +149,7 @@ CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool 
 
 ## 輸出與結束行為
 
-`doctor` 與 `tools list` 會顯示 `available`、`missing`、`not-file`、`not-configured`；`doctor` 對可用項目顯示 `[OK]`。僅因外部工具不可用，不代表這兩個指令本身會回傳失敗。`tools inspect` 遇到不可用的 EXE 時顯示 `not-probed`；EXE 可用時會呼叫該工具讀取 Manifest 並檢查相容性。Manifest 探測失敗時則回傳失敗。Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
-
-## 測試與驗證
-
-Unit Test 位於 CLI 原始碼中，`crates/orchestrator-tool-cli/tests/` 包含 CLI 參數、Example 與需 CLI 執行檔的自訂 Fake Worker Harness。共用 Fixture 位於 `tests/fixtures/`。Core 的業務邏輯由 Core 測試負責。依上述開發指令選擇聚焦測試，再視修改範圍進行適用基準；預設不需要硬體。
-
-## 文件與整合
-
-PowerShell 實際操作與問題排除請見 [CLI 使用者指南](USER_GUIDE.zh-TW.md)。Core／模組職責見 [Core README](../core/README.zh-TW.md)，外部執行規則見 [External Tool Boundary（英文）](../architecture/external-tool-boundary.md)。修改程式時請遵守 [AGENTS.md（英文）](../../AGENTS.md) 與 [Testing Guidelines（英文）](../testing-guidelines.md)。
+- **工具狀態：** `doctor` 與 `tools list` 會顯示 `available`、`missing`、`not-file`、`not-configured`；`doctor` 對可用項目顯示 `[OK]`。僅因外部工具不可用，不代表這兩個指令本身會回傳失敗。
+- **Manifest：** `tools inspect` 遇到不可用的 EXE 時顯示 `not-probed`；EXE 可用時會呼叫該工具讀取 Manifest 並檢查相容性。Manifest 探測失敗時則回傳失敗。
+- **相容性：** Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。
+- **Exit Code：** 未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
