@@ -490,6 +490,7 @@ pub fn contract(real: bool) {
             if real { "real Tool SIM" } else { "fake Worker" }
         );
     }
+    fs::remove_file(&file).expect("failed to remove Serial test input");
     scratch
         .close()
         .expect("failed to clean up Serial background TX test files");

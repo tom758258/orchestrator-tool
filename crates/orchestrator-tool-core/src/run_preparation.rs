@@ -1045,6 +1045,7 @@ mod tests {
                 && output["rx_bytes"] == 2 && output["rx_text"] == "LM"));
         assert!(matches!(result.step_executions()[14].outcome(),
             StepOutcome::Succeeded { output } if output["file_bytes"] == 3 && output["bytes_written"] == 3));
+        std::fs::remove_file(&file).expect("failed to remove Serial test input");
         scratch
             .close()
             .expect("failed to clean up Serial foreground test files");
