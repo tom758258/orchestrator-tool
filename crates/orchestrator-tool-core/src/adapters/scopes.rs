@@ -1013,8 +1013,9 @@ mod tests {
     #[test]
     #[ignore = "Requires explicitly supplied Scopes simulation executable"]
     fn scopes_real_setup_state_survives_jobs() {
-        let exe = std::env::var_os("ORCHESTRATOR_TEST_SCOPES_EXE").expect("Scopes EXE required");
-        let spec = simulate_worker_launch_spec(PathBuf::from(exe));
+        let exe = crate::test_paths::from_env("ORCHESTRATOR_TEST_SCOPES_EXE")
+            .expect("Scopes EXE required");
+        let spec = simulate_worker_launch_spec(exe);
         let session = crate::worker::start_worker(&spec, Duration::from_secs(10)).unwrap();
         validate_session(
             &session,

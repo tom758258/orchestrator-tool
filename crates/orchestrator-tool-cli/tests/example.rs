@@ -7,6 +7,9 @@ use orchestrator_tool::{
 };
 use serde_json::{Value, json};
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
 fn read(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
@@ -6488,7 +6491,7 @@ fn html_export_reference_differential() {
             }
         }
     }
-    if let Ok(dump) = std::env::var("DIFF_DUMP") {
+    if let Some(dump) = test_paths::from_env("DIFF_DUMP") {
         fs::write(
             dump,
             serde_json::to_string_pretty(&Value::Object(actual.clone())).unwrap(),

@@ -15,6 +15,9 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
 fn sample(name: &str) -> Template {
     Template::from_json_str(
         &fs::read_to_string(
@@ -160,10 +163,8 @@ fn scopes_live_preflight_and_launch_preserve_opaque_identity() {
 #[test]
 #[ignore = "Requires explicitly supplied Scopes and Meters simulation executables"]
 fn scopes_real_simulation_vertical_slices() {
-    let exe =
-        PathBuf::from(env::var_os("ORCHESTRATOR_TEST_SCOPES_EXE").expect("Scopes EXE required"));
-    let meters =
-        PathBuf::from(env::var_os("ORCHESTRATOR_TEST_METERS_EXE").expect("Meters EXE required"));
+    let exe = test_paths::from_env("ORCHESTRATOR_TEST_SCOPES_EXE").expect("Scopes EXE required");
+    let meters = test_paths::from_env("ORCHESTRATOR_TEST_METERS_EXE").expect("Meters EXE required");
     let mut config = Config::default();
     config.set_executable_path(&ToolId::scopes(), &exe);
     config.set_executable_path(&ToolId::meters(), &meters);

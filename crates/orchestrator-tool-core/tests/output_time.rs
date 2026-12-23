@@ -10,6 +10,9 @@ use orchestrator_tool::{
 };
 use serde_json::{Value, json};
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
 fn time_template() -> Value {
     let mut steps = Vec::new();
     for format in [
@@ -105,7 +108,7 @@ fn output_time_xlsx_numeric_cells_and_raw_csv_across_midnight() {
     let datasets = page_datasets(template.workflow(), &rows, None).unwrap();
     let bytes = pages_xlsx(&datasets).unwrap();
     // Optional artifact for inspecting the real ZIP/XML without adding a ZIP dependency.
-    if let Some(path) = std::env::var_os("TIME_FORMAT_XLSX_PATH") {
+    if let Some(path) = test_paths::from_env("TIME_FORMAT_XLSX_PATH") {
         std::fs::write(path, &bytes).unwrap();
     }
     let mut workbook = Xlsx::new(Cursor::new(bytes)).unwrap();

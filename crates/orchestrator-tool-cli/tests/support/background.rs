@@ -1124,9 +1124,8 @@ pub(super) fn real_meters_background_and_unlimited_simulation() {
         run_preparation::prepare_worker_launch_specs,
     };
     use std::sync::Arc;
-    let executable = std::path::PathBuf::from(
-        env::var_os("ORCHESTRATOR_TEST_METERS_EXECUTABLE").expect("Supply real Meters CLI"),
-    );
+    let executable = test_paths::from_env("ORCHESTRATOR_TEST_METERS_EXECUTABLE")
+        .expect("Supply real Meters CLI");
     let mut config = orchestrator_tool::config::Config::default();
     config.set_executable_path(&ToolId::meters(), &executable);
     for mode in [
@@ -1325,10 +1324,10 @@ pub(super) fn real_meters_unlimited_simulation() {
         run::{RunOptions, WorkflowStop, run_workflow_streaming_controlled},
         run_preparation::prepare_worker_launch_specs,
     };
-    let executable =
-        env::var_os("ORCHESTRATOR_TEST_METERS_EXECUTABLE").expect("Supply real Meters CLI");
+    let executable = test_paths::from_env("ORCHESTRATOR_TEST_METERS_EXECUTABLE")
+        .expect("Supply real Meters CLI");
     let mut config = orchestrator_tool::config::Config::default();
-    config.set_executable_path(&ToolId::meters(), Path::new(&executable));
+    config.set_executable_path(&ToolId::meters(), executable);
     let setup = MetersSetup::default();
     let template=Template::from_json_str(&json!({"name":"Unlimited SIM", "tool_instances":[{"id":"meters-1","tool":"meters","setup":setup}],
         "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[{"type":"while","id":"loop","left":{"source":"literal","value":true},"operator":"equal","right":{"source":"literal","value":true},"max_iterations":null,

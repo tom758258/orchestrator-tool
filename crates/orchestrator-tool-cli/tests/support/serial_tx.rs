@@ -293,10 +293,10 @@ pub fn contract(real: bool) {
         let template = Template::from_json_str(&wire(json!(steps)).to_string()).unwrap();
         let port = format!("COM-serial-tx-{}-{scenario}", process::id());
         let specs = if real {
-            let exe = env::var_os("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
+            let exe = test_paths::from_env("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
                 .expect("Supply the real Serial Tool CLI");
             let mut config = orchestrator_tool::config::Config::default();
-            config.set_executable_path(&ToolId::serial(), Path::new(&exe));
+            config.set_executable_path(&ToolId::serial(), exe);
             orchestrator_tool::run_preparation::prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,

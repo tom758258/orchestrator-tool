@@ -1,4 +1,4 @@
-use std::{env, path::PathBuf, time::Duration};
+use std::{env, time::Duration};
 
 use orchestrator_tool::{
     config::Config,
@@ -12,6 +12,9 @@ use orchestrator_tool::{
     workflow_csv::serialize_result_rows_csv,
 };
 use serde_json::{Value, json};
+
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
 
 const MEASUREMENT: &str = include_str!("../../../tests/fixtures/electronicload/measure.json");
 
@@ -126,7 +129,7 @@ fn sim_environment() -> Config {
 
 fn configure(config: &mut Config, tool: ToolId, key: &str) {
     let executable =
-        PathBuf::from(env::var_os(key).unwrap_or_else(|| panic!("Set {key} to the external CLI")));
+        test_paths::from_env(key).unwrap_or_else(|| panic!("Set {key} to the external CLI"));
     config.set_executable_path(&tool, executable.canonicalize().unwrap());
 }
 

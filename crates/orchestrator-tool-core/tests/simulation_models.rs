@@ -12,9 +12,12 @@ use orchestrator_tool::{
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
 fn config() -> Config {
     Config::load(
-        std::env::var("ORCHESTRATOR_SIM_CONFIG").expect("local simulation config required"),
+        test_paths::from_env("ORCHESTRATOR_SIM_CONFIG").expect("local simulation config required"),
     )
     .unwrap()
 }

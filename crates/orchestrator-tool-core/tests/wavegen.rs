@@ -10,10 +10,18 @@ use orchestrator_tool::{
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
+fn config() -> Config {
+    Config::load(
+        test_paths::from_env("ORCHESTRATOR_SIM_CONFIG").expect("provide local config path"),
+    )
+    .unwrap()
+}
+
 fn run(template: &Template) {
-    let config =
-        Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").expect("provide local config path"))
-            .unwrap();
+    let config = config();
     let mode = ExecutionMode::Simulate;
     let specs = prepare_worker_launch_specs(template, mode, Path::new("."), &config).unwrap();
     let timeout = Duration::from_secs(15);
@@ -160,7 +168,7 @@ fn wavegen_mode_simulation() {
 #[ignore = "requires an installed Wavegen CLI and ORCHESTRATOR_SIM_CONFIG"]
 fn wavegen_simulation_keeps_instances_separate_and_cleans_up_after_stop() {
     use orchestrator_tool::run::{RunOptions, run_workflow_streaming_controlled};
-    let config = Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").unwrap()).unwrap();
+    let config = config();
     let mut t: Value = serde_json::from_str(include_str!(
         "../../../examples/wavegen-01-sine/template.json"
     ))
@@ -238,7 +246,7 @@ fn wavegen_simulation_keeps_instances_separate_and_cleans_up_after_stop() {
 #[test]
 #[ignore = "requires installed Wavegen and Scopes CLIs and ORCHESTRATOR_SIM_CONFIG"]
 fn scopes_failure_keeps_completed_rows_and_cleans_up_wavegen() {
-    let config = Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").unwrap()).unwrap();
+    let config = config();
     let mut t: Value = serde_json::from_str(include_str!(
         "../../../examples/wavegen-11-scopes/template.json"
     ))
@@ -293,7 +301,7 @@ fn wavegen_offline_models_and_simulated_manual_diagnostics() {
         tool::ToolId,
         tool_instance::ToolInstanceId,
     };
-    let config = Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").unwrap()).unwrap();
+    let config = config();
     let tool = ToolId::wavegen();
     let exe = config.executable_path(&tool).unwrap();
     for (id, count, maximum) in [

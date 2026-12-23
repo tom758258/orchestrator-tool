@@ -1,10 +1,8 @@
 use super::*;
 
 pub(super) fn real_powers_simulated_workflow_uses_common_tracker() {
-    let executable = std::path::PathBuf::from(
-        env::var_os("ORCHESTRATOR_TEST_POWERS_EXE")
-            .expect("Real Powers SIM executable must be explicitly supplied"),
-    );
+    let executable = test_paths::from_env("ORCHESTRATOR_TEST_POWERS_EXE")
+        .expect("Real Powers SIM executable must be explicitly supplied");
     let template = Template::from_json_str(
         &json!({
             "name":"Powers Common v3 real SIM",

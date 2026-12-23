@@ -44,6 +44,9 @@ use orchestrator_tool::{
 };
 use serde_json::json;
 
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
 const FIXTURE_UTC: &str = "2026-10-23T10:00:00Z";
 
 #[path = "support/background.rs"]
