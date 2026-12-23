@@ -490,4 +490,7 @@ pub fn contract(real: bool) {
             if real { "real Tool SIM" } else { "fake Worker" }
         );
     }
+    scratch
+        .close()
+        .expect("failed to clean up Serial background TX test files");
 }
