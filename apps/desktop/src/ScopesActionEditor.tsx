@@ -18,7 +18,7 @@ export default function ScopesActionEditor({ step, instances, backgrounds, earli
   const { t } = useI18n()
   const singleWaitHelpId = useId()
   const [loaded, setLoaded] = useState<{ key: string; value: ScopesCapabilities | null; error?: string } | null>(null)
-  const capabilityModelId = executionMode === 'live' ? modelId : undefined
+  const capabilityModelId = modelId
   const key = JSON.stringify([executionMode, capabilityModelId, scopesExecutableKey, step.target])
   const channelAction = ['channel-display', 'channel-scale', 'channel-offset', 'trigger-edge', 'measure', 'capture', 'autoscale'].includes(step.action)
   useEffect(() => {

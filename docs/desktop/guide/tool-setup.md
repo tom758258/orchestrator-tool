@@ -8,7 +8,7 @@ A Tool Instance is a named set of instrument settings in a Template. A Template 
 
 | Information | Storage |
 | --- | --- |
-| Instance and instrument setup | Template |
+| Instance, simulation model and instrument setup | Template |
 | Executable path | Local computer, shared by Tool Type |
 | Live Resource | Local computer, per instance |
 
@@ -16,6 +16,7 @@ A Tool Instance is a named set of instrument settings in a Template. A Template 
 
 ```text
 Tool Instance
+  +-- Simulation Model (Simulation only)
   +-- Tool-specific setup
   +-- Background Streaming (initially collapsed)
   +-- Live Device (initially expanded)
@@ -36,6 +37,21 @@ Group and card expansion states persist while editing, switching tabs, or
 collapsing an outer instance. Successful **New Template** or **Open Template**
 restores the default states, including External Tools cards. These UI states
 are not saved in the Template or local settings.
+
+### Simulation Model
+
+In Simulation, select **Simulation Model** below the Tool Type. Meters, Powers,
+Scopes and Wavegen can choose among their supported models. Electronic Load
+shows its fixed IT8812C model; Serial has no instrument-model selector.
+Each instance is independent. The default remains 34461A, E36312A, DSOX4024A,
+33512B or IT8812C respectively. The collapsed card shows the selection.
+The Template saves the selected model; older Templates use the same defaults.
+Switching models updates capabilities without contacting hardware or
+automatically changing saved settings. Resolve any Setup warnings before
+running; switching to Live hides the selector without changing the selection
+or any saved Live identity, resource or backend. Manual status and Error Queue
+operations in Simulation use that instance's model. Wavegen Error Queue starts a
+fresh simulation Worker; Live continues to use the existing CLI diagnostic.
 
 ### Collapsed setup warnings
 
@@ -319,7 +335,7 @@ Acquisition Setup contains the first two fields; Channel Configuration sets the 
 
 ### Model support, readback and errors
 
-- The controls use offline Scopes capabilities. Simulation uses Scopes' default Keysight DSOX4024A profile.
+- The controls use offline Scopes capabilities. Simulation uses the selected model (default Keysight DSOX4024A).
 - Live uses the canonical model ID saved with the selected Resource.
 - Unknown or unavailable capability information disables new settings with an explanation.
 - Unsupported fields remain visible and disabled; changing models preserves existing settings.

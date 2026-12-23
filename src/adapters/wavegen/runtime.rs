@@ -175,10 +175,12 @@ impl ForegroundWavegen {
                 }),
             )
         } else {
-            if context["planning_model_id"] != SIMULATION_MODEL {
-                return Err("Wavegen simulation requires 33512B".into());
-            }
-            (SIMULATION_MODEL, None)
+            let model = context["planning_model_id"]
+                .as_str()
+                .ok_or("Missing Wavegen simulation model")?;
+            let model =
+                crate::simulation_model::resolve("wavegen", Some(model))?.expect("Wavegen model");
+            (model.id, None)
         };
         Ok(Self {
             mode,

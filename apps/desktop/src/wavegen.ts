@@ -42,7 +42,7 @@ type Capabilities = {
 
 export function useWavegenCapabilities({ executionMode, modelId, executableKey }: WavegenTarget) {
   const { t } = useI18n()
-  const model = executionMode === 'live' ? modelId ?? null : null
+  const model = modelId ?? null
   const key = JSON.stringify([executionMode, model, executableKey])
   const [query, setQuery] = useState<{ key: string; caps?: Capabilities; error?: string; invalid?: boolean }>()
   useEffect(() => {

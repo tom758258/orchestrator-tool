@@ -238,6 +238,12 @@ impl Template {
                 .map(str::trim)
                 .filter(|name| !name.is_empty())
                 .map(str::to_owned);
+            let model = crate::simulation_model::resolve(
+                instance.tool.as_str(),
+                instance.simulation_model_id.as_deref(),
+            )
+            .map_err(TemplateError::Instance)?;
+            instance.simulation_model_id = model.map(|m| m.id.to_owned());
             if !ids.insert(&instance.id) {
                 return Err(TemplateError::Instance(format!(
                     "duplicate tool instance ID {}",
@@ -1255,6 +1261,7 @@ fn instances_from_wire(
             };
             Ok(ToolInstance {
                 display_name: instance.display_name,
+                simulation_model_id: instance.simulation_model_id,
                 id: instance.id,
                 tool,
                 setup,
@@ -1386,6 +1393,7 @@ impl TemplateWire {
                     Ok(ToolInstanceWire {
                         id: instance.id.clone(),
                         display_name: instance.display_name.clone(),
+                        simulation_model_id: instance.simulation_model_id.clone(),
                         tool: instance.tool.as_str().to_owned(),
                         setup: serde_json::to_value(&instance.setup)?,
                     })
@@ -1405,6 +1413,8 @@ struct ToolInstanceWire {
     display_name: Option<String>,
     tool: String,
     setup: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    simulation_model_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -2412,6 +2422,7 @@ mod tests {
         .unwrap();
         let meters_setup = vec![
             ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("meters-1").unwrap(),
                 tool: ToolId::meters(),
@@ -2428,6 +2439,7 @@ mod tests {
                 }),
             },
             ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("powers-1").unwrap(),
                 tool: ToolId::powers(),
@@ -2435,6 +2447,54 @@ mod tests {
             },
         ];
         Template::new("Power and Meter Test".to_owned(), meters_setup, workflow).unwrap()
+    }
+
+    #[test]
+    fn simulation_models_preserve_defaults_and_validate_explicit_ids() {
+        let original = sample_template();
+        let mut wire: Value = serde_json::from_str(&original.to_json_string().unwrap()).unwrap();
+        assert_eq!(
+            wire["tool_instances"][0]["simulation_model_id"],
+            "keysight-34461a"
+        );
+        assert_eq!(
+            wire["tool_instances"][1]["simulation_model_id"],
+            "keysight-e36312a"
+        );
+        wire["tool_instances"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("simulation_model_id");
+        assert_eq!(
+            Template::from_json_str(&wire.to_string()).unwrap(),
+            original
+        );
+        for bad in ["", "unknown", "keysight-e36312a"] {
+            wire["tool_instances"][0]["simulation_model_id"] = json!(bad);
+            assert!(Template::from_json_str(&wire.to_string()).is_err());
+        }
+        wire["tool_instances"][0]["simulation_model_id"] = json!("keysight-34460a");
+        wire["tool_instances"][1]["simulation_model_id"] = json!("keysight-e3646a");
+        wire["tool_instances"].as_array_mut().unwrap().push(json!({
+            "id":"powers-2","tool":"powers","setup":{},"simulation_model_id":"gw-instek-psm-2010"
+        }));
+        let loaded = Template::from_json_str(&wire.to_string()).unwrap();
+        assert_eq!(
+            loaded.tool_instances()[0].simulation_model().unwrap().id,
+            "keysight-34460a"
+        );
+        assert_eq!(
+            loaded.tool_instances()[1].simulation_model().unwrap().id,
+            "keysight-e3646a"
+        );
+        assert_eq!(
+            loaded.tool_instances()[2].simulation_model().unwrap().id,
+            "gw-instek-psm-2010"
+        );
+        assert_eq!(
+            Template::from_json_str(&loaded.to_json_string().unwrap()).unwrap(),
+            loaded
+        );
     }
 
     #[test]
@@ -2461,7 +2521,13 @@ mod tests {
             json!({"id": "scopes-1", "tool": "scopes", "setup": {}}),
             json!({"id": "wavegen-1", "tool": "wavegen", "setup": {}}),
         ]);
-        let unnamed = wire.clone();
+        let unnamed: Value = serde_json::from_str(
+            &Template::from_json_str(&wire.to_string())
+                .unwrap()
+                .to_json_string()
+                .unwrap(),
+        )
+        .unwrap();
         let names = [
             "DC Multimeter",
             "DUT Power Supply",
@@ -3052,6 +3118,7 @@ mod tests {
             (ToolId::powers(), ToolSetup::default()),
         ] {
             let instance = ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("tool-1").unwrap(),
                 tool,
@@ -3103,6 +3170,7 @@ mod tests {
     fn check_action_parameters(wire: &Value, expected_reason: Option<(&str, &str)>) {
         let tool = wire["tool_instances"][0]["tool"].as_str().unwrap();
         let instance = ToolInstance {
+            simulation_model_id: None,
             display_name: None,
             id: ToolInstanceId::new("device").unwrap(),
             tool: ToolId::new(tool).unwrap(),
@@ -3503,6 +3571,7 @@ mod tests {
         let original = Template::new(
             "Bound voltage".to_owned(),
             vec![ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("powers-1").unwrap(),
                 tool: ToolId::powers(),

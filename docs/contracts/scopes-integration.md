@@ -33,8 +33,8 @@ to become active. Setup failure prevents Measure Streaming from starting.
 Scopes has no Orchestrator reset, restore, or Powers
 safety-cleanup behavior.
 
-Desktop queries `capabilities --json` offline. Simulation leaves model selection
-to Scopes' default profile. Live adds the canonical model ID from saved local
+Desktop queries `capabilities --json` offline. Simulation sends the instance's selected canonical model ID, defaulting to
+DSOX4024A for old Templates. Live adds the canonical model ID from saved local
 Resource identity. Missing capabilities disable new selections and retain
 saved values; changing model never removes existing setup. Live startup passes
 the opaque saved Resource and canonical model ID exactly. Missing, changed,

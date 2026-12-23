@@ -2572,6 +2572,7 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   type ChartQuery = { backgroundId: string; datasetId: string; query: { field: string; x_axis: string; range: { min: number; max: number } | null } }
   const queries = () => vi.mocked(invoke).mock.calls.filter(([name]) => name === 'get_background_chart_series').map(([, args]) => args as ChartQuery)
   vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'get_scopes_capabilities') return { analog_channels: 4, direct_measurement_items: ['frequency', 'vpp'], check_error_supported: true }
     if (command === 'example_snapshot') return current
     if (command === 'example_references') return undefined
     if (command === 'example_window') return false
@@ -2729,7 +2730,9 @@ test('Example Background Chart source changes keep the Last Run Dataset and quer
   const scopeCard = within(screen.getByRole('button', { name: 'Collapse scopes-1' }).closest('fieldset')!)
   const expandBackground = scopeCard.queryByRole('button', { name: 'Expand Background Streaming' })
   if (expandBackground) fireEvent.click(expandBackground)
-  fireEvent.click(scopeCard.getByRole('button', { name: '+ Add Measurement' }))
+  const addMeasurement = scopeCard.getByRole<HTMLButtonElement>('button', { name: '+ Add Measurement' })
+  await waitFor(() => expect(addMeasurement.disabled).toBe(false))
+  fireEvent.click(addMeasurement)
   tab('Output')
   await chart().findByRole('region', { name: 'Data summary' })
   const beforeMissingField = queries().length

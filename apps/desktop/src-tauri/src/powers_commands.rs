@@ -18,6 +18,7 @@ fn powers_worker_spec(
     app: &AppHandle,
     instance_id: &str,
     execution_mode: ExecutionMode,
+    simulation_model_id: Option<String>,
 ) -> Result<(WorkerLaunchSpec, VisaBackend), String> {
     let instance_id = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
     let application_dir = current_application_dir().map_err(|error| error.to_string())?;
@@ -38,7 +39,12 @@ fn powers_worker_spec(
         .expect("available executable has a path");
     let spec = match execution_mode {
         ExecutionMode::Simulate => {
-            orchestrator_tool::adapters::powers::simulate_worker_launch_spec(executable)
+            orchestrator_tool::adapters::powers::simulate_worker_launch_spec_for_model(
+                executable,
+                &application_dir,
+                &config,
+                simulation_model_id.as_deref(),
+            )?
         }
         ExecutionMode::Live => {
             let resource = config
@@ -84,10 +90,12 @@ pub(super) async fn refresh_powers_status(
     state: tauri::State<'_, ActiveRun>,
     instance_id: String,
     execution_mode: ExecutionMode,
+    simulation_model_id: Option<String>,
 ) -> Result<orchestrator_tool::adapters::powers::PowersProtectionStatus, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let (mut spec, backend) = powers_worker_spec(&app, &instance_id, execution_mode)?;
+        let (mut spec, backend) =
+            powers_worker_spec(&app, &instance_id, execution_mode, simulation_model_id)?;
         let _worker_config = if execution_mode == ExecutionMode::Live && backend == VisaBackend::Py
         {
             let dir = app
@@ -137,13 +145,15 @@ pub(super) async fn clear_powers_protection(
     instance_id: String,
     channel: u32,
     execution_mode: ExecutionMode,
+    simulation_model_id: Option<String>,
 ) -> Result<PowersClearResult, String> {
     if channel == 0 {
         return Err("Clear Protection channel must be a positive integer".to_owned());
     }
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let (mut spec, backend) = powers_worker_spec(&app, &instance_id, execution_mode)?;
+        let (mut spec, backend) =
+            powers_worker_spec(&app, &instance_id, execution_mode, simulation_model_id)?;
         let _authorization = if execution_mode == ExecutionMode::Live {
             let dir = app
                 .path()

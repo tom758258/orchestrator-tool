@@ -31,7 +31,7 @@ Template when it starts.
 
 - Select **Simulation** in Execution Mode and use the single **Run Simulation** button. Simulation does not require Live Resources.
 - It uses the external Workers' simulate contracts and is not intended to operate physical hardware.
-- Powers requires a Stateful SIM-capable executable: Workflow steps share simulated state within each Worker, and Protection Setup and final Safe-Off execute and verify simulated results. This is not Live hardware validation.
+- Powers requires a Stateful SIM-capable executable: Workflow steps share simulated state within each Worker, and Protection Setup and final Safe-Off execute and verify simulated results. Simulated Safe-Off requires every expected model channel to report OFF and a completed diagnostic result; the Live-only confirmation flag may be null. This is not Live hardware validation.
 - If the Software Meters Measure count cannot be determined in an Unlimited While, Simulation does not set a source sample limit. Use a Meters executable that supports unlimited non-streaming Simple Simulation. Custom modes are available only in Background.
 
 ## Run Live

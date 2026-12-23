@@ -25,7 +25,7 @@ export type SerialSetup = {
   flow_control: 'none' | 'software' | 'hardware'; timeout_ms: number
   connect_timeout_ms?: number; io_timeout_ms?: number
 }
-export type ToolInstance = { display_name?: string } & (
+export type ToolInstance = { display_name?: string; simulation_model_id?: string } & (
   | { id: string; tool: 'meters'; setup: MetersSetup }
   | { id: string; tool: 'powers'; setup: PowersSetup }
   | { id: string; tool: 'scopes'; setup: ScopesSetup }

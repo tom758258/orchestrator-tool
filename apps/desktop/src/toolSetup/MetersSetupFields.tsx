@@ -17,7 +17,7 @@ type MetersCapabilities = {
     sample_count: { min: number; max: number }
     trigger_count: { min: number; max: number }
   }
-  measurements: { measurement_name: string; range_values: number[]; nplc_values: number[] }[]
+  measurements: { measurement_name: string; range_values: number[]; nplc_values: number[]; current_terminal_values?: number[] | null }[]
 }
 
 function isCustomTriggerMode(mode: NonNullable<MetersSetup['trigger_mode']>): boolean {
@@ -47,6 +47,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
   const [capabilities, setCapabilities] = useState<{
     requestedModel: string | null | undefined
     metersExecutableKey: string
+    executionMode: ExecutionMode
     value: MetersCapabilities | null
   } | null>(null)
   useEffect(() => {
@@ -56,8 +57,8 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
       'get_meters_capabilities',
       { ...(model == null ? {} : { model }), executionMode },
     ).then(
-      value => { if (!cancelled) setCapabilities({ requestedModel: model, metersExecutableKey, value }) },
-      () => { if (!cancelled) setCapabilities({ requestedModel: model, metersExecutableKey, value: null }) },
+      value => { if (!cancelled) setCapabilities({ requestedModel: model, metersExecutableKey, executionMode, value }) },
+      () => { if (!cancelled) setCapabilities({ requestedModel: model, metersExecutableKey, executionMode, value: null }) },
     )
     return () => { cancelled = true }
   }, [model, executionMode, metersExecutableKey])
@@ -67,11 +68,15 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
   const triggerMode = meters.trigger_mode ?? 'software'
   const customMode = isCustomTriggerMode(triggerMode)
   const currentCapabilities = capabilities?.requestedModel === model
-    && capabilities?.metersExecutableKey === metersExecutableKey ? capabilities : null
+    && capabilities?.metersExecutableKey === metersExecutableKey && capabilities.executionMode === executionMode ? capabilities : null
   const meterCapabilities = currentCapabilities?.value ?? null
   const measurementCapabilities = meterCapabilities?.measurements
     .find(option => option.measurement_name === meters.measurement)
   const ranges = measurementCapabilities?.range_values
+  const terminals = executionMode === 'simulate' ? measurementCapabilities?.current_terminal_values ?? undefined : [3, 10]
+  const terminalUnsupported = executionMode === 'simulate' && meters.measurement === 'current-dc' && meters.current_terminal !== null
+    && terminals !== undefined && !terminals.includes(meters.current_terminal)
+
 
   const unit = meters.measurement === 'voltage-dc' ? 'V' : 'A'
   const hasStandardNplc = METERS_NPLC_OPTIONS.some((option) => option === meters.nplc)
@@ -111,6 +116,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
     ...(unboundedCustom && !meters.allow_buffer_overflow_risk
       ? [t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")] : []),
     ...(acceptedOverflowRisk ? [t("toolSetupEditor.acceptedBufferOverflowRiskSummary")] : []),
+    ...(terminalUnsupported ? [t("toolSetupEditor.currentTerminalUnsupported")] : []),
     ...(manualRangeUnsupported ? [t("toolSetupEditor.manualRangeUnsupported")] : []),
     ...(rangeOptionsUnavailable ? [t("toolSetupEditor.supportedRangeOptionsCouldNotBeLoaded")] : []),
   ]
@@ -313,9 +319,10 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
             ...value, meters: { ...meters, current_terminal: event.currentTarget.value === '' ? null : Number(event.currentTarget.value) },
           })}>
             <option value="">{t("toolSetupEditor.notSpecified")}</option>
-            <option value="3">{t("toolSetupEditor.3ATerminal")}</option>
-            <option value="10">{t("toolSetupEditor.10ATerminal")}</option>
+            {meters.current_terminal !== null && !terminals?.includes(meters.current_terminal) && <option value={meters.current_terminal} disabled>{meters.current_terminal} A {terminalUnsupported ? t("toolSetupEditor.unsupportedPreserved") : ''}</option>}
+            {(terminals ?? (executionMode === 'live' ? [3, 10] : [])).map(terminal => <option key={terminal} value={terminal}>{terminal === 3 ? t("toolSetupEditor.3ATerminal") : t("toolSetupEditor.10ATerminal")}</option>)}
           </select>
+          {terminalUnsupported && <span role="alert" className="tool-setup-hint">{t("toolSetupEditor.currentTerminalUnsupported")}</span>}
         </label>
         <label className="step-property-field">
           <span className="step-property-label">{t("toolSetupEditor.vMCompSlope")}</span>

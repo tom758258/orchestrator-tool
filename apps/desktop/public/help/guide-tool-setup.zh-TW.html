@@ -64,7 +64,7 @@
 </thead>
 <tbody>
 <tr>
-<td>工具實例、各實例的儀器設定</td>
+<td>工具實例、模擬型號及各實例的儀器設定</td>
 <td>範本</td>
 </tr>
 <tr>
@@ -79,6 +79,7 @@
 </table>
 <h3 id="設定區塊">設定區塊</h3>
 <pre><code class="language-text">Tool Instance
+  +-- Simulation Model（僅模擬模式）
   +-- 工具專屬設定
   +-- Background Streaming（預設收合）
   +-- Live Device（預設展開）
@@ -86,6 +87,14 @@
 <p>每個工具實例預設展開，可用 <strong>+ / −</strong> 獨立收合。新增工具實例上方的 <strong>Tool Instance Summary</strong> 按工具類型統計實例數（包含未在本機設定的類型）；沒有實例時隱藏。</p>
 <p><strong>Background Streaming</strong>（背景擷取）與 <strong>Live Device</strong>（即時裝置）可獨立收合。勾選 Enable Background Streaming 後顯示適用設定；不支援的工具類型會停用並提示原因。使用 Worker 與 Capture 步驟控制資料來源及記錄。</p>
 <p>編輯、切換頁籤或收合外層卡片時，展開狀態會保留。成功新增或開啟範本後，卡片與設定區塊恢復預設狀態，包含 External Tools。收合狀態不寫入範本或本機設定。</p>
+<h3 id="模擬型號">模擬型號</h3>
+<p>在 Simulation 模式，Tool Type 下方可選擇每個實例的<strong>模擬型號（Simulation Model）</strong>。
+Meters、Powers、Scopes、Wavegen 支援切換型號；Electronic Load 固定顯示 IT8812C，
+Serial 不新增儀器型號欄位。預設仍分別為 34461A、E36312A、DSOX4024A、33512B、IT8812C。
+範本會保存各實例的選擇，舊範本沿用預設；收合卡片也會顯示型號。
+切換型號立即更新能力，不會連線硬體或自動刪除既有設定；請處理設定警告後再執行。
+切換至 Live 時隱藏欄位，但保留模擬型號，不改動已保存的實體資源、識別與後端。
+模擬模式的手動狀態及錯誤佇列操作使用該實例的型號。Wavegen 模擬錯誤佇列使用新的模擬 Worker；Live 維持既有 CLI 診斷。</p>
 <h3 id="收合時的設定警告">收合時的設定警告</h3>
 <p>已知的設定問題在區塊收合時仍會顯示。Meters、Powers 或 Scopes 的設定區塊收合時，標題下方會以簡短警告指出問題，例如不支援的觸發模式、目前型號不支援的保護設定，或超過型號通道數的通道；Wavegen 輸出警告同樣保持可見。展開區塊即可看到詳細提示並編輯設定。不支援的既有設定會保留，不會被刪除。</p>
 <p>整張工具實例卡片收合且有這類警告時，標題會在執行模式標記旁顯示一個 <strong>⚠ 設定警告</strong>，原有摘要照常顯示。展開卡片即可看出是哪個區塊回報警告；卡片展開時標記消失，正常卡片不顯示標記或警告數量。修正最後一項警告後標記同步消失，展開狀態不變。</p>
@@ -467,7 +476,7 @@
 <h3 id="型號回讀確認及錯誤">型號、回讀確認及錯誤</h3>
 <ul>
 <li>控制項使用 Scopes 提供的離線 capabilities。</li>
-<li>Simulation 使用 Scopes 預設的 Keysight DSOX4024A profile；Live 使用所選 Resource 一起保存的 canonical model ID。</li>
+<li>Simulation 使用所選型號（預設 Keysight DSOX4024A）；Live 使用所選 Resource 一起保存的 canonical model ID。</li>
 <li>資訊未知或不可取得時，會停用新的設定並顯示原因。</li>
 <li>不支援的欄位仍顯示但反灰；切換型號會保留既有值。</li>
 <li>實際型號支援與儀器限制由 Scopes 在套用 Setup 時驗證。</li>

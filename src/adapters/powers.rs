@@ -29,10 +29,10 @@ use crate::{
 
 const WORKER_SCHEMA_VERSION: u32 = 3;
 const READ_STATUS_COMMAND: &str = "read-status";
-const SIMULATION_MODEL_ID: &str = "keysight-e36312a";
+const SIMULATION_MODEL_ID: &str = crate::simulation_model::POWERS_DEFAULT_ID;
 // The fixed SIM planning identity is E36312A; do not infer coverage from a reply.
 const SIMULATION_CHANNELS: [u32; 3] = [1, 2, 3];
-pub(crate) const SIMULATION_RESOURCE: &str = "USB0::SIM::E36312A::INSTR";
+pub(crate) const SIMULATION_RESOURCE: &str = crate::simulation_model::POWERS_DEFAULT_RESOURCE;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PowersProtectionFeatures {
@@ -48,6 +48,13 @@ pub struct PowersCapabilities {
     pub model_name: String,
     pub channels: Vec<u32>,
     pub protection_features: PowersProtectionFeatures,
+    #[serde(default)]
+    pub command_support: std::collections::BTreeMap<String, PowersCommandSupport>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct PowersCommandSupport {
+    pub simulate: bool,
 }
 
 pub(crate) fn validate_preflight_action(
@@ -152,7 +159,11 @@ pub fn get_capabilities_for_mode(
     live_model_id: Option<&str>,
 ) -> Result<PowersCapabilities, String> {
     let model_id = match execution_mode {
-        ExecutionMode::Simulate => SIMULATION_MODEL_ID,
+        ExecutionMode::Simulate => {
+            crate::simulation_model::resolve("powers", live_model_id)?
+                .expect("Powers model")
+                .id
+        }
         ExecutionMode::Live => live_model_id
             .filter(|value| !value.trim().is_empty())
             .ok_or_else(|| "Powers canonical model ID is missing".to_owned())?,
@@ -193,20 +204,62 @@ fn parse_capabilities(
 
 /// Builds the Powers Worker launch specification used for simulate diagnostics.
 pub fn simulate_worker_launch_spec(executable: impl AsRef<Path>) -> WorkerLaunchSpec {
-    WorkerLaunchSpec::new(
+    build_simulate_spec(
         executable.as_ref(),
+        SIMULATION_MODEL_ID,
+        SIMULATION_RESOURCE,
+        SIMULATION_CHANNELS.to_vec(),
+    )
+}
+
+/// Resolve an alternate simulation identity before starting a Worker.
+pub fn simulate_worker_launch_spec_for_model(
+    executable: &Path,
+    application_dir: &Path,
+    config: &Config,
+    model_id: Option<&str>,
+) -> Result<WorkerLaunchSpec, String> {
+    let model = crate::simulation_model::resolve("powers", model_id)?.expect("Powers model");
+    let capabilities = get_capabilities(application_dir, config, model.id)?;
+    let unique = capabilities
+        .channels
+        .iter()
+        .copied()
+        .collect::<BTreeSet<_>>();
+    if unique.is_empty() || unique.len() != capabilities.channels.len() {
+        return Err("Invalid Powers simulation channel capabilities".into());
+    }
+    Ok(build_simulate_spec(
+        executable,
+        model.id,
+        model.resource.expect("Powers simulation resource"),
+        capabilities.channels,
+    ))
+}
+
+fn build_simulate_spec(
+    executable: &Path,
+    model: &str,
+    resource: &str,
+    channels: Vec<u32>,
+) -> WorkerLaunchSpec {
+    let mut spec = WorkerLaunchSpec::new(
+        executable,
         [
             OsString::from("worker"),
             OsString::from("--mode"),
             OsString::from("simulate"),
             OsString::from("--resource"),
-            OsString::from(SIMULATION_RESOURCE),
+            OsString::from(resource),
             OsString::from("--control-port"),
             OsString::from("0"),
             OsString::from("--artifact-mode"),
             OsString::from("memory"),
         ],
     )
+    .with_per_command_context(json!({"mode":"simulate","planning_model_id":model}));
+    spec.powers_simulation_channels = Some(channels);
+    spec
 }
 
 /// Builds live Worker launch details using the exact caller-supplied resource.
@@ -540,7 +593,9 @@ pub fn safe_off_all(
     })?;
     let job = command_result(&terminal);
     if execution_mode == ExecutionMode::Simulate {
-        validate_simulated_safe_off(job?)?;
+        let result = job?;
+        validate_simulated_model(session, result)?;
+        validate_simulated_safe_off_for_channels(result, simulation_channels(session)?)?;
         return Ok(PowersSafeOffResult::Simulated);
     }
 
@@ -961,6 +1016,16 @@ fn run_command(
     timeout: Duration,
 ) -> Result<Value, PowersActionError> {
     let channel = arguments["channel"].as_u64();
+    if execution_mode == ExecutionMode::Simulate
+        && channel.is_some_and(|ch| {
+            !simulation_channels(session)
+                .is_ok_and(|channels| channels.iter().any(|expected| u64::from(*expected) == ch))
+        })
+    {
+        return Err(PowersActionError::InvalidArguments(
+            "Channel is not supported by the selected simulation model".into(),
+        ));
+    }
     let terminal = submit_command(
         session,
         worker_command,
@@ -970,8 +1035,14 @@ fn run_command(
     )?;
     let result = command_result(&terminal)?;
     if execution_mode == ExecutionMode::Simulate {
+        validate_simulated_model(session, result)?;
         validate_simulated_write(worker_command, &arguments, result)?;
-        validate_simulated_read(worker_command, channel, result)?;
+        validate_simulated_read_for_channels(
+            worker_command,
+            channel,
+            result,
+            simulation_channels(session)?,
+        )?;
     }
     Ok(result.clone())
 }
@@ -1047,22 +1118,81 @@ fn matches_simulated_protection_settings(arguments: &Value, protection: &Value) 
             .is_none_or(|expected| protection["ocp_delay_trigger"] == *expected)
 }
 
-fn require_simulated_channels(
-    channels: impl Iterator<Item = u32>,
+fn validate_simulated_model(
+    session: &WorkerSession,
+    result: &Value,
 ) -> Result<(), PowersActionError> {
-    let channels = channels.collect::<BTreeSet<_>>();
-    if channels != BTreeSet::from(SIMULATION_CHANNELS) {
+    let model = session
+        .per_command_context
+        .as_ref()
+        .and_then(|context| context["planning_model_id"].as_str())
+        .unwrap_or(SIMULATION_MODEL_ID);
+    if result
+        .pointer("/data/resource/model_id")
+        .is_some_and(|returned| returned.as_str() != Some(model))
+        || result
+            .pointer("/data/plan/target/planning_model_id")
+            .is_some_and(|returned| returned.as_str() != Some(model))
+    {
         return Err(PowersActionError::InvalidResponse(
-            "Powers SIM all-channel readback does not cover the E36312A channels".to_owned(),
+            "Powers simulation reply identifies a different model".into(),
         ));
     }
     Ok(())
 }
 
+fn simulation_channels(session: &WorkerSession) -> Result<&[u32], PowersActionError> {
+    if session
+        .per_command_context
+        .as_ref()
+        .is_some_and(|ctx| ctx["planning_model_id"] != SIMULATION_MODEL_ID)
+    {
+        return session
+            .powers_simulation_channels
+            .as_deref()
+            .ok_or_else(|| {
+                PowersActionError::InvalidResponse(
+                    "Missing selected simulation model capabilities".into(),
+                )
+            });
+    }
+    Ok(session
+        .powers_simulation_channels
+        .as_deref()
+        .unwrap_or(&SIMULATION_CHANNELS))
+}
+
+#[cfg(test)]
 fn validate_simulated_read(
     command: &str,
     channel: Option<u64>,
     result: &Value,
+) -> Result<(), PowersActionError> {
+    validate_simulated_read_for_channels(command, channel, result, &SIMULATION_CHANNELS)
+}
+#[cfg(test)]
+fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> {
+    validate_simulated_safe_off_for_channels(result, &SIMULATION_CHANNELS)
+}
+
+fn require_simulated_channels(
+    channels: impl Iterator<Item = u32>,
+    expected: &[u32],
+) -> Result<(), PowersActionError> {
+    let channels = channels.collect::<BTreeSet<_>>();
+    if channels != expected.iter().copied().collect() {
+        return Err(PowersActionError::InvalidResponse(
+            "Powers SIM all-channel readback does not cover the selected model channels".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_simulated_read_for_channels(
+    command: &str,
+    channel: Option<u64>,
+    result: &Value,
+    expected: &[u32],
 ) -> Result<(), PowersActionError> {
     match command {
         "measure" => require_simulated_execution(result),
@@ -1077,7 +1207,10 @@ fn validate_simulated_read(
                     ));
                 }
             } else {
-                require_simulated_channels(status.channels.iter().map(|item| item.channel))?;
+                require_simulated_channels(
+                    status.channels.iter().map(|item| item.channel),
+                    expected,
+                )?;
             }
             Ok(())
         }
@@ -1085,7 +1218,10 @@ fn validate_simulated_read(
     }
 }
 
-fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> {
+fn validate_simulated_safe_off_for_channels(
+    result: &Value,
+    expected: &[u32],
+) -> Result<(), PowersActionError> {
     require_simulated_execution(result)?;
     let data = &result["data"];
     if data["state_source"] != "simulate" {
@@ -1095,8 +1231,14 @@ fn validate_simulated_safe_off(result: &Value) -> Result<(), PowersActionError> 
         ));
     }
     let readback = parse_safe_off_readback(data).map_err(PowersActionError::InvalidResponse)?;
-    require_simulated_channels(readback.outputs.iter().map(|item| item.channel))?;
-    if readback.output_off_confirmed != Some(true) || readback.instrument_errors.is_none() {
+    require_simulated_channels(readback.outputs.iter().map(|item| item.channel), expected)?;
+    // Powers reserves output_off_confirmed for Live hardware confirmation;
+    // a successful Stateful SIM reply may intentionally contain null. Its
+    // observed simulated output rows must still cover every expected channel.
+    if readback.output_off_confirmed == Some(false)
+        || readback.outputs.iter().any(|row| row.enabled)
+        || readback.instrument_errors.is_none()
+    {
         return Err(PowersActionError::InvalidResponse(
             "simulated safe-off could not confirm all outputs OFF and complete diagnostics"
                 .to_owned(),
@@ -1113,9 +1255,11 @@ fn submit_command(
     timeout: Duration,
 ) -> Result<Value, PowersActionError> {
     let context = match execution_mode {
-        ExecutionMode::Simulate => json!({
-            "mode": "simulate",
-            "planning_model_id": SIMULATION_MODEL_ID
+        ExecutionMode::Simulate => session.per_command_context.clone().unwrap_or_else(|| {
+            json!({
+                "mode": "simulate",
+                "planning_model_id": SIMULATION_MODEL_ID
+            })
         }),
         ExecutionMode::Live => {
             // Existing Powers safety semantics stay in the thin adapter.
@@ -1365,11 +1509,16 @@ mod tests {
                     {"channel":3,"enabled":false}],"instrument_errors":[],"plan":[]}
         });
         assert!(super::validate_simulated_safe_off(&valid).is_ok());
+        let mut without_live_confirmation = valid.clone();
+        without_live_confirmation["data"]["output_off_confirmed"] = json!(null);
+        assert!(super::validate_simulated_safe_off(&without_live_confirmation).is_ok());
+        without_live_confirmation["data"]["outputs"][0]["enabled"] = json!(true);
+        assert!(super::validate_simulated_safe_off(&without_live_confirmation).is_err());
         for (pointer, value) in [
             ("/execution/mode", json!("live")),
             ("/execution/hardware_touched", json!(true)),
             ("/data/state_source", json!(null)),
-            ("/data/output_off_confirmed", json!(null)),
+            ("/data/output_off_confirmed", json!(false)),
             ("/data/outputs/0/enabled", json!(true)),
             ("/data/outputs", json!([])),
             ("/data/outputs", json!([{"channel":1,"enabled":false}])),
@@ -1379,6 +1528,31 @@ mod tests {
             let mut invalid = valid.clone();
             *invalid.pointer_mut(pointer).unwrap() = value;
             assert!(super::validate_simulated_safe_off(&invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn selected_model_safe_off_requires_exact_expected_channels() {
+        for expected in [&[1u32][..], &[1, 2][..], &[1, 2, 3][..]] {
+            let outputs: Vec<_> = expected
+                .iter()
+                .map(|ch| json!({"channel":ch,"enabled":false}))
+                .collect();
+            let valid = json!({"execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
+                "data":{"state_source":"simulate","output_off_confirmed":true,"outputs":outputs,"instrument_errors":[]}});
+            assert!(super::validate_simulated_safe_off_for_channels(&valid, expected).is_ok());
+            let mut missing = valid.clone();
+            missing["data"]["outputs"].as_array_mut().unwrap().pop();
+            assert!(super::validate_simulated_safe_off_for_channels(&missing, expected).is_err());
+            let mut wrong = valid.clone();
+            wrong["data"]["outputs"][0]["channel"] = json!(99);
+            assert!(super::validate_simulated_safe_off_for_channels(&wrong, expected).is_err());
+            let mut duplicate = valid.clone();
+            duplicate["data"]["outputs"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"channel":1,"enabled":false}));
+            assert!(super::validate_simulated_safe_off_for_channels(&duplicate, expected).is_err());
         }
     }
 

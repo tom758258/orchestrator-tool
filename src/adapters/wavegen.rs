@@ -19,7 +19,7 @@ use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use std::{path::Path, time::Duration};
 
-pub const SIMULATION_MODEL: &str = "keysight-33512b";
+pub const SIMULATION_MODEL: &str = crate::simulation_model::WAVEGEN_DEFAULT_ID;
 const COMMANDS: &[&str] = &[
     "identify",
     "status",
@@ -485,7 +485,7 @@ pub(crate) fn transport(
     if prefix.eq_ignore_ascii_case("USB") && backend == VisaBackend::System {
         Ok("usb")
     } else if prefix.eq_ignore_ascii_case("TCPIP")
-        && !(backend == VisaBackend::Py && model == Some(SIMULATION_MODEL))
+        && !(backend == VisaBackend::Py && model == Some("keysight-33512b"))
     {
         Ok("tcpip")
     } else {
@@ -565,13 +565,20 @@ pub(crate) fn launch_spec(
     executable: &Path,
     live: Option<(&str, VisaBackend, &str)>,
 ) -> WorkerLaunchSpec {
+    launch_spec_for_model(executable, live, SIMULATION_MODEL)
+}
+pub(crate) fn launch_spec_for_model(
+    executable: &Path,
+    live: Option<(&str, VisaBackend, &str)>,
+    simulation_model: &str,
+) -> WorkerLaunchSpec {
     let mut args = vec!["worker", "--mode", "simulate", "--control-port", "0"];
     let context = if let Some((resource, backend, model)) = live {
         args[2] = "live";
         args.extend(["--resource", resource, "--backend", backend_name(backend)]);
         json!({"mode":"live","expected_model_id":model})
     } else {
-        json!({"mode":"simulate","planning_model_id":SIMULATION_MODEL})
+        json!({"mode":"simulate","planning_model_id":simulation_model})
     };
     WorkerLaunchSpec::new(executable, args).with_per_command_context(context)
 }

@@ -37,6 +37,7 @@ pub struct WorkerLaunchSpec {
     manifest: Option<ToolManifest>,
     bounded_events: bool,
     per_command_context: Option<Value>,
+    pub(crate) powers_simulation_channels: Option<Vec<u32>>,
     versioned_stop_body: bool,
     pub(crate) expected_serial: Option<String>,
 }
@@ -54,6 +55,7 @@ impl WorkerLaunchSpec {
             manifest: None,
             bounded_events: false,
             per_command_context: None,
+            powers_simulation_channels: None,
             versioned_stop_body: false,
             expected_serial: None,
         }
@@ -188,6 +190,8 @@ pub struct WorkerSession {
     pending_events: Mutex<VecDeque<Value>>,
     manifest: Option<ToolManifest>,
     versioned_stop_body: bool,
+    pub(crate) per_command_context: Option<Value>,
+    pub(crate) powers_simulation_channels: Option<Vec<u32>>,
     // Tool-specific identity verified by the adapter at startup.
     pub(crate) startup_identity: OnceLock<Value>,
     jobs: Arc<Mutex<JobTracker>>,
@@ -1495,6 +1499,8 @@ pub fn start_worker(
                 JobTracker::new(ready.run_id()).map_err(WorkerStartError::InvalidContract)?;
             Ok(WorkerSession {
                 manifest: spec.manifest().cloned(),
+                per_command_context: spec.per_command_context.clone(),
+                powers_simulation_channels: spec.powers_simulation_channels.clone(),
                 versioned_stop_body: spec.versioned_stop_body,
                 startup_identity: OnceLock::new(),
                 jobs: Arc::new(Mutex::new(tracker)),

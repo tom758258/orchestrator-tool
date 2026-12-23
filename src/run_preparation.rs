@@ -392,14 +392,21 @@ pub fn prepare_worker_launch_specs(
                 meters::background_worker_launch_spec(
                     executable,
                     execution_mode,
-                    config.live_resource(&instance.id),
+                    if execution_mode == ExecutionMode::Simulate {
+                        instance.simulation_model().and_then(|m| m.resource)
+                    } else {
+                        config.live_resource(&instance.id)
+                    },
                     background.limit_count,
                     instance.meters_setup().expect("validated Meters"),
                     config.live_backend(&instance.id),
                 )
             } else if tool.as_str() == "scopes" {
                 let ordinary = match execution_mode {
-                    ExecutionMode::Simulate => scopes::simulate_worker_launch_spec(executable),
+                    ExecutionMode::Simulate => scopes::simulate_worker_launch_spec_for_model(
+                        executable,
+                        instance.simulation_model().expect("Scopes model").id,
+                    ),
                     ExecutionMode::Live => scopes::live_worker_launch_spec(
                         executable,
                         config
@@ -426,13 +433,24 @@ pub fn prepare_worker_launch_specs(
         } else {
             match (execution_mode, tool.as_str()) {
                 (ExecutionMode::Simulate, "powers") => {
-                    powers::simulate_worker_launch_spec(executable)
+                    powers::simulate_worker_launch_spec_for_model(
+                        executable,
+                        application_dir,
+                        config,
+                        instance.simulation_model_id.as_deref(),
+                    )?
                 }
-                (ExecutionMode::Simulate, "meters") => meters::simulate_worker_launch_spec(
-                    executable,
-                    meters_limit,
-                    instance.meters_setup().expect("Meters setup was validated"),
-                ),
+                (ExecutionMode::Simulate, "meters") => {
+                    meters::simulate_worker_launch_spec_for_model(
+                        executable,
+                        meters_limit,
+                        instance.meters_setup().expect("Meters setup was validated"),
+                        instance
+                            .simulation_model()
+                            .and_then(|m| m.resource)
+                            .expect("Meters simulation resource"),
+                    )
+                }
                 (ExecutionMode::Live, "powers") => powers::live_worker_launch_spec(
                     executable,
                     config
@@ -449,7 +467,10 @@ pub fn prepare_worker_launch_specs(
                     config.live_backend(&instance.id),
                 ),
                 (ExecutionMode::Simulate, "scopes") => {
-                    scopes::simulate_worker_launch_spec(executable)
+                    scopes::simulate_worker_launch_spec_for_model(
+                        executable,
+                        instance.simulation_model().expect("Scopes model").id,
+                    )
                 }
                 (ExecutionMode::Live, "scopes") => scopes::live_worker_launch_spec(
                     executable,
@@ -472,7 +493,11 @@ pub fn prepare_worker_launch_specs(
                         .clone();
                     spec
                 }
-                (_, "wavegen") => wavegen::launch_spec(executable, None),
+                (_, "wavegen") => wavegen::launch_spec_for_model(
+                    executable,
+                    None,
+                    instance.simulation_model().expect("Wavegen model").id,
+                ),
                 (_, "electronicload") => {
                     let (resource, model) = if execution_mode == ExecutionMode::Live {
                         (
@@ -761,6 +786,7 @@ mod tests {
     fn serial_live_com_ports_are_case_insensitive_without_changing_visa_matching() {
         use crate::tool_instance::ToolInstance;
         let serial = |id: &str| ToolInstance {
+            simulation_model_id: None,
             id: ToolInstanceId::new(id).unwrap(),
             display_name: None,
             tool: ToolId::serial(),
@@ -784,6 +810,7 @@ mod tests {
     fn electronicload_asrl_resources_reserve_the_same_port() {
         use crate::tool_instance::ToolInstance;
         let load = |id: &str| ToolInstance {
+            simulation_model_id: None,
             id: ToolInstanceId::new(id).unwrap(),
             display_name: None,
             tool: ToolId::electronicload(),
@@ -792,6 +819,7 @@ mod tests {
         let first = load("load-1");
         let second = load("load-2");
         let serial = ToolInstance {
+            simulation_model_id: None,
             id: ToolInstanceId::new("serial-1").unwrap(),
             display_name: None,
             tool: ToolId::serial(),
@@ -816,6 +844,7 @@ mod tests {
     fn usb_resources_reserve_equivalent_addresses_across_tool_types() {
         use crate::tool_instance::ToolInstance;
         let load = |id: &str| ToolInstance {
+            simulation_model_id: None,
             id: ToolInstanceId::new(id).unwrap(),
             display_name: None,
             tool: ToolId::electronicload(),
@@ -824,6 +853,7 @@ mod tests {
         let first = load("load-1");
         let second = load("load-2");
         let powers = ToolInstance {
+            simulation_model_id: None,
             id: ToolInstanceId::new("powers-1").unwrap(),
             display_name: None,
             tool: ToolId::powers(),
@@ -863,6 +893,7 @@ mod tests {
                 ..Default::default()
             };
             ToolInstance {
+                simulation_model_id: None,
                 id: ToolInstanceId::new(id).unwrap(),
                 display_name: None,
                 tool: ToolId::serial(),

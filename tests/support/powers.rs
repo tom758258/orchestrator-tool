@@ -1791,6 +1791,7 @@ pub(super) fn multiple_powers_cleanup_attempts_every_session() {
     let instances = ["powers-1", "powers-2"]
         .into_iter()
         .map(|id| ToolInstance {
+            simulation_model_id: None,
             display_name: None,
             id: ToolInstanceId::new(id).unwrap(),
             tool: orchestrator_tool::tool::ToolId::powers(),

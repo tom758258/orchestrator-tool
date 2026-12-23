@@ -56,7 +56,7 @@
 <h2 id="prepare-the-signal-generator">Prepare the signal generator</h2>
 <ol>
 <li>In <strong>Tools</strong>, select the installed Wavegen CLI executable. In <strong>Setup</strong>, add one Wavegen instance per instrument. CH1 and CH2 share an instance.</li>
-<li>Use <strong>Simulation</strong> first. The workflow models a Keysight 33512B without a Live resource. Try the Wavegen lessons in the Example Library. The last two pair frequencies with simulated Scopes or Meters readings. The simulators have no electrical connection and the charts show readings without calculating gain.</li>
+<li>Use <strong>Simulation</strong> first. The workflow models the selected Wavegen (default Keysight 33512B) without a Live resource. Try the Wavegen lessons in the Example Library. The last two pair frequencies with simulated Scopes or Meters readings. The simulators have no electrical connection and the charts show readings without calculating gain.</li>
 <li>For <strong>Live</strong>, check wiring, voltage limits and termination. Select the backend and save the identified device in <a href="guide-tool-setup.html">Tool Setup</a>. System VISA supports USB and LAN. PyVISA-py supports LAN on 33510B and 33521B only. The 33521B has CH1 only. Check the model if a saved selection is unavailable.</li>
 <li>In <strong>Workflow</strong>, add a Wavegen step and choose the target. Wavegen runs in the foreground alongside supported background work from other tools.</li>
 </ol>
