@@ -2795,6 +2795,7 @@ test('Example Library searches overlapping sources and loads the selected standa
       ...manifest, title: 'Built-in exercise', tags: ['transfer'], required_tools: ['meters'],
     }]
     if (command === 'example_library_folder') return (args as { path: string }).path
+    if (command === 'example_library_open_folder') return
     if (command === 'example_library_scan') {
       const entries = [{ path: entryPath, manifest }]
       const isParent = (args as { path: string }).path === folder
@@ -2833,8 +2834,21 @@ test('Example Library searches overlapping sources and loads the selected standa
     await click('Example Library')
     await click('Training')
     await screen.findByRole('button', { name: /Serial exercise/ })
-    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
-    expect(screen.queryByRole('button', { name: /Another exercise/ })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'Another exercise' } })
+    expect(screen.getByRole('button', { name: /Another exercise/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
+    for (const query of ['Bundled command', 'transfer']) {
+      fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: query } })
+      expect(screen.getByRole('button', { name: /Serial exercise/ })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /Another exercise/ })).toBeNull()
+    }
+    vi.mocked(open).mockResolvedValueOnce(nested)
+    await click('Add Folder…')
+    await screen.findByRole('button', { name: /Serial exercise/ })
+    await click('Open Folder')
+    expect(invoke).toHaveBeenCalledWith('example_library_open_folder', { path: nested })
+    await click('Remove Folder')
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([{ path: folder, name: 'Training' }])
     vi.mocked(open).mockResolvedValueOnce(nested)
     await click('Add Folder…')
     await click('All Sources')
@@ -2847,6 +2861,17 @@ test('Example Library searches overlapping sources and loads the selected standa
       .find(button => within(button).queryByText('nested'))
     expect(fromNested).toBeTruthy()
     fireEvent.click(fromNested!)
+    const detail = within(screen.getByRole('region', { name: 'Example Details' }))
+    expect(detail.getByRole('heading', { name: 'Serial exercise' })).toBeTruthy()
+    expect(detail.getByText('Bundled command')).toBeTruthy()
+    expect(detail.getByText(entryPath)).toBeTruthy()
+    expect(detail.getByText('nested')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'no-match' } })
+    expect(detail.queryByText('Bundled command')).toBeNull()
+    expect(detail.getByText('Select an example to view its details.')).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Template Only' }).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
+    expect(detail.getByText('Bundled command')).toBeTruthy()
     const dialog = screen.getByRole('dialog', { name: 'Example Library' })
     fireEvent.click(screen.getByText('Filters', { selector: 'summary' }))
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Communication' } })
@@ -2979,6 +3004,9 @@ test('Example Library keeps in-use actions on A while B is selected', async () =
     fireEvent.click(await dialog.findByRole('button', { name: /Other exercise/ }))
     const selected = within(dialog.getByRole('region', { name: 'Selected Example' }))
     expect(selected.getByText('Other exercise')).toBeTruthy()
+    const details = within(dialog.getByRole('region', { name: 'Example Details' }))
+    expect(details.getByRole('heading', { name: 'Other exercise' })).toBeTruthy()
+    expect(details.getByText('A different lesson')).toBeTruthy()
     expect(selected.getByRole<HTMLButtonElement>('button', { name: 'Load Template Only' }).disabled).toBe(false)
     expect(selected.getByRole<HTMLButtonElement>('button', { name: 'Open Example' }).disabled).toBe(false)
     const current = within(dialog.getByRole('region', { name: 'In Use' }))
@@ -3845,6 +3873,7 @@ test('Example Library rescan resets only the filters whose options disappeared',
     await dialog.findByRole('button', { name: /Meters exercise/ })
     expect(values()).toEqual(['', 'Communication', 'beginner'])
     expect(dialog.getByText('No example selected')).toBeTruthy()
+    expect(within(dialog.getByRole('region', { name: 'Example Details' })).getByText('Select an example to view its details.')).toBeTruthy()
     expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
 
     // Now the category and difficulty disappear instead; the tool option
