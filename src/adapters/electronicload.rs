@@ -21,7 +21,7 @@ use crate::{
     workflow::{Step, StepKind},
 };
 
-pub const SIMULATION_MODEL: &str = "itech-it8812c";
+pub const SIMULATION_MODEL: &str = crate::simulation_model::LOAD_DEFAULT_ID;
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const FIXED: [(&str, &str, &str, &str, &str); 5] = [
     ("CC", "set-cc", "current", "current_a", "CURR"),

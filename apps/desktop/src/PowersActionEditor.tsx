@@ -6,7 +6,7 @@ import type { ToolInstance } from './toolSetup/types'
 import type { WorkflowDraft } from './templateDraft'
 import type { ToolActionStep, WorkflowStep } from './workflow'
 
-export type PowersChannelCapabilities = { status: 'ready'; channels: number[] } | { status: 'error' }
+export type PowersChannelCapabilities = { status: 'ready'; channels: number[]; command_support?: Record<string, { simulate: boolean }> } | { status: 'error' }
 
 type Props = {
   selectedToolAction: ToolActionStep

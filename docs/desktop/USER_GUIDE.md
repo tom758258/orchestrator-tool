@@ -25,7 +25,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 
 - [Getting Started](guide/getting-started.md)
 - [Configure External Tools](guide/external-tools.md)
-- [Tool Setup and Instances](guide/tool-setup.md), including collapsed setup warnings, manual Error Queue diagnostics and simulated Powers protection clearing
+- [Tool Setup and Instances](guide/tool-setup.md), including simulation model selection, collapsed setup warnings, manual Error Queue diagnostics and simulated Powers protection clearing
 - [Workflow Editor](guide/workflow-editor.md)
 - [Run Simulation and Live](guide/execution.md), including unlimited Meters Simulation
 

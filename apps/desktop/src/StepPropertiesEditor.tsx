@@ -95,7 +95,8 @@ export default function StepPropertiesEditor({
     selectedAction === 'powers/measure' ||
     selectedAction === 'powers/output-on' ||
     selectedAction === 'powers/output-off'
-  const selectedPowersModel = executionMode === 'simulate' ? 'simulator'
+  const simulationModel = workflowDraft?.tool_instances.find(instance => instance.id === selectedToolAction?.target)?.simulation_model_id
+  const selectedPowersModel = executionMode === 'simulate' ? simulationModel ?? 'simulator'
     : selectedToolAction ? resourceIdentityDrafts[selectedToolAction.target]?.model_id : undefined
   const selectedPowersCapabilities = powersCapabilityChannels?.key === powersCapabilityKey && selectedPowersModel
     ? powersCapabilityChannels.models[selectedPowersModel] : undefined
@@ -436,7 +437,7 @@ export default function StepPropertiesEditor({
           {selectedToolAction && selectedAction?.startsWith('wavegen/') && (
             <WavegenActionEditor step={selectedToolAction} instances={workflowDraft.tool_instances}
               executionMode={executionMode} executableKey={wavegenExecutableKey ?? ''}
-              modelId={resourceIdentityDrafts[selectedToolAction.target]?.model_id}
+              modelId={executionMode === 'live' ? resourceIdentityDrafts[selectedToolAction.target]?.model_id : simulationModel}
               earlierSteps={earlierSteps} backgrounds={workflowDraft.backgrounds ?? []} earlierVariables={earlierVariables}
               stepLabel={step => stepLabel(step, workflowDraft.tool_instances)} disabled={workflowBusy}
               onChange={next => updateStep(selectedToolAction.id, () => next)} />
@@ -458,7 +459,7 @@ export default function StepPropertiesEditor({
           {selectedToolAction && selectedAction?.startsWith('scopes/') && (
             <ScopesActionEditor step={selectedToolAction} instances={workflowDraft.tool_instances}
               executionMode={executionMode} scopesExecutableKey={scopesExecutableKey}
-              modelId={executionMode === 'live' ? resourceIdentityDrafts[selectedToolAction.target]?.model_id : undefined}
+              modelId={executionMode === 'live' ? resourceIdentityDrafts[selectedToolAction.target]?.model_id : simulationModel}
               earlierSteps={earlierSteps} backgrounds={workflowDraft.backgrounds ?? []} earlierVariables={earlierVariables} disabled={workflowBusy}
               stepLabel={step => stepLabel(step, workflowDraft.tool_instances)}
               onChange={next => updateStep(selectedToolAction.id, () => next)} />

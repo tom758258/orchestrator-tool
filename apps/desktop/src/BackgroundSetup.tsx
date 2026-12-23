@@ -7,9 +7,9 @@ import type { ToolInstance } from './toolSetup/types'
 import type { ExecutionMode } from './executionMode'
 import type { ScopesCapabilities } from './scopesSetup'
 
-export default function BackgroundSetup({ instance, value, steps, onChange, executionMode = 'simulate', modelId, scopesExecutableKey = '' }: {
+export default function BackgroundSetup({ instance, value, steps, onChange, executionMode = 'simulate', modelId, scopesExecutableKey = '', onWarningChange }: {
   instance: ToolInstance; value: BackgroundConfig[]; steps: WorkflowStep[]; onChange: (value: BackgroundConfig[]) => void
-  executionMode?: ExecutionMode; modelId?: string | null; scopesExecutableKey?: string
+  executionMode?: ExecutionMode; modelId?: string | null; scopesExecutableKey?: string; onWarningChange?: (warning: boolean) => void
 }) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
@@ -20,23 +20,31 @@ export default function BackgroundSetup({ instance, value, steps, onChange, exec
   const mode = instance.tool === 'meters' ? instance.setup.trigger_mode ?? 'software' : ''
   const custom = mode.endsWith('-custom')
   const software = instance.tool === 'meters' && (mode === 'software' || mode === 'software-custom')
-  const [capabilities, setCapabilities] = useState<ScopesCapabilities | null>(null)
+  const key = JSON.stringify([executionMode, modelId, scopesExecutableKey])
+  const [loaded, setCapabilities] = useState<{ key: string; value: ScopesCapabilities | null } | null>(null)
+  const capabilities = loaded?.key === key ? loaded.value : null
   useEffect(() => {
     if (!scopes || (executionMode === 'live' && !modelId)) {
       setCapabilities(null)
       return
     }
     let cancelled = false
-    void invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId: executionMode === 'live' ? modelId : null, executionMode })
-      .then(result => { if (!cancelled) setCapabilities(result) }, () => { if (!cancelled) setCapabilities(null) })
+    void invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId: modelId ?? null, executionMode })
+      .then(result => { if (!cancelled) setCapabilities({ key, value: result }) }, () => { if (!cancelled) setCapabilities({ key, value: null }) })
     return () => { cancelled = true }
-  }, [scopes, executionMode, modelId, scopesExecutableKey])
+  }, [scopes, executionMode, modelId, scopesExecutableKey, key])
   const items = capabilities?.direct_measurement_items ?? []
   const channels = capabilities?.analog_channels ?? 1
   const foregroundReferenced = allWorkflowSteps(steps).some(step => step.type === 'tool-action' && step.target === instance.id)
   const referenced = config && allWorkflowSteps(steps).some(step => (step.type === 'background' || step.type === 'bg-interaction') && step.background_id === config.id)
   const update = (change: Partial<BackgroundConfig>) => onChange(value.map(item => item.id === config?.id ? { ...item, ...change } : item))
   const measurements = config?.scopes_measurements ?? []
+  const incompatible = executionMode === 'simulate' && Boolean(config && scopes && capabilities &&
+    measurements.some(row => (Array.isArray(capabilities.direct_measurement_items) && !items.includes(row.item)) || row.channel > channels))
+  const queryFailed = executionMode === 'simulate' && Boolean(config && scopes && loaded?.key === key && !capabilities)
+  const hasWarning = incompatible || queryFailed
+  useEffect(() => { onWarningChange?.(hasWarning) }, [hasWarning, onWarningChange])
+
   function uniqueId(channel: number, item: string, except = -1) {
     const base = ('ch' + channel + '_' + item).replace(/[^a-zA-Z0-9_]/g, '_')
     let id = base; let suffix = 2
@@ -56,6 +64,8 @@ export default function BackgroundSetup({ instance, value, steps, onChange, exec
         aria-label={t("backgroundSetup.backgroundStreaming", { value1: expanded ? t("backgroundSetup.collapse") : t("backgroundSetup.expand") })} onClick={() => setExpanded(!expanded)}>
         <span aria-hidden="true">{expanded ? '−' : '+'}</span>
       </button>{t("backgroundSetup.backgroundStreaming2")}</h4>
+    {incompatible && <p className="tool-setup-hint" role="alert">{t("toolSetupEditor.backgroundModelUnsupported")}</p>}
+    {queryFailed && <p className="tool-setup-hint" role="alert">{t("toolSetupEditor.backgroundModelCapabilityUnavailable")}</p>}
     <div hidden={!expanded}>
     <p className="tool-setup-hint">{t("backgroundSetup.configureContinuousAcquisition")}</p>
     {!supported && <p>{t("backgroundSetup.unsupportedBackgroundStreamingRequiresMetersScopesOrSerial")}</p>}
@@ -94,21 +104,22 @@ export default function BackgroundSetup({ instance, value, steps, onChange, exec
         <p>{t("backgroundSetup.waitAfterEachCompleteMeasureCycleChannelsAreRead")}</p>
         <h5>{t("backgroundSetup.measurements")}</h5>
         {measurements.map((row, index) => <div key={row.id} className="tool-setup-add-controls">
-          <label>{t("backgroundSetup.channel")}<select aria-label={t("backgroundSetup.measurement") + (index + 1) + t("backgroundSetup.channel2")} value={row.channel}
+          <label>{t("backgroundSetup.channel")}<select disabled={executionMode === 'simulate' && !capabilities} aria-label={t("backgroundSetup.measurement") + (index + 1) + t("backgroundSetup.channel2")} value={row.channel}
             onChange={event => changeMeasurement(index, { channel: Number(event.target.value) })}>
-            {Array.from({ length: Math.max(channels, row.channel) }, (_, i) => i + 1)
+            {executionMode === 'simulate' && row.channel > channels && <option value={row.channel} disabled>{t("backgroundSetup.cH")}{row.channel}{capabilities ? t("toolSetupEditor.unsupportedPreserved") : ''}</option>}
+            {Array.from({ length: executionMode === 'simulate' ? channels : Math.max(channels, row.channel) }, (_, i) => i + 1)
               .map(channel => <option key={channel} value={channel}>{t("backgroundSetup.cH")}{channel}</option>)}
           </select></label>
-          <label>{t("backgroundSetup.item")}<select aria-label={t("backgroundSetup.measurement") + (index + 1) + t("backgroundSetup.item2")} value={row.item}
+          <label>{t("backgroundSetup.item")}<select disabled={executionMode === 'simulate' && !capabilities} aria-label={t("backgroundSetup.measurement") + (index + 1) + t("backgroundSetup.item2")} value={row.item}
             onChange={event => changeMeasurement(index, { item: event.target.value })}>
-            {!items.includes(row.item) && <option value={row.item}>{optionLabel(t, 'capability', row.item)}</option>}
+            {!items.includes(row.item) && <option value={row.item} disabled={executionMode === 'simulate'}>{optionLabel(t, 'capability', row.item)}{executionMode === 'simulate' && capabilities ? t("toolSetupEditor.unsupportedPreserved") : ''}</option>}
             {items.map(item => <option value={item} key={item}>{optionLabel(t, 'capability', item)}</option>)}
           </select></label>
           <button type="button" disabled={measurements.length === 1} onClick={() => update({
             scopes_measurements: measurements.filter((_, i) => i !== index),
           })}>{t("backgroundSetup.remove")}</button>
         </div>)}
-        <button type="button" className="action-button" onClick={() => {
+        <button type="button" className="action-button" disabled={executionMode === 'simulate' && !items.length} onClick={() => {
           const item = items[0] ?? 'frequency'
           update({ scopes_measurements: [...measurements, { id: uniqueId(1, item), channel: 1, item }] })
         }}>{t("backgroundSetup.addMeasurement")}</button>

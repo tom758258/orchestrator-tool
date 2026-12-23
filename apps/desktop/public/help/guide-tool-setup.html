@@ -64,7 +64,7 @@
 </thead>
 <tbody>
 <tr>
-<td>Instance and instrument setup</td>
+<td>Instance, simulation model and instrument setup</td>
 <td>Template</td>
 </tr>
 <tr>
@@ -79,6 +79,7 @@
 </table>
 <h3 id="setup-sections">Setup sections</h3>
 <pre><code class="language-text">Tool Instance
+  +-- Simulation Model (Simulation only)
   +-- Tool-specific setup
   +-- Background Streaming (initially collapsed)
   +-- Live Device (initially expanded)
@@ -98,6 +99,19 @@ are omitted, and the summary is hidden when there are no instances.</p>
 collapsing an outer instance. Successful <strong>New Template</strong> or <strong>Open Template</strong>
 restores the default states, including External Tools cards. These UI states
 are not saved in the Template or local settings.</p>
+<h3 id="simulation-model">Simulation Model</h3>
+<p>In Simulation, select <strong>Simulation Model</strong> below the Tool Type. Meters, Powers,
+Scopes and Wavegen can choose among their supported models. Electronic Load
+shows its fixed IT8812C model; Serial has no instrument-model selector.
+Each instance is independent. The default remains 34461A, E36312A, DSOX4024A,
+33512B or IT8812C respectively. The collapsed card shows the selection.
+The Template saves the selected model; older Templates use the same defaults.
+Switching models updates capabilities without contacting hardware or
+automatically changing saved settings. Resolve any Setup warnings before
+running; switching to Live hides the selector without changing the selection
+or any saved Live identity, resource or backend. Manual status and Error Queue
+operations in Simulation use that instance's model. Wavegen Error Queue starts a
+fresh simulation Worker; Live continues to use the existing CLI diagnostic.</p>
 <h3 id="collapsed-setup-warnings">Collapsed setup warnings</h3>
 <p>Known setup problems stay visible while sections are collapsed. When a
 Meters, Powers or Scopes setup section is collapsed, a short warning under its
@@ -508,7 +522,7 @@ clear the protection latch from the instrument front panel and then use
 <p>Acquisition Setup contains the first two fields; Channel Configuration sets the remaining fields per channel. All fields default to Unchanged or blank; only explicitly selected values are saved and sent to the instrument. The tool supplies the actual supported limits.</p>
 <h3 id="model-support-readback-and-errors">Model support, readback and errors</h3>
 <ul>
-<li>The controls use offline Scopes capabilities. Simulation uses Scopes' default Keysight DSOX4024A profile.</li>
+<li>The controls use offline Scopes capabilities. Simulation uses the selected model (default Keysight DSOX4024A).</li>
 <li>Live uses the canonical model ID saved with the selected Resource.</li>
 <li>Unknown or unavailable capability information disables new settings with an explanation.</li>
 <li>Unsupported fields remain visible and disabled; changing models preserves existing settings.</li>

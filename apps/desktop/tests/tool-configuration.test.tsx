@@ -1537,7 +1537,7 @@ test.each(['simulate', 'live'] as const)('Meters overflow warning follows Allow 
     expect(screen.queryByRole('checkbox', { name: 'Allow Buffer Overflow Risk' })).toBeNull()
   }
   expect(onChange).toHaveBeenCalledTimes(5)
-  expect(calls()).toEqual([['get_meters_capabilities',
+  expect(calls().filter(([command]) => command === 'get_meters_capabilities')).toEqual([['get_meters_capabilities',
     executionMode === 'live' ? { model: 'Test Meter', executionMode } : { executionMode }]])
 })
 
@@ -2670,6 +2670,7 @@ function mockSetupCapabilities(options: SetupHarnessOptions = {}) {
   }
   vi.mocked(invoke).mockImplementation(async command => {
     if (options.failures?.includes(command)) throw new Error(`${command} failed`)
+    if (command === "simulation_models") return options.caps?.[command] ?? []
     if (command in defaults) return options.caps?.[command] ?? defaults[command]
     throw new Error(`Unexpected command: ${command}`)
   })
@@ -3268,4 +3269,136 @@ test('Setup warning stale capability replies do not overwrite the current model'
   expect(card.queryByText(/Unsupported channels:/)).toBeNull()
   fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
   expect(badge(card)).toBeNull()
+})
+
+test('Simulation model changes independently, persists across Live switch, and preserves a saved unsupported channel', async () => {
+  const opts = {
+    caps: {
+      simulation_models: [
+        { tool: 'powers', id: 'keysight-e36312a', name: 'Keysight E36312A' },
+        { tool: 'powers', id: 'keysight-e3646a', name: 'Keysight E3646A' },
+        { tool: 'electronicload', id: 'itech-it8812c', name: 'ITECH IT8812C' },
+      ],
+    },
+  }
+  const harness = renderSetup([
+    { id: 'powers-1', tool: 'powers', setup: { protection: { channels: [{ channel: 3, ovp_voltage: 4 }] } } },
+    { id: 'powers-2', tool: 'powers', setup: {} },
+    { id: 'load-1', tool: 'electronicload', setup: {} },
+  ], opts)
+  const first = instance('powers-1')
+  const second = instance('powers-2')
+  const select = await first.findByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' })
+  await waitFor(() => expect(select.value).toBe('keysight-e36312a'))
+  fireEvent.change(select, { target: { value: 'keysight-e3646a' } })
+  await waitFor(() => expect(select.value).toBe('keysight-e3646a'))
+  expect(harness.instances()[0].setup).toEqual({ protection: { channels: [{ channel: 3, ovp_voltage: 4 }] } })
+  expect(second.getByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' }).value).toBe('keysight-e36312a')
+  expect(instance('load-1').getByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' }).disabled).toBe(true)
+  fireEvent.click(first.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(first.getByText(/Powers · Keysight E3646A/)).toBeTruthy()
+  harness.update(harness.instances(), { ...opts, executionMode: 'live' })
+  expect(second.queryByRole('combobox', { name: 'Simulation Model' })).toBeNull()
+  harness.update(harness.instances(), { ...opts, executionMode: 'simulate' })
+  fireEvent.click(first.getByRole('button', { name: 'Expand powers-1' }))
+  expect(first.getByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' }).value).toBe('keysight-e3646a')
+})
+
+test('out-of-order capability completion does not apply a previous simulation model or edit saved settings', async () => {
+  const models = [
+    { tool: 'powers', id: 'keysight-e36312a', name: 'Keysight E36312A' },
+    { tool: 'powers', id: 'keysight-e3646a', name: 'Keysight E3646A' },
+    { tool: 'powers', id: 'gw-instek-psm-2010', name: 'GW Instek PSM-2010' },
+  ]
+  const harness = renderSetup([{ id: 'powers-1', tool: 'powers', setup: { protection: { channels: [{ channel: 2, ovp_voltage: 4 }] } } }], { caps: { simulation_models: models } })
+  const card = instance('powers-1')
+  const select = await card.findByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' })
+  await waitFor(() => expect(select.value).toBe(models[0].id))
+  const resolves: Record<string, (response: unknown) => void> = {}
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === 'get_powers_capabilities') return new Promise(resolve => { resolves[String((args as { modelId: string }).modelId)] = resolve })
+    if (cmd === 'simulation_models') return models
+    throw new Error('Unexpected command ' + cmd)
+  })
+  const caps = (model_id: string, channels: number[]) => ({
+    model_id, model_name: model_id, channels,
+    protection_features: { ovp_voltage: true, ocp: false, ocp_delay: false, ocp_delay_triggers: [] },
+  })
+  fireEvent.change(select, { target: { value: models[1].id } })
+  await waitFor(() => expect(resolves[models[1].id]).toBeTruthy())
+  fireEvent.change(select, { target: { value: models[2].id } })
+  await waitFor(() => expect(resolves[models[2].id]).toBeTruthy())
+  await act(async () => resolves[models[2].id](caps(models[2].id, [1])))
+  await waitFor(() => expect(card.getByRole('alert').textContent).toContain('CH2'))
+  await act(async () => resolves[models[1].id](caps(models[1].id, [1, 2])))
+  await waitFor(() => expect(card.getByRole('alert').textContent).toContain('CH2'))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(card.getByText('⚠ Setup warning')).toBeTruthy()
+  expect(harness.instances()[0].simulation_model_id).toBe(models[2].id)
+  expect(harness.instances()[0].setup).toEqual({ protection: { channels: [{ channel: 2, ovp_voltage: 4 }] } })
+  expect(harness.changes).toHaveBeenCalledTimes(2)
+})
+
+test('App saves model-only edit and sends selected model to manual operations without touching saved Live identity', async () => {
+  const originalInvoke = vi.mocked(invoke).getMockImplementation()!
+  const models = [
+    { tool: 'powers', id: 'keysight-e36312a', name: 'Keysight E36312A' },
+    { tool: 'powers', id: 'keysight-edu36311a', name: 'Keysight EDU36311A' },
+  ]
+  state.resources = { 'powers-1': 'USB::saved' }
+  state.identities = { 'powers-1': { manufacturer: 'Keysight', model: 'E36312A', model_id: models[0].id, serial: 'S1', identity: 'saved' } }
+  vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+    if (cmd === 'simulation_models') return models
+    if (cmd === 'read_and_drain_errors') return { status: 'queue_empty', entries: [], error: null }
+    return originalInvoke(cmd, args)
+  })
+  await mount()
+  const power = instance('powers-1')
+  const selector = await power.findByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' })
+  await waitFor(() => expect(selector.value).toBe(models[0].id))
+  const before = calls().length
+  fireEvent.change(selector, { target: { value: models[1].id } })
+  await waitFor(() => expect(calls()).toContainEqual(['get_powers_capabilities', { modelId: models[1].id, executionMode: 'simulate' }]))
+  expect(calls().slice(before).some(([cmd]) => ['refresh_powers_status', 'clear_powers_protection', 'read_and_drain_errors', 'set_live_resource', 'list_live_resources'].includes(cmd))).toBe(false)
+  fireEvent.click(power.getByRole('button', { name: 'Expand Protection Setup' }))
+  const refresh = power.getByRole<HTMLButtonElement>('button', { name: 'Refresh Status' })
+  await waitFor(() => expect(refresh.disabled).toBe(false))
+  fireEvent.click(refresh)
+  await waitFor(() => expect(calls()).toContainEqual(['refresh_powers_status', { instanceId: 'powers-1', executionMode: 'simulate', simulationModelId: models[1].id }]))
+  await waitFor(() => expect(refresh.disabled).toBe(false))
+  fireEvent.click(power.getByRole('button', { name: 'Read & Drain Errors' }))
+  await waitFor(() => expect(calls()).toContainEqual(['read_and_drain_errors', { toolId: 'powers', instanceId: 'powers-1', executionMode: 'simulate', simulationModelId: models[1].id }]))
+  await power.findByText(/Queue empty/i)
+  click('Live')
+  expect(power.queryByRole('combobox', { name: 'Simulation Model' })).toBeNull()
+  expect(power.getByRole<HTMLInputElement>('textbox', { name: 'Live Resource' }).value).toBe('USB::saved')
+  const saved = await savedDraft()
+  expect(saved.tool_instances[0]).toEqual({ ...original.tool_instances[0], simulation_model_id: models[1].id })
+  expect(saved.tool_instances[1]).toEqual(original.tool_instances[1])
+  click('Simulation')
+  expect(power.getByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' }).value).toBe(models[1].id)
+})
+
+test('saved Scopes Background measurement warns while collapsed and is retained', async () => {
+  const options = { caps: {
+    simulation_models: [
+      { tool: 'scopes', id: 'keysight-dsox4024a', name: 'Keysight DSOX4024A' },
+      { tool: 'scopes', id: 'tektronix-tbs1052b', name: 'Tektronix TBS1052B' },
+    ],
+    get_scopes_capabilities: { model_id: 'tektronix-tbs1052b', analog_channels: 2,
+      acquisition_modes: ['normal'], average_counts: null, direct_measurement_items: ['vpp'] },
+  }, backgrounds: [{ id: 'background-1', tool_instance_id: 'scopes-1', live_monitor: false,
+    limit_count: 5, scopes_measurements: [{ id: 'vpp', channel: 4, item: 'vpp' }], scopes_interval_seconds: 1 }] }
+  const setup: ToolInstance = { id: 'scopes-1', tool: 'scopes', simulation_model_id: 'tektronix-tbs1052b', setup: {} }
+  const harness = renderSetup([setup], options)
+  const card = instance('scopes-1')
+  await card.findByText(/saved Background measurement is unsupported/)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(card.getByText('⚠ Setup warning')).toBeTruthy()
+  fireEvent.click(card.getByRole('button', { name: 'Expand scopes-1' }))
+  fireEvent.click(card.getByRole('button', { name: 'Expand Background Streaming' }))
+  const channel = card.getByRole<HTMLSelectElement>('combobox', { name: "Measurement 1 channel" })
+  expect(channel.value).toBe('4')
+  expect(channel.selectedOptions[0].disabled).toBe(true)
+  expect(harness.changes).not.toHaveBeenCalled()
 })

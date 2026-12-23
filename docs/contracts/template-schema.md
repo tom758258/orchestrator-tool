@@ -44,6 +44,22 @@ Those values belong to run state or local configuration. The separation is
 intentional: a Template can be moved between machines without carrying
 machine-specific resources.
 
+## Simulation model
+
+Each instrument Tool Instance may contain a canonical string
+`simulation_model_id`. Missing (or null) uses its existing default: Meters
+34461A, Powers E36312A, Scopes DSOX4024A, Wavegen 33512B, or Electronic Load
+IT8812C. Serialization writes the resolved ID. An unknown ID or ID belonging
+to another Tool is rejected; Serial does not accept an instrument model.
+The Orchestrator catalog contains only identity, display name and simulation
+resource mapping; capabilities are queried from the external Tool. Older
+Templates lacking the field still load; older Orchestrator versions with
+strict field validation may reject a Template saved by this version.
+
+This field is independent of the local Simulation/Live mode and remains
+saved when editing in Live. It is never used as a Live resource or identity
+guard. Multiple instances can select different models.
+
 ## Optional Output Views
 
 Desktop Charts remain session-only by default. When **Save charts with
@@ -537,8 +553,8 @@ other modes do not forward these fields. The Tool validates its hardware limits.
 
 [Wavegen integration](wavegen-integration.md) defines the foreground actions,
 optional single-run output initialization and numeric array binding for List Sweep.
-Wavegen arguments stay flat until resolution. Authorization and simulation model
-selection are never stored in the Template. Scopes supports the selected Foreground actions documented in its integration reference.
+Wavegen arguments stay flat until resolution. Authorization is never stored in the Template; the instance simulation model
+is saved separately from action arguments. Scopes supports the selected Foreground actions documented in its integration reference.
 
 ## Workflow steps
 

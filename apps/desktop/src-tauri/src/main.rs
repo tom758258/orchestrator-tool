@@ -1041,6 +1041,7 @@ fn main() {
         desktop_config::identify_and_save_electronicload_resource,
         tool_commands::read_and_drain_errors,
         tool_commands::check_meters_error_queue_support,
+        tool_commands::simulation_models,
         tool_commands::get_meters_capabilities,
         tool_commands::get_powers_capabilities,
         tool_commands::get_scopes_capabilities,

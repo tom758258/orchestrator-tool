@@ -34,6 +34,7 @@ type Props = {
   operationBusy: boolean
   toolConfigBusy: string | null
   capabilityChannels: number[]
+  commandSupport?: Record<string, { simulate: boolean }>
   statusChannels: number[]
   onRefresh: (instanceId: string) => void | Promise<void>
   onClear: (instanceId: string, channel: PowersProtectionStatus['channels'][number]) => void | Promise<void>
@@ -48,6 +49,7 @@ export default function PowersDeviceStatus({
   operationBusy,
   toolConfigBusy,
   capabilityChannels,
+  commandSupport,
   statusChannels,
   onRefresh,
   onClear,
@@ -64,11 +66,12 @@ export default function PowersDeviceStatus({
       ? <p className="tool-setup-hint">{t("app.usesTheSimulatorModelNoSavedLiveResourceIs")}</p>
       : !resourceReady && <p className="tool-setup-hint">{t("app.saveTheLiveResourceBelowBeforeUsingDeviceStatus")}</p>}
     <button className="action-button" type="button"
-      disabled={!resourceReady || workflowBusy || operationBusy}
+      disabled={!resourceReady || workflowBusy || operationBusy || commandSupport?.["protection-status"]?.simulate === false}
       onClick={() => void onRefresh(instance.id)}>
       {deviceStatus?.operation === 'refresh' ? t("app.refreshing") : t("app.refreshStatus")}
     </button>
-    {deviceStatus?.operation === 'clear' && <p role="status">{t("app.clearingProtection")}</p>}
+    {commandSupport?.["protection-status"]?.simulate === false && <p className="tool-setup-hint">{t("toolSetupEditor.simulationOperationUnsupported")}</p>}
+    {deviceStatus?.operation === 'clear'  && <p role="status">{t("app.clearingProtection")}</p>}
     {deviceStatus?.error && <p className="error" role="alert">{deviceStatus.error}</p>}
     {deviceStatus?.clearCompleted && <p className="validation-success" role="status">{executionMode === 'simulate'
       ? t("app.protectionClearCompletedInSimulation")
@@ -95,7 +98,7 @@ export default function PowersDeviceStatus({
         <tbody>{statusChannels.map(channel => {
           const status = deviceStatus?.status?.channels.find(record => record.channel === channel)
           const canClear = executionMode === 'simulate'
-            ? capabilityChannels.includes(channel)
+            ? capabilityChannels.includes(channel) && commandSupport?.["clear-protection"]?.simulate !== false && commandSupport?.["protection-status"]?.simulate !== false
             : Boolean(status && (status.over_voltage_tripped || status.over_current_tripped))
           return <tr key={channel}>
             <th scope="row">{channel}</th>

@@ -66,6 +66,8 @@ pub struct MetersMeasurementCapabilities {
     pub measurement_name: String,
     pub range_values: Vec<f64>,
     pub nplc_values: Vec<f64>,
+    #[serde(default)]
+    pub current_terminal_values: Option<Vec<u32>>,
 }
 
 /// Model capabilities used by Orchestrator without duplicating meters-tool policy.
@@ -295,9 +297,12 @@ pub fn background_worker_launch_spec(
     backend: crate::config::VisaBackend,
 ) -> WorkerLaunchSpec {
     let spec = match mode {
-        crate::run::ExecutionMode::Simulate => {
-            simulate_worker_launch_spec(executable, limit_count, setup)
-        }
+        crate::run::ExecutionMode::Simulate => simulate_worker_launch_spec_for_model(
+            executable,
+            limit_count,
+            setup,
+            resource.unwrap_or(crate::simulation_model::METERS_DEFAULT_RESOURCE),
+        ),
         crate::run::ExecutionMode::Live => live_worker_launch_spec(
             executable,
             resource.expect("validated live resource"),
@@ -468,12 +473,26 @@ pub fn simulate_worker_launch_spec(
     max_samples: Option<usize>,
     setup: &MetersSetup,
 ) -> WorkerLaunchSpec {
+    simulate_worker_launch_spec_for_model(
+        executable,
+        max_samples,
+        setup,
+        crate::simulation_model::METERS_DEFAULT_RESOURCE,
+    )
+}
+
+pub(crate) fn simulate_worker_launch_spec_for_model(
+    executable: impl AsRef<Path>,
+    max_samples: Option<usize>,
+    setup: &MetersSetup,
+    resource: &str,
+) -> WorkerLaunchSpec {
     WorkerLaunchSpec::new(
         executable.as_ref(),
         [
             OsString::from("start-trigger-record"),
             OsString::from("--resource"),
-            OsString::from("SIM::34461A"),
+            OsString::from(resource),
             OsString::from("--simulate"),
         ]
         .into_iter()

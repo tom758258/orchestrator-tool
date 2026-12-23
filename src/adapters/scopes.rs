@@ -39,7 +39,7 @@ pub struct ScopesCapabilities {
     pub check_error_supported: bool,
 }
 
-pub(crate) const DEFAULT_SIMULATED_MODEL_ID: &str = "keysight-dsox4024a";
+pub(crate) const DEFAULT_SIMULATED_MODEL_ID: &str = crate::simulation_model::SCOPES_DEFAULT_ID;
 
 fn is_keysight_model(model_id: &str) -> bool {
     matches!(
@@ -161,7 +161,11 @@ pub fn get_capabilities_for_mode(
     model_id: Option<&str>,
 ) -> Result<ScopesCapabilities, String> {
     let model_id = match mode {
-        ExecutionMode::Simulate => None,
+        ExecutionMode::Simulate => Some(
+            crate::simulation_model::resolve("scopes", model_id)?
+                .expect("Scopes model")
+                .id,
+        ),
         ExecutionMode::Live => Some(
             model_id
                 .filter(|id| !id.trim().is_empty())
@@ -272,6 +276,24 @@ pub fn simulate_worker_launch_spec(executable: impl AsRef<Path>) -> WorkerLaunch
     WorkerLaunchSpec::new(
         executable.as_ref(),
         ["worker", "--simulate", "--port", "0", "--format", "jsonl"],
+    )
+}
+pub(crate) fn simulate_worker_launch_spec_for_model(
+    executable: impl AsRef<Path>,
+    model: &str,
+) -> WorkerLaunchSpec {
+    WorkerLaunchSpec::new(
+        executable.as_ref(),
+        [
+            "worker",
+            "--simulate",
+            "--model",
+            model,
+            "--port",
+            "0",
+            "--format",
+            "jsonl",
+        ],
     )
 }
 pub fn live_worker_launch_spec(

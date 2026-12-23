@@ -49,3 +49,5 @@ pub const PRODUCT_NAME: &str = "orchestrator-tool";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod workflow_export;
+
+pub mod simulation_model;

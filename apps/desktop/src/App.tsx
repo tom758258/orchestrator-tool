@@ -387,7 +387,7 @@ function App() {
   const [errorQueueBusy, setErrorQueueBusy] = useState(false)
   const errorQueueInFlight = useRef(false)
   const [powersCapabilityChannels, setPowersCapabilityChannels] = useState<{
-    key: string; models: Record<string, { status: 'ready'; channels: number[] } | { status: 'error' }>
+    key: string; models: Record<string, { status: 'ready'; channels: number[]; command_support?: Record<string, { simulate: boolean }> } | { status: 'error' }>
   } | null>(null)
   const [discoveredResources, setDiscoveredResources] = useState<Record<string, LiveResourceCandidate[] | undefined>>({})
   const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | {
@@ -398,6 +398,9 @@ function App() {
   const [toolConfigBusy, setToolConfigBusy] = useState<string | null>(null)
   const [toolConfigError, setToolConfigError] = useState<string | null>(null)
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(null)
+  const currentSimulationTarget = useRef({ executionMode, instances: workflowDraft?.tool_instances })
+  currentSimulationTarget.current = { executionMode, instances: workflowDraft?.tool_instances }
+
   const [interactionCommandDrafts, setInteractionCommandDrafts] = useState<Record<string, InteractionCommandDrafts>>({})
   useEffect(() => {
     const commandIds = new Set(allWorkflowSteps(workflowDraft?.workflow.steps ?? [])
@@ -414,7 +417,8 @@ function App() {
   }, [workflowDraft?.backgrounds, backgroundCsvTarget])
   const scopesOutputLocked = !workflowDraft?.tool_instances.some(instance => instance.tool === 'scopes')
   const scopesOutputVisible = !scopesOutputLocked && scopesOutputExpanded
-  const powersModels = executionMode === 'simulate' ? [null]
+  const powersModels = executionMode === 'simulate'
+    ? [...new Set((workflowDraft?.tool_instances ?? []).filter(i => i.tool === 'powers').map(i => i.simulation_model_id ?? null))].sort()
     : [...new Set((workflowDraft?.tool_instances ?? []).flatMap(instance => {
         const modelId = resourceIdentityDrafts[instance.id]?.model_id
         return instance.tool === 'powers' && modelId ? [modelId] : []
@@ -609,8 +613,8 @@ function App() {
     if (deferPowers) return
     let cancelled = false
     void Promise.all(powersModels.map(async modelId => {
-      const result = await invoke<{ channels: number[] }>('get_powers_capabilities', { modelId, executionMode })
-        .then(capabilities => ({ status: 'ready' as const, channels: capabilities.channels }),
+      const result = await invoke<{ channels: number[]; command_support?: Record<string, { simulate: boolean }> }>('get_powers_capabilities', { modelId, executionMode })
+        .then(capabilities => ({ status: 'ready' as const, channels: capabilities.channels, command_support: capabilities.command_support }),
           () => ({ status: 'error' as const }))
       return [modelId ?? 'simulator', result] as const
     })).then(models => {
@@ -967,6 +971,7 @@ function App() {
     const executionChanged = previous.length !== tool_instances.length || tool_instances.some((instance, index) => {
       const current = previous[index]
       return instance.id !== current.id || instance.tool !== current.tool
+        || instance.simulation_model_id !== current.simulation_model_id
         || JSON.stringify(instance.setup) !== JSON.stringify(current.setup)
     })
     if (!executionChanged && tool_instances.every((instance, index) => instance.display_name === previous[index].display_name)) return
@@ -974,7 +979,7 @@ function App() {
     setWorkflowDraft((current) => current ? { ...current, tool_instances } : current)
     if (!executionChanged) return
     setPowersStatuses(current => Object.fromEntries(
-      Object.entries(current).filter(([id]) => tool_instances.some(instance => instance.id === id)),
+      Object.entries(current).filter(([id]) => tool_instances.some(instance => instance.id === id && instance.simulation_model_id === previous.find(old => old.id === id)?.simulation_model_id)),
     ))
     for (const instance of previous) {
       if (!tool_instances.some(next => next.id === instance.id)) {
@@ -1557,18 +1562,25 @@ function App() {
 
   const refreshPowersStatus = useCallback(async (instanceId: string) => {
     if (powersOperationBusy !== null) return
+    const target = workflowDraft?.tool_instances.find(instance => instance.id === instanceId)
+    const stillCurrent = () => executionMode !== 'simulate' ||
+      (currentSimulationTarget.current.executionMode === executionMode &&
+        currentSimulationTarget.current.instances?.find(instance => instance.id === instanceId) === target)
     setPowersOperationBusy(instanceId)
     setPowersStatuses(current => ({
       ...current,
       [instanceId]: { status: null, error: null, operation: 'refresh', clearCompleted: false },
     }))
     try {
-      const status = await invoke<PowersProtectionStatus>('refresh_powers_status', { instanceId, executionMode })
+      const simulationModelId = executionMode === 'simulate' ? workflowDraft?.tool_instances.find(i => i.id === instanceId)?.simulation_model_id : undefined
+      const status = await invoke<PowersProtectionStatus>('refresh_powers_status', { instanceId, executionMode, ...(simulationModelId ? { simulationModelId } : {}) })
+      if (!stillCurrent()) return
       setPowersStatuses(current => ({
         ...current,
         [instanceId]: { status, error: null, operation: null, clearCompleted: false },
       }))
     } catch (message) {
+      if (!stillCurrent()) return
       setPowersStatuses(current => ({
         ...current,
         [instanceId]: { status: null, error: String(message), operation: null, clearCompleted: false },
@@ -1576,13 +1588,17 @@ function App() {
     } finally {
       setPowersOperationBusy(null)
     }
-  }, [executionMode, powersOperationBusy])
+  }, [executionMode, powersOperationBusy, workflowDraft?.tool_instances])
 
   const clearPowersProtection = useCallback(async (
     instanceId: string,
     channel: PowersProtectionStatus['channels'][number],
   ) => {
     if (powersOperationBusy !== null) return
+    const target = workflowDraft?.tool_instances.find(instance => instance.id === instanceId)
+    const stillCurrent = () => executionMode !== 'simulate' ||
+      (currentSimulationTarget.current.executionMode === executionMode &&
+        currentSimulationTarget.current.instances?.find(instance => instance.id === instanceId) === target)
     const approved = executionMode === 'simulate'
       ? await confirm(
           t("app.simulationClearConfirmation", { value1: instanceId, value2: channel.channel }),
@@ -1592,7 +1608,7 @@ function App() {
           t("app.liveClearConfirmation", { value1: instanceId, value2: channel.channel, value3: channel.over_voltage_tripped ? t("app.tripped") : t("app.oK"), value4: channel.over_current_tripped ? t("app.tripped") : t("app.oK") }),
           { title: t("app.clearProtection2"), kind: 'warning', okLabel: t("app.clearProtection2"), cancelLabel: t("app.cancel") },
         )
-    if (!approved) return
+    if (!approved || !stillCurrent()) return
     setPowersOperationBusy(instanceId)
     setPowersStatuses(current => ({
       ...current,
@@ -1601,12 +1617,16 @@ function App() {
     try {
       const result = await invoke<PowersClearResult>('clear_powers_protection', {
         instanceId, channel: channel.channel, executionMode,
+        ...(executionMode === 'simulate' && workflowDraft?.tool_instances.find(i => i.id === instanceId)?.simulation_model_id
+          ? { simulationModelId: workflowDraft.tool_instances.find(i => i.id === instanceId)?.simulation_model_id } : {}),
       })
+      if (!stillCurrent()) return
       setPowersStatuses(current => ({
         ...current,
         [instanceId]: { status: result.status, error: null, operation: null, clearCompleted: true },
       }))
     } catch (message) {
+      if (!stillCurrent()) return
       setPowersStatuses(current => ({
         ...current,
         [instanceId]: { status: current[instanceId]?.status ?? null, error: String(message), operation: null, clearCompleted: false },
@@ -1614,7 +1634,7 @@ function App() {
     } finally {
       setPowersOperationBusy(null)
     }
-  }, [executionMode, powersOperationBusy, t])
+  }, [executionMode, powersOperationBusy, t, workflowDraft?.tool_instances])
 
   const loadResourceReady = useCallback((instanceId: string) => {
     if (!loadExecutableReady) return false
@@ -1648,6 +1668,8 @@ function App() {
       if (toolId === 'electronicload' || toolId === 'wavegen') onDispatched()
       return await invoke<ErrorQueueResult>('read_and_drain_errors', {
         toolId, instanceId, executionMode,
+        ...(executionMode === 'simulate' && workflowDraft?.tool_instances.find(i => i.id === instanceId)?.simulation_model_id
+          ? { simulationModelId: workflowDraft.tool_instances.find(i => i.id === instanceId)?.simulation_model_id } : {}),
         ...(toolId === 'wavegen' && executionMode === 'live' ? { confirmedBackend: savedBackends[instanceId] ?? 'system', confirmedSerial: resourceIdentities[instanceId]?.serial ?? null } : {}),
         ...((toolId === 'electronicload' || toolId === 'wavegen') && executionMode === 'live'
           ? { confirmedResource: savedResource, confirmedModelId: savedModelId } : {}),
@@ -1656,7 +1678,7 @@ function App() {
       errorQueueInFlight.current = false
       setErrorQueueBusy(false)
     }
-  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, resourceIdentities, savedBackends, invalidateLoadReadbacks])
+  }, [executionMode, toolConfigBusy, t, loadResourceReady, savedResources, resourceIdentities, savedBackends, invalidateLoadReadbacks, workflowDraft?.tool_instances])
 
   const handleLoadSettingOperation = useCallback(async (instanceId: string, command: LoadSettingOperation, onDispatched: () => void) => {
     if (errorQueueInFlight.current || runInFlightRef.current || stepEditingBusyRef.current || toolConfigBusy !== null) return
@@ -2566,7 +2588,7 @@ function App() {
                     (Boolean(savedResource?.trim()) && draftResource === savedResource &&
                       (backendDrafts[instance.id] ?? 'system') === (savedBackends[instance.id] ?? 'system'))
                   const operationBusy = powersOperationBusy !== null
-                  const capabilityModel = executionMode === 'simulate' ? 'simulator' : resourceIdentityDrafts[instance.id]?.model_id
+                  const capabilityModel = executionMode === 'simulate' ? instance.simulation_model_id ?? 'simulator' : resourceIdentityDrafts[instance.id]?.model_id
                   const capabilityResult = powersCapabilityChannels?.key === powersCapabilityKey && capabilityModel
                     ? powersCapabilityChannels.models[capabilityModel] : undefined
                   const capabilityChannels = capabilityResult?.status === 'ready' ? capabilityResult.channels : []
@@ -2577,11 +2599,12 @@ function App() {
                     instance={instance}
                     deviceStatus={deviceStatus}
                     executionMode={executionMode}
-                    resourceReady={resourceReady}
+                    resourceReady={resourceReady && (executionMode !== 'simulate' || !instance.simulation_model_id || capabilityResult?.status === 'ready')}
                     workflowBusy={workflowBusy}
                     operationBusy={operationBusy}
                     toolConfigBusy={toolConfigBusy}
                     capabilityChannels={capabilityChannels}
+                    commandSupport={executionMode === 'simulate' && capabilityResult?.status === 'ready' ? capabilityResult.command_support : undefined}
                     statusChannels={statusChannels}
                     onRefresh={refreshPowersStatus}
                     onClear={clearPowersProtection}
@@ -2603,10 +2626,10 @@ function App() {
                     ? [discoveryError.notice ? t(discoveryError.notice) : '', discoveryError.diagnostics].filter(Boolean).join(' ')
                     : discoveryError
                   const errorQueue = tool === 'serial' ? undefined : {
-                    tool, instanceId: id, executionMode, savedResource, savedModelId, executableKey,
+                    tool, instanceId: id, executionMode, savedResource, savedModelId, simulationModelId: instance.simulation_model_id, executableKey,
                     toolRefreshRevision,
                     bindingKey: JSON.stringify([executionMode, executableKey,
-                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : []),
+                      ...(executionMode === 'live' ? [savedResource, savedBackends[id], savedModelId] : [instance.simulation_model_id]),
                       ...(tool === 'wavegen' ? [wavegenExecutableKey, resourceDrafts[id], backendDrafts[id], identity?.serial, loadReadbackRevisions[id]?.queue ?? 0] : []),
                       ...(tool === 'electronicload' ? [loadExecutableKey, loadTargetReady, loadReadbackRevisions[id]?.all ?? 0, loadReadbackRevisions[id]?.queue ?? 0] : [])]),
                     available: tool === 'electronicload' ? loadExecutableReady : externalTool?.executable_status === 'available',

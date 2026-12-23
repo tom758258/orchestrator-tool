@@ -2969,6 +2969,7 @@ mod tests {
         crate::template::Template::new(
             "Test".to_owned(),
             vec![crate::tool_instance::ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: crate::tool_instance::ToolInstanceId::new("powers-1").unwrap(),
                 tool: crate::tool::ToolId::powers(),

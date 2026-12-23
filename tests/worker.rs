@@ -889,12 +889,14 @@ fn test_template(workflow: &Workflow) -> Template {
         "Test".to_owned(),
         vec![
             ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("powers-1").unwrap(),
                 tool: orchestrator_tool::tool::ToolId::powers(),
                 setup: ToolSetup::Powers(orchestrator_tool::powers_setup::PowersSetup::default()),
             },
             ToolInstance {
+                simulation_model_id: None,
                 display_name: None,
                 id: ToolInstanceId::new("meters-1").unwrap(),
                 tool: orchestrator_tool::tool::ToolId::meters(),

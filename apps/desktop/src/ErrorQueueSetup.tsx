@@ -26,6 +26,7 @@ export type ErrorQueueSetupProps = {
   executionMode: ExecutionMode
   savedResource: string | undefined
   savedModelId: string | null
+  simulationModelId?: string
   executableKey: string
   toolRefreshRevision: number
   bindingKey: string
@@ -35,11 +36,11 @@ export type ErrorQueueSetupProps = {
   onRead: (onDispatched: () => void) => Promise<ErrorQueueResult | null>
 }
 
-export default function ErrorQueueSetup({ children, tool, instanceId, executionMode, savedResource, savedModelId,
+export default function ErrorQueueSetup({ children, tool, instanceId, executionMode, savedResource, savedModelId, simulationModelId,
   executableKey, toolRefreshRevision, bindingKey, available, targetReady, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
   const { t } = useI18n()
   const live = executionMode === 'live'
-  const modelId = live ? savedModelId : null
+  const modelId = live ? savedModelId : simulationModelId ?? null
   const capabilityKey = JSON.stringify([tool, instanceId, executionMode, modelId, executableKey, toolRefreshRevision])
   const [capability, setCapability] = useState<{ key: string; supported: boolean | null; error?: string } | null>(null)
   const [readback, setReadback] = useState<{
@@ -50,7 +51,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   }>({ bindingKey, generation: 0, pending: false, lastRead: null })
   // Expire device evidence when the target changes, without
   // remounting the resource editor (which would interrupt keyboard input).
-  if ((tool === 'electronicload' || tool === 'wavegen') && readback.bindingKey !== bindingKey) {
+  if ((!live || tool === 'electronicload' || tool === 'wavegen') && readback.bindingKey !== bindingKey) {
     setReadback({ bindingKey, generation: readback.generation + 1, pending: false, lastRead: null })
   }
   const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
@@ -58,7 +59,7 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
     if (tool === 'wavegen' || tool === 'powers' || tool === 'electronicload' || !available || (tool === 'scopes' && live && !modelId)) return
     let cancelled = false
     const check = tool === 'meters'
-      ? invoke<void>('check_meters_error_queue_support', { instanceId, executionMode }).then(() => true)
+      ? invoke<void>('check_meters_error_queue_support', { instanceId, executionMode, ...(!live && simulationModelId ? { simulationModelId } : {}) }).then(() => true)
       : invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId, executionMode })
         .then(caps => caps?.check_error_supported ?? null)
     void check.then(

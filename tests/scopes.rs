@@ -40,7 +40,7 @@ fn scopes_samples_and_setup_round_trip() {
         assert_eq!(Template::from_json_str(&saved).unwrap(), template);
         let wire: Value = serde_json::from_str(&saved).unwrap();
         assert!(wire.get("schema_version").is_none());
-        for local in ["model_id", "resource", "executable", "output_folder"] {
+        for local in ["\"model_id\"", "resource", "executable", "output_folder"] {
             assert!(!saved.contains(local));
         }
     }

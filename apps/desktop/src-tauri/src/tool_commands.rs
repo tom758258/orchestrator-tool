@@ -20,6 +20,7 @@ pub(super) async fn read_and_drain_errors(
     tool_id: String,
     instance_id: String,
     execution_mode: ExecutionMode,
+    simulation_model_id: Option<String>,
     confirmed_resource: Option<String>,
     confirmed_model_id: Option<String>,
     confirmed_backend: Option<VisaBackend>,
@@ -53,12 +54,13 @@ pub(super) async fn read_and_drain_errors(
                 confirmed_model_id.as_deref(),
             )?;
         }
-        orchestrator_tool::error_queue::read_and_drain_errors(
+        orchestrator_tool::error_queue::read_and_drain_errors_for_model(
             &application_dir,
             &config,
             &tool,
             &instance,
             execution_mode,
+            simulation_model_id.as_deref(),
         )
     })
     .await
@@ -72,16 +74,18 @@ pub(super) async fn check_meters_error_queue_support(
     app: AppHandle,
     instance_id: String,
     execution_mode: ExecutionMode,
+    simulation_model_id: Option<String>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let instance = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
-        orchestrator_tool::error_queue::check_meters_error_queue_support(
+        orchestrator_tool::error_queue::check_meters_error_queue_support_for_model(
             &application_dir,
             &config,
             &instance,
             execution_mode,
+            simulation_model_id.as_deref(),
         )
     })
     .await
@@ -118,15 +122,20 @@ pub(super) async fn get_meters_capabilities(
     tauri::async_runtime::spawn_blocking(move || {
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
-        orchestrator_tool::adapters::meters::get_capabilities(
+        let selected = if execution_mode == ExecutionMode::Live {
+            model.as_deref()
+        } else {
+            orchestrator_tool::simulation_model::resolve("meters", model.as_deref())?.map(|m| m.id)
+        };
+        let caps = orchestrator_tool::adapters::meters::get_capabilities(
             &application_dir,
             &config,
-            if execution_mode == ExecutionMode::Live {
-                model.as_deref()
-            } else {
-                None
-            },
-        )
+            selected,
+        )?;
+        if execution_mode == ExecutionMode::Simulate && selected != Some(caps.model_id.as_str()) {
+            return Err("Meters capabilities returned a different simulation model".into());
+        }
+        Ok(caps)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -280,7 +289,7 @@ pub(super) async fn get_wavegen_capabilities(
     execution_mode: ExecutionMode,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        use orchestrator_tool::adapters::wavegen::{SIMULATION_MODEL, capabilities};
+        use orchestrator_tool::adapters::wavegen::capabilities;
         let config = load_desktop_config(&app)?;
         let exe = config
             .executable_path(&orchestrator_tool::tool::ToolId::wavegen())
@@ -290,7 +299,9 @@ pub(super) async fn get_wavegen_capabilities(
                 .as_deref()
                 .ok_or("Identify the Wavegen resource first")?
         } else {
-            SIMULATION_MODEL
+            orchestrator_tool::simulation_model::resolve("wavegen", model_id.as_deref())?
+                .expect("Wavegen model")
+                .id
         };
         capabilities(exe, model)
     })
@@ -483,4 +494,10 @@ mod tests {
             assert!(validate_electronicload_manual_target(&config, &id, resource, model).is_err());
         }
     }
+}
+
+#[tauri::command]
+pub(super) fn simulation_models() -> &'static [orchestrator_tool::simulation_model::SimulationModel]
+{
+    orchestrator_tool::simulation_model::MODELS
 }

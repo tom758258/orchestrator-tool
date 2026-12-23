@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core"
 import { useI18n } from './i18n/I18nProvider'
 import { toolInstanceLabel, toolTypeLabel } from './toolInstanceLabel'
 import { useCallback, useEffect, useState, useLayoutEffect, useRef } from 'react'
@@ -38,8 +39,22 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   onBackgroundsChange?: (value: BackgroundConfig[]) => void
 }) {
   const { t } = useI18n()
+  const [models, setModels] = useState<{ tool: string; id: string; name: string }[] | null>(null)
+  const [modelError, setModelError] = useState(false)
+  useEffect(() => {
+    let active = true
+    void Promise.resolve().then(() => invoke<{ tool: string; id: string; name: string }[]>('simulation_models')).then(
+      result => { if (active) { if (Array.isArray(result)) setModels(result); else setModelError(true) } },
+      () => { if (active) setModelError(true) },
+    )
+    return () => { active = false }
+  }, [])
+  const modelOptions = (instance: ToolInstance) => models?.filter(model => model.tool === instance.tool) ?? []
+  const selectedModel = (instance: ToolInstance) => instance.simulation_model_id ?? modelOptions(instance)[0]?.id
+
   function setupSummary(instance: ToolInstance, background?: BackgroundConfig): string {
-    const type = toolTypeLabel(instance.tool)
+    const modelName = modelOptions(instance).find(model => model.id === selectedModel(instance))?.name
+    const type = [toolTypeLabel(instance.tool), executionMode === 'simulate' ? modelName : undefined].filter(Boolean).join(' · ')
     if (instance.tool === 'wavegen') {
       const channels = instance.setup.output?.channels.map(item => 'CH' + item.channel)
       return [type, channels?.length ? t('wave.outputSetup') + ' ' + channels.join(', ') : t('wave.unchanged')].join(' · ')
@@ -77,13 +92,13 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   // previous state, and a removed instance can never be re-added by a
   // late report.
   const reportWarning = useCallback((key: string, hasWarning: boolean) => {
-    if (hasWarning && !valueRef.current.some(instance => `${instance.tool}:${instance.id}` === key)) return
+    if (hasWarning && !valueRef.current.some(instance => (`${instance.tool}:${instance.id}` === key || `${instance.tool}:${instance.id}:background` === key))) return
     setWarningIds(current => hasWarning === current.includes(key) ? current
       : hasWarning ? [...current, key] : current.filter(item => item !== key))
   }, [])
   const warningReporters = useRef(new Map<string, (hasWarning: boolean) => void>())
-  const warningReporter = (instance: ToolInstance) => {
-    const key = `${instance.tool}:${instance.id}`
+  const warningReporter = (instance: ToolInstance, background = false) => {
+    const key = background ? `${instance.tool}:${instance.id}:background` : `${instance.tool}:${instance.id}`
     let reporter = warningReporters.current.get(key)
     if (!reporter) {
       reporter = hasWarning => reportWarning(key, hasWarning)
@@ -98,11 +113,11 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
     })
     setWarningIds(current => {
       const remaining = current.filter(key =>
-        value.some(instance => `${instance.tool}:${instance.id}` === key))
+        value.some(instance => (`${instance.tool}:${instance.id}` === key || `${instance.tool}:${instance.id}:background` === key)))
       return remaining.length === current.length ? current : remaining
     })
     for (const key of warningReporters.current.keys()) {
-      if (!value.some(instance => `${instance.tool}:${instance.id}` === key)) {
+      if (!value.some(instance => (`${instance.tool}:${instance.id}` === key || `${instance.tool}:${instance.id}:background` === key))) {
         warningReporters.current.delete(key)
       }
     }
@@ -162,8 +177,9 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
             ? { id, tool, setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000, connect_timeout_ms: 3000, io_timeout_ms: 1000 } }
             : { id, tool, setup: {} }
         setCollapsedIds(current => current.filter(collapsedId => collapsedId !== id))
-        setWarningIds(current => current.filter(warningId => warningId !== `${tool}:${id}`))
-        onChange([...value, instance])
+        setWarningIds(current => current.filter(warningId => warningId !== `${tool}:${id}` && warningId !== `${tool}:${id}:background`))
+        const model = selectedModel(instance)
+        onChange([...value, model ? { ...instance, simulation_model_id: model } : instance])
       }}>{t("toolSetupEditor.addToolInstance")}</button>
       </div>
     </fieldset>
@@ -195,7 +211,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
               }}>{toolInstanceLabel(instance, false)}</button>
             : <span>{toolInstanceLabel(instance, false)}</span>}
           <span className={`execution-mode-badge execution-mode-${executionMode}`}>{executionModeLabel(executionMode, t)}</span>
-          {collapsed && warningIds.includes(`${instance.tool}:${instance.id}`) &&
+          {collapsed && (warningIds.includes(`${instance.tool}:${instance.id}`) || warningIds.includes(`${instance.tool}:${instance.id}:background`)) &&
             <span className="tool-setup-warning-badge" role="status">⚠ {t("toolSetupEditor.setupWarning")}</span>}
         </legend>
         {instance.display_name?.trim() && <p className="tool-setup-hint">{t("toolSetupEditor.instanceID")}{instance.id}</p>}
@@ -221,10 +237,22 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
             <span className="tool-setup-hint">{t("toolSetupEditor.leaveBlankToUseTheDefaultInstanceID")}</span>
           </label>
           <p>{toolTypeLabel(instance.tool)}</p>
+          {executionMode === 'simulate' && instance.tool !== 'serial' && <label className="step-property-field">
+            <span className="step-property-label">{t("toolSetupEditor.simulationModel")}</span>
+            <select value={selectedModel(instance) ?? ''} disabled={disabled || instance.tool === 'electronicload' || !modelOptions(instance).length}
+              onChange={event => {
+                const id = event.target.value
+                if (modelOptions(instance).some(model => model.id === id))
+                  onChange(value.map(item => item.id === instance.id ? { ...instance, simulation_model_id: id } : item))
+              }}>
+              {!modelOptions(instance).length && <option value="">{modelError ? t("toolSetupEditor.simulationModelsUnavailable") : t("toolSetupEditor.simulationModelsLoading")}</option>}
+              {modelOptions(instance).map(model => <option key={model.id} value={model.id}>{model.name}</option>)}
+            </select>
+          </label>}
           {instance.tool === 'meters'
             ? <MetersSetupFields metersExecutableKey={metersExecutableKey}
                 onWarningChange={warningReporter(instance)}
-                model={executionMode === 'live' ? resourceIdentities[instance.id]?.model : undefined}
+                model={executionMode === 'live' ? resourceIdentities[instance.id]?.model : instance.simulation_model_id}
                 executionMode={executionMode}
                 background={background}
                 value={{ meters: instance.setup }}
@@ -238,7 +266,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                 }} />
             : instance.tool === 'powers'
               ? <PowersSetupFields value={instance.setup} onWarningChange={warningReporter(instance)}
-                  modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : undefined}
+                  modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : instance.simulation_model_id}
                   executionMode={executionMode}
                   powersExecutableKey={powersExecutableKey}
                   onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}>
@@ -249,7 +277,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                 </PowersSetupFields>
               : instance.tool === 'scopes'
                 ? <ScopesSetupFields value={instance.setup} onWarningChange={warningReporter(instance)} onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
-                    modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : undefined}
+                    modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : instance.simulation_model_id}
                     executionMode={executionMode} scopesExecutableKey={scopesExecutableKey} />
               : instance.tool === 'electronicload'
                 ? <ElectronicLoadSetupFields value={instance.setup} executionMode={executionMode}
@@ -267,10 +295,10 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                     onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />
               : <WavegenSetupFields value={instance.setup} executionMode={executionMode} disabled={disabled}
                   onWarningChange={warningReporter(instance)}
-                  modelId={resourceIdentities[instance.id]?.model_id} executableKey={wavegenExecutableKey ?? ''}
+                  modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : instance.simulation_model_id} executableKey={wavegenExecutableKey ?? ''}
                   onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />}
           {onBackgroundsChange && instance.tool !== 'electronicload' && instance.tool !== 'wavegen' && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}
-            executionMode={executionMode} modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : null}
+            onWarningChange={warningReporter(instance, true)} executionMode={executionMode} modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : instance.simulation_model_id ?? null}
             scopesExecutableKey={scopesExecutableKey} />}
           {renderResource(instance)}
           <button type="button" className="action-button action-button-danger" disabled={referenced || backgrounds.some(background => background.tool_instance_id === instance.id)}

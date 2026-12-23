@@ -74,9 +74,15 @@ pub struct ToolInstance {
     pub id: ToolInstanceId,
     pub display_name: Option<String>,
     pub tool: ToolId,
+    pub simulation_model_id: Option<String>,
     pub setup: ToolSetup,
 }
 impl ToolInstance {
+    pub fn simulation_model(&self) -> Option<&'static crate::simulation_model::SimulationModel> {
+        crate::simulation_model::resolve(self.tool.as_str(), self.simulation_model_id.as_deref())
+            .expect("validated Tool Instance")
+    }
+
     pub fn meters_setup(&self) -> Option<&MetersSetup> {
         match &self.setup {
             ToolSetup::Meters(setup) => Some(setup),

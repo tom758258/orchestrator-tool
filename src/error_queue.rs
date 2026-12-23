@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    adapters::{powers::SIMULATION_RESOURCE, scopes},
+    adapters::scopes,
     config::{Config, VisaBackend},
     discovery::{ExecutableStatus, built_in_tool_definitions},
     inspection::inspect_tool,
@@ -71,7 +71,12 @@ impl Diagnostic {
         }
     }
 
-    fn arguments(self, live: Option<(&str, VisaBackend)>, limit: usize) -> Vec<String> {
+    fn arguments(
+        self,
+        live: Option<(&str, VisaBackend)>,
+        limit: usize,
+        simulation: Option<&crate::simulation_model::SimulationModel>,
+    ) -> Vec<String> {
         let mut args = vec![
             self.command().into(),
             "--json".into(),
@@ -96,9 +101,16 @@ impl Diagnostic {
         } else {
             args.push("--simulate".into());
             match self {
-                Self::Powers => args.push(format!("--resource={SIMULATION_RESOURCE}")),
-                Self::Meters => args.push(format!("--model={METERS_SIMULATION_MODEL}")),
-                Self::Scopes => {}
+                Self::Powers => args.push(format!(
+                    "--resource={}",
+                    simulation
+                        .and_then(|m| m.resource)
+                        .expect("Powers SIM resource")
+                )),
+                Self::Meters | Self::Scopes => args.push(format!(
+                    "--model={}",
+                    simulation.expect("simulation model").id
+                )),
             }
         }
         args
@@ -113,9 +125,31 @@ pub fn read_and_drain_errors(
     instance: &ToolInstanceId,
     mode: ExecutionMode,
 ) -> Result<ErrorQueueResult, String> {
+    read_and_drain_errors_for_model(application_dir, config, tool, instance, mode, None)
+}
+
+pub fn read_and_drain_errors_for_model(
+    application_dir: &Path,
+    config: &Config,
+    tool: &ToolId,
+    instance: &ToolInstanceId,
+    mode: ExecutionMode,
+    simulation_model_id: Option<&str>,
+) -> Result<ErrorQueueResult, String> {
+    let simulation = if mode == ExecutionMode::Simulate {
+        crate::simulation_model::resolve(tool.as_str(), simulation_model_id)?
+    } else {
+        None
+    };
     if tool == &ToolId::wavegen() {
         use crate::adapters::wavegen::{backend_name, identify_resource, saved_target};
         let exe = diagnostic_executable(application_dir, config, tool)?;
+        if mode == ExecutionMode::Simulate {
+            return read_wavegen_simulated_queue(
+                &exe,
+                simulation.expect("Wavegen simulation model").id,
+            );
+        }
         let mut args = vec!["read-errors", "--max-reads", "20", "--json"];
         let mut target = None;
         if mode == ExecutionMode::Live {
@@ -129,8 +163,6 @@ pub fn read_and_drain_errors(
             }
             target = Some((resource, backend, identity));
             args.extend(["--resource", resource, "--backend", backend_name(backend)]);
-        } else {
-            args.push("--simulate");
         }
         let output = run_output_with_timeout(&exe, args, READ_TIMEOUT)
             .map_err(|e| format!("Wavegen queue state unconfirmed: {e:?}"))?;
@@ -194,8 +226,12 @@ pub fn read_and_drain_errors(
                 .live_resource_identities()
                 .get(instance.as_str())
                 .and_then(|identity| identity.model_id.as_deref());
-            let capability =
-                scopes::get_capabilities_for_mode(application_dir, config, mode, model)?;
+            let capability = scopes::get_capabilities_for_mode(
+                application_dir,
+                config,
+                mode,
+                simulation.map(|m| m.id).or(model),
+            )?;
             if !capability.check_error_supported {
                 return Err(format!(
                     "{} does not support Read & Drain Errors",
@@ -203,12 +239,99 @@ pub fn read_and_drain_errors(
                 ));
             }
         }
-        Diagnostic::Meters => {
-            check_meters_support(&executable, meters_model(config, instance, mode))?
-        }
+        Diagnostic::Meters => check_meters_support(
+            &executable,
+            simulation
+                .map(|m| m.id)
+                .unwrap_or_else(|| meters_model(config, instance, mode)),
+        )?,
         Diagnostic::Powers => {}
     }
-    Ok(read_queue(diagnostic, &executable, live, READ_TIMEOUT))
+    Ok(read_queue(
+        diagnostic,
+        &executable,
+        live,
+        READ_TIMEOUT,
+        simulation,
+    ))
+}
+
+/// The standalone read-errors CLI does not accept an explicit simulation
+/// model. The existing per-command Worker contract does.
+fn read_wavegen_simulated_queue(exe: &Path, model: &str) -> Result<ErrorQueueResult, String> {
+    use crate::worker::start_worker;
+    let manifest = crate::adapters::probe_existing_worker_integration(exe, &ToolId::wavegen())?;
+    if manifest.command_kind("read-errors") != Some("async_job") {
+        return Err("Wavegen Worker does not support read-errors".into());
+    }
+    let context = serde_json::json!({"mode":"simulate","planning_model_id":model});
+    let spec =
+        crate::adapters::wavegen::launch_spec_for_model(exe, None, model).with_manifest(manifest);
+    let session = start_worker(&spec, Duration::from_secs(15)).map_err(|e| e.to_string())?;
+    let result = session
+        .run_async_job(
+            "read-errors",
+            &serde_json::json!({"max_reads":20}),
+            Some(context),
+            "orchestrator-wavegen-error-queue",
+            READ_TIMEOUT,
+        )
+        .and_then(|terminal| {
+            let succeeded = terminal["state"] == "succeeded" && terminal["ok"] == true;
+            let mut evidence = if succeeded {
+                let result = terminal["result"].clone();
+                if result["identity"]["canonical_model_id"] != model {
+                    return Err("Wavegen simulated queue returned a different model".into());
+                }
+                result
+            } else {
+                terminal
+                    .pointer("/error/details/domain_error/error_queue")
+                    .cloned()
+                    .ok_or_else(|| {
+                        format!("Wavegen simulated queue failed: {}", terminal["error"])
+                    })?
+            };
+            let fields = evidence
+                .as_object_mut()
+                .ok_or("Invalid Wavegen queue data")?;
+            fields.insert("action".into(), serde_json::json!("read-errors"));
+            fields.insert("simulated".into(), serde_json::json!(true));
+            fields.insert("success".into(), serde_json::json!(succeeded));
+            if !fields.contains_key("has_errors") {
+                let errors = fields
+                    .get("errors")
+                    .and_then(Value::as_array)
+                    .ok_or("Missing Wavegen queue errors")?;
+                fields.insert("has_errors".into(), serde_json::json!(!errors.is_empty()));
+            }
+            if !succeeded {
+                fields.insert(
+                    "error".into(),
+                    serde_json::json!(terminal["error"].to_string()),
+                );
+            }
+            parse_wavegen_queue(&evidence, succeeded, ExecutionMode::Simulate)
+        });
+    let shutdown = session.shutdown(Duration::from_secs(15));
+    let shutdown_error = match shutdown {
+        Ok(status) if status.success() => None,
+        Ok(status) => Some(format!("Wavegen Worker exited with {status}")),
+        Err(error) => Some(format!("Wavegen Worker shutdown failed: {error}")),
+    };
+    match (result, shutdown_error) {
+        (Ok(report), None) => Ok(report),
+        (Err(error), None) => Err(error),
+        (Ok(mut report), Some(error)) => {
+            report.status = ErrorQueueStatus::Failed;
+            report.error = Some(match report.error {
+                Some(prior) => format!("{prior}; {error}"),
+                None => error,
+            });
+            Ok(report)
+        }
+        (Err(prior), Some(error)) => Err(format!("{prior}; {error}")),
+    }
 }
 
 fn parse_wavegen_queue(
@@ -412,8 +535,27 @@ pub fn check_meters_error_queue_support(
     instance: &ToolInstanceId,
     mode: ExecutionMode,
 ) -> Result<(), String> {
+    check_meters_error_queue_support_for_model(application_dir, config, instance, mode, None)
+}
+pub fn check_meters_error_queue_support_for_model(
+    application_dir: &Path,
+    config: &Config,
+    instance: &ToolInstanceId,
+    mode: ExecutionMode,
+    simulation_model_id: Option<&str>,
+) -> Result<(), String> {
+    let simulation = if mode == ExecutionMode::Simulate {
+        crate::simulation_model::resolve("meters", simulation_model_id)?
+    } else {
+        None
+    };
     let executable = diagnostic_executable(application_dir, config, &ToolId::meters())?;
-    check_meters_support(&executable, meters_model(config, instance, mode))
+    check_meters_support(
+        &executable,
+        simulation
+            .map(|m| m.id)
+            .unwrap_or_else(|| meters_model(config, instance, mode)),
+    )
 }
 
 fn diagnostic_executable(
@@ -484,6 +626,7 @@ fn read_queue(
     executable: &Path,
     live: Option<(&str, VisaBackend)>,
     timeout: Duration,
+    simulation: Option<&crate::simulation_model::SimulationModel>,
 ) -> ErrorQueueResult {
     // These CLIs publish results after the command completes. Save each Live
     // reply before starting another consumptive read so a timeout retains it.
@@ -493,7 +636,7 @@ fn read_queue(
         (ExecutionMode::Simulate, MAX_READS)
     };
     let deadline = Instant::now() + timeout;
-    let args = diagnostic.arguments(live, batch_size);
+    let args = diagnostic.arguments(live, batch_size, simulation);
     drain(MAX_READS / batch_size, || {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -854,6 +997,7 @@ echo '{"schema_version":2,"command":"read-errors","event":"read-errors","status"
             &executable,
             Some(("USB::Saved", VisaBackend::System)),
             Duration::from_secs(1),
+            None,
         );
         fs::remove_dir_all(dir).unwrap();
         assert_eq!(result.status, ErrorQueueStatus::Failed);
