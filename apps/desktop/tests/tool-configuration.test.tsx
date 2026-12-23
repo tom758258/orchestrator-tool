@@ -2833,6 +2833,82 @@ test('Setup warning Meters summaries stay visible while collapsed and mark the o
   expect(normal.changes).not.toHaveBeenCalled()
 })
 
+test('Setup warning Meters Live without an identified model does not warn from the default profile', async () => {
+  // The default profile would reject this trigger mode, trigger count,
+  // reading memory and manual range, but Live has no identified model yet.
+  const background: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: 2000 }]
+  const setup = { trigger_mode: 'immediate-custom' as const, sample_count: 2,
+    range_mode: 'manual' as const, manual_range: 3 }
+  const caps = { get_meters_capabilities: { model: 'Meter', model_id: 'meter',
+    reading_memory_limit: 1000, trigger_modes: ['software'],
+    limits: { buffer_drain_size: { min: 1, max: 1000 }, sample_count: { min: 1, max: 1000 },
+      trigger_count: { min: 1, max: 1000 } },
+    measurements: [{ measurement_name: 'voltage-dc', range_values: [10, 30] }] } }
+  const modelWarnings = [/does not support this trigger mode/, /Trigger count exceeds limit/,
+    /Reading memory exceeded/, /manual range in use is not supported/]
+  const live = renderSetup([metersInstance(setup)],
+    { backgrounds: background, caps, executionMode: 'live', identities: {} })
+  let card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Memory 1,000/)).toBe(true))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
+  expect(card.queryByText(/unsupported; preserved/)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+
+  // Once the model is identified the same settings warn again.
+  live.update([metersInstance(setup)], { backgrounds: background, caps, executionMode: 'live',
+    identities: { 'meters-1': { model: 'Meter', model_id: 'meter' } } })
+  fireEvent.click(instance('meters-1').getByRole('button', { name: 'Expand meters-1' }))
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  live.unmount()
+
+  // A failed default-profile query does not warn either, while the
+  // independent unbounded Custom warning still does.
+  const unboundedBackground: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: null }]
+  const failed = renderSetup([metersInstance(setup)],
+    { backgrounds: unboundedBackground, executionMode: 'live', identities: {},
+      failures: ['get_meters_capabilities'] })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card,
+    /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true))
+  expect(visibleText(card, /Supported range options could not be loaded/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Supported range options could not be loaded/)).toBe(false)
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  failed.unmount()
+
+  // Accepted overflow risk and the foreground conflict are independent of
+  // the model and keep warning in Live without an identified model.
+  const accepted = renderSetup([metersInstance({ ...setup, allow_buffer_overflow_risk: true })],
+    { backgrounds: unboundedBackground, executionMode: 'live', identities: {} })
+  card = instance('meters-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  await waitFor(() => expect(visibleText(card,
+    /Buffer overflow risk accepted; data may be permanently lost/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  accepted.unmount()
+
+  const fg = renderSetup([metersInstance({ trigger_mode: 'immediate' })],
+    { executionMode: 'live', identities: {} })
+  card = instance('meters-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Foreground Meters requires Single/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  fg.unmount()
+})
+
 test('Setup warning Powers protection summaries integrate channels and mark the outer card', async () => {
   const setup = { protection: { channels: [
     { channel: 1, ovp_voltage: 0, ocp: 'off' as const, ocp_delay: 0, ocp_delay_trigger: 'setting-change' as const },
