@@ -48,10 +48,12 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
   }
   function outputNumeric(key: string, label: string, value: unknown, locked: boolean, highZ = false) {
     const source: InputValueWire = (highZ ? undefined : bindings?.[key]) ?? { source: 'literal', value: value === '50' ? 50 : value }
+    const literalValue = source.source === 'literal' ? source.value : undefined
+    // Retain native number editing prefixes, just like the Setup output fields.
     const literal = <label className="step-property-field wavegen-output-field">
       <span className="step-property-label">{label}</span>
       <input type="number" step="any" disabled={locked} placeholder={highZ ? '—' : undefined}
-        min={key === 'load' ? 1 : undefined} max={key === 'load' ? 10000 : undefined} value={String(source.source === 'literal' ? source.value ?? '' : '')}
+        min={key === 'load' ? 1 : undefined} max={key === 'load' ? 10000 : undefined} value={typeof literalValue === 'number' ? literalValue : String(literalValue ?? '')}
         onChange={event => {
           if (!locked) set(key, event.target.value === '' ? null : event.target.valueAsNumber)
         }} />

@@ -9,11 +9,13 @@ import type { SetupWarningProps } from './types'
 
 function outputAlertState(args: Record<string, unknown>, bound?: Record<string, unknown>) {
   const selected = (key: string) => selectedOutputKeys(args, bound).includes(key)
+  // A blank input remains selected (null is stored), but does not complete the range.
+  const hasBoundValue = (key: string) => bound?.[key] != null || (args[key] != null && args[key] !== '')
+  const complete = hasBoundValue('voltage_limit_low') && hasBoundValue('voltage_limit_high')
+  const rangeSelected = selected('voltage_limit_low') || selected('voltage_limit_high')
   return {
-    bounds: selected('voltage_limit_low') !== selected('voltage_limit_high')
-      || (args.voltage_limits_enabled === true && !selected('voltage_limit_low')),
-    limitState: selected('load') && selected('voltage_limit_low')
-      && selected('voltage_limit_high') && !selected('voltage_limits_enabled'),
+    bounds: (rangeSelected || args.voltage_limits_enabled === true) && !complete,
+    limitState: selected('load') && complete && !selected('voltage_limits_enabled'),
   }
 }
 
@@ -76,8 +78,10 @@ export function OutputFields({ args, bound, numeric, disabled, channel, keepOne 
     if (numeric) return numeric(key, label(title), inactiveLoad ? undefined : value, fieldDisabled(group) || inactiveLoad, inactiveLoad)
     if (inactiveLoad)
       return field(title, <input type="number" aria-label={label(title)} disabled value="" placeholder="—" />)
+    // Passing numbers as numbers lets React retain native decimal editing prefixes
+    // such as -0 and 50.0, rather than overwriting them with their canonical strings.
     return field(title, <input type="number" aria-label={label(title)} step="any"
-      disabled={fieldDisabled(group)} value={String(value ?? '')}
+      disabled={fieldDisabled(group)} value={typeof value === 'number' ? value : String(value ?? '')}
       min={key === 'load' ? 1 : undefined} max={key === 'load' ? 10000 : undefined}
       onChange={e => change(key, e.target.value === '' ? null : e.target.valueAsNumber, group)} />)
   }

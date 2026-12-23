@@ -2511,6 +2511,11 @@ test('Wavegen Output Setup expands to channel forms with greyed unchecked fields
   expect(spin('CH1 Resistance (Ω)').value).toBe('')
   fireEvent.change(combo('CH1 Load type'), { target: { value: 'resistance' } })
   expect(spin('CH1 Resistance (Ω)').disabled).toBe(false)
+  for (const value of ['50.0', '50.05', '10.0', '10.01', '1.0', '1.01']) {
+    fireEvent.change(spin('CH1 Resistance (Ω)'), { target: { value } })
+    expect(spin('CH1 Resistance (Ω)').value).toBe(value)
+    expect(setup()?.output?.channels[0].load).toBe(Number(value))
+  }
   fireEvent.change(spin('CH1 Resistance (Ω)'), { target: { value: '75' } })
 
   fireEvent.click(apply('Apply CH1 Output polarity'))
@@ -2607,6 +2612,23 @@ test('Wavegen Output Setup warnings stay visible while collapsed without duplica
   expect(alerts()).toEqual([
     'CH2: When changing load and both limits, specify whether to enable limits.',
   ])
+  const low = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'CH1 Lower voltage limit (V)' })
+  const high = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'CH1 Upper voltage limit (V)' })
+  for (const input of [low, high]) {
+    const other = input === low ? high : low
+    const previous = other.value
+    fireEvent.change(input, { target: { value: '' } })
+    expect(warned.setup()?.output?.channels[0][input === low ? 'voltage_limit_low' : 'voltage_limit_high']).toBeNull()
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Apply CH1 Voltage range' }).checked).toBe(true)
+    expect(alerts()[0]).toContain('CH1: Enter both voltage limits together')
+    for (const value of ['-0', '-0.0', '-0.05', '0', '0.05']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input.value).toBe(value)
+      expect(other.value).toBe(previous)
+      expect(alerts()).toEqual(['CH2: When changing load and both limits, specify whether to enable limits.'])
+    }
+    fireEvent.change(input, { target: { value: input === low ? '-5' : '5' } })
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Collapse Output Setup' }))
   expect(alerts()).toHaveLength(1)
   expect(warned.setup()).toEqual({ output: { channels: [
@@ -2614,6 +2636,17 @@ test('Wavegen Output Setup warnings stay visible while collapsed without duplica
     { channel: 2, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 },
   ] } })
   warned.unmount()
+
+  const blank = renderWavegenSetup({ output: { channels: [
+    { channel: 1, voltage_limit_low: null, voltage_limit_high: 0, voltage_limits_enabled: false },
+    { channel: 2, voltage_limit_low: null, voltage_limit_high: null, voltage_limits_enabled: true },
+  ] } })
+  expect(alerts()).toEqual([
+    'CH1: Enter both voltage limits together. Both are required to enable limits.',
+    'CH2: Enter both voltage limits together. Both are required to enable limits.',
+  ])
+  expect(blank.changes).not.toHaveBeenCalled()
+  blank.unmount()
 
   const quiet = renderWavegenSetup({ output: { channels: [{ channel: 1, load: 50 }] } })
   expect(screen.queryByRole('alert')).toBeNull()

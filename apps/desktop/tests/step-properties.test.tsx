@@ -613,12 +613,64 @@ test('Wavegen Set Output updates voltage pairs atomically and preserves partial 
   expect(view.changes).not.toHaveBeenCalled()
 })
 
+test('Wavegen Set Output warns on a cleared selected bound without dropping the pair or its binding', () => {
+  const warning = 'Enter both voltage limits together'
+  const number = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name })
+  const range = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Voltage range' })
+  let view = renderWavegenStep(wavegenOutputStep({
+    channel: 1, voltage_limit_low: -5, voltage_limit_high: 5, voltage_limits_enabled: false,
+  }))
+  const low = number('Lower voltage limit (V)')
+  const high = number('Upper voltage limit (V)')
+  for (const input of [low, high]) {
+    const key = input === low ? 'voltage_limit_low' : 'voltage_limit_high'
+    const other = input === low ? high : low
+    const previous = other.value
+    fireEvent.change(input, { target: { value: '' } })
+    expect(view.step()?.arguments[key]).toBeNull()
+    expect(range().checked).toBe(true)
+    expect(screen.getByRole('alert').textContent).toContain(warning)
+    for (const value of ['-0', '-0.0', '-0.05', '0', '0.05']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input.value).toBe(value)
+      expect(view.step()?.arguments[key]).toBe(Number(value))
+      expect(other.value).toBe(previous)
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+  }
+  view.unmount()
+
+  const binding = { source: 'variable' as const, variable: 'threshold' }
+  view = renderWavegenStep(wavegenOutputStep({
+    channel: 1, voltage_limit_low: null, voltage_limits_enabled: true,
+  }, { voltage_limit_high: binding }))
+  expect(range().checked).toBe(true)
+  expect(number('Lower voltage limit (V)').value).toBe('')
+  expect(screen.getByRole('alert').textContent).toContain(warning)
+  expect(view.changes).not.toHaveBeenCalled()
+  fireEvent.change(number('Lower voltage limit (V)'), { target: { value: '0' } })
+  expect(view.step()?.bindings).toEqual({ voltage_limit_high: binding })
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: 0, voltage_limits_enabled: true })
+  expect(screen.queryByRole('alert')).toBeNull()
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limit_low: null, voltage_limit_high: null, voltage_limits_enabled: false }))
+  expect(range().checked).toBe(true)
+  expect(screen.getByRole('alert').textContent).toContain(warning)
+  expect(view.changes).not.toHaveBeenCalled()
+})
+
 test('Wavegen Set Output resistance edits preserve numeric boundaries and clear conflicting bindings', () => {
   const view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }))
   const resistance = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' })
   for (const value of [1, 75, 600, 10000, 0, 10001]) {
     fireEvent.change(resistance(), { target: { value: String(value) } })
     expect(view.step()?.arguments.load).toBe(value)
+  }
+  for (const value of ['50.0', '50.05', '10.0', '10.01', '1.0', '1.01']) {
+    fireEvent.change(resistance(), { target: { value } })
+    expect(resistance().value).toBe(value)
+    expect(view.step()?.arguments.load).toBe(Number(value))
   }
   fireEvent.change(resistance(), { target: { value: '' } })
   expect(view.step()?.arguments.load).toBeNull()
