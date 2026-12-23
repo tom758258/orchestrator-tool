@@ -22,6 +22,28 @@ impl RunFailure {
         }
     }
 
+    /// A synchronous Background action can return the same failure that its
+    /// dispatcher recorded. Attach the exact source name when that record
+    /// exists so the failed step and Run report refer to the same evidence.
+    pub(crate) fn background_step_error(
+        &self,
+        id: &str,
+        error: String,
+    ) -> (String, Option<String>) {
+        let prefix = format!("{id}: ");
+        let qualified = format!("{prefix}{error}");
+        let details = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if details.contains(&qualified) {
+            (qualified.clone(), Some(qualified))
+        } else if error.starts_with(&prefix) && details.contains(&error) {
+            // A Capture OFF / final-flush reply can already carry its
+            // source-qualified evidence. Do not qualify or report it twice.
+            (error.clone(), Some(error))
+        } else {
+            (error, None)
+        }
+    }
+
     pub fn details(&self) -> Vec<String> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -31,5 +53,59 @@ impl RunFailure {
             Some(message) => Err(message.clone()),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_step_context_matches_only_the_named_source_and_exact_failure() {
+        let failure = RunFailure::default();
+        failure.record_additional("bg-a: identical error");
+        failure.record_additional("bg-b: identical error");
+        failure.record_additional("bg-a: separate flush failure");
+        assert_eq!(
+            failure.background_step_error("bg-a", "identical error".into()),
+            (
+                "bg-a: identical error".into(),
+                Some("bg-a: identical error".into())
+            )
+        );
+        assert_eq!(
+            failure.background_step_error("bg-b", "identical error".into()),
+            (
+                "bg-b: identical error".into(),
+                Some("bg-b: identical error".into())
+            )
+        );
+        assert_eq!(
+            failure.background_step_error("bg-c", "identical error".into()),
+            ("identical error".into(), None)
+        );
+        assert_eq!(
+            failure.background_step_error("bg-a", "error".into()),
+            ("error".into(), None)
+        );
+        assert_eq!(
+            failure.background_step_error("bg-a", "bg-a: separate flush failure".into()),
+            (
+                "bg-a: separate flush failure".into(),
+                Some("bg-a: separate flush failure".into())
+            )
+        );
+        assert_eq!(
+            failure.background_step_error("bg-b", "bg-a: separate flush failure".into()),
+            ("bg-a: separate flush failure".into(), None)
+        );
+        assert_eq!(
+            failure.details(),
+            [
+                "bg-a: identical error",
+                "bg-b: identical error",
+                "bg-a: separate flush failure"
+            ]
+        );
     }
 }

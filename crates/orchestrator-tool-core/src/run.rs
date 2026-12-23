@@ -591,6 +591,7 @@ fn run_workflow_internal(
         action_timeout,
         options.workflow_stop.clone(),
     );
+    let mut reported_failure = None;
     let mut execution = execute_workflow_internal(
         template,
         &session_refs,
@@ -607,6 +608,7 @@ fn run_workflow_internal(
         &mut waves,
     )
     .map(|result| {
+        reported_failure = result.reported_failure;
         if retain_results {
             RunCompletion::Full(WorkflowRunResult::new(
                 result.executions.unwrap(),
@@ -701,7 +703,9 @@ fn run_workflow_internal(
     {
         // Dispatcher errors are also reported through RunFailure. Keep the
         // first exact source-qualified message rather than reporting it twice.
-        if !prior.contains(&error) {
+        if !(prior.contains(&error)
+            || execution_failure.is_some() && reported_failure.as_ref() == Some(&error))
+        {
             prior.push(error);
         }
     }

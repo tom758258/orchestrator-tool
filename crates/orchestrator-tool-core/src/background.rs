@@ -999,7 +999,32 @@ impl BackgroundManager {
         action: BackgroundAction,
         capture: bool,
     ) -> Result<(), String> {
-        self.failure.check()?;
+        self.action_with_evidence(id, action, capture)
+            .map_err(|(message, _)| message)
+    }
+
+    // Preserve the identity of an error already recorded by the named
+    // dispatcher. Callers rendering a failed step can report that evidence
+    // once, without collapsing a different error that has similar text.
+    pub(crate) fn action_with_evidence(
+        &mut self,
+        id: &str,
+        action: BackgroundAction,
+        capture: bool,
+    ) -> Result<(), (String, Option<String>)> {
+        self.failure
+            .check()
+            .map_err(|error| (error.clone(), Some(error)))?;
+        self.action_inner(id, action, capture)
+            .map_err(|error| self.failure.background_step_error(id, error))
+    }
+
+    fn action_inner(
+        &mut self,
+        id: &str,
+        action: BackgroundAction,
+        capture: bool,
+    ) -> Result<(), String> {
         if action == BackgroundAction::WorkerOn {
             if self.runtimes.contains_key(id) {
                 return Err(format!(

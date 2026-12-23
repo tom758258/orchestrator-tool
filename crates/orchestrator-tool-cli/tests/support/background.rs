@@ -520,12 +520,32 @@ pub(super) fn scopes_background_stop_contract() {
                 );
             } else {
                 assert!(result.is_err(), "{scenario}: {result:?}");
-                if scenario == "scopes-shared-failure" {
+                if scenario == "scopes-explicit-off" {
+                    let report = result.as_ref().unwrap_err().to_string();
                     assert!(
-                        result
-                            .unwrap_err()
-                            .to_string()
-                            .contains("independent main fault")
+                        report.contains("step off") && report.contains("bg:"),
+                        "{report}"
+                    );
+                    assert_eq!(
+                        report
+                            .matches("Scopes Background stream is incomplete")
+                            .count(),
+                        1,
+                        "{report}"
+                    );
+                }
+                if scenario == "scopes-shared-failure" {
+                    let report = result.as_ref().unwrap_err().to_string();
+                    assert!(
+                        report.contains("independent main fault") && report.contains("bg:"),
+                        "{report}"
+                    );
+                    assert_eq!(
+                        report
+                            .matches("Scopes Background stream is incomplete")
+                            .count(),
+                        1,
+                        "{report}"
                     );
                 }
             }
@@ -534,6 +554,81 @@ pub(super) fn scopes_background_stop_contract() {
         }
         println!("{scenario}: actual Worker and CSV readback passed");
     }
+
+    // Two independent source failures with the same reason must remain
+    // distinguishable from the duplicate step/dispatcher report.
+    let template = Template::from_json_str(&json!({
+        "name":"Two Scopes sources",
+        "tool_instances":[{"id":"scope-a","tool":"scopes","setup":{}},{"id":"scope-b","tool":"scopes","setup":{}}],
+        "backgrounds":[{"id":"bg-a","tool_instance_id":"scope-a","limit_count":10,
+            "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"}],"scopes_interval_seconds":1},
+            {"id":"bg-b","tool_instance_id":"scope-b","limit_count":10,
+            "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"}],"scopes_interval_seconds":1}],
+        "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+        "steps":[{"type":"background","id":"on-a","background_id":"bg-a","action":"worker-on","capture":true},
+            {"type":"background","id":"on-b","background_id":"bg-b","action":"worker-on","capture":true},
+            {"type":"wait","id":"wait","duration_ms":100},
+            {"type":"background","id":"off-a","background_id":"bg-a","action":"worker-off","capture":true}]}}).to_string()).unwrap();
+    let mut manifest = fixture_manifest_json("scopes-bg");
+    manifest["features"]["common.streaming"] =
+        json!({"contract_version":1,"lifecycles":["deferred_start"]});
+    let specs = ["scope-a", "scope-b"]
+        .into_iter()
+        .map(|id| {
+            (
+                ToolInstanceId::new(id).unwrap(),
+                WorkerLaunchSpec::new(
+                    env::current_exe().unwrap(),
+                    ["--background-fixture", "scopes-explicit-off", "--simulate"],
+                )
+                .with_manifest(parse_manifest(&manifest.to_string(), &ToolId::scopes()).unwrap()),
+            )
+        })
+        .collect();
+    let store = Arc::new(Mutex::new(BackgroundStore::default()));
+    let report = run_workflow_streaming_controlled(
+        &template,
+        ExecutionMode::Simulate,
+        &specs,
+        Duration::from_secs(2),
+        Duration::from_secs(2),
+        Duration::from_secs(2),
+        None,
+        RunOptions {
+            backgrounds: store.clone(),
+            ..Default::default()
+        },
+        |_| {},
+        |_| false,
+    )
+    .unwrap_err()
+    .to_string();
+    for source in ["bg-a", "bg-b"] {
+        assert_eq!(
+            report
+                .matches(&format!("{source}: Scopes Background stream is incomplete"))
+                .count(),
+            1,
+            "{report}"
+        );
+    }
+    assert_eq!(
+        report
+            .matches("Scopes Background stream is incomplete")
+            .count(),
+        2,
+        "{report}"
+    );
+    assert!(report.contains("step off-a"), "{report}");
+    let data = store.lock().unwrap();
+    assert_eq!(data.metadata().len(), 2);
+    for capture in data.metadata() {
+        assert_eq!(capture.row_count, 2);
+        assert_eq!(capture.status, "failed");
+    }
+    println!(
+        "scopes-dual-failure: two equal errors from distinct sources preserved exactly once each"
+    );
 }
 
 pub(super) fn background_fixture(scenario: &str) {

@@ -1,5 +1,5 @@
 import { useI18n } from '../i18n/I18nProvider'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ExecutionMode } from '../executionMode'
 import { protectionChannelNumbers, updatePowersProtectionSetting } from '../powersProtectionSetup'
@@ -32,18 +32,20 @@ export default function PowersSetupFields({ value, onChange, modelId, executionM
     setEnabledEmptySetup(null)
     onChange(setup)
   }
-  const [loaded, setLoaded] = useState<{ key: string; value: PowersCapabilities | null } | null>(null)
-  const key = JSON.stringify([executionMode, modelId, powersExecutableKey])
+  const [loaded, setLoaded] = useState<{ request: object; value: PowersCapabilities | null } | null>(null)
+  const capabilityModelId = modelId ?? null
+  const key = JSON.stringify([executionMode, capabilityModelId, powersExecutableKey])
+  const request = useMemo(() => ({}), [key])
   useEffect(() => {
-    if (executionMode === 'live' && !modelId) return
+    if (executionMode === 'live' && !capabilityModelId) return
     let cancelled = false
-    invoke<PowersCapabilities>('get_powers_capabilities', { modelId, executionMode }).then(
-      value => { if (!cancelled) setLoaded({ key, value }) },
-      () => { if (!cancelled) setLoaded({ key, value: null }) },
+    invoke<PowersCapabilities>('get_powers_capabilities', { modelId: capabilityModelId, executionMode }).then(
+      value => { if (!cancelled) setLoaded({ request, value }) },
+      () => { if (!cancelled) setLoaded({ request, value: null }) },
     )
     return () => { cancelled = true }
-  }, [modelId, executionMode, powersExecutableKey, key])
-  const capabilities = loaded?.key === key ? loaded.value : null
+  }, [capabilityModelId, executionMode, request])
+  const capabilities = loaded?.request === request ? loaded.value : null
   const channels = value.protection?.channels ?? []
   const features = capabilities?.protection_features
   const hasConfigurableProtection = Boolean(features && (
@@ -52,7 +54,7 @@ export default function PowersSetupFields({ value, onChange, modelId, executionM
   const displayChannels = protectionChannelNumbers(capabilities?.channels ?? [], channels)
   const [expanded, setExpanded] = useState(false)
   const capabilityFailed = (executionMode === 'simulate' || Boolean(modelId))
-    && loaded?.key === key && !capabilities
+    && loaded?.request === request && !capabilities
   const configuredChannels = channels.filter(record => Object.keys(record).length > 1)
   const protectionUnavailable = Boolean(capabilities && !hasConfigurableProtection
     && configuredChannels.length > 0)
@@ -105,8 +107,8 @@ export default function PowersSetupFields({ value, onChange, modelId, executionM
     </label>
     <p className="tool-setup-hint">{t("toolSetupEditor.onlyChangedValuesAreStoredUnchangedLeavesTheInstrument")}</p>
     {executionMode === 'live' && !modelId && <p className="tool-setup-hint">{t("toolSetupEditor.capabilityUnavailableSelectOrRefreshASupportedLiveResource")}</p>}
-    {(executionMode === 'simulate' || modelId) && loaded?.key !== key && <p className="tool-setup-hint">{t("toolSetupEditor.loadingOfflineProtectionCapabilities")}</p>}
-    {(executionMode === 'simulate' || modelId) && loaded?.key === key && !capabilities && <p className="tool-setup-hint">{t("toolSetupEditor.capabilityUnavailableCheckTheConfiguredPowersTool")}</p>}
+    {(executionMode === 'simulate' || modelId) && loaded?.request !== request && <p className="tool-setup-hint">{t("toolSetupEditor.loadingOfflineProtectionCapabilities")}</p>}
+    {(executionMode === 'simulate' || modelId) && loaded?.request === request && !capabilities && <p className="tool-setup-hint">{t("toolSetupEditor.capabilityUnavailableCheckTheConfiguredPowersTool")}</p>}
     {capabilities && !hasConfigurableProtection && <p className="tool-setup-hint">{t("toolSetupEditor.protectionConfigurationIsUnavailableForTheCurrentModel")}</p>}
     <div className="powers-table-scroll">
       <table className="powers-protection-table">

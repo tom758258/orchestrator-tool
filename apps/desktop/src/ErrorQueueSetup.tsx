@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { ExecutionMode } from './executionMode'
 import { useI18n } from './i18n/I18nProvider'
 import type { ScopesCapabilities } from './scopesSetup'
@@ -40,9 +40,10 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   executableKey, toolRefreshRevision, bindingKey, available, targetReady, disabled, onRead }: ErrorQueueSetupProps & { children: ReactNode }) {
   const { t } = useI18n()
   const live = executionMode === 'live'
-  const modelId = live ? savedModelId : simulationModelId ?? null
+  const modelId = (live ? savedModelId : simulationModelId) ?? null
   const capabilityKey = JSON.stringify([tool, instanceId, executionMode, modelId, executableKey, toolRefreshRevision])
-  const [capability, setCapability] = useState<{ key: string; supported: boolean | null; error?: string } | null>(null)
+  const request = useMemo(() => ({}), [capabilityKey, available])
+  const [capability, setCapability] = useState<{ request: object; supported: boolean | null; error?: string } | null>(null)
   const [readback, setReadback] = useState<{
     bindingKey: string
     executionMode: ExecutionMode
@@ -65,12 +66,12 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
         .then(caps => caps?.check_error_supported ?? null)
     void check.then(
       supported => {
-        if (!cancelled) setCapability({ key: capabilityKey, supported })
+        if (!cancelled) setCapability({ request, supported })
       },
-      error => { if (!cancelled) setCapability({ key: capabilityKey, supported: null, error: String(error) }) },
+      error => { if (!cancelled) setCapability({ request, supported: null, error: String(error) }) },
     )
     return () => { cancelled = true }
-  }, [tool, instanceId, available, live, executionMode, modelId, capabilityKey])
+  }, [tool, instanceId, available, live, executionMode, modelId, request])
 
   let unavailable: string | null = null
   if (!available) unavailable = t('app.errorQueueToolUnavailable')
@@ -78,11 +79,11 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   else if (tool === 'electronicload' && live && (!modelId || targetReady === false)) unavailable = t('load.identifyFirst')
   else if (tool === 'wavegen' && live && (!modelId || !targetReady)) unavailable = t('wave.identifyFirst')
   else if (tool === 'meters') {
-    if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingMetersSupport')
+    if (capability?.request !== request) unavailable = t('app.errorQueueLoadingMetersSupport')
     else if (!capability.supported) unavailable = t('app.errorQueueMetersSupportUnavailable', { reason: capability.error ?? '' })
   } else if (tool === 'scopes') {
     if (live && !modelId) unavailable = t('app.errorQueueSaveIdentifiedScope')
-    else if (capability?.key !== capabilityKey) unavailable = t('app.errorQueueLoadingScopeCapability')
+    else if (capability?.request !== request) unavailable = t('app.errorQueueLoadingScopeCapability')
     else if (capability.supported === null) unavailable = t('app.errorQueueScopeCapabilityUnavailable')
     else if (!capability.supported) unavailable = t('app.errorQueueUnsupportedModel')
   }

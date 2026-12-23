@@ -398,8 +398,8 @@ function App() {
   const [powersOperationBusy, setPowersOperationBusy] = useState<string | null>(null)
   const [errorQueueBusy, setErrorQueueBusy] = useState(false)
   const errorQueueInFlight = useRef(false)
-  const [powersCapabilityChannels, setPowersCapabilityChannels] = useState<{
-    key: string; models: Record<string, { status: 'ready'; channels: number[]; command_support?: Record<string, { simulate: boolean }> } | { status: 'error' }>
+  const [loadedPowersCapabilityChannels, setPowersCapabilityChannels] = useState<{
+    request: object; key: string; models: Record<string, { status: 'ready'; channels: number[]; command_support?: Record<string, { simulate: boolean }> } | { status: 'error' }>
   } | null>(null)
   const [discoveredResources, setDiscoveredResources] = useState<Record<string, LiveResourceCandidate[] | undefined>>({})
   const [discoveryErrors, setDiscoveryErrors] = useState<Record<string, string | {
@@ -625,6 +625,8 @@ function App() {
   const selectedForInsertion = allWorkflowSteps(workflowDraft?.workflow.steps ?? []).find(step => step.id === selectedStepId)
   const deferPowers = deferSetup && !(selectedForInsertion?.type === 'tool-action' &&
     workflowDraft?.tool_instances.some(instance => instance.id === selectedForInsertion.target && instance.tool === 'powers'))
+  const powersCapabilityRequest = useMemo(() => ({}), [powersCapabilityKey, deferPowers])
+  const powersCapabilityChannels = loadedPowersCapabilityChannels?.request === powersCapabilityRequest ? loadedPowersCapabilityChannels : null
   useEffect(() => {
     if (deferPowers) return
     let cancelled = false
@@ -634,10 +636,10 @@ function App() {
           () => ({ status: 'error' as const }))
       return [modelId ?? 'simulator', result] as const
     })).then(models => {
-      if (!cancelled) setPowersCapabilityChannels({ key: powersCapabilityKey, models: Object.fromEntries(models) })
+      if (!cancelled) setPowersCapabilityChannels({ request: powersCapabilityRequest, key: powersCapabilityKey, models: Object.fromEntries(models) })
     })
     return () => { cancelled = true }
-  }, [executionMode, powersCapabilityKey, deferPowers])
+  }, [executionMode, powersCapabilityKey, deferPowers, powersCapabilityRequest])
   const outputSteps = outputDefinitions(workflowDraft?.workflow.steps ?? [])
   const pages = outputPages(workflowDraft?.workflow.steps ?? [])
   const streamingPage = pages.some(page => page.name === streamPage) ? streamPage : pages[0]?.name ?? 'Results'

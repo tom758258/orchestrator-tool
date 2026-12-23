@@ -12,6 +12,10 @@ import { waveforms, waveformDefaults, type WavegenSetup } from '../src/wavegen'
 import { curatedResultFields } from '../src/inputValue'
 import ElectronicLoadActionEditor from '../src/ElectronicLoadActionEditor'
 import ScopesActionEditor from '../src/ScopesActionEditor'
+import ScopesSetupFields from '../src/toolSetup/ScopesSetupFields'
+import { ScopesCapabilityProvider } from '../src/toolSetup/scopesCapabilities'
+import PowersSetupFields from '../src/toolSetup/PowersSetupFields'
+import ErrorQueueSetup from '../src/ErrorQueueSetup'
 import { ExpressionOperandEditor } from '../src/InputValueEditor'
 import { I18nProvider } from '../src/i18n/I18nProvider'
 import type { ExpressionOperandWire } from '../src/inputValue'
@@ -3496,4 +3500,92 @@ test('Scopes same-card setup and background share one capability query and refre
   view.update(tools,{keySuffix:'-refresh'})
   await waitFor(()=>expect(called()).toHaveLength(2))
   view.unmount()
+})
+
+function capabilityRequestQueue() {
+  const pending: Array<{ resolve: (x: unknown) => void; reject: (x: unknown) => void }> = []
+  vi.mocked(invoke).mockImplementation(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
+  return pending
+}
+
+test('a return to Scopes model A must not use old capabilities while a fresh query is pending', async () => {
+  const q = capabilityRequestQueue()
+  const caps = (n: number) => ({ analog_channels: n, acquisition_modes: ['normal'], average_counts: [4] })
+  const view = (modelId: string) => {
+    const input = { modelId, executionMode: 'live' as const, scopesExecutableKey: 'scope.exe' }
+    return <ScopesCapabilityProvider input={input}><ScopesSetupFields {...input}
+      value={{ channels: [{ channel: 4, invert: true }] }} onChange={vi.fn()} /></ScopesCapabilityProvider>
+  }
+  const { rerender } = render(view('A'))
+  await act(async () => q[0].resolve(caps(4)))
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Channel Configuration' }))
+  const control = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Channel 4 Waveform Invert' })
+  expect(control().disabled).toBe(false)
+  rerender(view('B'))
+  await waitFor(() => expect(q).toHaveLength(2))
+  expect(control().disabled).toBe(true)
+  rerender(view('A'))
+  await waitFor(() => expect(q).toHaveLength(3))
+  expect(control().disabled).toBe(true)
+  await act(async () => q[1].resolve(caps(2)))
+  expect(control().disabled).toBe(true)
+  await act(async () => q[2].reject(new Error('A refreshed unavailable')))
+  expect(control().disabled).toBe(true)
+  expect(screen.getAllByText(/A refreshed unavailable/).length).toBeGreaterThan(0)
+})
+
+test('a return to Powers model A must not use old protection capabilities while a fresh query is pending', async () => {
+  const q = capabilityRequestQueue()
+  const caps = (channels: number[]) => ({ channels,
+    protection_features: { ovp_voltage: true, ocp: true, ocp_delay: false, ocp_delay_triggers: [] } })
+  const view = (modelId: string) => <PowersSetupFields modelId={modelId} executionMode="live" powersExecutableKey="power.exe"
+    value={{ protection: { channels: [{ channel: 3, ocp: 'on' }] } }} onChange={vi.fn()} />
+  const { rerender } = render(view('A'))
+  await act(async () => q[0].resolve(caps([1, 2, 3])))
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Protection Setup' }))
+  const control = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Channel 3 OCP' })
+  expect(control().disabled).toBe(false)
+  rerender(view('B'))
+  await waitFor(() => expect(q).toHaveLength(2))
+  expect(control().disabled).toBe(true)
+  rerender(view('A'))
+  await waitFor(() => expect(q).toHaveLength(3))
+  expect(control().disabled).toBe(true)
+  await act(async () => q[1].resolve(caps([1, 2])))
+  expect(control().disabled).toBe(true)
+  await act(async () => q[2].reject(new Error('A refreshed unavailable')))
+  expect(control().disabled).toBe(true)
+})
+
+test('Scopes Error Queue capability return A cannot enable a stale read while replacement is pending', async () => {
+  const q = capabilityRequestQueue()
+  const onRead = vi.fn()
+  const view = (model: string, key = 'scope.exe', mode: 'live' | 'simulate' = 'live') => <ErrorQueueSetup tool="scopes"
+    instanceId="scopes-1" executionMode={mode} savedResource="USB::probe" savedModelId={model}
+    simulationModelId={model} executableKey={key} toolRefreshRevision={1} bindingKey={model}
+    available disabled={false} onRead={onRead}><span>Resource editor</span></ErrorQueueSetup>
+  const { rerender } = render(view('A'))
+  const button = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Read & Drain Errors' })
+  await act(async () => q[0].resolve({ check_error_supported: true }))
+  expect(button().disabled).toBe(false)
+  rerender(view('B'))
+  await waitFor(() => expect(q).toHaveLength(2))
+  expect(button().disabled).toBe(true)
+  rerender(view('A'))
+  await waitFor(() => expect(q).toHaveLength(3))
+  expect(button().disabled).toBe(true)
+  await act(async () => q[1].resolve({ check_error_supported: true }))
+  expect(button().disabled).toBe(true)
+  await act(async () => q[2].resolve({ check_error_supported: true }))
+  expect(button().disabled).toBe(false)
+  rerender(view('A', 'other.exe'))
+  await waitFor(() => expect(q).toHaveLength(4))
+  rerender(view('A'))
+  await waitFor(() => expect(q).toHaveLength(5))
+  expect(button().disabled).toBe(true)
+  await act(async () => q[3].resolve({ check_error_supported: true }))
+  expect(button().disabled).toBe(true)
+  await act(async () => q[4].reject(new Error('new query failed')))
+  expect(button().disabled).toBe(true)
+  expect(onRead).not.toHaveBeenCalled()
 })
