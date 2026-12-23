@@ -306,10 +306,10 @@ pub fn contract(real: bool) {
         let _ = fs::remove_file(&launch_marker);
         let _ = fs::remove_file(&command_marker);
         let specs = if real {
-            let executable = test_paths::from_env("ORCHESTRATOR_TEST_METERS_EXECUTABLE")
-                .expect("Supply real Meters CLI");
+            let executable =
+                env::var_os("ORCHESTRATOR_TEST_METERS_EXECUTABLE").expect("Supply real Meters CLI");
             let mut config = orchestrator_tool::config::Config::default();
-            config.set_executable_path(&ToolId::meters(), executable);
+            config.set_executable_path(&ToolId::meters(), Path::new(&executable));
             orchestrator_tool::run_preparation::prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,

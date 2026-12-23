@@ -44,9 +44,6 @@ use orchestrator_tool::{
 };
 use serde_json::json;
 
-#[path = "../../../tests/support/paths.rs"]
-mod test_paths;
-
 const FIXTURE_UTC: &str = "2026-10-23T10:00:00Z";
 
 #[path = "support/background.rs"]
@@ -119,6 +116,10 @@ const POWERS_FIXTURE_SCENARIO_ENV: &str = "ORCHESTRATOR_TEST_POWERS_SCENARIO";
 const CLEANUP_MARKER_ENV: &str = "ORCHESTRATOR_TEST_CLEANUP_MARKER";
 
 fn main() {
+    // This standalone harness owns its process. Before dispatching any tests or
+    // starting threads, restore the directory Cargo used before the package split.
+    // File checks and Command's native PATH lookup must see the same environment.
+    env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
     if wavegen_tests::fixture(&arguments) {
         return;
