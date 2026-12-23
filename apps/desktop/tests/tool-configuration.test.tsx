@@ -1479,7 +1479,9 @@ test.each(['simulate', 'live'] as const)('Meters overflow warning follows Allow 
   const onChange = vi.fn((next: ToolInstance[]) => { value = next })
   const view = () => <ToolSetupEditor value={value} steps={steps} onChange={onChange} disabled={false}
     backgrounds={[{ id: 'background-1', tool_instance_id: 'meters-1', live_monitor: false, limit_count: limit }]}
-    configuredToolTypes={['meters']} resourceIdentities={{}} executionMode={executionMode}
+    configuredToolTypes={['meters']}
+    resourceIdentities={executionMode === 'live' ? { 'meters-1': { model: 'Test Meter' } } : {}}
+    executionMode={executionMode}
     metersExecutableKey="meters.exe" powersExecutableKey="" scopesExecutableKey=""
     renderResource={() => null} renderPowersDeviceStatus={() => null} />
   const { rerender } = render(view())
@@ -1535,7 +1537,8 @@ test.each(['simulate', 'live'] as const)('Meters overflow warning follows Allow 
     expect(screen.queryByRole('checkbox', { name: 'Allow Buffer Overflow Risk' })).toBeNull()
   }
   expect(onChange).toHaveBeenCalledTimes(5)
-  expect(calls()).toEqual([['get_meters_capabilities', { executionMode }]])
+  expect(calls()).toEqual([['get_meters_capabilities',
+    executionMode === 'live' ? { model: 'Test Meter', executionMode } : { executionMode }]])
 })
 
 test('Meters role controls six Background modes without deleting existing steps', async () => {
