@@ -165,8 +165,8 @@ FG Action 依 Workflow 順序執行。BG 由 Worker ON 啟動，獨立 Capture O
 | Execution／Messages | 精簡 Step 執行紀錄與依序訊息視窗，含 Offset／Limit 及 Metadata。 |
 | Page Rows | 已提交 FG 資料列；Revision／Total 及有界 Page 視窗；Frontend Virtualized。 |
 | Background | 記錄 Dataset Metadata、資料列、Monitor 與 Chart Series，含資料品質狀態。 |
-| Charts | 依保留 Sample／Row 計算 Numeric Series、Histogram、Box Plot；Frontend 渲染 Chart PNG 位元組。 |
-| Manual Export | 已提交 Output Page 的 CSV／XLSX（單一／全部）；Background Dataset 選取、支援格式／分檔／Scopes／Serial 選項；Run 中禁止。 |
+| Charts | 依保留 Sample／Row 計算 Numeric Series、Histogram、Box Plot；Frontend 渲染 Chart PNG 位元組。Serial RX 不是數值圖表來源。 |
+| Manual Export | 已提交 Output Page 的 CSV／XLSX（單一／全部）；Background Dataset 選取：CSV／XLSX 含適用分檔／Scopes／Serial 顯示選項；BIN 僅支援 Serial RX（串接原始位元組）。Run 中禁止。 |
 | Streaming CSV | 選用執行中 Writer 及 Status；不同於終止後手動匯出。 |
 
 使用結果查詢，避免每個進度事件傳完整 Dataset。匯出不重作設備 Action。失敗／停止的終止 Run 可有可匯出部分結果。後續錯誤前已寫入檔案不代表匯出完整。
@@ -228,7 +228,7 @@ FG Action 依 Workflow 順序執行。BG 由 Worker ON 啟動，獨立 Capture O
 | --- | --- | --- |
 | `get_background_output`<br>`main.rs` | 輸入：`runId`, `backgroundId`, `datasetId?`, `offset`, `limit`<br>回傳：`BackgroundOutputDto` | 查詢目前 Run 的 Background Dataset／Monitor Metadata 及有界資料列。 |
 | `get_background_chart_series`<br>`main.rs` | 輸入：`runId`, `backgroundId`, `datasetId`, `query`<br>回傳：`BackgroundChartSeries` | 依目前 Run、Background、Dataset 查詢圖表資料。 |
-| `export_background_datasets`<br>`main.rs` | 輸入：`runId`, `datasetIds`, `outputFolder`, `format`, `rowsPerFile`, `scopesMode?`, `serialFormat?`<br>回傳：`Vec<String>` | 執行結束後手動匯出選定已記錄 Dataset；CSV／XLSX 選項及回傳路徑。 |
+| `export_background_datasets`<br>`main.rs` | 輸入：`runId`, `datasetIds`, `outputFolder`, `format`, `rowsPerFile`, `scopesMode?`, `serialFormat?`<br>回傳：`Vec<String>` | 執行結束後手動匯出選定已記錄 Dataset：CSV／XLSX，或僅適用 Serial RX 的 BIN（串接原始位元組）。BIN 遇到任何非 Serial 選取項目時，在建立檔案前即拒絕。回傳輸出路徑。 |
 | `get_last_run_page_rows`<br>`main.rs` | 輸入：`runId`, `page`, `offset`, `limit`<br>回傳：`PageRowsDto` | 有界已提交 Page 資料列與 Offset／Total／Revision；僅匹配 Run。 |
 | `get_last_run_executions`<br>`main.rs` | 輸入：`runId`, `offset`, `limit`<br>回傳：`ExecutionRowsDto` | 有界精簡執行紀錄；僅匹配 Run。 |
 | `get_last_run_messages`<br>`main.rs` | 輸入：`runId`, `target`, `offset`, `limit`<br>回傳：`MessageRowsDto` | 依 Target 查詢有界訊息；匹配 Run 與 Revision。 |

@@ -229,11 +229,11 @@ CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool 
 - **相容性：** Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。
 - **Exit Code：** 未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
 
-每個診斷包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`；機器處理時使用結構化欄位與退出碼。
+只有 `example validate --json` 提供結構化驗證診斷物件：`diagnostics` 中每個項目包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`。上述 Tool 診斷為人類可讀文字，不採此 JSON 格式。
 
 ## 自動化與整合
 
-使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。僅 Example Validate 明確支援 JSON；驗證失敗（含無法讀取來源）回傳 valid=false 與 diagnostics、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
+使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。機器處理時僅將 `example validate --json` 的結構化欄位與退出碼搭配使用；驗證失敗（含無法讀取來源）回傳 `valid: false` 與 `diagnostics`、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
 
 從 Windows 解壓發行版目錄對既有 Example 輸入執行 PowerShell：
 

@@ -163,8 +163,8 @@ FG actions run in Workflow order. BG starts at Worker ON and records datasets wi
 | Execution / Messages | Compact step execution records and ordered message windows, with offset/limit and metadata. |
 | Page rows | Committed foreground rows; revision/total and bounded page windows; virtualized frontend. |
 | Background | Recorded dataset metadata, rows, monitor and chart series, with data-quality state. |
-| Charts | Numeric series, histogram and box-plot computed from stored samples/rows; chart PNG bytes rendered by frontend. |
-| Manual export | CSV/XLSX for committed Output Pages (single/all); Background dataset selection, supported format/splitting/Scopes/Serial options; blocked while running. |
+| Charts | Numeric series, histogram and box-plot computed from stored samples/rows; chart PNG bytes rendered by frontend. Serial RX is not a numeric chart source. |
+| Manual export | CSV/XLSX for committed Output Pages (single/all); Background dataset selection: CSV/XLSX with applicable splitting/Scopes/Serial display options; BIN for Serial RX only (concatenated raw bytes). Blocked while running. |
 | Streaming CSV | Optional during-run writer and status; not equivalent to manual terminal export. |
 
 Use the result queries rather than sending complete datasets on each progress event. Export does not repeat device actions. Failed/stopped terminal runs can have exportable partial output. A file written before a later error is not evidence of complete export.
@@ -226,7 +226,7 @@ The list below covers every currently registered command in `apps/desktop/src-ta
 | --- | --- | --- |
 | `get_background_output`<br>`main.rs` | Input: `runId`, `backgroundId`, `datasetId?`, `offset`, `limit`<br>Returns: `BackgroundOutputDto` | Query current run Background dataset/monitor metadata and bounded rows. |
 | `get_background_chart_series`<br>`main.rs` | Input: `runId`, `backgroundId`, `datasetId`, `query`<br>Returns: `BackgroundChartSeries` | Query Background chart data for current run, background and dataset. |
-| `export_background_datasets`<br>`main.rs` | Input: `runId`, `datasetIds`, `outputFolder`, `format`, `rowsPerFile`, `scopesMode?`, `serialFormat?`<br>Returns: `Vec<String>` | Manual terminal-run export of selected recorded datasets; CSV/XLSX options and return paths. |
+| `export_background_datasets`<br>`main.rs` | Input: `runId`, `datasetIds`, `outputFolder`, `format`, `rowsPerFile`, `scopesMode?`, `serialFormat?`<br>Returns: `Vec<String>` | Manual terminal-run export of selected recorded datasets: CSV/XLSX, or BIN for Serial RX only (concatenated raw bytes). BIN rejects any non-Serial selection before creating files. Returns output paths. |
 | `get_last_run_page_rows`<br>`main.rs` | Input: `runId`, `page`, `offset`, `limit`<br>Returns: `PageRowsDto` | Bounded committed-page rows with offset/total/revision; matching run only. |
 | `get_last_run_executions`<br>`main.rs` | Input: `runId`, `offset`, `limit`<br>Returns: `ExecutionRowsDto` | Bounded compact execution records, matching run only. |
 | `get_last_run_messages`<br>`main.rs` | Input: `runId`, `target`, `offset`, `limit`<br>Returns: `MessageRowsDto` | Bounded message window by target, matching run and revision. |

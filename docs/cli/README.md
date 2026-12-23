@@ -232,11 +232,11 @@ of external Tool executables, Simulation success or hardware communication.
 - **Compatibility:** Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0.
 - **Exit code:** Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
 
-Each diagnostic includes `severity` (`error` or `warning`), `code`, `location` and `message`; use structured fields and exit status for machine handling.
+Only `example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool diagnostics above are human-readable text, not this JSON format.
 
 ## Automation and integration
 
-Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. Only Example validate explicitly supports JSON; validation failure (including unreadable source) returns valid=false diagnostics with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
+Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For machine handling, combine the exit status with the structured fields from `example validate --json` only; validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
 
 In Windows PowerShell from extracted distribution, for an existing Example input:
 
