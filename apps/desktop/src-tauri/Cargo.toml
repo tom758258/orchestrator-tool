@@ -6,12 +6,12 @@ publish = false
 license = "MIT"
 
 [build-dependencies]
-orchestrator-tool = { path = "../../.." }
+orchestrator-tool = { package = "orchestrator-tool-core", path = "../../../crates/orchestrator-tool-core" }
 tempfile = "3.27"
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-orchestrator-tool = { path = "../../.." }
+orchestrator-tool = { package = "orchestrator-tool-core", path = "../../../crates/orchestrator-tool-core" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri = { version = "2.13", features = [] }

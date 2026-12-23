@@ -33,7 +33,8 @@ jobs:
           list-files: json
           filters: |
             rust:
-              - 'src/**'
+              - 'crates/orchestrator-tool-core/**'
+              - 'crates/orchestrator-tool-cli/**'
               - 'tests/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -41,11 +42,8 @@ jobs:
               - 'docs/contracts/**'
               - '.github/workflows/ci.yml'
             frontend:
-              - 'src/**'
-              - '!src/main.rs'
-              - '!src/example_cli.rs'
-              - '!src/cli_help.rs'
-              - '!src/cli_help/**'
+              - 'crates/orchestrator-tool-core/src/**'
+              - 'crates/orchestrator-tool-core/Cargo.toml'
               - 'apps/desktop/src/**'
               - 'apps/desktop/tests/**'
               - 'apps/desktop/index.html'
@@ -61,11 +59,8 @@ jobs:
               - 'docs/contracts/**'
               - '.github/workflows/ci.yml'
             tauri:
-              - 'src/**'
-              - '!src/main.rs'
-              - '!src/example_cli.rs'
-              - '!src/cli_help.rs'
-              - '!src/cli_help/**'
+              - 'crates/orchestrator-tool-core/src/**'
+              - 'crates/orchestrator-tool-core/Cargo.toml'
               - 'apps/desktop/src/**'
               - '!apps/desktop/src/*.css'
               - '!apps/desktop/src/**/*.css'
@@ -93,11 +88,12 @@ jobs:
               - 'docs/cli/USER_GUIDE.md'
               - 'docs/cli/USER_GUIDE.zh-TW.md'
               - 'docs/help/**'
-              - 'src/cli_help/**'
+              - 'crates/orchestrator-tool-cli/src/cli_help/**'
               - 'apps/desktop/public/help/**'
               - '.github/workflows/ci.yml'
             known:
-              - 'src/**'
+              - 'crates/orchestrator-tool-core/**'
+              - 'crates/orchestrator-tool-cli/**'
               - 'tests/**'
               - 'Cargo.toml'
               - 'Cargo.lock'

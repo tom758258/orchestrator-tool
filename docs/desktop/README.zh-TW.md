@@ -6,7 +6,7 @@ Desktop 是建立 Tool Instance、編輯 Template 與 Workflow、執行支援的
 ## 實作與職責
 
 - `apps/desktop/` 包含 React／TypeScript 前端，使用 Vite 與 Tauri 2。
-- `apps/desktop/src-tauri/` 是 Tauri Rust Application，依賴根目錄的 `orchestrator-tool` Library，將共用驗證、協調執行及 Worker 生命週期交由 Core。
+- `apps/desktop/src-tauri/` 是 Tauri Rust Application，在建置與執行時都直接依賴 `orchestrator-tool-core`，將共用驗證、協調執行及 Worker 生命週期交由 Core。
 - 前端負責 UI State、控制項、雙語顯示、互動與結果畫面；不另外實作 Core 的 Template 或 Worker 執行規則。
 - CLI 是獨立的診斷介面，不是 Desktop Workflow Runner；參閱 [CLI README](../cli/README.zh-TW.md)。
 - 外部工具程式須另外安裝。Desktop 的本機 EXE 路徑與 Live Resource 不與可攜式 Template 混存，參閱 [External Tool Boundary](../architecture/external-tool-boundary.md)。

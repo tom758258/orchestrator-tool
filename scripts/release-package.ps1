@@ -3,6 +3,14 @@ Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+function Get-OrchestratorWorkspaceVersion {
+    param([string]$RepoRoot)
+    $text = Get-Content -LiteralPath (Join-Path $RepoRoot 'Cargo.toml') -Raw
+    $match = [regex]::Match($text, '(?m)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"')
+    if (-not $match.Success) { throw "Missing workspace package version." }
+    return $match.Groups[1].Value
+}
+
 function Get-OrchestratorReleasePayload {
     param([string]$RepoRoot)
     $dist = Join-Path $RepoRoot 'dist/windows-x64'

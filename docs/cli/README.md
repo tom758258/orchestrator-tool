@@ -61,9 +61,11 @@ The paths above are illustrative; use paths to your installed tools. Relative ex
 
 ## Development and references
 
-From the repository root:
+The `orchestrator-tool-cli` workspace package builds the binary from `crates/orchestrator-tool-cli/src/main.rs`. Run these commands from the repository root. Its integration tests include Example and fake Worker checks that require the CLI binary.
 
 ```sh
+cargo build --locked -p orchestrator-tool-cli
+cargo test --locked -p orchestrator-tool-cli
 cargo run --locked -- --help
 cargo run --locked -- doctor
 cargo run --locked -- tools list

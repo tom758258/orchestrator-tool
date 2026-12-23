@@ -14,7 +14,7 @@ from markdown.extensions.toc import TocExtension, slugify_unicode
 
 ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "apps/desktop/public/help"
-CLI = ROOT / "src/cli_help"
+CLI = ROOT / "crates/orchestrator-tool-cli/src/cli_help"
 PREVIEW = ROOT / ".tmp_tests/generated_help"
 TOPICS = (
     ("guide/getting-started", "Getting Started", "快速開始"),

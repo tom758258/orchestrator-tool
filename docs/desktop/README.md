@@ -6,7 +6,7 @@ Desktop is the primary interface for creating Tool Instances, editing Templates 
 ## Implementation and ownership
 
 - `apps/desktop/` contains the React/TypeScript frontend, built with Vite and Tauri 2.
-- `apps/desktop/src-tauri/` contains the Tauri Rust application. Its dependency on the root `orchestrator-tool` library delegates shared validation, orchestration and Worker lifecycle to Core.
+- `apps/desktop/src-tauri/` contains the Tauri Rust application. It depends directly on `orchestrator-tool-core` at build time and runtime for shared validation, orchestration and Worker lifecycle.
 - The frontend owns UI state, controls, localized presentation, interaction and result views; it does not duplicate Core's Template or Worker execution rules.
 - The CLI is a separate diagnostic interface, not the Desktop workflow runner. See [CLI README](../cli/README.md).
 - External tool programs are separate installations. Desktop stores machine-local EXE paths and Live Resources separately from portable Templates. See [External Tool Boundary](../architecture/external-tool-boundary.md).

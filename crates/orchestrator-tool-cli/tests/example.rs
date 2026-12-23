@@ -2590,7 +2590,7 @@ fn html_export_readable_references_match_builtin_examples() {
     let dir = tempfile::tempdir().unwrap();
     let export = |name: &str, language: &str| {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("examples")
+            .join("../../examples")
             .join(name);
         let source = dir.path().join(format!("{name}-{language}"));
         fs::create_dir_all(&source).unwrap();
@@ -2717,7 +2717,7 @@ fn html_export_readable_references_match_builtin_examples() {
 
     // An unavailable reference is labelled as such (never redirected to a
     // same-named new step), and a selected root keeps its real position.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/basic-dc-voltage");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/basic-dc-voltage");
     let source = dir.path().join("basic-unavailable");
     fs::create_dir_all(&source).unwrap();
     for file in ["manifest.json", "document.json"] {
@@ -6349,7 +6349,7 @@ fn html_export_reference_differential() {
     }
 
     let fixture: Value = serde_json::from_str(include_str!(
-        "../apps/desktop/tests/fixtures/reference-differential.json"
+        "../../../apps/desktop/tests/fixtures/reference-differential.json"
     ))
     .unwrap();
     let dir = tempfile::tempdir().unwrap();

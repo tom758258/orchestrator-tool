@@ -54,7 +54,9 @@ fn run(template: &Template) {
 #[ignore = "requires installed Wavegen, Scopes and Meters CLIs and ORCHESTRATOR_SIM_CONFIG"]
 fn wavegen_example_simulation() {
     let mut count = 0;
-    for entry in std::fs::read_dir("examples").unwrap() {
+    for entry in
+        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")).unwrap()
+    {
         let entry = entry.unwrap();
         if !entry.file_name().to_string_lossy().starts_with("wavegen-") {
             continue;
@@ -159,8 +161,10 @@ fn wavegen_mode_simulation() {
 fn wavegen_simulation_keeps_instances_separate_and_cleans_up_after_stop() {
     use orchestrator_tool::run::{RunOptions, run_workflow_streaming_controlled};
     let config = Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").unwrap()).unwrap();
-    let mut t: Value =
-        serde_json::from_str(include_str!("../examples/wavegen-01-sine/template.json")).unwrap();
+    let mut t: Value = serde_json::from_str(include_str!(
+        "../../../examples/wavegen-01-sine/template.json"
+    ))
+    .unwrap();
     t["tool_instances"]
         .as_array_mut()
         .unwrap()
@@ -235,8 +239,10 @@ fn wavegen_simulation_keeps_instances_separate_and_cleans_up_after_stop() {
 #[ignore = "requires installed Wavegen and Scopes CLIs and ORCHESTRATOR_SIM_CONFIG"]
 fn scopes_failure_keeps_completed_rows_and_cleans_up_wavegen() {
     let config = Config::load(std::env::var("ORCHESTRATOR_SIM_CONFIG").unwrap()).unwrap();
-    let mut t: Value =
-        serde_json::from_str(include_str!("../examples/wavegen-11-scopes/template.json")).unwrap();
+    let mut t: Value = serde_json::from_str(include_str!(
+        "../../../examples/wavegen-11-scopes/template.json"
+    ))
+    .unwrap();
     let steps = t["workflow"]["steps"].as_array_mut().unwrap();
     steps.push(json!({"type":"tool-action","id":"reenable","target":"fg","action":"output-on","arguments":{"channel":1}}));
     steps.push(json!({"type":"tool-action","id":"invalid-channel","target":"probe","action":"measure","arguments":{"channel":99,"item":"vpp"}}));

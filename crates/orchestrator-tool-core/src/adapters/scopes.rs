@@ -1024,7 +1024,7 @@ mod tests {
         )
         .unwrap();
         let template = crate::template::Template::from_json_str(include_str!(
-            "../../tests/fixtures/scopes/setup-measure.json"
+            "../../../../tests/fixtures/scopes/setup-measure.json"
         ))
         .unwrap();
         apply_setup(

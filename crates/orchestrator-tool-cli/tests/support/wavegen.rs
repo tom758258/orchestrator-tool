@@ -433,9 +433,10 @@ pub(super) fn contract() {
                 assert_eq!(found[0].model_id.as_deref(), Some(MODEL));
             }
         }
-        let mut t: Value =
-            serde_json::from_str(include_str!("../../examples/wavegen-01-sine/template.json"))
-                .unwrap();
+        let mut t: Value = serde_json::from_str(include_str!(
+            "../../../../examples/wavegen-01-sine/template.json"
+        ))
+        .unwrap();
         if matches!(scenario, "setup" | "late-setup") {
             t["tool_instances"][0]["setup"] =
                 json!({"output":{"channels":[{"channel":1,"load":"high-z"}]}});

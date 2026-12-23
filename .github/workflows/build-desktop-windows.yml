@@ -95,10 +95,8 @@ jobs:
           $report = Get-Content -LiteralPath $reports[0].FullName -Raw | ConvertFrom-Json
           $commit = (git rev-parse HEAD).Trim()
           if ($LASTEXITCODE -ne 0 -or $commit -cne '${{ github.sha }}') { throw "Checkout HEAD mismatch." }
-          $versionText = Get-Content -LiteralPath 'Cargo.toml' -Raw
-          $versionMatch = [regex]::Match($versionText, '(?m)^version\s*=\s*"([^"]+)"')
-          if (-not $versionMatch.Success) { throw "Missing Core version." }
-          $version = $versionMatch.Groups[1].Value
+          . ./scripts/release-package.ps1
+          $version = Get-OrchestratorWorkspaceVersion -RepoRoot $PWD.Path
           if ($report.schema_version -ne 1 -or $report.kind -cne 'orchestrator-tool-release-acceptance' -or
               $report.ok -ne $true -or $report.source_commit -cne $commit -or $report.platform -cne 'windows-x64' -or
               $report.project_version -cne $version -or $report.hardware_touched -ne $false -or
@@ -132,7 +130,6 @@ jobs:
             throw "Acceptance report does not identify the candidate for this run."
           }
           $candidate = Join-Path $PWD.Path $candidatePath
-          . ./scripts/release-package.ps1
           Assert-OrchestratorReleaseCandidateUnchanged -RepoRoot $PWD.Path -CandidateDir $candidate `
             -Version $version -ExpectedHashes $report.artifact_hashes
           $shortSha = (git rev-parse --short=7 HEAD).Trim()

@@ -2,7 +2,8 @@
 // HTML export. Both sides render the same shared fixture
 // (fixtures/reference-differential.json) probe by probe and must
 // produce the same canonical text per locale; the Rust twin is
-// html_export_reference_differential in tests/example.rs. A probe is
+// html_export_reference_differential in
+// crates/orchestrator-tool-cli/tests/example.rs. A probe is
 // one cell of entity x field selection x presentation, rendered in
 // both languages, so the cell count is probes x 2.
 //

@@ -13,7 +13,7 @@ use orchestrator_tool::{
 };
 use serde_json::{Value, json};
 
-const MEASUREMENT: &str = include_str!("fixtures/electronicload/measure.json");
+const MEASUREMENT: &str = include_str!("../../../tests/fixtures/electronicload/measure.json");
 
 #[test]
 fn electronicload_template_validates_parameter_bindings_and_round_trips() {

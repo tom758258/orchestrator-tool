@@ -19,7 +19,7 @@ fn sample(name: &str) -> Template {
     Template::from_json_str(
         &fs::read_to_string(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/scopes")
+                .join("../../tests/fixtures/scopes")
                 .join(name),
         )
         .unwrap(),
