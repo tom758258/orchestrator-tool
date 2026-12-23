@@ -96,12 +96,15 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
     && ranges !== undefined && !ranges.includes(meters.manual_range)
   const rangeOptionsUnavailable = currentCapabilities !== null && ranges === undefined
   const acceptedOverflowRisk = Boolean(background && customMode && meters.allow_buffer_overflow_risk)
+  const unboundedCustom = Boolean(background && customMode && background.limit_count === null)
   const warnings = [
     ...(foregroundTriggerConflict ? [t("toolSetupEditor.foregroundMetersRequiresSingleSelectSingleOrEnableBackground")] : []),
     ...(!selectedModeSupported ? [t("toolSetupEditor.theSelectedModelDoesNotSupportThisTriggerMode")] : []),
     ...(background && customMode && triggerCountOverflow ? [t("toolSetupEditor.triggerCountExceedsLimit")] : []),
     ...(background && customMode && memoryOverflow && !meters.allow_buffer_overflow_risk
       ? [t("toolSetupEditor.readingMemoryExceeded")] : []),
+    ...(unboundedCustom && !meters.allow_buffer_overflow_risk
+      ? [t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")] : []),
     ...(acceptedOverflowRisk ? [t("toolSetupEditor.acceptedBufferOverflowRiskSummary")] : []),
     ...(manualRangeUnsupported ? [t("toolSetupEditor.manualRangeUnsupported")] : []),
     ...(rangeOptionsUnavailable ? [t("toolSetupEditor.supportedRangeOptionsCouldNotBeLoaded")] : []),
@@ -191,7 +194,6 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
               {meterCapabilities.model} {t("toolSetupEditor.memory")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.plannedTriggers")}{plannedTriggerCount === null
                 ? t("toolSetupEditor.unboundedTriggerCount")
                 : formatInteger(plannedTriggerCount)}
-              {plannedTriggerCount === null && t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")}
             </p>
           )}
           {triggerCountOverflow && meterCapabilities && plannedTriggerCount !== null && (
@@ -211,11 +213,17 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
                   <span>{t("toolSetupEditor.aSuccessfulFinishDoesNotGuaranteeCompleteDataCheck")}</span>
                   <span>{t("toolSetupEditor.allowRiskDoesNotEnsureOverflowMonitoringIsActive")}</span>
                 </div>
-              : memoryOverflow && meterCapabilities && expectedReadings !== null && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
-                  <strong>{t("toolSetupEditor.readingMemoryExceeded")}</strong>
-                  <span>{formatInteger(expectedReadings)} {t("toolSetupEditor.planned")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.capacity")}</span>
-                  <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
-                </div>
+              : <>
+                  {unboundedCustom && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
+                    <strong>{t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")}</strong>
+                    <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
+                  </div>}
+                  {memoryOverflow && meterCapabilities && expectedReadings !== null && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
+                    <strong>{t("toolSetupEditor.readingMemoryExceeded")}</strong>
+                    <span>{formatInteger(expectedReadings)} {t("toolSetupEditor.planned")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.capacity")}</span>
+                    <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
+                  </div>}
+                </>
           }
         </>}
 

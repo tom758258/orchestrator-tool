@@ -18,7 +18,7 @@ export default {
   "toolSetupEditor.memory": " · Memory ",
   "toolSetupEditor.plannedTriggers": " · Planned triggers ",
   "toolSetupEditor.unboundedTriggerCount": "unbounded",
-  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": ". Infinite acquisition requires Allow Buffer Overflow Risk.",
+  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": "Infinite acquisition requires Allow Buffer Overflow Risk.",
   "toolSetupEditor.triggerCountExceedsLimit": "Trigger count exceeds limit",
   "toolSetupEditor.planned": " planned / ",
   "toolSetupEditor.maximum": " maximum.",

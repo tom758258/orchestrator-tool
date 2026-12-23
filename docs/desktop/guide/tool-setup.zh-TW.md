@@ -80,7 +80,7 @@ Meters 的 **量測設定（Measurement Setup）** 預設展開，可用 **− /
 | 軟體自訂（Software Custom）、立即自訂（Immediate Custom）、外部自訂（External Custom）（背景） | 樣本數（Sample Count）、選用緩衝區讀取批次大小（選填）（Buffer Drain Size (optional)）、允許緩衝區溢位風險（Allow Buffer Overflow Risk）；有限來源使用 Trigger Count |
 | 外部（External） / 外部自訂（External Custom） | 選用硬體觸發斜率（Hardware Trigger Slope）與硬體觸發延遲（s）（Hardware Trigger Delay (s)）；未指定使用工具預設 |
 
-取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。
+取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。無上限的 Custom 擷取同樣須明確接受溢位風險；未接受時，收合的區塊與卡片會顯示設定警告。
 
 - Measurement 欄位會固定顯示；不適用的欄位會 disabled。
 - 實際 model capability 與 numeric limits 仍由 external meters-tool 最終驗證；Desktop 不會重新建立它的 capability database。

@@ -2761,6 +2761,53 @@ test('Setup warning Meters summaries stay visible while collapsed and mark the o
   expect(card.queryByText(/Buffer overflow risk accepted; data may be permanently lost/)).toBeNull()
   bg.unmount()
 
+  // Unbounded Custom without accepted risk warns collapsed and on the card;
+  // accepting keeps a warning, and a finite normal count clears the last one.
+  const unboundedBackground: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: null }]
+  const unbounded = renderSetup([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: unboundedBackground })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card,
+    /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true))
+  expect(card.getAllByText('Infinite acquisition requires Allow Buffer Overflow Risk.')
+    .filter(element => !isInaccessible(element))).toHaveLength(1)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true)
+  expect(card.getAllByText('Infinite acquisition requires Allow Buffer Overflow Risk.')
+    .filter(element => !isInaccessible(element))).toHaveLength(1)
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  unbounded.update([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2,
+    allow_buffer_overflow_risk: true })], { backgrounds: unboundedBackground })
+  expect(badge(instance('meters-1'))).toBeTruthy()
+  fireEvent.click(instance('meters-1').getByRole('button', { name: 'Expand meters-1' }))
+  card = instance('meters-1')
+  expect(visibleText(card, /Buffer overflow risk accepted; data may be permanently lost/)).toBe(true)
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Expand Measurement Setup' }))
+  expect(visibleText(card, /High Buffer Overflow Risk Accepted/)).toBe(true)
+  expect(card.queryByText(/Buffer overflow risk accepted; data may be permanently lost/)).toBeNull()
+  unbounded.update([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: [{ id: 'bg-1', tool_instance_id: 'meters-1', live_monitor: false, limit_count: 10 }] })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /High Buffer Overflow Risk Accepted/)).toBe(false))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+  expect(card.queryByText('Infinite acquisition requires Allow Buffer Overflow Risk.')).toBeNull()
+  unbounded.unmount()
+
+  const unboundedZh = renderSetup([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: unboundedBackground, language: 'zh-TW' })
+  card = within(screen.getByRole('button', { name: '收合 meters-1' }).closest('fieldset')!)
+  fireEvent.click(card.getByRole('button', { name: '收合量測設定' }))
+  await waitFor(() => expect(visibleText(card, /無限擷取需要允許緩衝區溢位風險/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: '收合 meters-1' }))
+  expect(badge(card)?.textContent).toContain('設定警告')
+  unboundedZh.unmount()
+
   // Manual range unsupported, range options failed, and the normal state.
   const range = renderSetup([metersInstance({ range_mode: 'manual', manual_range: 3 })])
   card = instance('meters-1')

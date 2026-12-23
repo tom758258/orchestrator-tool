@@ -107,7 +107,7 @@ Choose whether to enable Background Streaming first. Foreground uses Single, one
 | Software Custom, Immediate Custom, External Custom (background) | Sample Count, optional Buffer Drain Size, Allow Buffer Overflow Risk; finite sources use Trigger Count |
 | External / External Custom | Optional Hardware Trigger Slope and Hardware Trigger Delay (s); unspecified uses tool defaults |
 
-Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance.
+Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance. Unbounded Custom acquisition likewise requires explicit risk acceptance; without it, the collapsed section and card show a setup warning.
 
 - Measurement fields stay visible; inapplicable fields are disabled.
 - The external meters-tool remains authoritative for the actual model capability and numeric limits.
