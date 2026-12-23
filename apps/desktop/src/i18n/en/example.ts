@@ -366,6 +366,8 @@ export default {
   'example.libraryScanCancelled': 'Scan cancelled. Partial results are shown.',
   'example.libraryLimited': 'The scan reached its limit. Choose a smaller folder to see more results.',
   'example.libraryEmpty': 'No matching examples.',
+  'example.libraryDetails': 'Example Details',
+  'example.librarySelectDetails': 'Select an example to view its details.',
   'example.libraryResults': 'Example results',
   'example.libraryMetadataOnly': 'Each package is validated when opened.',
   'example.libraryReadOnly': 'Built-in originals are read-only. Use Save Example… to save an editable copy.',

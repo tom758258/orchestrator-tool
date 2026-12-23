@@ -365,6 +365,8 @@ export default {
   'example.libraryScanCancelled': '已取消掃描，目前顯示部分結果。',
   'example.libraryLimited': '已達掃描上限。選取範圍較小的資料夾可查看其他結果。',
   'example.libraryEmpty': '找不到符合條件的範例。',
+  'example.libraryDetails': '範例詳細資訊',
+  'example.librarySelectDetails': '請選取範例以查看詳細資訊。',
   'example.libraryResults': '範例結果',
   'example.libraryMetadataOnly': '開啟範例時會完整驗證套件。',
   'example.libraryReadOnly': '內建原件為唯讀。使用「儲存範例…」保存可編輯的副本。',
