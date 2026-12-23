@@ -1,17 +1,53 @@
-[繁體中文](README.zh-TW.md)
-
 # Orchestrator Tool CLI
 
-[CLI User Guide](USER_GUIDE.md) | [Core](../core/README.md) | [Project README](../../README.md)
-The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engineering and diagnostic interface over the shared Rust Core. It checks local tool configuration, executable status, external-tool manifests and selected Worker startup paths. The CLI does **not** edit or execute workflow Templates.
+This is the engineering and command-reference README for `crates/orchestrator-tool-cli`. For a practical sequence of operations, use the [CLI User Guide](USER_GUIDE.md). For precise machine fields and lifecycle guarantees, use the [contracts](../contracts/); do not treat prose examples as replacements for the published schemas.
 
-## Purpose and development
+The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engineering and diagnostic interface over the shared Rust Core. It checks local tool configuration, executable status, external-tool manifests and selected Worker startup paths. The CLI does **not** edit or execute workflow Templates. The root workspace package `orchestrator-tool-cli` uses Clap and depends directly on Core, not Desktop. Its entry point is `crates/orchestrator-tool-cli/src/main.rs`.
 
-The root workspace package `orchestrator-tool-cli` uses Clap and depends directly on Core, not Desktop. Its entry point is `crates/orchestrator-tool-cli/src/main.rs`.
+## Quick Navigation
+
+- [Purpose and current scope](#purpose-and-current-scope)
+- [Package and entry point](#package-and-entry-point)
+- [Requirements](#requirements)
+- [Development and build](#development-and-build)
+- [Documentation set](#documentation-set)
+- [Command reference](#command-reference)
+- [Global options](#global-options)
+- [Configuration](#configuration)
+- [Tool diagnostics](#tool-diagnostics)
+- [Worker diagnostics](#worker-diagnostics)
+- [Diagnostic configuration and discovery details](#diagnostic-configuration-and-discovery-details)
+- [Example engineering commands](#example-engineering-commands)
+- [Output and exit behavior](#output-and-exit-behavior)
+- [Automation and integration](#automation-and-integration)
+- [Validation](#validation)
+- [Troubleshooting](#troubleshooting)
+
+## Purpose and current scope
+
+The CLI is a diagnostic and Example engineering adapter. It does not provide a headless Workflow Run, a graphical editor, a general Worker client API or direct instrument commands. The Core crate owns orchestration; Desktop is the Workflow application.
+
+## Package and entry point
+
+| Item | Value |
+| --- | --- |
+| Cargo package | `orchestrator-tool-cli` |
+| Binary | `orchestrator-tool` |
+| Parser | `crates/orchestrator-tool-cli/src/main.rs` (Clap) |
+| Example / Help | `crates/orchestrator-tool-cli/src/example_cli.rs`, `crates/orchestrator-tool-cli/src/cli_help.rs` |
+| Dependencies | Core directly, workspace `Cargo.lock`; no Tauri dependency |
+
+## Requirements
+
+- Source checkout: Rust stable with edition 2024 / locked dependencies, Cargo and a compatible platform toolchain. No Node/npm needed for the CLI itself.
+- Windows distribution: extract the complete distribution (including offline Help and licenses). Configure the required external tool EXEs separately. No automatic discovery/install of tools.
+- Example validation and ordinary diagnostics need no physical instrument. Manifest probe and Worker check launch configured executables; perform only against trusted Tool distributions. Worker check uses Simulation.
+
+## Development and build
 
 From the repository root:
 
-```powershell
+```sh
 cargo build --locked -p orchestrator-tool-cli
 cargo test --locked -p orchestrator-tool-cli
 cargo run --locked -p orchestrator-tool-cli -- --help
@@ -22,12 +58,33 @@ cargo run --locked -p orchestrator-tool-cli -- tools list
 
 To use the released CLI, invoke the arguments after `cargo run ... --` using `.\orchestrator-tool.exe` directly from the complete Windows distribution directory, without Cargo. The Cargo build and test commands require the source checkout.
 
-## Commands
+Unit tests live with CLI source; `crates/orchestrator-tool-cli/tests/` contains argument, Example and custom fake Worker harness tests that require the CLI executable. Shared fixtures are in `tests/fixtures/`. Core tests own Core business logic. Select focused tests using the development commands above, then the applicable baseline. Default tests do not need hardware.
+
+## Documentation set
+
+- [CLI User Guide](USER_GUIDE.md): operator-facing procedures and troubleshooting.
+- [Core README](../core/README.md): shared runtime ownership.
+- [Repository architecture](../architecture/overview.md): component boundaries.
+- [External Tool Boundary](../architecture/external-tool-boundary.md): external execution rules.
+- [Example contracts](../contracts/): package, document, component and resource specifications.
+- [Common Worker v3](../contracts/common-worker-v3-integration.md): shared Worker contract.
+- [AGENTS.md](../../AGENTS.md) and [Testing Guidelines](../testing-guidelines.md): ownership and validation rules.
+
+## Command reference
+
+Run `cargo run --locked -p orchestrator-tool-cli -- <command>` from the workspace, or use the built `orchestrator-tool` binary. With the executable on PATH, these generic shell examples also work in PowerShell; from the Windows distribution directory use `.\orchestrator-tool.exe`:
+
+```sh
+orchestrator-tool --help
+orchestrator-tool --version
+orchestrator-tool user-guide
+orchestrator-tool user-guide --lang zh-TW
+```
 
 | Command | Behavior |
 | --- | --- |
 | `orchestrator-tool --help` / `--version` | Show command help or product version |
-| `orchestrator-tool user-guide [--lang en\|zh-TW]` | Open the bundled offline CLI user guide in the default browser |
+| `orchestrator-tool user-guide [--lang en\|zh-TW]` | Open the bundled offline CLI user guide in the default browser without internet access |
 | `orchestrator-tool doctor` | Summarize configured external-tool executable availability |
 | `orchestrator-tool tools list` | List registered tool IDs and executable path, source and status |
 | `orchestrator-tool tools inspect <TOOL_ID>` | Inspect one tool; probe its manifest if the executable is available |
@@ -36,7 +93,13 @@ To use the released CLI, invoke the arguments after `cargo run ... --` using `.\
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
 
-`--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax. The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool. The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`). Global `--config` is read by diagnostic commands, not consumed by every subcommand. In particular, `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
+## Global options
+
+- **Arguments:** `--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax.
+- **Registry:** The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool.
+- **Language:** The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`).
+- **Configuration:** Global `--config` is read by diagnostic commands, not consumed by every subcommand.
+- **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
 
 ## Configuration
 
@@ -46,6 +109,10 @@ Without `--config`, the CLI uses an empty in-memory configuration, **not** an au
 [tools]
 meters = "C:/Example/Meters/meters-tool.exe"
 powers = "C:/Example/Powers/powers-tool.exe"
+scopes = "C:/Example/Scopes/scopes-tool.exe"
+serial = "C:/Example/Serial/serial-tool.exe"
+wavegen = "C:/Example/Wavegen/wavegen-tool.exe"
+electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 ```
 
 The paths above are illustrative; use paths to your installed tools. Relative executable paths in the file are resolved relative to that file's directory. An unknown tool ID, missing configuration file or invalid TOML/configuration makes commands that load configuration fail. No executable search fallback is performed when a path is unconfigured.
@@ -88,6 +155,36 @@ From the distribution directory (first configure an available Meters EXE):
 
 `worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1. Ordinary Tool diagnostics are human-readable, not a stable machine interface. Only `example validate` offers a JSON output flag (`example inspect` displays manifest JSON plus diagnostics, not a single JSON output contract).
 
+### Worker check phases
+
+| Duration | Applies to |
+| --- | --- |
+| 10 s startup | Waiting for Worker startup / Ready validation after compatible manifest is obtained. |
+| 10 s operation | Adapter-specific operation timeout; a diagnostic may perform multiple operations. |
+| 5 s shutdown | Bounded Worker shutdown attempt after operation result. |
+
+These are diagnostic constants passed to the four adapters, not user-configurable flags or a single elapsed-time limit. Manifest probes and other setup/cleanup can add time. Each check runs the adapter's selected Simulation operation, validates results and attempts shutdown on operation failure; it is not a general action coverage or Live acceptance test.
+
+- Meters uses run-bound single measurement configuration.
+- Powers checks Simulation Worker status and correlated read-status Job, then shutdown.
+- Wavegen checks identify/status with per-command context.
+- Electronic Load checks simulated device operation and cleanup.
+- An HTTP ACK does not alone prove a completed Job, and a successful process exit does not establish safe Live output. Do not issue a second request simply because terminal evidence is missing.
+
+## Diagnostic configuration and discovery details
+
+`doctor` summarizes filesystem availability across registered IDs; `tools list` shows configured source and path. `tools inspect <TOOL_ID>` additionally prints Manifest identity/version, schema, Worker protocol versions and compatibility when available. A missing executable is not-probed rather than a failing probe. An actual probe uses the configured path and Manifest output, not a shell lookup or communication to a physical resource. For Wavegen/Electronic Load the adapter also checks required integration commands and offline capability.
+
+| Setting / option | Purpose and boundary |
+| --- | --- |
+| `--config <PATH>` | Optional TOML path for diagnostics; global option placement before or after command; does not load Desktop configuration automatically. |
+| `[tools]` | Map of supported Tool IDs to EXE path strings; unknown keys rejected. |
+| Absolute path | Used as configured (Windows example uses forward slash). |
+| Relative path | Resolved from the configuration file's directory, not invocation working directory. |
+| Missing/invalid file | Diagnostic fails on configuration load; no implicit fallback. |
+
+See [Common Worker v3 integration](../contracts/common-worker-v3-integration.md) for Manifest schema 2 vs runtime HTTP/JSONL schema 3, Job/Ready evidence and shutdown responsibilities.
+
 ## Example engineering commands
 
 These commands operate on the source directory or package, not on hardware.
@@ -105,7 +202,11 @@ for the wire contract.
 | `example extract-template <SOURCE> <DESTINATION>` | Write new standalone Template with permanent resources |
 | `example export-html <SOURCE> <DESTINATION> [--overwrite]` | Export one offline HTML document |
 
-`--strict` applies to validate and pack; Normal is the default. Strict treats well-formed unresolved teaching references as errors; unused files warn in both modes. Invalid structure and unsafe resources fail both modes. `--import-resources` requires `--template` on init; the source must be a standalone Template. Unpack and extract-template write to new destinations, without overwrite flags. Pack validates the staged archive before publication and requires explicit `--overwrite` to replace an existing file. For export-html, `--overwrite` only permits replacing a recognized HTML document or an empty/whitespace-only placeholder; non-HTML files (including an Example archive renamed to .html), unsafe destinations, files inside the Example source directory and the source/saved Example archive are protected. Choose a separate HTML destination.
+- **Validation modes:** `--strict` applies to validate and pack; Normal is the default. Strict treats well-formed unresolved teaching references as errors; unused files warn in both modes. Invalid structure and unsafe resources fail both modes.
+- **Initialization:** `--import-resources` requires `--template` on init; the source must be a standalone Template.
+- **New destinations:** Unpack and extract-template write to new destinations, without overwrite flags.
+- **Packing:** Pack validates the staged archive before publication and requires explicit `--overwrite` to replace an existing file.
+- **HTML export:** For export-html, `--overwrite` only permits replacing a recognized HTML document or an empty/whitespace-only placeholder; non-HTML files (including an Example archive renamed to .html), unsafe destinations, files inside the Example source directory and the source/saved Example archive are protected. Choose a separate HTML destination.
 
 From the extracted Windows distribution directory (the directory, ZIP and HTML destinations do not already exist):
 
@@ -126,12 +227,48 @@ of external Tool executables, Simulation success or hardware communication.
 
 ## Output and exit behavior
 
-`doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves. `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status. Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0. Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
+- **Tool status:** `doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves.
+- **Manifest:** `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status.
+- **Compatibility:** Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0.
+- **Exit code:** Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
 
-## Testing and verification
+Only `example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool diagnostics above are human-readable text, not this JSON format.
 
-Unit tests live with CLI source; `crates/orchestrator-tool-cli/tests/` contains argument, Example and custom fake Worker harness tests that require the CLI executable. Shared fixtures are in `tests/fixtures/`. Core tests own Core business logic. Select focused tests using the development commands above, then the applicable baseline. Default tests do not need hardware.
+## Automation and integration
 
-## Documentation and integration
+Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For machine handling, combine the exit status with the structured fields from `example validate --json` only; validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
 
-For practical PowerShell steps and troubleshooting see the [CLI User Guide](USER_GUIDE.md). For Core/module ownership see [Core README](../core/README.md); for external execution rules see [External Tool Boundary](../architecture/external-tool-boundary.md). Follow [AGENTS.md](../../AGENTS.md) and [Testing Guidelines](../testing-guidelines.md) when modifying code.
+In Windows PowerShell from extracted distribution, for an existing Example input:
+
+```powershell
+$result = .\orchestrator-tool.exe example validate demo-example --json
+$code = $LASTEXITCODE
+if ($code -eq 0) { $result | ConvertFrom-Json }
+```
+
+This demonstrates command exit handling; validation is not execution and cannot establish tool/device availability. For an invalid Example inspect stderr and diagnostics, if produced. CLI help and version show the current parser/product metadata.
+
+## Validation
+
+From repository root, select the relevant package or named integration test:
+
+```sh
+cargo test --locked -p orchestrator-tool-cli
+cargo run --locked -p orchestrator-tool-cli -- example --help
+```
+
+Apply [Testing Guidelines](../testing-guidelines.md). Ordinary CLI tests include fake Worker fixtures; real external Tool Simulation, Windows release packaging and Live hardware verification are separate evidence.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Configuration load error | Check explicit path, TOML, known Tool IDs and relative path base. |
+| Executable missing/not-file/not-configured | Use tools list and correct [tools] in the chosen config. |
+| Executable exists but cannot launch / probe error | Check file validity, permissions, manifest identity/schema and stderr. |
+| Manifest incompatible | Check Worker v3-only and required tool adapter commands, not just product version. |
+| Unsupported Worker check | Use the four supported diagnostic IDs; Scopes/Serial remain registered but unsupported here. |
+| Worker timeout | Inspect startup/operation/shutdown diagnostic separately; verify tool state before retry. |
+| Example invalid/Strict failure | Review diagnostics, resource paths, references and Normal/Strict difference. |
+| Destination exists / HTML overwrite rejected | Use a new destination or documented overwrite only; never replace arbitrary non-HTML with HTML. |
+| CLI differs from Desktop | Pass --config explicitly; no automatic Desktop configuration load. |

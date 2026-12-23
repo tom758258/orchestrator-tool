@@ -12,21 +12,14 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 
 ## 主要功能
 
-- 建立、驗證、開啟及儲存包含 Tool Setup 與依序執行 Workflow 的可重複使用 Template；
-  支援多個 Tool Instance，包括同一 Tool Type 的不同 Instance。
+- 建立、驗證、開啟及儲存包含 Tool Setup 與依序執行 Workflow 的可重複使用 Template； 支援多個 Tool Instance，包括同一 Tool Type 的不同 Instance。
 - 組合 Tool Action、運算式、If、For、While、Output Page，以及 String、Byte、Array Process。
-- 以 Simulation 或 Live 模式執行支援的 Meters、Powers、Scopes、Serial、Wavegen 與電子負載 Workflow，
-  檢視執行進度並停止 Run。
-- 在各工具支援範圍內，使用 Meters、Scopes、Serial 的 Background Streaming、
-  Capture、Interaction 及選用的 Data Buffer。
-- 檢視已提交的結果、統計資料、圖表與 Output Page；將可用資料匯出為 CSV 或 XLSX，
-  將支援的擷取資料串流寫入 CSV，並匯出失敗或未完成 Run 的已提交部分結果。
-- 選擇是否將圖表定義與 Template 一起儲存；執行結果、外部 EXE 路徑及 Live Resource
-  不會保存於可攜式 Template。
-- 設定外部工具，檢查狀態、Manifest 與 Worker 相容性；透過 CLI 執行有時間界線的
-  Meters、Powers、Wavegen、電子負載 Worker Simulation 診斷。
-- Desktop 支援英文與繁體中文介面、System／Light／Dark 外觀；
-  Desktop 與 CLI 均提供雙語離線 Help。
+- 以 Simulation 或 Live 模式執行支援的 Meters、Powers、Scopes、Serial、Wavegen 與電子負載 Workflow， 檢視執行進度並停止 Run。
+- 在各工具支援範圍內，使用 Meters、Scopes、Serial 的 Background Streaming、 Capture、Interaction 及選用的 Data Buffer。
+- 檢視已提交的結果、統計資料、圖表與 Output Page；將可用資料匯出為 CSV 或 XLSX， 將支援的擷取資料串流寫入 CSV，並匯出失敗或未完成 Run 的已提交部分結果。
+- 選擇是否將圖表定義與 Template 一起儲存；執行結果、外部 EXE 路徑及 Live Resource 不會保存於可攜式 Template。
+- 設定外部工具，檢查狀態、Manifest 與 Worker 相容性；透過 CLI 執行有時間界線的 Meters、Powers、Wavegen、電子負載 Worker Simulation 診斷。
+- Desktop 支援英文與繁體中文介面、System／Light／Dark 外觀； Desktop 與 CLI 均提供雙語離線 Help。
 - 透過 Desktop Example Library 使用教學文件與 Template，CLI 提供 Example 工程指令。
 
 | 工具 | 主要整合範圍 |
@@ -46,12 +39,9 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 
 ## 元件分工
 
-- **Core**（`crates/orchestrator-tool-core/src/lib.rs`）：Template 驗證、Workflow 執行、本機設定、
-  外部 Process／Worker 生命週期、工具整合及結果。
-- **CLI**（`crates/orchestrator-tool-cli/src/main.rs`）：透過 Core 提供指令探索、
-  工具檢查、設定診斷及支援的 Worker 檢查。CLI 不負責執行 Workflow。
-- **Desktop**（`apps/desktop`）：React／TypeScript 前端與 Tauri 2 Rust 應用程式，
-  負責 Tool Setup、Workflow 編輯與執行、結果及匯出。
+- **Core**（`crates/orchestrator-tool-core`）：Template 驗證、Workflow 執行、本機設定、 外部 Process／Worker 生命週期、工具整合及結果。
+- **CLI**（`crates/orchestrator-tool-cli`）：透過 Core 提供指令探索、 工具檢查、設定診斷及支援的 Worker 檢查。CLI 不負責執行 Workflow。
+- **Desktop**（`apps/desktop`）：React／TypeScript 前端與 Tauri 2 Rust 應用程式， 負責 Tool Setup、Workflow 編輯與執行、結果及匯出。
 
 Core 與 CLI 是根 Cargo 工作區中的兩個獨立套件，共用版本與 Cargo.lock。
 Desktop 在工作區外保有自己的 Cargo.lock，建置與執行時都直接依賴 Core。
@@ -71,9 +61,7 @@ apps/desktop/
   package.json
   package-lock.json
 docs/
-  core/ cli/ desktop/       # 元件參考文件與使用者指南
-  architecture/ contracts/  # 架構與正式契約
-  help/                     # 離線 Help 維護
+  architecture/ core/ cli/ desktop/ contracts/ help/
 examples/                   # 官方 Example 來源
 scripts/                    # 建置、正式發布驗收與 Help 維護
 tests/fixtures/             # 共用測試資料
@@ -81,6 +69,8 @@ tests/fixtures/             # 共用測試資料
 Cargo.toml
 Cargo.lock
 ```
+
+各層責任、Lockfile 與完整結構詳見 [Repository 架構（英文）](docs/architecture/overview.md)。
 
 ## 主要相依技術
 
@@ -91,9 +81,10 @@ Cargo.lock
 | Serde、serde_json、TOML | Template 資料與本機設定 |
 | ureq、rust_decimal | Worker HTTP 通訊及十進位數值運算 |
 | csv、rust_xlsxwriter | CSV 與 XLSX 匯出 |
-| Tauri 2、React、TypeScript、Vite | Desktop 應用程式及前端 |
+| Tauri 2.13 | 直接使用 Core 的 Windows Desktop 外殼 |
+| React、TypeScript、Vite | Desktop 介面及前端建置 |
 | React Flow（@xyflow/react）、Apache ECharts | Workflow 編輯器與圖表 |
-| Microsoft Edge WebView2 Runtime | Windows 系統提供的 Desktop 執行環境 |
+| Microsoft Edge WebView2 Runtime | 須已安裝於 Windows 系統；不隨附，也不自動安裝 |
 | Node.js、npm | 前端開發與建置 |
 | Python | Help 維護及正式發布驗收 |
 
@@ -107,36 +98,21 @@ Python 用於維護離線 Help 和驗證 Windows 發行套件，一般 Desktop �
 
 ### Windows 發行版（x64）
 
-若使用預先建置的 Windows x64 套件，請完整解壓縮，包括授權與聲明文件。正式 ZIP 內的 `orchestrator-tool-<version>/` 包含兩個 EXE 與授權檔案，
-不需要安裝程式。Desktop 需要系統的
-[Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；
-應用程式不包含或自動安裝此執行環境。依 Workflow 需求另外安裝外部工具，
-選擇其 CLI／Worker 執行檔，並保留完整外部工具發行套件及相鄰的執行期檔案。
-參閱 [設定外部工具](docs/desktop/guide/external-tools.zh-TW.md)。
+取得 Windows 發行套件後：
 
-執行 `Orchestrator Tool.exe` 即可編輯及執行 Workflow，不需要先啟動 CLI。
-初次使用請依照 [Desktop 使用者指南](docs/desktop/USER_GUIDE.zh-TW.md) 的
-首次 Simulation 教學；也可在 Desktop 選擇 **Help** 開啟離線說明。
+1. 完整解壓縮至資料夾。
+2. 執行 `Orchestrator Tool.exe` 啟動 Desktop，或在同一資料夾開啟 PowerShell 並執行 `.\orchestrator-tool.exe --help` 使用 CLI。
 
-在發行套件目錄開啟 PowerShell，查看 CLI：
-
-```powershell
-.\orchestrator-tool.exe --help
-.\orchestrator-tool.exe --version
-.\orchestrator-tool.exe doctor
-.\orchestrator-tool.exe tools list
-.\orchestrator-tool.exe user-guide --lang zh-TW
-```
-
-這些指令不會執行 Workflow 或驗證硬體。CLI 不會自動讀取 Desktop 設定；
-使用 `--config` 指定已存在的 TOML 檔以檢查已設定的 EXE。
-參閱 [CLI 使用者指南](docs/cli/USER_GUIDE.zh-TW.md)。
+- **套件：** ZIP 內 `orchestrator-tool-<version>/` 資料夾含兩個免安裝 EXE 與授權資訊。
+- **Desktop 需求：** Windows 系統須已安裝 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；不隨附，也不自動安裝。
+- **外部工具：** 依需求獨立安裝；選擇其 CLI／Worker EXE 並保留完整發行套件與相鄰執行期檔案。詳見 [設定外部工具](docs/desktop/guide/external-tools.zh-TW.md)。
+- **Help：** 兩種介面均內建英文及繁體中文離線說明。首次 Simulation 教學請看 [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)，診斷說明請看 [CLI 使用指南](docs/cli/USER_GUIDE.zh-TW.md)。Desktop 不需另外啟動 CLI。
 
 ### 從原始碼建置
 
 安裝支援 edition 2024 的 stable Rust。確切版本由鎖定依賴決定。從 Repository 根目錄：
 
-```powershell
+```sh
 cargo build --workspace --locked
 cargo test --workspace --locked
 cargo run --locked -p orchestrator-tool-cli -- --help
@@ -144,122 +120,83 @@ cargo run --locked -p orchestrator-tool-cli -- doctor
 cargo run --locked -p orchestrator-tool-cli -- tools list
 ```
 
+這些診斷不會執行 Workflow 或驗證硬體。CLI 不會自動讀取 Desktop 設定；使用 `--config` 指定已存在的 TOML 檔以檢查已設定的 EXE。
+
 ### Desktop 開發
 
 目前鎖定的 Desktop 依賴需 stable Rust 1.94 以上；另安裝 Node.js／npm（CI 使用 Node.js 24）、Tauri 2 平台必要環境及 Windows WebView2 Runtime。首次設定或 Lockfile 變更後，從 Repository 根目錄執行：
 
-```powershell
-cd apps\desktop
-npm.cmd ci
-npm.cmd run tauri -- dev
+```sh
+cd apps/desktop
+npm ci
+npm run tauri -- dev
 ```
 
-Tauri 自動啟動 Vite。只修改前端時，可從 `apps/desktop` 執行 `npm.cmd run dev`；此模式沒有原生 Tauri Backend，無法執行完整 Workflow。詳見 [Desktop README](docs/desktop/README.zh-TW.md)。
+Tauri 自動啟動 Vite。只修改前端時，可從 `apps/desktop` 執行 `npm run dev`；此模式沒有原生 Tauri Backend，無法執行完整 Workflow。詳見 [Desktop README](docs/desktop/README.zh-TW.md)。
 
 ## 建置
 
-安裝前述 Rust、Node.js／npm 與 Tauri 必要環境後，在 Windows PowerShell 中從 Repository 根目錄執行：
-
-```powershell
-.\scripts\build-all.ps1
-```
-
-腳本依 Lockfile 建置 CLI 與 Desktop、檢查 CLI 啟動，並準備不含安裝程式的
-Windows x64 發行套件：
-
-```text
-dist/windows-x64/
-  Orchestrator Tool.exe
-  orchestrator-tool.exe
-  LICENSE
-  THIRD_PARTY_NOTICES.txt
-  licenses/
-```
-
-授權目錄獨立保留 ECharts、Rolldown modulepreload polyfill 與 MPL-2.0 的上游原文。
-其餘蒐集的套件授權聲明及套件與來源索引集中於
-`licenses/THIRD_PARTY_LICENSES.txt`，位元組完全相同的原文只收錄一次。
-請將這些文件與 EXE 一併保留，散布前應審查索引。
-
-現有 GitHub Actions **Build Windows CLI and Desktop** 可手動觸發，並上傳
-發行套件，Artifact 名稱為 `orchestrator-tool-windows-x64-<short-sha>`。不會建立 Release 或 Tag。
-建置成功不代表 GUI 或硬體測試通過。
+Root Cargo Workspace 包含 Core 與 CLI；`apps/desktop/src-tauri` 是另一個獨立 Workspace，並有自己的 Lockfile。在 Windows x64 主機的 PowerShell 中，於 Repository 根目錄執行 `.\scripts\build-all.ps1`，可產生不含安裝程式的 Windows CLI 與 Desktop EXE，將 `Orchestrator Tool.exe`、`orchestrator-tool.exe`、LICENSE、第三方聲明與授權檔案寫入 `dist/windows-x64/`。既有手動 **Build Windows CLI and Desktop** Workflow 的一般建置模式上傳 `orchestrator-tool-windows-x64-<short-sha>`，不建立 Tag／Release。請隨 EXE 保留完整授權與聲明文件。各元件的開發命令請參考 [Core](docs/core/README.zh-TW.md)、[CLI](docs/cli/README.zh-TW.md) 與 [Desktop](docs/desktop/README.zh-TW.md)。
 
 ## 測試與正式發布驗收
 
-### 日常開發測試
+一般開發沿用既有 Linux／Windows Rust 與 Desktop CI；預設不需要實體硬體。聚焦驗證及測試選擇請參閱 [AGENTS.md](AGENTS.md) 與 [Testing Guidelines](docs/testing-guidelines.md)。
 
-從 Repository 根目錄執行以下指令可檢查 Core 與 CLI。若只需建置或測試單一套件，
-可在 `cargo build` 或 `cargo test` 加上 `-p orchestrator-tool-core` 或 `-p orchestrator-tool-cli`。
+**僅在 Windows 正式發布候選版本**使用以下任一驗收入口：
 
-```powershell
-cargo fmt --all --check
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo test --locked
-cargo build --locked
-```
+| 入口 | 操作 |
+| --- | --- |
+| GitHub Actions | 於既有手動 **Build Windows CLI and Desktop** Workflow 選擇 **release-acceptance**；預設 **build** 維持原本一般建置流程。 |
+| 本機 PowerShell | 在 Windows x64 主機的 PowerShell 中，於乾淨且已提交的 HEAD 執行 `python -m pip install -r scripts/requirements-release.txt` 安裝鎖定的 Help 與 Cargo Manifest 驗證相依套件，再執行 `.\scripts\release-acceptance.ps1`。 |
 
-安裝前端依賴後，從 `apps/desktop` 執行：
+**建置前檢查：** 腳本檢查來源與鎖定版本後，執行一次 Rust Core／CLI、Tauri、Desktop 前端、離線說明及封裝的無硬體檢查。
 
-```powershell
-npm.cmd test
-npm.cmd run typecheck
-npm.cmd run build
-```
+**建置：** 測試通過後，由 `build-all.ps1 -SkipNpmCi` 建置兩個正式 EXE，各建置一次並寫入 `dist/windows-x64/`，再由驗收連同授權聲明封裝為發布 ZIP。
 
-根工作區測試不包含 Desktop Tauri。先安裝及建置前端資源，再從 Repository 根目錄執行適用 Tauri 檢查：
+**封裝後驗證：** 驗收會比對 ZIP 內容，並對解壓縮後的 CLI 與 Example 契約執行 Smoke Test。Workflow 上傳原始候選成品前，會核對報告，以及發布 ZIP 與 `checksums.txt` 兩者的 SHA-256 雜湊。
 
-```powershell
-cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
-cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
-```
+| 輸出 | 位置或內容 |
+| --- | --- |
+| 發布 ZIP | `orchestrator-tool-<version>-windows-x64.zip` 位於 `release/` 下獨立且被 Git 忽略的候選目錄。ZIP 內的 `orchestrator-tool-<version>/` 包含雙 EXE 及授權聲明。 |
+| SHA-256 Checksum | 與發布 ZIP 同目錄的 `checksums.txt`。 |
+| PASS／FAIL 報告 | `reports/release-acceptance/<run>/` 下的 `report.json` 與 `summary.md`，記錄工具版本、測試結果、階段耗時及可取得的產物雜湊。 |
+| Actions 候選 Artifact | 名稱為 `orchestrator-tool-release-acceptance-<short-sha>`（GitHub 下載檔名為 `orchestrator-tool-release-acceptance-<short-sha>.zip`），內含已驗收的 ZIP 與 Checksum。 |
+| Actions 驗收證據 | 獨立的 `orchestrator-tool-acceptance-evidence-<run-id>-<run-attempt>` Artifact。 |
 
-優先執行與修改相關的聚焦檢查，參閱 [AGENTS.md（英文）](AGENTS.md)；
-測試分工及驗證證據的界線請參閱 [Testing Guidelines（英文）](docs/testing-guidelines.md)。
-現有 CI 在 Pull Request 與推送至 `main` 時依既有路徑篩選於 Linux、Windows 執行適用檢查；跳過的 Job 不等於通過。
-預設測試不需要實體硬體。自動化測試、Fake Worker、實際 Tool Simulation、
-Windows 建置、GUI 檢查及 Live 硬體驗證屬於不同種類的證據。
-
-### 正式發布驗收（僅限 Windows 正式候選版）
-
-日常 CI 執行產品測試；Workflow 預設 **build** 模式只產生 EXE。正式候選版請在
-同一手動 Workflow 選擇 **release-acceptance**，或在 Windows x64 主機、乾淨且已
-提交的 HEAD 上安裝 Help 與 Cargo 設定檔驗證所需的指定版本 Python 套件
-（`python -m pip install -r scripts/requirements-release.txt`）後執行
-`.\scripts\release-acceptance.ps1`。它驗證來源與鎖定版本，無硬體執行前端、
-Help、封裝、Rust 與 Tauri 測試一次，經 `build-all.ps1 -SkipNpmCi` 建置，產生
-`orchestrator-tool-<version>-windows-x64.zip` 與 `checksums.txt`，驗證 ZIP 內容
-與 SHA-256，並對解壓縮後 CLI 與 Example 契約做 Smoke Test。報告
-（`report.json`、`summary.md`）存於 `reports/release-acceptance/<run>/` 並以
-獨立 Evidence 上傳；Candidate 經報告與產物雜湊再次驗證後才上傳，Artifact 名稱為 `orchestrator-tool-release-acceptance-<short-sha>`，獨立 Evidence 名稱為 `orchestrator-tool-acceptance-evidence-<run-id>-<run-attempt>`。Acceptance
-不測試 GUI、外部 Tool 或實體硬體，也不建立 Tag 或 GitHub Release。
+此驗收不代表已驗證 GUI 操作、外部 Tool 或實體硬體，也不會建立 Tag／GitHub Release。一般 CI 依路徑篩選跳過的 Job 不等於通過；自動化、Fake Worker、實際 Tool Simulation、GUI 與 Live 硬體為不同驗證證據。
 
 ## 文件導覽
 
-### 開發者文件
-
-- [Core README](docs/core/README.zh-TW.md)、[CLI README](docs/cli/README.zh-TW.md)、[Desktop README](docs/desktop/README.zh-TW.md)
-- [Contributing（英文）](docs/CONTRIBUTING.md)、[Testing Guidelines（英文）](docs/testing-guidelines.md)、[離線 Help 維護（英文）](docs/help/README.md)
-
-### 使用者文件
-
-- [Desktop 使用者指南](docs/desktop/USER_GUIDE.zh-TW.md)、[CLI 使用者指南](docs/cli/USER_GUIDE.zh-TW.md)
+- [Core 說明](docs/core/README.zh-TW.md)
+- [CLI 說明](docs/cli/README.zh-TW.md)
+- [CLI 使用指南](docs/cli/USER_GUIDE.zh-TW.md)
+- [Desktop 說明](docs/desktop/README.zh-TW.md)
+- [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)
+- [離線說明維護文件（英文）](docs/help/README.md)
+- [貢獻指南（英文）](docs/CONTRIBUTING.md)
+- [版本更新紀錄（英文）](CHANGELOG.md)
 
 ### 工程文件
 
-- [Architecture Overview（英文）](docs/architecture/overview.md)、[External Tool Boundary（英文）](docs/architecture/external-tool-boundary.md)
-- [Template Format（英文）](docs/contracts/template-schema.md)、[Common Worker v3（英文）](docs/contracts/common-worker-v3-integration.md)
-- [Example Package（英文）](docs/contracts/example-package.md)、[Document（英文）](docs/contracts/example-document.md)、[Components（英文）](docs/contracts/example-components.md)、[Resources（英文）](docs/contracts/example-resources.md)
-- [Scopes（英文）](docs/contracts/scopes-integration.md)、[Wavegen（英文）](docs/contracts/wavegen-integration.md)、[Electronic Load（英文）](docs/contracts/electronicload-integration.md)、[Contracts（英文）](docs/contracts/)
-- [Changelog（英文）](CHANGELOG.md)
+- [Repository 架構（英文）](docs/architecture/overview.md)
+- [External Tool Boundary（英文）](docs/architecture/external-tool-boundary.md)
+- [Testing Guidelines（英文）](docs/testing-guidelines.md)
+- [Template Format（英文）](docs/contracts/template-schema.md)
+- [Common Worker v3（英文）](docs/contracts/common-worker-v3-integration.md)
+- [Example Package（英文）](docs/contracts/example-package.md)
+- [Example Document（英文）](docs/contracts/example-document.md)
+- [Example Components（英文）](docs/contracts/example-components.md)
+- [Example Resources（英文）](docs/contracts/example-resources.md)
+- [Scopes 整合合約（英文）](docs/contracts/scopes-integration.md)
+- [Wavegen 整合合約（英文）](docs/contracts/wavegen-integration.md)
+- [Electronic Load 整合合約（英文）](docs/contracts/electronicload-integration.md)
+- [Contracts 目錄（英文）](docs/contracts/)，包含共用 Common 合約。
+
+機器可讀欄位、Template 語意、Worker 生命週期及 Example 資料以正式合約為準，而非翻譯後的指南。CLI `--help` 用於指令參數說明；`orchestrator-tool user-guide [--lang en|zh-TW]` 可透過預設瀏覽器開啟內建雙語 CLI 離線指南；Desktop 提供獨立雙語離線說明視窗。
 
 ## 參與開發
 
-請先閱讀 [Contributing（英文）](docs/CONTRIBUTING.md)、[AGENTS.md（英文）](AGENTS.md) 及適用的
-[Testing Guidelines（英文）](docs/testing-guidelines.md) 與正式契約。
-保持修改聚焦，維持元件與安全邊界，記錄已驗證及未驗證的項目。
-Live 驗證需要另外取得授權，並遵守適用的外部工具安全要求。
+請先參考[貢獻指南（英文）](docs/CONTRIBUTING.md)。提交 Pull Request 前請先閱讀 [AGENTS.md](AGENTS.md)、[Testing Guidelines](docs/testing-guidelines.md) 及適用的[機器合約](docs/contracts/)。請保持變更範圍精簡及元件與安全邊界，不將模擬、CI 或打包測試宣稱為實機驗證。Live 驗證需要另外取得授權並遵守適用的外部工具安全要求。
 
 ## 授權與免責聲明
 
