@@ -150,7 +150,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
             {triggerOptions.filter(option => background || option.value === 'software').map(option => {
               const supported = meterCapabilities === null || meterCapabilities.trigger_modes.includes(option.value)
               return <option key={option.value} value={option.value} disabled={!supported}>
-                {option.label}{supported ? '' : t("toolSetupEditor.unsupportedBy", { value1: meterCapabilities?.model })}
+                {option.label}{supported || !modelIdentified ? '' : t("toolSetupEditor.unsupportedBy", { value1: meterCapabilities?.model })}
               </option>
             })}
             {!background && triggerMode !== 'software' && <option value={triggerMode} disabled>{triggerOptions.find(option => option.value === triggerMode)?.label ?? triggerMode.replace(/^[a-z]/, letter => letter.toUpperCase())} {t("toolSetupEditor.requiresBackground")}</option>}

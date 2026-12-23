@@ -2856,6 +2856,13 @@ test('Setup warning Meters Live without an identified model does not warn from t
   await waitFor(() => expect(visibleText(card, /Memory 1,000/)).toBe(true))
   for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
   expect(card.queryByText(/unsupported; preserved/)).toBeNull()
+  // Trigger options keep their disabled state but must not claim the
+  // default profile makes them unsupported before identification.
+  const triggerSelect = card.getByRole('combobox', { name: 'Trigger Mode' }) as HTMLSelectElement
+  expect([...triggerSelect.options].map(option => option.textContent)
+    .some(text => text?.includes('unsupported by'))).toBe(false)
+  expect(triggerSelect.selectedOptions[0].textContent).toBe('Immediate Custom')
+  expect([...triggerSelect.options].find(option => option.value === 'immediate')?.disabled).toBe(true)
   fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
   for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
   fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
@@ -2868,9 +2875,30 @@ test('Setup warning Meters Live without an identified model does not warn from t
   card = instance('meters-1')
   await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
   for (const text of modelWarnings) expect(visibleText(card, text)).toBe(true)
+  const identifiedTrigger = card.getByRole('combobox', { name: 'Trigger Mode', hidden: true }) as HTMLSelectElement
+  expect(identifiedTrigger.selectedOptions[0].textContent).toBe('Immediate Custom (unsupported by Meter)')
   fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
   expect(badge(card)).toBeTruthy()
   live.unmount()
+
+  // Simulation keeps the unsupported suffix, and the Traditional Chinese
+  // suffix is gated the same way in Live without an identified model.
+  const sim = renderSetup([metersInstance(setup)], { backgrounds: background, caps })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
+  const simTrigger = card.getByRole('combobox', { name: 'Trigger Mode' }) as HTMLSelectElement
+  expect(simTrigger.selectedOptions[0].textContent).toBe('Immediate Custom (unsupported by Meter)')
+  sim.unmount()
+
+  const zh = renderSetup([metersInstance(setup)],
+    { backgrounds: background, caps, executionMode: 'live', identities: {}, language: 'zh-TW' })
+  card = within(screen.getByRole('button', { name: '收合 meters-1' }).closest('fieldset')!)
+  await waitFor(() => expect(visibleText(card, /記憶體 1,000/)).toBe(true))
+  const zhTrigger = card.getByRole('combobox', { name: '觸發模式' }) as HTMLSelectElement
+  expect([...zhTrigger.options].map(option => option.textContent)
+    .some(text => text?.includes('不支援'))).toBe(false)
+  expect(zhTrigger.selectedOptions[0].textContent).toBe('立即自訂')
+  zh.unmount()
 
   // A failed default-profile query does not warn either, while the
   // independent unbounded Custom warning still does.
