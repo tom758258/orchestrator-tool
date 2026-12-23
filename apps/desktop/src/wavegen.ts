@@ -13,7 +13,19 @@ export const outputDefaults: Record<string, number | boolean | string> = {
   load: 50, polarity: 'normal', voltage_limit_low: -5, voltage_limit_high: 5,
   voltage_limits_enabled: false, autorange_enabled: true,
 }
-export const outputKeys = Object.keys(outputDefaults)
+export const outputGroups = {
+  load: ['load'],
+  polarity: ['polarity'],
+  voltageRange: ['voltage_limit_low', 'voltage_limit_high'],
+  voltageLimits: ['voltage_limits_enabled'],
+  autorange: ['autorange_enabled'],
+} as const
+export type OutputGroup = keyof typeof outputGroups
+const outputKeys = Object.keys(outputDefaults)
+
+export function outputGroupKeys(group: OutputGroup): readonly string[] {
+  return outputGroups[group]
+}
 
 // A setting counts as selected when its key exists in arguments or bindings,
 // whatever the value (0, false, 'high-z' and binding-only all count).
@@ -22,10 +34,12 @@ export function selectedOutputKeys(args: Record<string, unknown>, bound?: Record
 }
 
 export function canUncheckOutputSetting(
-  args: Record<string, unknown>, bound: Record<string, unknown> | undefined, key: string,
+  args: Record<string, unknown>, bound: Record<string, unknown> | undefined, group: OutputGroup,
 ): boolean {
   const selected = selectedOutputKeys(args, bound)
-  return !selected.includes(key) || selected.length > 1
+  const groups = (Object.keys(outputGroups) as OutputGroup[]).filter(g =>
+    outputGroupKeys(g).some(key => selected.includes(key)))
+  return !groups.includes(group) || groups.length > 1
 }
 type Capabilities = {
   capabilities: { channel_count: number }

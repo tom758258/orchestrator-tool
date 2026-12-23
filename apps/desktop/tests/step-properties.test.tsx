@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import loadCapabilities from '../../../tests/fixtures/electronicload/capabilities.json'
@@ -415,32 +415,31 @@ test('Wavegen Set Output new step starts with CH1 load 50 and keeps the last set
   const load = properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' })
   expect(load.checked).toBe(true)
   expect(load.disabled).toBe(true)
-  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).value).toBe('50')
-  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'High-Z' }).disabled).toBe(false)
-  for (const field of ['Polarity', 'Lower voltage limit', 'Upper voltage limit',
-    'Enable voltage limits', 'Enable autorange']) {
+  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).value).toBe('50')
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Load type' }).disabled).toBe(false)
+  for (const field of ['Output polarity', 'Voltage range', 'Voltage limits', 'Autorange']) {
     const box = properties.getByRole<HTMLInputElement>('checkbox', { name: field })
     expect(box.checked).toBe(false)
     expect(box.disabled).toBe(false)
   }
-  expect(properties.queryByRole('combobox', { name: 'Polarity' })).toBeNull()
-  expect(properties.queryByRole('spinbutton', { name: /Lower voltage limit/ })).toBeNull()
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Output polarity' }).disabled).toBe(true)
+  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Lower voltage limit (V)' }).disabled).toBe(true)
   let saved = await savedDraft()
   expect(saved.workflow.steps.at(-1)).toMatchObject({
     target: 'wavegen-1', action: 'set-output', arguments: { channel: 1, load: 50 },
   })
   expect(saved.workflow.steps.at(-1).bindings).toBeUndefined()
 
-  fireEvent.change(properties.getByRole('spinbutton', { name: 'Load (Ω)' }), { target: { value: '75' } })
+  fireEvent.change(properties.getByRole('spinbutton', { name: 'Resistance (Ω)' }), { target: { value: '75' } })
   saved = await savedDraft()
   expect(saved.workflow.steps.at(-1).arguments).toEqual({ channel: 1, load: 75 })
-  fireEvent.click(properties.getByRole('checkbox', { name: 'Polarity' }))
+  fireEvent.click(properties.getByRole('checkbox', { name: 'Output polarity' }))
   expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).disabled).toBe(false)
   fireEvent.click(properties.getByRole('checkbox', { name: 'Load' }))
-  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Polarity' }).disabled).toBe(true)
-  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Polarity' }).value).toBe('normal')
-  expect(properties.queryByRole('spinbutton', { name: 'Load (Ω)' })).toBeNull()
-  expect(properties.queryByRole('checkbox', { name: 'High-Z' })).toBeNull()
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Output polarity' }).disabled).toBe(true)
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Output polarity' }).value).toBe('normal')
+  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).disabled).toBe(true)
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Load type' }).disabled).toBe(true)
   saved = await savedDraft()
   expect(saved.workflow.steps.at(-1).arguments).toEqual({ channel: 1, polarity: 'normal' })
   expect(saved.workflow.steps.at(-1).bindings).toBeUndefined()
@@ -450,9 +449,9 @@ test('Wavegen Set Output counts false, zero, High-Z and binding-only as the last
   const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
 
   let view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limits_enabled: false }))
-  expect(box('Enable voltage limits').checked).toBe(true)
-  expect(box('Enable voltage limits').disabled).toBe(true)
-  const limits = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Enable voltage limits' })
+  expect(box('Voltage limits').checked).toBe(true)
+  expect(box('Voltage limits').disabled).toBe(true)
+  const limits = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Voltage limits' })
   expect(limits.value).toBe('false')
   expect(limits.disabled).toBe(false)
   fireEvent.change(limits, { target: { value: 'true' } })
@@ -461,54 +460,66 @@ test('Wavegen Set Output counts false, zero, High-Z and binding-only as the last
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1 },
     { voltage_limit_low: { source: 'variable', variable: 'threshold' } }))
-  expect(box('Lower voltage limit').checked).toBe(true)
-  expect(box('Lower voltage limit').disabled).toBe(true)
-  const source = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value Source' })
+  expect(box('Voltage range').checked).toBe(true)
+  expect(box('Voltage range').disabled).toBe(true)
+  const source = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Lower voltage limit (V) Source' })
   expect(source.value).toBe('variable')
   fireEvent.change(screen.getByRole('combobox', { name: 'Referenced Variable' }), { target: { value: 'other' } })
   expect(view.step()?.bindings).toEqual({ voltage_limit_low: { source: 'variable', variable: 'other' } })
   fireEvent.change(source, { target: { value: 'literal' } })
   expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: 0 })
   expect(view.step()?.bindings).toBeUndefined()
-  expect(box('Lower voltage limit').disabled).toBe(true)
+  expect(box('Voltage range').disabled).toBe(true)
   expect(screen.getByRole('alert').textContent).toContain('Enter both voltage limits together')
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limit_low: 0 }))
-  expect(box('Lower voltage limit').disabled).toBe(true)
+  expect(box('Voltage range').disabled).toBe(true)
   fireEvent.change(await screen.findByRole('spinbutton', { name: 'Lower voltage limit (V)' }), { target: { value: '-2' } })
   expect(view.step()?.arguments.voltage_limit_low).toBe(-2)
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 'high-z' }))
   expect(box('Load').disabled).toBe(true)
-  expect(box('High-Z').checked).toBe(true)
-  expect(screen.queryByRole('spinbutton', { name: 'Load (Ω)' })).toBeNull()
-  fireEvent.click(box('High-Z'))
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Load type' }).value).toBe('high-z')
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).placeholder).toBe('—')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Load type' }), { target: { value: 'resistance' } })
   expect(view.step()?.arguments).toEqual({ channel: 1, load: 50 })
-  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).value).toBe('50')
-  fireEvent.click(box('High-Z'))
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).value).toBe('50')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Load type' }), { target: { value: 'high-z' } })
   expect(view.step()?.arguments).toEqual({ channel: 1, load: 'high-z' })
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1 }))
-  for (const field of ['Load', 'Polarity', 'Lower voltage limit', 'Upper voltage limit',
-    'Enable voltage limits', 'Enable autorange']) {
+  for (const field of ['Load', 'Output polarity', 'Voltage range', 'Voltage limits', 'Autorange']) {
     expect(box(field).checked).toBe(false)
     expect(box(field).disabled).toBe(false)
   }
   expect(view.changes).not.toHaveBeenCalled()
-  fireEvent.click(box('Polarity'))
+  fireEvent.click(box('Output polarity'))
   expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal' })
   expect(box('Load').checked).toBe(false)
-  expect(box('Polarity').disabled).toBe(true)
+  expect(box('Output polarity').disabled).toBe(true)
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, polarity: 'inverted' }))
   expect(box('Load').checked).toBe(false)
-  expect(box('Polarity').disabled).toBe(true)
+  expect(box('Output polarity').disabled).toBe(true)
   expect(view.changes).not.toHaveBeenCalled()
   view.unmount()
+})
+
+test('Wavegen Set Output can repair an old step missing arguments without filling them on open', async () => {
+  const view = renderWavegenStep({ ...wavegenOutputStep({}), arguments: undefined as never })
+  const channel = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Channel' })
+  expect(channel.value).toBe('')
+  expect(view.changes).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Load' }))
+  expect(view.step()?.arguments).toEqual({ load: 50 })
+  await waitFor(() => expect(channel.disabled).toBe(false))
+  fireEvent.change(channel, { target: { value: '1' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 50 })
 })
 
 test('Wavegen Set Output removal clears bindings and busy state locks editing', async () => {
@@ -516,11 +527,11 @@ test('Wavegen Set Output removal clears bindings and busy state locks editing', 
 
   let view = renderWavegenStep(wavegenOutputStep({ channel: 1, polarity: 'normal' },
     { voltage_limit_low: { source: 'variable', variable: 'threshold' } }))
-  expect(box('Lower voltage limit').disabled).toBe(false)
-  fireEvent.click(box('Lower voltage limit'))
+  expect(box('Voltage range').disabled).toBe(false)
+  fireEvent.click(box('Voltage range'))
   expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal' })
   expect(view.step()?.bindings).toBeUndefined()
-  expect(box('Polarity').disabled).toBe(true)
+  expect(box('Output polarity').disabled).toBe(true)
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 75, polarity: 'normal', future: 1 },
@@ -533,29 +544,145 @@ test('Wavegen Set Output removal clears bindings and busy state locks editing', 
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50, future: 1 }))
   expect(box('Load').disabled).toBe(true)
-  fireEvent.click(box('Polarity'))
+  fireEvent.click(box('Output polarity'))
   fireEvent.click(box('Load'))
   expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal', future: 1 })
   view.unmount()
 
   view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }), { disabled: true })
   expect(box('Load').disabled).toBe(true)
-  expect(box('High-Z').disabled).toBe(true)
-  expect(box('Polarity').disabled).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Load type' }).disabled).toBe(true)
+  expect(box('Output polarity').disabled).toBe(true)
   expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Channel' }).disabled).toBe(true)
-  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value Source' }).disabled).toBe(true)
-  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Resistance (Ω) Source' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' }).disabled).toBe(true)
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Resistance (Ω)' }), { target: { value: '75' } })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Output polarity' }), { target: { value: 'inverted' } })
   expect(view.changes).not.toHaveBeenCalled()
 })
 
 test('Wavegen Set Output labels render in Traditional Chinese', () => {
   renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }), { language: 'zh-TW' })
-  const load = screen.getByRole<HTMLInputElement>('checkbox', { name: '負載阻抗' })
+  const load = screen.getByRole<HTMLInputElement>('checkbox', { name: '負載' })
   expect(load.checked).toBe(true)
   expect(load.disabled).toBe(true)
-  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '負載阻抗 (Ω)' }).value).toBe('50')
-  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '極性' }).checked).toBe(false)
-  expect(screen.queryByRole('combobox', { name: '極性' })).toBeNull()
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '電阻 (Ω)' }).value).toBe('50')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '輸出極性' }).checked).toBe(false)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '輸出極性' }).disabled).toBe(true)
+})
+
+test('Wavegen Set Output updates voltage pairs atomically and preserves partial and mixed bindings', () => {
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+  const number = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name })
+  let view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }))
+  fireEvent.click(box('Voltage range'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 })
+  fireEvent.change(number('Lower voltage limit (V)'), { target: { value: '-2' } })
+  fireEvent.change(number('Upper voltage limit (V)'), { target: { value: '3' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 50, voltage_limit_low: -2, voltage_limit_high: 3 })
+  fireEvent.click(box('Load'))
+  expect(box('Voltage range').disabled).toBe(true)
+  fireEvent.click(box('Voltage range'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: -2, voltage_limit_high: 3 })
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limit_high: 5 }))
+  expect(number('Lower voltage limit (V)').value).toBe('')
+  expect(box('Voltage range').checked).toBe(true)
+  expect(view.changes).not.toHaveBeenCalled()
+  fireEvent.change(number('Lower voltage limit (V)'), { target: { value: '-3' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: -3, voltage_limit_high: 5 })
+  expect(screen.queryByRole('alert')).toBeNull()
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 75, voltage_limit_low: 0 },
+    { voltage_limit_high: { source: 'variable', variable: 'threshold' } }))
+  fireEvent.change(number('Lower voltage limit (V)'), { target: { value: '-1' } })
+  expect(view.step()?.bindings).toEqual({ voltage_limit_high: { source: 'variable', variable: 'threshold' } })
+  fireEvent.click(box('Voltage range'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 75 })
+  expect(view.step()?.bindings).toBeUndefined()
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1 }, {
+    voltage_limit_low: { source: 'variable', variable: 'threshold' },
+    voltage_limit_high: { source: 'variable', variable: 'other' },
+  }))
+  expect(box('Voltage range').checked).toBe(true)
+  expect(box('Voltage range').disabled).toBe(true)
+  expect(view.changes).not.toHaveBeenCalled()
+})
+
+test('Wavegen Set Output warns on a cleared selected bound without dropping the pair or its binding', () => {
+  const warning = 'Enter both voltage limits together'
+  const number = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name })
+  const range = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Voltage range' })
+  let view = renderWavegenStep(wavegenOutputStep({
+    channel: 1, voltage_limit_low: -5, voltage_limit_high: 5, voltage_limits_enabled: false,
+  }))
+  const low = number('Lower voltage limit (V)')
+  const high = number('Upper voltage limit (V)')
+  for (const input of [low, high]) {
+    const key = input === low ? 'voltage_limit_low' : 'voltage_limit_high'
+    const other = input === low ? high : low
+    const previous = other.value
+    fireEvent.change(input, { target: { value: '' } })
+    expect(view.step()?.arguments[key]).toBeNull()
+    expect(range().checked).toBe(true)
+    expect(screen.getByRole('alert').textContent).toContain(warning)
+    for (const value of ['-0', '-0.0', '-0.05', '0', '0.05']) {
+      fireEvent.change(input, { target: { value } })
+      expect(input.value).toBe(value)
+      expect(view.step()?.arguments[key]).toBe(Number(value))
+      expect(other.value).toBe(previous)
+      expect(screen.queryByRole('alert')).toBeNull()
+    }
+  }
+  view.unmount()
+
+  const binding = { source: 'variable' as const, variable: 'threshold' }
+  view = renderWavegenStep(wavegenOutputStep({
+    channel: 1, voltage_limit_low: null, voltage_limits_enabled: true,
+  }, { voltage_limit_high: binding }))
+  expect(range().checked).toBe(true)
+  expect(number('Lower voltage limit (V)').value).toBe('')
+  expect(screen.getByRole('alert').textContent).toContain(warning)
+  expect(view.changes).not.toHaveBeenCalled()
+  fireEvent.change(number('Lower voltage limit (V)'), { target: { value: '0' } })
+  expect(view.step()?.bindings).toEqual({ voltage_limit_high: binding })
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: 0, voltage_limits_enabled: true })
+  expect(screen.queryByRole('alert')).toBeNull()
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limit_low: null, voltage_limit_high: null, voltage_limits_enabled: false }))
+  expect(range().checked).toBe(true)
+  expect(screen.getByRole('alert').textContent).toContain(warning)
+  expect(view.changes).not.toHaveBeenCalled()
+})
+
+test('Wavegen Set Output resistance edits preserve numeric boundaries and clear conflicting bindings', () => {
+  const view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }))
+  const resistance = () => screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Resistance (Ω)' })
+  for (const value of [1, 75, 600, 10000, 0, 10001]) {
+    fireEvent.change(resistance(), { target: { value: String(value) } })
+    expect(view.step()?.arguments.load).toBe(value)
+  }
+  for (const value of ['50.0', '50.05', '10.0', '10.01', '1.0', '1.01']) {
+    fireEvent.change(resistance(), { target: { value } })
+    expect(resistance().value).toBe(value)
+    expect(view.step()?.arguments.load).toBe(Number(value))
+  }
+  fireEvent.change(resistance(), { target: { value: '' } })
+  expect(view.step()?.arguments.load).toBeNull()
+  expect(resistance().value).toBe('')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Resistance (Ω) Source' }), { target: { value: 'variable' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1 })
+  expect(view.step()?.bindings?.load).toEqual({ source: 'variable', variable: 'threshold' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Load type' }), { target: { value: 'high-z' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 'high-z' })
+  expect(view.step()?.bindings).toBeUndefined()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Load type' }), { target: { value: 'resistance' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 50 })
 })
 
 test('Wavegen existing Setup and Set Output steps load, copy and save without added load', async () => {
@@ -566,6 +693,10 @@ test('Wavegen existing Setup and Set Output steps load, copy and save without ad
       arguments: { channel: 2, load: 'high-z' } },
     { type: 'tool-action', id: 'blank-output', target: 'wavegen-1', action: 'set-output',
       arguments: { channel: 1 } },
+    { type: 'tool-action', id: 'partial-output', target: 'wavegen-1', action: 'set-output',
+      arguments: { channel: 2, voltage_limit_high: 5 } },
+    { type: 'tool-action', id: 'mixed-output', target: 'wavegen-1', action: 'set-output',
+      arguments: { channel: 1, voltage_limit_low: -2 }, bindings: { voltage_limit_high: { source: 'variable', variable: 'existing' } } },
   ]
   state.loadedDraft = { ...structuredClone(original),
     tool_instances: original.tool_instances.map(item => item.tool === 'wavegen'
@@ -582,13 +713,18 @@ test('Wavegen existing Setup and Set Output steps load, copy and save without ad
 
   selectStep('polarity-only')
   expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).checked).toBe(false)
-  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Polarity' }).disabled).toBe(true)
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Output polarity' }).disabled).toBe(true)
   selectStep('high-z-only')
-  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'High-Z' }).checked).toBe(true)
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Load type' }).value).toBe('high-z')
   selectStep('blank-output')
   expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).checked).toBe(false)
   expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).disabled).toBe(false)
 
+  selectStep('partial-output')
+  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Lower voltage limit (V)' }).value).toBe('')
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Voltage range' }).checked).toBe(true)
+  selectStep('mixed-output')
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Upper voltage limit (V) Source' }).value).toBe('variable')
   let saved = await savedDraft()
   expect(saved.workflow.steps).toEqual(steps)
   expect(saved.tool_instances.find((item: { id: string }) => item.id === 'wavegen-1').setup)
@@ -599,23 +735,23 @@ test('Wavegen existing Setup and Set Output steps load, copy and save without ad
   fireEvent.keyDown(panel, { key: 'c', ctrlKey: true })
   fireEvent.keyDown(panel, { key: 'v', ctrlKey: true })
   saved = await savedDraft()
-  expect(saved.workflow.steps).toHaveLength(4)
+  expect(saved.workflow.steps).toHaveLength(6)
   expect(saved.workflow.steps.filter((step: { arguments: unknown }) =>
     JSON.stringify(step.arguments) === JSON.stringify({ channel: 1, polarity: 'inverted' }))).toHaveLength(2)
 
   tab('Setup')
   fireEvent.click(await screen.findByRole('button', { name: 'Expand Output Setup' }))
-  fireEvent.click(await screen.findByRole('checkbox', { name: 'Apply CH1 Polarity' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Apply CH1 Output polarity' }))
   saved = await savedDraft()
   expect(saved.tool_instances.find((item: { id: string }) => item.id === 'wavegen-1').setup)
     .toEqual({ output: { channels: [{ channel: 1, load: 'high-z', polarity: 'normal' }] } })
-  expect(saved.workflow.steps).toHaveLength(4)
+  expect(saved.workflow.steps).toHaveLength(6)
   expect(saved.workflow.steps.find((step: { id: string }) => step.id === 'high-z-only').arguments).toEqual({ channel: 2, load: 'high-z' })
 
   tab('Workflow')
   selectStep('high-z-only')
   const propertiesAfterSetup = within(screen.getByRole('region', { name: 'Properties' }))
-  fireEvent.click(propertiesAfterSetup.getByRole('checkbox', { name: 'Polarity' }))
+  fireEvent.click(propertiesAfterSetup.getByRole('checkbox', { name: 'Output polarity' }))
   fireEvent.click(propertiesAfterSetup.getByRole('checkbox', { name: 'Load' }))
   saved = await savedDraft()
   expect(saved.workflow.steps.find((step: { id: string }) => step.id === 'high-z-only').arguments).toEqual({ channel: 2, polarity: 'normal' })

@@ -45,11 +45,11 @@ Use amplitude in Vpp (peak to peak) and offset, or select **Use high and low lev
 
 ## Set Output
 
-A new **Set Output** step starts on CH1 with only **Load** selected, at 50 Ω. That is an actual setting: running the step can replace an earlier High-Z load. If you only want to change polarity, select **Polarity** first, then uncheck **Load**. Opening, copying or saving an existing step never adds the 50 Ω load.
+A new **Set Output** step starts on CH1 with only **Load** selected, at 50 Ω. That is an actual setting: running the step can replace an earlier High-Z load. If you only want to change polarity, select **Output polarity** first, then uncheck **Load**. Opening, copying or saving an existing step never adds the 50 Ω load.
 
-Only checked settings are changed; unchecked settings show just their checkbox and are omitted. At least one setting stays selected, so the last checked setting cannot be unchecked. To replace it, check the new setting first, then uncheck the old one. The selected setting's value remains editable, and numeric settings keep their data source choices. An existing step saved with no setting selected is not filled in automatically; check a setting to fix it.
+The five checkboxes above the fields match Output Setup: Load, Output polarity, Voltage range, Voltage limits and Autorange. Only checked groups are changed; unchecked fields remain visible but greyed and are omitted. At least one group stays selected, including a voltage range with two bounds. To replace it, check the new group first, then uncheck the old one. The selected group's values remain editable, and numeric fields retain their data source choices. An existing step saved with no group selected is not filled automatically; check a group to fix it. If the old step also lacks a channel, select the channel explicitly.
 
-Load accepts 1–10000 Ω or High-Z. Enter both voltage bounds together. Enabling voltage limits requires both bounds. When changing load and both bounds together, also specify whether to enable the limits.
+Choose Resistance (1–10000 Ω) or High-Z in Load type. High-Z greys the resistance and clears conflicting numeric bindings; switching back to Resistance uses 50 Ω. Selecting or unselecting voltage range adds or removes both bounds together. Existing single-sided bounds remain blank on the missing side until edited. Enabling limits requires both bounds. When changing load and both bounds together, also specify whether to enable the limits.
 
 Advanced writes automatically verify settings. A failed verification stops the step. Use a separate Readback step only when you need an independent observation.
 
