@@ -4,7 +4,46 @@
 
 `orchestrator-tool` 執行檔（Windows 為 `orchestrator-tool.exe`）是使用共用 Rust Core 的工程診斷介面，可檢查本機工具設定、EXE 狀態、外部工具 Manifest 與部分 Worker 啟動流程。CLI **不提供** Workflow Template 編輯或執行功能。根工作區套件 `orchestrator-tool-cli` 使用 Clap 並直接依賴 Core，不依賴 Desktop；入口為 `crates/orchestrator-tool-cli/src/main.rs`。
 
-## 開發
+## 快速導覽
+
+- [用途與目前支援範圍](#用途與目前支援範圍)
+- [套件與進入點](#套件與進入點)
+- [環境需求](#環境需求)
+- [開發與建置](#開發與建置)
+- [文件集](#文件集)
+- [指令參考](#指令參考)
+- [全域選項](#全域選項)
+- [設定檔](#設定檔)
+- [工具診斷](#工具診斷)
+- [Worker 診斷](#worker-診斷)
+- [診斷設定與探索細節](#診斷設定與探索細節)
+- [Example 工程指令](#example-工程指令)
+- [輸出與結束行為](#輸出與結束行為)
+- [自動化與整合](#自動化與整合)
+- [驗證](#驗證)
+- [疑難排解](#疑難排解)
+
+## 用途與目前支援範圍
+
+CLI 為工程診斷及 Example Adapter，不提供無介面 Workflow Run、視覺化編輯器、通用 Worker Client API 或直接儀器命令。Core Crate 負責調度；Desktop 是 Workflow 應用程式。
+
+## 套件與進入點
+
+| 項目 | 值 |
+| --- | --- |
+| Cargo Package | `orchestrator-tool-cli` |
+| 執行檔 | `orchestrator-tool` |
+| Parser | `crates/orchestrator-tool-cli/src/main.rs`（Clap） |
+| Example／Help | `crates/orchestrator-tool-cli/src/example_cli.rs`、`crates/orchestrator-tool-cli/src/cli_help.rs` |
+| 相依 | 直接使用 Core、Workspace 的 `Cargo.lock`，不依賴 Tauri |
+
+## 環境需求
+
+- 原始碼：Rust Stable（edition 2024／鎖定相依）、Cargo 與相容的平台工具鏈。CLI 本身不需 Node/npm。
+- Windows 發行版：完整解壓（含離線 Help 及授權）；另外配置所需外部 Tool EXE，沒有自動探索／安裝。
+- Example 驗證與一般診斷不需實體儀器。Manifest Probe 與 Worker Check 會啟動已配置 EXE；只使用可信任的 Tool 發行版。Worker Check 使用 Simulation。
+
+## 開發與建置
 
 從 Repository 根目錄執行：
 
@@ -21,7 +60,7 @@ cargo run --locked -p orchestrator-tool-cli -- tools list
 
 Unit Test 位於 CLI 原始碼中，`crates/orchestrator-tool-cli/tests/` 包含 CLI 參數、Example 與需 CLI 執行檔的自訂 Fake Worker Harness。共用 Fixture 位於 `tests/fixtures/`。Core 的業務邏輯由 Core 測試負責。依上述開發指令選擇聚焦測試，再視修改範圍進行適用基準；預設不需要硬體。
 
-## 文件與整合
+## 文件集
 
 - [CLI 使用指南](USER_GUIDE.zh-TW.md)：一般操作與問題排除。
 - [Core README](../core/README.zh-TW.md)：共用 Runtime 所有權。
@@ -31,7 +70,7 @@ Unit Test 位於 CLI 原始碼中，`crates/orchestrator-tool-cli/tests/` 包含
 - [Common Worker v3](../contracts/common-worker-v3-integration.md)：共用 Worker 合約。
 - [AGENTS.md](../../AGENTS.md)、[Testing Guidelines](../testing-guidelines.md)：所有權與測試規範。
 
-## CLI 基本指令
+## 指令參考
 
 在 Root Workspace 使用 `cargo run --locked -p orchestrator-tool-cli -- <command>`，或直接執行建置好的 `orchestrator-tool`；下列通用指令從 PATH 已包含執行檔的 Shell 執行，Windows 發行套件目錄亦可使用 `.\orchestrator-tool.exe`：
 
@@ -54,6 +93,8 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
 
+## 全域選項
+
 - **參數：** `--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。
 - **Registry：** 內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。
 - **語言：** 語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。
@@ -68,6 +109,10 @@ orchestrator-tool user-guide --lang zh-TW
 [tools]
 meters = "C:/Example/Meters/meters-tool.exe"
 powers = "C:/Example/Powers/powers-tool.exe"
+scopes = "C:/Example/Scopes/scopes-tool.exe"
+serial = "C:/Example/Serial/serial-tool.exe"
+wavegen = "C:/Example/Wavegen/wavegen-tool.exe"
+electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 ```
 
 上述路徑只是範例，應改成實際安裝位置。檔案內的相對 EXE 路徑以設定檔所在目錄為基準。未知 Tool ID、遺失設定檔或無效 TOML／設定會使讀取設定的指令失敗。未設定路徑時，不會自動搜尋其他執行檔。
@@ -109,6 +154,36 @@ powers = "C:/Example/Powers/powers-tool.exe"
 ```
 
 `worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷成功回傳 0，不支援的 Tool ID、Worker 失敗或設定錯誤回傳 1。一般 Tool 診斷是人類可讀文字，不是穩定的機器介面；只有 `example validate` 提供 `--json` 輸出選項（`example inspect` 會顯示 Manifest JSON 與診斷，非單一 JSON 輸出契約）。
+
+### Worker Check 階段
+
+| 時限 | 適用範圍 |
+| --- | --- |
+| 10 秒啟動 | 取得相容 Manifest 後，等待 Worker 啟動／Ready 驗證。 |
+| 10 秒操作 | Adapter 專屬操作時限；診斷可能包含多個操作。 |
+| 5 秒關閉 | 取得操作結果後，有界 Worker 關閉嘗試。 |
+
+這些是四個 Adapter 的診斷常數，不是使用者可設定的 Flag 或單一總耗時上限；Manifest Probe 等準備／清理也需時間。各檢查執行 Adapter 選定的 Simulation 操作、驗證結果並在操作失敗時嘗試關閉；非一般 Action 覆蓋或 Live 驗收。
+
+- Meters 使用 Run-bound Single Measurement 設定。
+- Powers 檢查 Simulation Worker Status 與關聯 Read-status Job，再關閉。
+- Wavegen 以 Per-command Context 檢查 Identify／Status。
+- Electronic Load 檢查模擬設備操作與清理。
+- HTTP ACK 不單獨證明 Job 完成，成功 Process Exit 不證明 Live 輸出安全。不要僅因終止證據缺失就再次送出請求。
+
+## 診斷設定與探索細節
+
+`doctor` 彙整已登錄 ID 的檔案可用性；`tools list` 顯示已配置來源與路徑；`tools inspect <TOOL_ID>` 於可用時另輸出 Manifest 身分／版本、Schema、Worker Protocol 版本及相容性。EXE 缺失是 not-probed，非探測失敗。實際探測使用已配置的路徑與 Manifest 輸出，非 Shell 搜尋或實體資源通訊。Wavegen／Electronic Load Adapter 另檢查所需整合命令及離線 Capability。
+
+| 設定／選項 | 用途與邊界 |
+| --- | --- |
+| `--config <PATH>` | 診斷選用 TOML 路徑；全域選項可在命令前後；不自動讀取 Desktop 設定。 |
+| `[tools]` | 支援 Tool ID 對應 EXE 路徑字串；未知 Key 拒絕。 |
+| 絕對路徑 | 使用設定值（Windows 範例使用正斜線）。 |
+| 相對路徑 | 由設定檔所在目錄解析，不是呼叫工作目錄。 |
+| 檔案缺失／無效 | 診斷於載入設定時失敗，不使用隱含替代值。 |
+
+Manifest Schema 2 與 Runtime HTTP／JSONL Schema 3、Job／Ready 證據及關閉責任見 [Common Worker v3 整合（英文）](../contracts/common-worker-v3-integration.md)。
 
 ## Example 工程指令
 
@@ -153,3 +228,44 @@ CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool 
 - **Manifest：** `tools inspect` 遇到不可用的 EXE 時顯示 `not-probed`；EXE 可用時會呼叫該工具讀取 Manifest 並檢查相容性。Manifest 探測失敗時則回傳失敗。
 - **相容性：** Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。
 - **Exit Code：** 未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
+
+每個診斷包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`；機器處理時使用結構化欄位與退出碼。
+
+## 自動化與整合
+
+使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。僅 Example Validate 明確支援 JSON；驗證失敗（含無法讀取來源）回傳 valid=false 與 diagnostics、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
+
+從 Windows 解壓發行版目錄對既有 Example 輸入執行 PowerShell：
+
+```powershell
+$result = .\orchestrator-tool.exe example validate demo-example --json
+$code = $LASTEXITCODE
+if ($code -eq 0) { $result | ConvertFrom-Json }
+```
+
+此例示範指令 Exit 處理；驗證非執行，不能證明工具／設備可用。無效 Example 請檢查 stderr 與已產生的診斷。CLI Help 與 Version 顯示目前 Parser／產品資訊。
+
+## 驗證
+
+從 Repository 根目錄，選擇相關 Package 或具名 Integration Test：
+
+```sh
+cargo test --locked -p orchestrator-tool-cli
+cargo run --locked -p orchestrator-tool-cli -- example --help
+```
+
+依 [Testing Guidelines（英文）](../testing-guidelines.md)。一般 CLI 測試含 Fake Worker Fixture；實際外部 Tool Simulation、Windows Release 封裝及 Live 硬體為各自獨立的驗證證據。
+
+## 疑難排解
+
+| 現象 | 檢查 |
+| --- | --- |
+| 設定檔載入失敗 | 檢查明確路徑、TOML、已知 Tool ID 及相對路徑基準。 |
+| 執行檔缺失／非檔案／未設定 | 使用 tools list 並修正所選設定的 [tools]。 |
+| EXE 存在但無法啟動／探測錯誤 | 檢查檔案、權限、Manifest 身分／Schema 與 stderr。 |
+| Manifest 不相容 | 檢查 Worker v3-only 與 Adapter 所需命令，不僅產品版本。 |
+| 不支援 Worker Check | 使用四個支援的診斷 ID；Scopes／Serial 已登錄但此項不支援。 |
+| Worker Timeout | 分開查看啟動／操作／關閉診斷，重試前確認 Tool 狀態。 |
+| Example／Strict 驗證失敗 | 檢查診斷、資源路徑、參照與 Normal／Strict 差異。 |
+| 目的地存在／HTML 覆蓋被拒 | 使用新目的地或已記載允許的覆蓋；不得以 HTML 取代任意非 HTML。 |
+| CLI 與 Desktop 不一致 | 明確傳入 --config，不自動讀取 Desktop 設定。 |
