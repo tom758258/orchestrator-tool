@@ -5,17 +5,18 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Get-OrchestratorWorkspaceVersion {
     param([string]$RepoRoot)
-    # Read the declared workspace version independently of member overrides.
+    # Read the declaration independently of member overrides. Python 3.12's
+    # tomllib lacks TOML 1.1 support, so use the pinned release parser.
     $readVersion = @'
-import sys, tomllib
+import sys, tomli
 from pathlib import Path
-manifest = tomllib.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+manifest = tomli.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
 version = manifest.get('workspace', {}).get('package', {}).get('version')
 if isinstance(version, str):
     print(version)
 '@
     $version = & python -c $readVersion (Join-Path $RepoRoot 'Cargo.toml')
-    if ($LASTEXITCODE -ne 0) { throw "Unable to read Cargo.toml with Python tomllib." }
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read Cargo.toml with tomli (scripts/requirements-release.txt)." }
     if ([string]::IsNullOrWhiteSpace($version)) { throw "Missing workspace package version." }
     return $version
 }

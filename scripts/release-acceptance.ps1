@@ -19,7 +19,8 @@ $script:Steps = @(
     [pscustomobject]@{ name = $_; result = "NOT RUN"; duration_ms = $null; error = $null }
 }
 $script:ToolVersions = [ordered]@{}
-$lockfiles = @("Cargo.lock", "apps/desktop/src-tauri/Cargo.lock", "apps/desktop/package-lock.json", "scripts/requirements-help.txt")
+$lockfiles = @("Cargo.lock", "apps/desktop/src-tauri/Cargo.lock", "apps/desktop/package-lock.json",
+    "scripts/requirements-help.txt", "scripts/requirements-release.txt")
 $script:LockHashes = [ordered]@{}
 $script:Commit = $null
 $script:Version = $null
@@ -124,6 +125,10 @@ try {
         $helpRequirement = (Get-Content -LiteralPath "scripts/requirements-help.txt" -Raw).Trim()
         if ($helpRequirement -cne "Markdown==$($script:ToolVersions.markdown)") {
             throw "Installed Markdown does not match scripts/requirements-help.txt."
+        }
+        $script:ToolVersions.tomli = Invoke-Checked "python" @("-c", "from importlib.metadata import version; print(version('tomli'))")
+        if ((Get-Content -LiteralPath "scripts/requirements-release.txt") -cnotcontains "tomli==$($script:ToolVersions.tomli)") {
+            throw "Installed tomli does not match scripts/requirements-release.txt."
         }
     }
     . (Join-Path $PSScriptRoot "release-package.ps1")

@@ -38,18 +38,18 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Install Python for Help verification
+      - name: Install Python for release acceptance
         if: inputs.build_mode == 'release-acceptance'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
-      - name: Install locked Help dependencies
+      - name: Install locked release acceptance dependencies
         if: inputs.build_mode == 'release-acceptance'
         shell: pwsh
         run: |
-          python -m pip install -r scripts/requirements-help.txt
-          if ($LASTEXITCODE -ne 0) { throw "Unable to install the locked Help dependencies." }
+          python -m pip install -r scripts/requirements-release.txt
+          if ($LASTEXITCODE -ne 0) { throw "Unable to install the locked release acceptance dependencies." }
 
       - name: Build or run release acceptance
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
               $report.ok -ne $true -or $report.source_commit -cne $commit -or $report.platform -cne 'windows-x64' -or
               $report.project_version -cne $version -or $report.hardware_touched -ne $false -or
               $report.failed_step -or $report.failure) { throw "Invalid acceptance report identity or status." }
-          foreach ($tool in @('git', 'rustc', 'cargo', 'node', 'npm', 'python', 'powershell', 'markdown')) {
+          foreach ($tool in @('git', 'rustc', 'cargo', 'node', 'npm', 'python', 'powershell', 'markdown', 'tomli')) {
             $toolVersion = $report.tool_versions.$tool
             if ($toolVersion -isnot [string] -or [string]::IsNullOrWhiteSpace($toolVersion)) {
               throw "Missing or invalid acceptance tool version: $tool"

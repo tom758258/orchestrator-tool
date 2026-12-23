@@ -121,6 +121,7 @@ jobs:
               - 'scripts/generate_help.py'
               - 'scripts/test_generate_help.py'
               - 'scripts/requirements-help.txt'
+              - 'scripts/requirements-release.txt'
               - 'scripts/build-all.ps1'
               - 'scripts/release-acceptance.ps1'
               - 'scripts/release-package.ps1'

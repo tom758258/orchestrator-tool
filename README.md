@@ -194,9 +194,9 @@ a GUI or hardware test.
 Daily CI runs the product tests; the workflow's default **build** mode only
 produces the EXEs. For a formal release candidate, select
 **release-acceptance** in the same manual workflow, or on a Windows x64 host
-from a clean, committed HEAD use Python 3.11 or newer (for `tomllib`) to
-install the locked Help dependency
-(`python -m pip install -r scripts/requirements-help.txt`) and run
+from a clean, committed HEAD install the pinned Python dependencies for
+Help and Cargo manifest validation
+(`python -m pip install -r scripts/requirements-release.txt`) and run
 `.\scripts\release-acceptance.ps1`. It validates source and locked versions,
 runs the frontend, Help, package, Rust and Tauri tests once without hardware,
 builds through `build-all.ps1 -SkipNpmCi`, stages

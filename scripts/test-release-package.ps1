@@ -24,8 +24,13 @@ try {
     $version = '1.2.3'
     $manifest = @'
 [workspace.package]
-authors = ["Example"]
+authors = ["Ex\x61mple"]
 version = '1.2.3'
+
+[workspace.dependencies]
+serde_json = {
+    version = "1.0", features = ["unbounded_depth"],
+}
 '@
     [IO.File]::WriteAllText((Join-Path $root 'Cargo.toml'), $manifest)
     if ((Get-OrchestratorWorkspaceVersion -RepoRoot $root) -cne $version) {
