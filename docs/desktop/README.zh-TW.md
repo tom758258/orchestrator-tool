@@ -95,7 +95,7 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 
 ## 前端模組分工
 
-- **Frontend：** 前端負責 Draft 編輯、控制項、UI State、語言／主題、進度及結果畫面。React Flow 呈現 Workflow，Apache ECharts 呈現圖表，Example 編輯器使用既有文件／圖形元件。原生操作透過 Tauri 邊界；UI 驗證及顯示不得成為第二套 Core Engine。
+- **Frontend：** 前端負責 Draft 編輯、控制項、UI State、語言／主題、進度及結果畫面。SequenceEditor 呈現 Workflow，Apache ECharts 呈現圖表，Example 編輯器使用既有文件／圖形元件。原生操作透過 Tauri 邊界；UI 驗證及顯示不得成為第二套 Core Engine。
 - **Adapter：** `src-tauri/src/` 的 Native Command 負責本機檔案與設定、對話框、Example Library、Run 工作階段、IPC 轉換與保留結果的查詢。共用 Template 語意、排程、外部程序與 Worker 生命週期委派給 `orchestrator-tool-core`。外部執行檔仍為獨立安裝的 Tool 發行套件。診斷 CLI 不是 Desktop 執行依賴。
 - **Workflow 與 Runtime：** Desktop 載入／編輯／儲存可攜式 Draft Template。驗證委派 Core；執行結合 Draft、本機設定及已選模式，Live 有明確 Preflight 與確認。Core 發出進度與已提交資料列；Tauri 批次傳送精簡 Metadata 並提供有界資料查詢。Rust 的目前 StoredRun 擁有 Template 快照、已提交 Foreground 資料列、執行紀錄與 Background Store。前端依該 Run 呈現結果、圖表與匯出控制項；後續 Draft 修改不重新解讀快照。Run 期間防護衝突操作與手動匯出。Stop 依循 Core 的 Graceful Stop 與清理契約，而非強制取消；結束後的失敗／未完成 Run 可保留已提交部分結果。
 

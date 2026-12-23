@@ -204,6 +204,7 @@ fn main() {
         software_background_timer_contract();
         background_capture_and_termination_contract();
         background_workflow_stop_contract();
+        scopes_background_stop_contract();
         live_workflow_cleanup_lifecycle();
         multiple_powers_cleanup_attempts_every_session();
         return;
@@ -338,6 +339,7 @@ fn main() {
     software_background_timer_contract();
     background_capture_and_termination_contract();
     background_workflow_stop_contract();
+    scopes_background_stop_contract();
     invalid_ready_protocol_is_rejected();
     worker_exit_before_ready_returns_early();
     worker_exit_before_ready_surfaces_stderr_diagnostic();

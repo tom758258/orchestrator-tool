@@ -2,7 +2,7 @@ import { enumLabel } from './i18n/presentation'
 import { useI18n } from './i18n/I18nProvider'
 import { toolInstanceLabel } from './toolInstanceLabel'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { canMoveSteps, canRelocateSteps, stepContainer } from './stepEditing'
+import { canPlaceControl, canMoveSteps, canRelocateSteps, stepContainer } from './stepEditing'
 import type { ToolInstance } from './toolSetup/types'
 import type { BackgroundConfig, StepSummaryDto, WorkflowStep, WorkflowContainerStep, StepBranch } from './workflow'
 import { allWorkflowSteps, containerPath, inputScope } from './workflow'
@@ -245,8 +245,7 @@ function SequenceEditor({
       next = { parentId: null, branch: null, index: 0 }
     }
     if (next && movingIds && !canRelocateSteps(steps, movingIds, next.parentId, next.branch)) return null
-    if (next && paletteIsControl && next.parentId &&
-        containerPath(steps, next.parentId).length + 1 >= 8) return null
+    if (next && paletteIsControl && !canPlaceControl(steps, next.parentId)) return null
     return next
   }
 
@@ -320,7 +319,7 @@ function SequenceEditor({
       ? `${parent.type.toUpperCase()} ${parentOrder ?? parent.id} (${parent.id}) · ${branch ? branch.toUpperCase() : t("sequenceEditor.body")}`
       : t("sequenceEditor.rootWorkflow")
     const showEndZone = dragging && (paletteDragControl !== null
-      ? !paletteDragControl || !parent || containerPath(steps, parent.id).length + 1 < 8
+      ? !paletteDragControl || canPlaceControl(steps, parent?.id ?? null)
       : canRelocateSteps(steps, draggingIds, parent?.id ?? null, branch))
     return (
       <ol className={`sequence-steps${isTargetContainer ? ' sequence-drop-container-active' : ''}${isTargetContainer && drop?.index === siblings.length ? ' sequence-drop-end' : ''}`}

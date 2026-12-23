@@ -34,7 +34,7 @@ Scopes has no Orchestrator reset, restore, or Powers
 safety-cleanup behavior.
 
 Desktop queries `capabilities --json` offline. Simulation sends the instance's selected canonical model ID, defaulting to
-DSOX4024A for old Templates. Live adds the canonical model ID from saved local
+DSOX4024A when the Template omits simulation_model_id. Live adds the canonical model ID from saved local
 Resource identity. Missing capabilities disable new selections and retain
 saved values; changing model never removes existing setup. Live startup passes
 the opaque saved Resource and canonical model ID exactly. Missing, changed,
@@ -128,7 +128,7 @@ from Scopes Tool. Omitted parameters remain omitted; optional fixed
 `source_channel` is a nonempty list of distinct positive channel IDs, with
 actual channel availability checked against model capabilities. Optional
 `acquire_mode` is `normal` or `current`; optional `channels` is `all`
-or `displayed`. Bindings and additional arguments are rejected. Template
+or `displayed`. Bindings and additional arguments are rejected.
 Templates carry no Live model identity: Template validation checks syntax, Live
 Preflight checks the saved canonical model, and Core Run checks the launch
 model even for direct callers. Worker identity checks remain authoritative.
@@ -212,7 +212,7 @@ destination and those files must exist before success is exposed.
 
 Template capture/screenshot arguments and bindings cannot specify `csv`,
 `meta`, `plot`, `output`, or `query_hardcopy`. Local folders, executable paths,
-Resources, model IDs, and generated artifact paths are not Template settings.
+Live Resources, Live model identities, and generated artifact paths are not Template settings. The optional simulation_model_id is portable Template data.
 
 ## Focused examples and validation
 

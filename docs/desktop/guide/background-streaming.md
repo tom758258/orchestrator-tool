@@ -273,3 +273,5 @@ Streaming behavior:
   or Stop Workflow / loop Stop.
 - Streaming does not produce XLSX files.
 - Streaming settings are locked while the run is active.
+
+An effective Workflow Stop retains the active incomplete Capture and its final reported quality when valid termination evidence confirms an intentional shortfall. Previously completed Scopes Capture status and quality stay unchanged. Scopes Measurement IDs must yield unique columns including quality suffixes.

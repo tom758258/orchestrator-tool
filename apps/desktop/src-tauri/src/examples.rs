@@ -278,9 +278,7 @@ pub(super) enum Change {
     Apply {
         template: String,
         draft: Box<Draft>,
-        retired: Vec<String>,
-        #[serde(default)]
-        identities: Option<Vec<Identity>>,
+        identities: Vec<Identity>,
         approved: Vec<String>,
     },
     Save {
@@ -442,19 +440,14 @@ impl Session {
             Change::Apply {
                 template,
                 draft,
-                retired,
                 identities,
                 approved,
             } => {
                 let editor = self.editor()?;
                 self.editor = Some(
-                    match identities {
-                        Some(identities) => {
-                            editor.revise_with_identities(&template, *draft, &approved, &identities)
-                        }
-                        None => editor.revise_workflow(&template, *draft, &approved, &retired),
-                    }
-                    .map_err(err)?,
+                    editor
+                        .revise_with_identities(&template, *draft, &approved, &identities)
+                        .map_err(err)?,
                 )
             }
             Change::Save {
@@ -1164,6 +1157,21 @@ pub(super) async fn example_window(
 mod tests {
     use super::*;
     #[test]
+    fn apply_requires_current_identity_mapping_even_when_retired_is_present() {
+        let template = serde_json::json!({"name":"Example","tool_instances":[],"workflow":{"steps":[],
+            "interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}}}}).to_string();
+        let editor = Editor::create("demo", "Example", &template, &[]).unwrap();
+        let draft = editor.draft().unwrap();
+        let mut value = serde_json::json!({"action":"apply","template":template,"draft":draft,"approved":[],"retired":[]});
+        assert!(serde_json::from_value::<Change>(value.clone()).is_err());
+        value["identities"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<Change>(value.clone()).is_err());
+        value.as_object_mut().unwrap().remove("retired");
+        value["identities"] = serde_json::json!([]);
+        assert!(serde_json::from_value::<Change>(value).is_ok());
+    }
+
+    #[test]
     fn child_windows_have_no_workflow_or_commit_authority() {
         for label in [EDITOR, VIEWER] {
             assert!(allowed(label, "example_snapshot"));
@@ -1217,9 +1225,15 @@ mod tests {
                 v,
                 Change::Apply {
                     template,
+                    identities: serde_json::from_str::<serde_json::Value>(&draft.document)
+                        .unwrap()
+                        .get("identities")
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .unwrap()
+                        .unwrap_or_default(),
                     draft: Box::new(draft),
-                    retired: vec![],
-                    identities: None,
                     approved: vec![],
                 },
                 &ActiveRun::default(),
@@ -1355,9 +1369,15 @@ mod tests {
                         version,
                         Change::Apply {
                             template: template.clone(),
+                            identities: serde_json::from_str::<serde_json::Value>(&draft.document)
+                                .unwrap()
+                                .get("identities")
+                                .cloned()
+                                .map(serde_json::from_value)
+                                .transpose()
+                                .unwrap()
+                                .unwrap_or_default(),
                             draft: Box::new(draft),
-                            retired: vec![],
-                            identities: None,
                             approved: vec![],
                         },
                         &run,
@@ -1764,9 +1784,15 @@ mod tests {
                 snapshot.version,
                 Change::Apply {
                     template: template.to_string(),
+                    identities: serde_json::from_str::<serde_json::Value>(&draft.document)
+                        .unwrap()
+                        .get("identities")
+                        .cloned()
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .unwrap()
+                        .unwrap_or_default(),
                     draft: Box::new(draft),
-                    retired: vec![],
-                    identities: None,
                     approved: vec![],
                 },
                 &run,

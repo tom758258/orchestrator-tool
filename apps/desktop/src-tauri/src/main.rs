@@ -3,6 +3,8 @@
 mod desktop_config;
 mod example_library;
 mod examples;
+mod help_navigation;
+use help_navigation::{help_navigation_target, help_url};
 mod powers_commands;
 mod stored_run;
 mod stream_csv;
@@ -204,7 +206,7 @@ async fn run_workflow_simulation(
             ));
         }
         runs.clear_current();
-        let stored = runs.begin(template.clone());
+        let stored = runs.begin_with_mode(template.clone(), ExecutionMode::Simulate);
         *control.run_id.lock().unwrap() = Some(stored.read().unwrap().run_id);
         let _ = on_progress.send(WorkflowRunEventDto::ProgressBatch {
             run: Box::new(stored.read().unwrap().metadata()),
@@ -438,7 +440,7 @@ fn begin_live_run(
     }
     let specs =
         prepare_worker_launch_specs(template, ExecutionMode::Live, application_dir, config)?;
-    let stored = runs.begin(template.clone());
+    let stored = runs.begin_with_mode(template.clone(), ExecutionMode::Live);
     *control.run_id.lock().unwrap() = Some(stored.read().unwrap().run_id);
     // Notify Desktop before authorization, Worker startup, or the first Step completes.
     let _ = on_progress.send(WorkflowRunEventDto::ProgressBatch {
@@ -870,97 +872,6 @@ fn export_stored_run_pages(
     }
 }
 
-fn help_url(locale: &str, theme: &str) -> Result<tauri::WebviewUrl, String> {
-    let page = match locale {
-        "en" => "desktop.html",
-        "zh-TW" => "desktop.zh-TW.html",
-        _ => return Err("Help locale must be en or zh-TW".to_owned()),
-    };
-    if !matches!(theme, "system" | "light" | "dark") {
-        return Err("Help theme must be system, light, or dark".to_owned());
-    }
-    Ok(tauri::WebviewUrl::App(
-        format!("help/{page}?theme={theme}").into(),
-    ))
-}
-
-fn help_navigation_target(
-    main_url: &tauri::Url,
-    current_url: &tauri::Url,
-    url: &tauri::WebviewUrl,
-) -> Result<Option<tauri::Url>, String> {
-    let tauri::WebviewUrl::App(path) = url else {
-        return Err("Help requires an application asset".to_owned());
-    };
-    let target = main_url
-        .join(&format!("/{}", path.to_string_lossy()))
-        .map_err(|error| error.to_string())?;
-    // A second Help click should not reset a chapter when locale and theme match.
-    // Preserve the selected chapter when the Desktop preference changes.
-    let current_page = current_url.path().rsplit('/').next().unwrap_or("");
-    let (stem, current_locale) = if let Some(base) = current_page.strip_suffix(".zh-TW.html") {
-        (base, "zh-TW")
-    } else if let Some(base) = current_page.strip_suffix(".html") {
-        (base, "en")
-    } else {
-        ("desktop", "")
-    };
-    let valid_stem = matches!(
-        stem,
-        "desktop"
-            | "guide-getting-started"
-            | "guide-external-tools"
-            | "guide-tool-setup"
-            | "guide-workflow-editor"
-            | "steps-input-values"
-            | "steps-powers"
-            | "steps-wavegen"
-            | "steps-meters"
-            | "steps-electronicload"
-            | "steps-workflow"
-            | "steps-scopes"
-            | "steps-background"
-            | "guide-execution"
-            | "guide-background-streaming"
-            | "guide-results"
-            | "guide-charts"
-            | "guide-results-and-export"
-            | "guide-templates-and-settings"
-            | "guide-troubleshooting"
-            | "steps-serial"
-    );
-    let desired_locale = if target.path().ends_with(".zh-TW.html") {
-        "zh-TW"
-    } else {
-        "en"
-    };
-    let desired_theme = target.query().unwrap_or("theme=system");
-    if current_url.origin() == target.origin()
-        && current_url.path().starts_with("/help/")
-        && valid_stem
-        && current_locale == desired_locale
-        && current_url.query() == Some(desired_theme)
-    {
-        return Ok(None);
-    }
-    if current_url.origin() != target.origin()
-        || !valid_stem
-        || !current_url.path().starts_with("/help/")
-    {
-        return Ok(Some(target));
-    }
-    let locale_suffix = if desired_locale == "zh-TW" {
-        ".zh-TW"
-    } else {
-        ""
-    };
-    Ok(Some(
-        main_url
-            .join(&format!("/help/{stem}{locale_suffix}.html?{desired_theme}"))
-            .map_err(|error| error.to_string())?,
-    ))
-}
-
 #[tauri::command]
 async fn open_help(app: AppHandle, locale: String, theme: String) -> Result<(), String> {
     let url = help_url(&locale, &theme)?;
@@ -1145,17 +1056,7 @@ mod tests {
     use serde_json::json;
     use std::time::Duration;
 
-    pub fn unique_test_dir(label: &str) -> std::path::PathBuf {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "orchestrator-tool-{label}-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&path).unwrap();
-        path
-    }
+    use super::unique_test_dir;
 
     fn export_template() -> orchestrator_tool::template::Template {
         orchestrator_tool::template::Template::from_json_str(

@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { lazy, Suspense } from 'react'
 import { I18nProvider } from './i18n/I18nProvider'
-import '@xyflow/react/dist/style.css'
 import './styles.css'
 
 const label = '__TAURI_INTERNALS__' in window ? getCurrentWindow().label : 'main'

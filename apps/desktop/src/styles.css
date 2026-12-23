@@ -603,119 +603,6 @@ body {
   width: 100%;
 }
 
-.workflow-canvas {
-  position: relative;
-  min-width: 0;
-  height: 480px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel-soft);
-}
-
-.workflow-canvas .react-flow__node-default {
-  width: 240px;
-  padding: 12px;
-  border-color: var(--line);
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-}
-
-.workflow-canvas .react-flow__node-default.selected {
-  border-color: var(--accent);
-  background: var(--surface-selected);
-  box-shadow: 0 0 0 2px var(--focus);
-}
-
-.workflow-canvas-node-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  text-align: left;
-}
-
-.workflow-canvas-node-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-}
-
-.workflow-canvas-node-order {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--line);
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
-  place-items: center;
-}
-
-.workflow-canvas-node-identity {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.workflow-canvas-node-title {
-  font-weight: 600;
-}
-
-.workflow-canvas-node-identity code {
-  color: var(--muted);
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
-
-.workflow-canvas-node-result {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.workflow-canvas-node-result-succeeded {
-  color: var(--success);
-}
-
-.workflow-canvas-node-result-failed {
-  color: var(--danger);
-}
-
-.workflow-canvas-node-result-cancelled {
-  color: var(--muted);
-}
-
-.workflow-canvas-node-measurement {
-  color: var(--ink);
-}
-
-.workflow-canvas-node-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
-.workflow-canvas-node-actions .action-button {
-  padding: 4px 7px;
-  font-size: 0.75rem;
-}
-
-.workflow-canvas-empty {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  display: grid;
-  margin: 0;
-  place-items: center;
-  color: var(--muted);
-  pointer-events: none;
-}
-
 .workflow-step-id {
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -2583,14 +2470,12 @@ input[type="radio"] {
   box-shadow: var(--shadow-sm);
 }
 
-.sequence-step-order,
-.workflow-canvas-node-order {
+.sequence-step-order {
   background: var(--surface-hover);
   color: var(--muted);
 }
 
-.sequence-step-card[aria-pressed='true'] .sequence-step-order,
-.react-flow__node.selected .workflow-canvas-node-order {
+.sequence-step-card[aria-pressed='true'] .sequence-step-order {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -2742,55 +2627,12 @@ input[type="radio"] {
   font-size: 0.85rem;
 }
 
-.workflow-canvas {
-  background: var(--canvas);
-}
-
-.workflow-canvas .react-flow {
-  --xy-background-color-default: var(--canvas);
-  --xy-background-pattern-dots-color-default: var(--canvas-grid);
-  --xy-background-pattern-lines-color-default: var(--canvas-grid);
-  --xy-background-pattern-cross-color-default: var(--canvas-grid);
-  --xy-node-background-color-default: var(--node);
-  --xy-edge-stroke-default: var(--line-strong);
-  --xy-edge-stroke-selected-default: var(--accent);
-  --xy-node-color-default: var(--ink);
-  --xy-node-boxshadow-hover-default: var(--shadow-md);
-  --xy-handle-background-color-default: var(--muted);
-  --xy-handle-border-color-default: var(--node);
-  --xy-controls-button-background-color-default: var(--panel);
-  --xy-controls-button-background-color-hover-default: var(--surface-hover);
-  --xy-controls-button-color-default: var(--ink);
-  --xy-controls-button-color-hover-default: var(--ink);
-  --xy-controls-button-border-color-default: var(--line);
-  --xy-controls-box-shadow-default: var(--shadow-sm);
-  --xy-attribution-background-color-default: var(--panel-soft);
-}
-
-.workflow-canvas .react-flow__node-default {
-  box-shadow: var(--shadow-sm);
-}
-
-.workflow-canvas .react-flow__node-default.selected {
-  box-shadow: 0 0 0 2px var(--focus);
-}
-
-.workflow-canvas .react-flow__attribution a {
-  color: var(--muted);
-}
-
 input:not([type="checkbox"]):not([type="radio"]):disabled,
 select:disabled,
 textarea:disabled {
   background: var(--surface-disabled);
   color: var(--disabled-ink);
   box-shadow: none;
-}
-
-.workflow-canvas .react-flow__controls-button:disabled {
-  background: var(--surface-disabled);
-  color: var(--disabled-ink);
-  opacity: 1;
 }
 
 .feedback-warning {

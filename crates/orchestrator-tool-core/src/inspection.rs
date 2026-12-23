@@ -66,12 +66,7 @@ pub fn inspect_built_in_tools(
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        process,
-        sync::atomic::{AtomicU64, Ordering},
-    };
+    use std::fs;
 
     use super::inspect_built_in_tools;
     use crate::{
@@ -79,35 +74,12 @@ mod tests {
         discovery::{ExecutablePathSource, ExecutableStatus},
     };
 
-    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
-
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new() -> Self {
-            let sequence = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "orchestrator-tool-inspection-test-{}-{sequence}",
-                process::id()
-            ));
-            fs::create_dir(&path).unwrap();
-            Self(path)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn inspection_combines_configured_precedence_and_filesystem_status() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-inspection-test-")
+            .tempdir()
+            .unwrap();
         let configured_meters = test_dir.path().join("my-meter-build.exe");
         fs::write(&configured_meters, []).unwrap();
         let config_path = test_dir.path().join("orchestrator.toml");

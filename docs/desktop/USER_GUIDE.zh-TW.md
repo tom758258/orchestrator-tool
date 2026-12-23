@@ -52,3 +52,5 @@ Windows 發行包提供兩個使用者操作入口：
 - [輸出資料與匯出](guide/results-and-export.zh-TW.md)
 - [範本與偏好設定](guide/templates-and-settings.zh-TW.md)，包含三欄範例庫（右上角與停駐閱讀器兩個入口）、含三種閱讀寬度的閱讀設定與跨來源搜尋、內建範例、只載入範本、關閉範例（保留工作流程；若使用封裝內的執行檔案，可選擇儲存並保留、關閉並捨棄或取消）、匯出 HTML、文件語言、工作流程與圖表引用（含教學標題與步驟摘要），以及開啟範例時預設啟用、會定位到有效引用的自動跟隨
 - [常見問題與安全](guide/troubleshooting.zh-TW.md)
+
+結果及收尾回饋請參閱[結果](guide/results.zh-TW.md)、[背景串流](guide/background-streaming.zh-TW.md)與 [Powers](steps/powers.zh-TW.md)。

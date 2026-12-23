@@ -82,6 +82,10 @@ fn dispatch(cli: Cli) -> ExitCode {
     }
 }
 
+const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
+const WORKER_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
+const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
 fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
@@ -97,17 +101,10 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
         .into_iter()
         .find(|definition| definition.id() == &tool_id)
         .expect("Worker check tool must be built in");
-    let config = match load_config(config_path) {
-        Ok(config) => config,
+    let (config, application_dir) = match diagnostic_context(config_path) {
+        Ok(context) => context,
         Err(error) => {
             eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let application_dir = match current_application_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{PRODUCT_NAME}: could not determine application directory: {error}");
             return ExitCode::FAILURE;
         }
     };
@@ -138,9 +135,9 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
                 .resolved()
                 .path()
                 .expect("available executable has a path"),
-            Duration::from_secs(10),
-            Duration::from_secs(10),
-            Duration::from_secs(5),
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
         )
         .err()
         .map(|error| error.to_string()),
@@ -149,17 +146,17 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
                 .resolved()
                 .path()
                 .expect("available executable has a path"),
-            Duration::from_secs(10),
-            Duration::from_secs(10),
-            Duration::from_secs(5),
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
         )
         .err()
         .map(|error| error.to_string()),
         "wavegen" => wavegen::run_worker_smoke(
             inspection.resolved().path().expect("available executable"),
-            Duration::from_secs(10),
-            Duration::from_secs(10),
-            Duration::from_secs(5),
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
         )
         .err(),
         "electronicload" => electronicload::run_worker_smoke(
@@ -167,9 +164,9 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
                 .resolved()
                 .path()
                 .expect("available executable has a path"),
-            Duration::from_secs(10),
-            Duration::from_secs(10),
-            Duration::from_secs(5),
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
         )
         .err(),
         _ => unreachable!(),
@@ -188,17 +185,10 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
 }
 
 fn doctor(config_path: Option<&Path>) -> ExitCode {
-    let config = match load_config(config_path) {
-        Ok(config) => config,
+    let (config, application_dir) = match diagnostic_context(config_path) {
+        Ok(context) => context,
         Err(error) => {
             eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let application_dir = match current_application_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{PRODUCT_NAME}: could not determine application directory: {error}");
             return ExitCode::FAILURE;
         }
     };
@@ -257,6 +247,13 @@ fn doctor(config_path: Option<&Path>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn diagnostic_context(config_path: Option<&Path>) -> Result<(Config, std::path::PathBuf), String> {
+    let config = load_config(config_path).map_err(|error| error.to_string())?;
+    let application_dir = current_application_dir()
+        .map_err(|error| format!("could not determine application directory: {error}"))?;
+    Ok((config, application_dir))
+}
+
 fn load_config(config_path: Option<&Path>) -> Result<Config, ConfigError> {
     match config_path {
         Some(path) => Config::load(path),
@@ -265,17 +262,10 @@ fn load_config(config_path: Option<&Path>) -> Result<Config, ConfigError> {
 }
 
 fn tools_list(config_path: Option<&Path>) -> ExitCode {
-    let config = match load_config(config_path) {
-        Ok(config) => config,
+    let (config, application_dir) = match diagnostic_context(config_path) {
+        Ok(context) => context,
         Err(error) => {
             eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let application_dir = match current_application_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{PRODUCT_NAME}: could not determine application directory: {error}");
             return ExitCode::FAILURE;
         }
     };
@@ -325,18 +315,10 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
         }
     };
 
-    let config = match load_config(config_path) {
-        Ok(config) => config,
+    let (config, application_dir) = match diagnostic_context(config_path) {
+        Ok(context) => context,
         Err(error) => {
             eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-
-    let application_dir = match current_application_dir() {
-        Ok(path) => path,
-        Err(error) => {
-            eprintln!("{PRODUCT_NAME}: could not determine application directory: {error}");
             return ExitCode::FAILURE;
         }
     };

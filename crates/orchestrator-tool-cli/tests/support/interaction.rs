@@ -331,7 +331,11 @@ pub fn contract(real: bool) {
             if scenario.starts_with("quarantin") {
                 arguments.extend([
                     OsString::from("--resource"),
-                    OsString::from("interaction-quarantined-resource"),
+                    OsString::from(if scenario == "quarantine" {
+                        "USB0::0x1234::0x5678::PROBE40::INSTR"
+                    } else {
+                        "usb00::4660::22136::PROBE40::0::instr"
+                    }),
                 ]);
             }
             HashMap::from([(

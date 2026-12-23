@@ -79,6 +79,8 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   const latestRowCountRef = useRef(rowCount)
   latestRowCountRef.current = rowCount
   const [loadGeneration, setLoadGeneration] = useState(0)
+  const [read, setRead] = useState<{ runId: number | null; page: string; outputs: string; error?: string } | null>(null)
+  const readState = read?.runId === runId && read.page === page && read.outputs === requestedKey ? read : null
   const loaderActiveRef = useRef<object | null>(null)
   const statisticalRequests = useMemo(() => runId === null || running ? [] : chartViews
     .filter(({ panel, selectedOutputs, unavailableRunData }) => !unavailableRunData && selectedOutputs.length === panel.outputs.length)
@@ -117,6 +119,8 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
       return
     }
 
+    const source = { runId, page, outputs: requestedKey }
+    setRead(source)
     let cancelled = false
     let caughtUp = false
     const token = {}
@@ -143,13 +147,14 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
             const response = await invoke<ChartSeriesResponse>('get_last_run_chart_series', {
               runId, page, outputs: names, startRow, limit,
             })
-            if (cancelled || response.run_id !== runId || response.page !== page || response.start_row !== startRow) {
-              return
+            if (cancelled) return
+            if (response.run_id !== runId || response.page !== page || response.start_row !== startRow) {
+              throw new Error(t('app.resultReadMismatch'))
             }
             const tails = names.map(name => response.series[name])
-            if (tails.some(tail => !Array.isArray(tail))) return
+            if (tails.some(tail => !Array.isArray(tail))) throw new Error(t('app.resultReadMismatch'))
             const tailLength = tails[0].length
-            if (tailLength === 0 || tails.some(tail => tail.length !== tailLength)) return
+            if (tailLength === 0 || tailLength > limit || tails.some(tail => tail.length !== tailLength)) throw new Error(t('app.resultReadMismatch'))
             if (!names.every(name => local.length(name) === startRow)) return
             for (let index = 0; index < names.length; index++) {
               if (!local.append(names[index], startRow, tails[index])) return
@@ -172,7 +177,11 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
       }
     }
 
-    void runLoader().catch(() => {})
+    void runLoader().then(() => {
+      if (!cancelled) setRead(null)
+    }).catch(error => {
+      if (!cancelled) setRead({ ...source, error: String(error) })
+    })
     return () => { cancelled = true }
   }, [runId, page, requestedKey, chartData, loadGeneration])
 
@@ -185,6 +194,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   }, [runId, page, requestedKey, revision, rowCount, chartData])
 
   return <div className="result-chart-page">
+
       {chartViews.map(({ panel, usesDraft, plotNames, selectedOutputs, unavailableRunData }) => {
         const target = portalSlots.get(panel.id)
         if (!target) return null
@@ -214,6 +224,9 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
           onFollow={onFollowChart && panel.persistentId ? () => onFollowChart(panel.persistentId!) : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
+          {readState && <p role={readState.error ? 'alert' : 'status'}>{readState.error
+        ? <>{t('app.resultReadFailed')}{readState.error} <button type="button" onClick={() => setLoadGeneration(v => v + 1)}>{t('app.resultReadRetry')}</button></>
+        : t('app.resultReadLoading')}</p>}
           <fieldset className="result-chart-outputs" disabled={waiting}>
             <legend>{t("resultChart.outputs")}</legend>
             {needsPage && <p role="status">{t("resultChart.sourceUnavailable")}</p>}

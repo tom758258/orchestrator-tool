@@ -17,7 +17,7 @@ type Props = {
   runStatus: 'idle' | 'running'
   runningText: string
   runError: string | null
-  displayedRun: Pick<RunMetadataDto, 'status' | 'error' | 'wavegen_cleanup' | 'electronicload_cleanup'> | null
+  displayedRun: Pick<RunMetadataDto, 'status' | 'error' | 'powers_cleanup' | 'wavegen_cleanup' | 'electronicload_cleanup'> | null
   showLastRunError: boolean
   livePreflight: { status: string; blocked: boolean; errors: string[] }
   liveStartError: string | null
@@ -79,6 +79,14 @@ export default function WorkflowRunSummary({
       </div>}
       {runStatus === 'running' && <p role="status">{runningText}</p>}
       {displayedRun?.status === 'stopped' && <p role="status">{t("workflowRunSummary.runStopped")}</p>}
+      {displayedRun?.powers_cleanup?.map(cleanup => <div key={cleanup.instance}>
+        <p role={cleanup.failure ? 'alert' : 'status'}>{cleanup.instance} · {t(cleanup.mode === 'simulate' ? 'workflowRunSummary.simulation' : 'workflowRunSummary.live')} · {t(cleanup.mode === 'simulate' && !cleanup.failure
+          ? 'workflowRunSummary.powersSimulated' : cleanup.output_off_confirmed === true ? 'workflowRunSummary.powersOffConfirmed' : cleanup.output_off_confirmed === false ? 'workflowRunSummary.powersOffUnconfirmed' : 'workflowRunSummary.powersNoReadback')}</p>
+        {cleanup.outputs.map(output => <p key={output.channel}>CH{output.channel} · {output.enabled ? 'ON' : 'OFF'}</p>)}
+        {cleanup.mode === 'live' && <p>{t(cleanup.instrument_errors === null ? 'workflowRunSummary.powersDiagnosticsUnavailable' : 'workflowRunSummary.powersDiagnosticsRead')}</p>}
+        {cleanup.instrument_errors?.map((error, index) => <FailureDetails key={index} message={error} />)}
+        {cleanup.failure && <FailureDetails message={cleanup.failure} />}
+      </div>)}
       {displayedRun?.wavegen_cleanup?.map(cleanup => <div key={cleanup.instance + '/' + cleanup.output}>
         <p role={cleanup.failure ? 'alert' : 'status'}>{cleanup.instance} · {cleanup.output} · {t(cleanup.failure
           ? 'wave.cleanupUnconfirmed' : cleanup.off_confirmed ? 'wave.cleanupConfirmed' : 'wave.cleanupNotRequired')}</p>

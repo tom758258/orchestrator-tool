@@ -367,7 +367,9 @@ impl WorkerSession {
             let (confirmed, conflicts) = {
                 let tracker = self.jobs.lock().map_err(|_| "poisoned Job Tracker")?;
                 (
-                    tracker.job(job_id).and_then(|j| j.terminal().cloned()),
+                    tracker
+                        .job(job_id)
+                        .and_then(|j| j.terminal().map(|terminal| terminal.original.clone())),
                     tracker.has_conflicts(),
                 )
             };
@@ -375,7 +377,7 @@ impl WorkerSession {
                 return Err("Worker terminal identity or semantics conflict".into());
             }
             if let Some(terminal) = confirmed {
-                return Ok(terminal.original);
+                return Ok(terminal);
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -1354,6 +1356,19 @@ enum WaitForReadyError {
     Startup(WorkerStartError),
 }
 
+fn ready_or_diagnostic(
+    line: &[u8],
+    diagnostic: &mut Option<String>,
+) -> Result<Option<WorkerReady>, WaitForReadyError> {
+    let ready = parse_ready(line).map_err(WaitForReadyError::Startup)?;
+    if ready.is_none()
+        && let Some(message) = startup_error_message(line)
+    {
+        *diagnostic = Some(message);
+    }
+    Ok(ready)
+}
+
 fn wait_for_ready(
     process: &mut ManagedProcess,
     receiver: &Receiver<StdoutMessage>,
@@ -1368,11 +1383,8 @@ fn wait_for_ready(
         if !stdout_closed {
             match receiver.try_recv() {
                 Ok(StdoutMessage::Line(line)) => {
-                    if let Some(ready) = parse_ready(&line).map_err(WaitForReadyError::Startup)? {
+                    if let Some(ready) = ready_or_diagnostic(&line, &mut diagnostic)? {
                         return Ok(ready);
-                    }
-                    if let Some(message) = startup_error_message(&line) {
-                        diagnostic = Some(message);
                     }
                 }
                 Ok(StdoutMessage::Error(error)) => {
@@ -1393,13 +1405,8 @@ fn wait_for_ready(
             if !stdout_closed {
                 match receiver.recv_timeout(STARTUP_POLL_INTERVAL) {
                     Ok(StdoutMessage::Line(line)) => {
-                        if let Some(ready) =
-                            parse_ready(&line).map_err(WaitForReadyError::Startup)?
-                        {
+                        if let Some(ready) = ready_or_diagnostic(&line, &mut diagnostic)? {
                             return Ok(ready);
-                        }
-                        if let Some(message) = startup_error_message(&line) {
-                            diagnostic = Some(message);
                         }
                         continue;
                     }
@@ -1429,11 +1436,8 @@ fn wait_for_ready(
 
         match receiver.recv_timeout(wait) {
             Ok(StdoutMessage::Line(line)) => {
-                if let Some(ready) = parse_ready(&line).map_err(WaitForReadyError::Startup)? {
+                if let Some(ready) = ready_or_diagnostic(&line, &mut diagnostic)? {
                     return Ok(ready);
-                }
-                if let Some(message) = startup_error_message(&line) {
-                    diagnostic = Some(message);
                 }
             }
             Ok(StdoutMessage::Error(error)) => {

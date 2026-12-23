@@ -3482,3 +3482,18 @@ test('saved Scopes Background measurement warns while collapsed and is retained'
   expect(channel.selectedOptions[0].disabled).toBe(true)
   expect(harness.changes).not.toHaveBeenCalled()
 })
+
+test('Scopes same-card setup and background share one capability query and refresh independently of path', async () => {
+  vi.clearAllMocks()
+  const tools:ToolInstance[]=[{id:'scopes-1',tool:'scopes',setup:{}}]
+  const background:BackgroundConfig={id:'background-1',tool_instance_id:'scopes-1',live_monitor:true,limit_count:1,
+    scopes_measurements:[{id:'a',channel:1,item:'vpp'}],scopes_interval_seconds:1}
+  const view=renderSetup(tools,{backgrounds:[background]})
+  const called=()=>vi.mocked(invoke).mock.calls.filter(([command])=>command==='get_scopes_capabilities')
+  await waitFor(()=>expect(called()).toHaveLength(1))
+  fireEvent.click(instance('scopes-1').getByRole('button',{name:'Expand Background Streaming'}))
+  await waitFor(()=>expect(called()).toHaveLength(1))
+  view.update(tools,{keySuffix:'-refresh'})
+  await waitFor(()=>expect(called()).toHaveLength(2))
+  view.unmount()
+})

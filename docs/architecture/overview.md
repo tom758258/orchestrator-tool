@@ -18,7 +18,7 @@ and Desktop build script all depend directly on Core.
   frontend frameworks, TypeScript, and WebView APIs.
 - **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It is an
   engineering and diagnostic interface for command discovery, tool listing, configuration
-  inspection, manifest inspection, and bounded Powers/Meters Worker checks. It
+  inspection, manifest inspection, and bounded Meters, Powers, Wavegen and Electronic Load Worker checks (all six built-in Tool Types are listed). It
   may call Core, but it is not a second Desktop workflow editor and does not
   provide a workflow run command.
 - **Desktop** is the Tauri application under apps/desktop. It is the primary
@@ -41,13 +41,17 @@ A run follows this high-level flow:
 3. Core resolves each required executable, probes its manifest, checks Worker
    compatibility, and builds a Worker launch specification for each referenced
    Tool Instance.
-4. Core starts the Workers and waits for validated Worker Ready information
-   before applying referenced Scopes Setup and invoking the Executor.
+4. Core starts referenced Foreground Workers and validates Worker Ready and identity
+   before applying applicable Setup (Powers Protection, Wavegen Output, Electronic
+   Load and Scopes) and invoking the Executor. Background Workers start at Worker ON;
+   Scopes Background establishes Setup before starting its deferred source.
 5. The Executor evaluates the ordered workflow sequentially, including nested
    If, For and While bodies, and emits progress events as steps complete and rows
    commit.
 6. After Executor completion, run orchestration performs the applicable
-   external-tool cleanup and Worker shutdown. Core callers that request a
+   external-tool cleanup and Worker shutdown. Background sources are drained and
+   closed; applicable Powers, Wavegen and Electronic Load safe-off evidence is
+   retained by instance (and output where applicable). Core callers that request a
    retained result receive WorkflowRunResult only after that lifecycle
    completes successfully; a cleanup or shutdown failure can make the run API
    return an error instead. Desktop uses the streaming execution path and
@@ -91,17 +95,22 @@ WorkerSession adds the Common Worker protocol around a managed process:
   Worker. Original workflow errors and cleanup errors remain distinguishable.
 
 The current manifest and Worker compatibility boundary uses manifest schema
-version 2 and the supported Worker protocol schema version 2. The
-external-tool contract, rather than this document, is authoritative for
-tool-specific Worker actions and payloads.
+version 2 and Worker schema 3 only (`v3-only`, `[3]`). The
+[Common Worker v3 integration contract](../contracts/common-worker-v3-integration.md), rather than this document, is authoritative for
+tool-specific Worker actions and payloads. Manifest execution models and context
+binding (startup or per-command) determine the adopted Worker features and the
+applicable command contract; the orchestrator does not fall back to an older
+Worker protocol.
 
 ## Progress and result model
 
-Core exposes two execution events:
+Core exposes six execution events:
 
 - StepCompleted contains a completed StepExecution.
 - ResultRowCommitted contains a ResultRow only after its owning row has been
   successfully committed.
+- MessageEmitted carries the committed Show Message record.
+- PowersCleanup, WavegenCleanup and ElectronicLoadCleanup carry individual safety cleanup evidence.
 
 The final WorkflowRunResult contains ordered StepExecution records and
 committed ResultRow values. Step IDs remain stable definition identities;
@@ -112,8 +121,8 @@ and row semantics are defined in the contract document.
 Desktop consumes the event stream through the non-retaining Core execution
 path. Its Rust StoredRun is the authoritative in-memory owner of the current
 Desktop run: committed ResultRows, compact execution records, the Template
-snapshot, status, and incremental Page metadata. Progress IPC carries compact
-metadata rather than full ResultRows or full execution history. A terminal
+snapshot, status, and incremental Page metadata. ProgressBatch IPC carries compact
+metadata and CsvStream carries streaming CSV status rather than full ResultRows or full execution history. A terminal
 failed or incomplete run keeps rows that were already committed and permits
 manual export of those rows as partial results. Active runs remain
 non-exportable, and staged rows from a failed or stopped owning scope are never

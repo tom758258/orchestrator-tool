@@ -79,7 +79,7 @@ class HelpGenerationTests(unittest.TestCase):
             base = Path(tmp)
             desktop, cli = base / "desktop", base / "cli"
             generate(desktop, cli)
-            self.assertEqual(len(list(desktop.glob("*.html"))), 2 * (1 + len(TOPICS)))
+            self.assertEqual(len(list(desktop.glob("*.html"))), len(LOCALES) * (1 + len(TOPICS)))
             self.assertEqual(len(list(cli.glob("*.html"))), 2)
             self.assertTrue((desktop / "help.css").is_file())
             self.assertTrue((cli / "help.css").is_file())
@@ -102,8 +102,8 @@ class CommandLineTests(unittest.TestCase):
             with mock.patch.object(generate_help, "PREVIEW", root / ".tmp_tests/generated_help"):
                 generate_help.main([])
             preview = root / ".tmp_tests/generated_help"
-            self.assertEqual(self.count_files(preview), 46)
-            self.assertEqual(len(list((preview / "desktop").glob("*.html"))), 42)
+            self.assertEqual(self.count_files(preview), len(LOCALES) * (2 + len(TOPICS)) + 2)
+            self.assertEqual(len(list((preview / "desktop").glob("*.html"))), len(LOCALES) * (1 + len(TOPICS)))
             self.assertEqual(len(list((preview / "cli").glob("*.html"))), 2)
             # A stale page from an earlier run must not survive regeneration.
             stale = preview / "desktop" / "stale.html"
@@ -111,11 +111,11 @@ class CommandLineTests(unittest.TestCase):
             with mock.patch.object(generate_help, "PREVIEW", root / ".tmp_tests/generated_help"):
                 generate_help.main([])
             self.assertFalse(stale.exists())
-            self.assertEqual(self.count_files(preview), 46)
+            self.assertEqual(self.count_files(preview), len(LOCALES) * (2 + len(TOPICS)) + 2)
 
             spaced = root / "output dir"
             generate_help.main(["--output-dir", str(spaced)])
-            self.assertEqual(self.count_files(spaced), 46)
+            self.assertEqual(self.count_files(spaced), len(LOCALES) * (2 + len(TOPICS)) + 2)
 
     def test_output_dir_preserves_existing_files(self):
         with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
@@ -129,7 +129,7 @@ class CommandLineTests(unittest.TestCase):
             generate_help.main(["--output-dir", str(base)])
             self.assertEqual(note.read_text(encoding="utf-8"), "keep")
             self.assertEqual(keep.read_text(encoding="utf-8"), "keep")
-            self.assertEqual(len(list((base / "desktop").glob("*.html"))), 42)
+            self.assertEqual(len(list((base / "desktop").glob("*.html"))), len(LOCALES) * (1 + len(TOPICS)))
 
     def test_failed_preview_keeps_previous_output(self):
         with tempfile.TemporaryDirectory(prefix="orchestrator-help-cli-") as tmp:
@@ -188,7 +188,7 @@ class CommandLineTests(unittest.TestCase):
                     mock.patch.object(generate_help, "CLI", cli):
                 generate_help.main(["--write"])
                 generate_help.main(["--check"])
-            self.assertEqual(len(list(desktop.glob("*.html"))), 42)
+            self.assertEqual(len(list(desktop.glob("*.html"))), len(LOCALES) * (1 + len(TOPICS)))
             self.assertEqual(len(list(cli.glob("*.html"))), 2)
 
     def test_check_rejects_out_of_sync_help(self):

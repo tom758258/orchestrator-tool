@@ -331,45 +331,17 @@ impl Error for ConfigError {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        process,
-        sync::atomic::{AtomicU64, Ordering},
-    };
+    use std::fs;
 
     use super::{Config, ConfigError, ResourceIdentity, VisaBackend};
     use crate::tool::ToolId;
 
-    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
-
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new() -> Self {
-            let sequence = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "orchestrator-tool-config-test-{}-{sequence}",
-                process::id()
-            ));
-            fs::create_dir(&path).unwrap();
-            Self(path)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn live_resources_round_trip_preserves_exact_strings_and_independent_bindings() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
         let path = test_dir.path().join("orchestrator.toml");
         let executable = test_dir.path().join("powers-tool.exe");
         let powers = " USB0::Vendor::Power serial::INSTR ";
@@ -473,7 +445,10 @@ mod tests {
 
     #[test]
     fn invalid_live_resource_instance_id_is_rejected() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
         let path = test_dir.path().join("orchestrator.toml");
         fs::write(&path, "[live_resources]\nbad_id = \"USB0::load\"\n").unwrap();
         assert!(matches!(
@@ -484,7 +459,10 @@ mod tests {
 
     #[test]
     fn relative_executable_path_uses_config_directory() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
         let config_dir = test_dir.path().join("config");
         fs::create_dir(&config_dir).unwrap();
         let config_path = config_dir.join("orchestrator.toml");
@@ -508,7 +486,10 @@ mod tests {
 
     #[test]
     fn malformed_toml_and_unknown_top_level_fields_are_rejected() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
 
         for (name, contents) in [
             ("malformed.toml", "[tools\nmeters = \"meter.exe\"\n"),
@@ -530,7 +511,10 @@ mod tests {
 
     #[test]
     fn unknown_tool_id_is_rejected() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
         let config_path = test_dir.path().join("orchestrator.toml");
         fs::write(
             &config_path,
@@ -548,7 +532,10 @@ mod tests {
 
     #[test]
     fn set_save_load_round_trip_and_remove_clears_override() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-config-test-")
+            .tempdir()
+            .unwrap();
         let config_path = test_dir.path().join("orchestrator.toml");
         let meters_exe = test_dir.path().join("my-meter-build.exe");
         fs::write(&meters_exe, []).unwrap();

@@ -20,8 +20,6 @@ Other principal frontend components
 -----------------------------------
 React, React DOM and scheduler - MIT
     https://github.com/facebook/react
-React Flow (@xyflow/react and @xyflow/system) - MIT
-    https://github.com/xyflow/xyflow
 Tiptap and ProseMirror - MIT
     https://github.com/ueberdosis/tiptap
     https://github.com/ProseMirror

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { savedChartCount, templateDraftJson, workflowOnlyDraft } from '../src/templateDraft.ts'
+import { templateDraftJson, workflowOnlyDraft } from '../src/templateDraft.ts'
 import { nextChartPanelId, reconcileChartPanels, addChartPanel, addBackgroundChartPanel, reconcileRunChartPanels,
   chartPanelToSavedChart, savedChartsToPanels, chartRequiredOutputs, chartRawOutputs, chartSupportsZoom,
   chartSupportsLive, comboSeriesSettings, lineSeriesSettings, markerStyleSettings } from '../src/chartPanels.ts'
@@ -15,7 +15,8 @@ test('Foreground and Background Charts share one saved list and Background setup
     panels.at(-1).source.x_axis = axis
   }
   const draft = { name: 'Saved charts', tool_instances: [], backgrounds, workflow: { interaction: { enabled: false, max_active_command_status: 4096, buffer: { enabled: false, mode: 'fifo', overflow_policy: 'fail-run' } }, steps: [] } }
-  assert.equal(savedChartCount(panels), 8)
+  assert.equal(JSON.parse(templateDraftJson(draft, panels, true)).output_views.charts.length, 8)
+  assert.deepEqual(JSON.parse(templateDraftJson(draft, [], true)).output_views.charts, [])
   assert.equal(addBackgroundChartPanel(panels, 'background-1'), panels)
   panels[0].persistentId = 'foreground-stable'
   panels[5].persistentId = 'background-stable'

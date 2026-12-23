@@ -1,4 +1,9 @@
 export default {
+  "app.resultReadLoading": "正在讀取結果…",
+  "app.resultReadFailed": "無法讀取結果：",
+  "app.resultReadRetry": "重試",
+  "app.resultReadMismatch": "結果回覆與要求的來源或範圍不符",
+
   "app.liveDevice": "{value1} 即時裝置",
   "app.liveDevice2": "即時裝置",
   "app.errorQueueResource": "資源",

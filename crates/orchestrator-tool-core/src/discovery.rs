@@ -130,43 +130,12 @@ pub fn current_application_dir() -> io::Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        process,
-        sync::atomic::{AtomicU64, Ordering},
-    };
+    use std::fs;
 
     use super::{
         ExecutablePathSource, ExecutableStatus, built_in_tool_definitions, resolve_executable_path,
         validate_executable_path,
     };
-
-    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
-
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new() -> Self {
-            let sequence = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "orchestrator-tool-discovery-test-{}-{sequence}",
-                process::id()
-            ));
-            fs::create_dir(&path).unwrap();
-            Self(path)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
 
     #[test]
     fn built_in_tool_definitions_are_correct() {
@@ -200,7 +169,10 @@ mod tests {
 
     #[test]
     fn configured_path_has_priority_without_portable_fallback() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-discovery-test-")
+            .tempdir()
+            .unwrap();
         let meters = built_in_tool_definitions().remove(0);
         let portable_path = test_dir.path().join("tools/meters/meters-tool.exe");
         fs::create_dir_all(portable_path.parent().unwrap()).unwrap();
@@ -219,7 +191,10 @@ mod tests {
 
     #[test]
     fn executable_validation_distinguishes_file_missing_and_directory() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-discovery-test-")
+            .tempdir()
+            .unwrap();
         let file_path = test_dir.path().join("tool.exe");
         let missing_path = test_dir.path().join("missing.exe");
         fs::write(&file_path, []).unwrap();

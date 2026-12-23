@@ -31,9 +31,9 @@ pub struct StreamCsvStatus {
     pub workflow_succeeded: bool,
 }
 
-struct PageWriter {
+struct PageWriter<W: io::Write = File> {
     page: String,
-    writer: ResultRowsCsvWriter<File>,
+    writer: ResultRowsCsvWriter<W>,
 }
 
 fn create_unique_csv(folder: &Path, stem: &str) -> io::Result<(PathBuf, File)> {
@@ -194,14 +194,24 @@ fn run_with_stream_completion<T>(
     template: &Template,
     options: Option<&StreamCsvOptions>,
     application_dir: &Path,
+    on_status: impl FnMut(StreamCsvStatus),
+    on_event: impl FnMut(WorkflowRunEvent),
+    run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<T, String>,
+    is_successful: impl FnOnce(&T) -> bool,
+) -> Result<T, String> {
+    let stream = options
+        .map(|options| prepare(template, options, application_dir))
+        .transpose()?;
+    run_prepared_stream(stream, on_status, on_event, run, is_successful)
+}
+
+fn run_prepared_stream<T, W: io::Write>(
+    mut stream: Option<(Vec<PageWriter<W>>, StreamCsvStatus)>,
     mut on_status: impl FnMut(StreamCsvStatus),
     mut on_event: impl FnMut(WorkflowRunEvent),
     run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<T, String>,
     is_successful: impl FnOnce(&T) -> bool,
 ) -> Result<T, String> {
-    let mut stream = options
-        .map(|options| prepare(template, options, application_dir))
-        .transpose()?;
     if let Some((_, status)) = &stream {
         on_status(status.clone());
     }
@@ -216,7 +226,8 @@ fn run_with_stream_completion<T>(
                 match writer.writer.write_row(row) {
                     Ok(()) => status.rows += 1,
                     Err(error) => {
-                        failure.fail(format!("Foreground CSV: {error}"));
+                        failure
+                            .record_additional(format!("Foreground CSV {}: {error}", writer.page));
                         status.error = Some(error.to_string());
                         on_status(status.clone());
                     }
@@ -229,8 +240,15 @@ fn run_with_stream_completion<T>(
     if let Some((mut writers, mut status)) = stream {
         for writer in &mut writers {
             if let Err(error) = writer.writer.finish() {
-                failure.fail(format!("Foreground CSV final flush: {error}"));
-                status.error.get_or_insert(error.to_string());
+                failure.record_additional(format!(
+                    "Foreground CSV {} final flush: {error}",
+                    writer.page
+                ));
+                let message = format!("{} final flush: {error}", writer.page);
+                status.error = Some(match status.error.take() {
+                    Some(prior) => format!("{prior}; {message}"),
+                    None => message,
+                });
             }
         }
         status.finished = true;
@@ -238,8 +256,18 @@ fn run_with_stream_completion<T>(
             failure.check().is_ok() && result.as_ref().is_ok_and(is_successful);
         on_status(status);
     }
-    failure.check()?;
-    result
+    let details = failure.details();
+    if details.is_empty() {
+        result
+    } else {
+        let mut errors: Vec<String> = result.err().into_iter().collect();
+        for detail in details {
+            if !errors.iter().any(|error| error.contains(&detail)) {
+                errors.push(detail);
+            }
+        }
+        Err(errors.join("; "))
+    }
 }
 
 #[cfg(test)]
@@ -298,6 +326,84 @@ mod tests {
     }
 
     #[test]
+    fn primary_and_multiple_final_flush_failures_remain_independent_with_partial_disk_rows() {
+        use std::io::Write;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        struct FaultFile {
+            file: File,
+            armed: Arc<AtomicBool>,
+            label: &'static str,
+        }
+        impl Write for FaultFile {
+            fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+                self.file.write(data)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                if self.armed.load(Ordering::Relaxed) {
+                    return Err(io::Error::other(format!("{} flush fault", self.label)));
+                }
+                self.file.flush()
+            }
+        }
+        let dir = crate::unique_test_dir("stream-multiple");
+        fs::create_dir_all(&dir).unwrap();
+        let armed = Arc::new(AtomicBool::new(false));
+        let paths = [dir.join("Results.csv"), dir.join("Other.csv")];
+        let writers = ["Results", "Other"]
+            .into_iter()
+            .zip(paths.iter())
+            .map(|(page, path)| PageWriter {
+                page: page.into(),
+                writer: ResultRowsCsvWriter::new(
+                    FaultFile {
+                        file: File::create(path).unwrap(),
+                        armed: armed.clone(),
+                        label: page,
+                    },
+                    vec!["value".into()],
+                )
+                .unwrap(),
+            })
+            .collect();
+        let mut statuses = Vec::new();
+        let status = StreamCsvStatus {
+            path: dir.display().to_string(),
+            rows: 0,
+            error: None,
+            finished: false,
+            workflow_succeeded: false,
+        };
+        let result = run_prepared_stream::<bool, _>(
+            Some((writers, status)),
+            |status| statuses.push(status),
+            |_| {},
+            |emit, _failure| {
+                emit(row("value"));
+                armed.store(true, Ordering::Relaxed);
+                Err("primary workflow error".into())
+            },
+            |value| *value,
+        );
+        let error = result.unwrap_err();
+        for part in [
+            "primary workflow error",
+            "Foreground CSV Results final flush",
+            "Foreground CSV Other final flush",
+        ] {
+            assert_eq!(error.matches(part).count(), 1, "{error}");
+        }
+        let last = statuses.last().unwrap();
+        assert!(last.finished && !last.workflow_succeeded);
+        assert_eq!(last.rows, 1);
+        assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "value\n1\n");
+        assert_eq!(fs::read_to_string(&paths[1]).unwrap(), "value\n");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn selected_and_all_pages_route_and_flush_only_their_rows() {
         let template = Template::from_json_str(&json!({
             "name": "pages", "tool_instances": [],
@@ -307,7 +413,7 @@ mod tests {
             ]}
         }).to_string()).unwrap();
         for all_pages in [false, true] {
-            let dir = crate::tests::unique_test_dir("stream-pages");
+            let dir = crate::unique_test_dir("stream-pages");
             let mut options = options();
             options.all_pages = all_pages;
             options.page = Some("Inner".into());
@@ -357,7 +463,7 @@ mod tests {
 
     #[test]
     fn collision_uses_next_suffix_without_overwriting() {
-        let dir = crate::tests::unique_test_dir("stream-collision");
+        let dir = crate::unique_test_dir("stream-collision");
         fs::write(dir.join("name.csv"), "first").unwrap();
         fs::write(dir.join("name-2.csv"), "second").unwrap();
         let (path, file) = create_unique_csv(&dir, "name").unwrap();
@@ -373,7 +479,7 @@ mod tests {
 
     #[test]
     fn file_creation_failure_prevents_execution() {
-        let dir = crate::tests::unique_test_dir("stream-start-failure");
+        let dir = crate::unique_test_dir("stream-start-failure");
         fs::write(dir.join("data"), "blocks folder creation").unwrap();
         let mut started = false;
         let result = run_test_stream(
@@ -411,7 +517,7 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let dir = crate::tests::unique_test_dir("stream-all-prepare-failure");
+        let dir = crate::unique_test_dir("stream-all-prepare-failure");
         let folder = dir.join("data");
         let run_folder = folder.join("run");
         let mut started = false;
@@ -445,7 +551,7 @@ mod tests {
 
     #[test]
     fn committed_row_is_flushed_before_failure_and_preserved() {
-        let dir = crate::tests::unique_test_dir("stream-partial");
+        let dir = crate::unique_test_dir("stream-partial");
         let path = dir.join("data/2026-09-15-11-22-33_test-name.csv");
         let mut statuses = Vec::new();
         let result = run_test_stream(
@@ -472,7 +578,7 @@ mod tests {
 
     #[test]
     fn failed_completion_preserves_committed_row() {
-        let dir = crate::tests::unique_test_dir("stream-failed-result");
+        let dir = crate::unique_test_dir("stream-failed-result");
         let path = dir.join("data/2026-09-15-11-22-33_test-name.csv");
         let mut statuses = Vec::new();
         let result = run_test_stream(
@@ -499,7 +605,7 @@ mod tests {
 
     #[test]
     fn streaming_error_fails_the_run_and_preserves_committed_rows() {
-        let dir = crate::tests::unique_test_dir("stream-error");
+        let dir = crate::unique_test_dir("stream-error");
         let mut statuses = Vec::new();
         let mut received = 0;
         let result = run_test_stream(
@@ -525,7 +631,7 @@ mod tests {
 
     #[test]
     fn absolute_custom_folder_writes_selected_page_directly() {
-        let dir = crate::tests::unique_test_dir("stream-custom-absolute");
+        let dir = crate::unique_test_dir("stream-custom-absolute");
         let custom = dir.join("custom-absolute");
         std::fs::create_dir_all(&custom).unwrap();
         let mut options = options();

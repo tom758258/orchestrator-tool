@@ -284,9 +284,8 @@ test('Scatter validates active sizes and repairs only invalid inactive values', 
     { display: 'markers', markerSize: 7, lineWidth: 3 })
 })
 
-test('chart settings default new marker state for prior in-memory panels', () => {
-  const { line: _line, markerStyles: _markerStyles, ...legacy } = panel
-  const draft = createChartSettingsDraft(legacy)
+test('chart settings default marker state for current new panels', () => {
+  const draft = createChartSettingsDraft(panel)
   assert.deepEqual(draft.line, { series: {} })
   assert.deepEqual(draft.markerStyles, {})
 })

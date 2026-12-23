@@ -7,6 +7,7 @@ import { addChartPanel } from '../src/chartPanels'
 import { createPageChartData } from '../src/chartData'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('../src/ChartPlot', () => ({ default: () => <div>Plot</div> }))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -94,4 +95,28 @@ test('stale Chart replies cannot populate the next run cache', async () => {
   await act(async () => finishOld({ run_id: 1, page: 'A', start_row: 0, series: { V: [11] } }))
   expect(oldCache.get('A')?.length('V') ?? 0).toBe(0)
   expect([...nextCache.get('A')!.getSeries('V')]).toEqual([22])
+})
+
+test('ordinary chart shows partial-read failure in its actual panel and retries from retained data', async () => {
+  const cache=new Map<string,ReturnType<typeof createPageChartData>>()
+  const slot=document.createElement('div');document.body.appendChild(slot);slots.set(panel.id,slot)
+  let fail=true
+  vi.mocked(invoke).mockImplementation(async(command,args)=>{
+    const {runId,startRow}=args as {runId:number;startRow:number}
+    expect(command).toBe('get_last_run_chart_series')
+    if(startRow===2 && fail) throw Error('chart read failed')
+    return {run_id:runId,page:'A',start_row:startRow,series:{V:startRow===0?[11,12]:[13]}}
+  })
+  try {
+    const view=render(chartView(1,2,1,cache))
+    await waitFor(()=>expect(cache.get('A')?.length('V')).toBe(2))
+    view.rerender(chartView(1,3,2,cache,false))
+    await screen.findByText(/chart read failed/)
+    expect([...cache.get('A')!.getSeries('V')]).toEqual([11,12])
+    fail=false
+    fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+    await waitFor(()=>expect([...cache.get('A')!.getSeries('V')]).toEqual([11,12,13]))
+    expect(screen.queryByText(/chart read failed/)).toBeNull()
+    view.unmount()
+  } finally {slots.delete(panel.id);slot.remove()}
 })

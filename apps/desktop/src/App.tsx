@@ -16,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { effectiveTheme, nextThemePreference, readThemePreference, writeThemePreference } from './theme'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import SequenceEditor, { type SequenceEditorHandle, type SequenceDropTarget, type StepDensity } from './SequenceEditor'
-import { canMoveSteps, copySteps, deleteSteps, isEditableTarget, moveSteps, pasteSteps, reconcileSelection, renameStepId, renameStepReferenceInInput, relocateSteps, replaceSiblings, selectAllSteps, selectStep, singleSelection, stepClipboardShortcut, stepContainer } from './stepEditing'
+import { canPlaceControl, canPlaceSteps, canMoveSteps, copySteps, deleteSteps, isEditableTarget, moveSteps, pasteSteps, reconcileSelection, renameStepId, renameStepReferenceInInput, relocateSteps, replaceSiblings, selectAllSteps, selectStep, singleSelection, stepClipboardShortcut, stepContainer } from './stepEditing'
 import type { StepSelection } from './stepEditing'
 import OutputCharts, { LiveMonitors } from './OutputCharts'
 import Collapsible from './Collapsible'
@@ -95,6 +95,18 @@ type CsvStreamStatus = {
   workflow_succeeded: boolean
 }
 type DesktopRunEvent = WorkflowRunEventDto | { type: 'csv-stream'; status: CsvStreamStatus }
+function backgroundCsvOptions(enabled: boolean, hasBackgrounds: boolean, folder: string | null, target: string, scopesFormat: string, serialFormat: string) {
+  return enabled && hasBackgrounds ? { output_folder: folder ?? 'data', background_id: target === 'all' ? null : target, scopes_format: scopesFormat, serial_format: serialFormat } : null
+}
+
+function readLiveBindings() {
+  return Promise.all([
+    invoke<Record<string, string>>('get_live_resources'),
+    invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
+    invoke<Record<string, VisaBackend>>('get_live_backends'),
+  ])
+}
+
 type ExecutionRowsResponse = {
   run_id: number
   total_executions: number
@@ -353,16 +365,16 @@ function App() {
   const selectedToolToAdd = unconfiguredTools.some(tool => tool.tool_id === toolToAdd)
     ? toolToAdd : unconfiguredTools[0]?.tool_id ?? ''
   const metersTool = tools.find(tool => tool.tool_id === 'meters')
-  const metersExecutableKey = JSON.stringify([metersTool?.source ?? null, metersTool?.path ?? null])
+  const metersExecutableKey = JSON.stringify([metersTool?.source ?? null, metersTool?.path ?? null, toolRefreshRevision])
   const powersTool = tools.find(status => status.tool_id === 'powers')
   const scopesTool = tools.find(tool => tool.tool_id === 'scopes')
-  const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null])
+  const scopesExecutableKey = JSON.stringify([scopesTool?.source ?? null, scopesTool?.path ?? null, toolRefreshRevision])
   const wavegenTool = tools.find(tool => tool.tool_id === 'wavegen')
   const wavegenExecutableKey = JSON.stringify([wavegenTool?.source, wavegenTool?.path, wavegenTool?.tool_version, toolRefreshRevision])
   const loadTool = tools.find(tool => tool.tool_id === 'electronicload')
   const loadExecutableKey = JSON.stringify([loadTool?.source, loadTool?.path, loadTool?.tool_version, toolRefreshRevision, loadExecutableUnconfirmed])
   const loadExecutableReady = !loadExecutableUnconfirmed && loadTool?.executable_status === 'available'
-  const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null])
+  const powersExecutableKey = JSON.stringify([powersTool?.source ?? null, powersTool?.path ?? null, toolRefreshRevision])
   const [resourceIdentities, setResourceIdentities] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceIdentityDrafts, setResourceIdentityDrafts] = useState<Record<string, ResourceIdentity | null>>({})
   const [resourceDrafts, setResourceDrafts] = useState<Record<string, string>>({})
@@ -561,6 +573,10 @@ function App() {
   const [runMetadata, setRunMetadata] = useState<RunMetadataDto | null>(null)
   const runIdRef = useRef<number | null>(null)
   const [executionPage, setExecutionPage] = useState<ExecutionRowsResponse | null>(null)
+  const [executionRead, setExecutionRead] = useState<{ runId: number; offset: number; error?: string } | null>(null)
+  const [executionRetry, setExecutionRetry] = useState(0)
+  const [messageRead, setMessageRead] = useState<{ runId: number; target: string; error?: string } | null>(null)
+  const [messageRetry, setMessageRetry] = useState(0)
   const [messagePage, setMessagePage] = useState<MessageRowsResponse | null>(null)
   const progressChannelRef = useRef<Channel<DesktopRunEvent> | null>(null)
   const [stopRequest, setStopRequest] = useState<{ loopId: string, error?: string } | null>(null)
@@ -690,23 +706,36 @@ function App() {
     pruneChartData(chartData, chartPanels, activeTab === 'output' ? runPage?.name : undefined)
   }, [activeTab, chartData, chartPanels, runPage?.name])
   useEffect(() => {
-    if (!displayedRun) { setExecutionPage(null); return }
+    if (!displayedRun) { setExecutionPage(null); setExecutionRead(null); return }
     let cancelled = false
+    const runId = displayedRun.run_id
+    const offset = executionOffset
+    setExecutionRead({ runId, offset })
     void invoke<ExecutionRowsResponse>('get_last_run_executions', {
-      runId: displayedRun.run_id, offset: executionOffset, limit: EXECUTION_WINDOW_SIZE,
+      runId, offset, limit: EXECUTION_WINDOW_SIZE,
     }).then(response => {
-      if (!cancelled && response.run_id === runIdRef.current) setExecutionPage(response)
-    }).catch(() => {})
+      if (cancelled || runId !== runIdRef.current) return
+      if (response.run_id !== runId || response.offset !== offset) {
+        setExecutionRead({ runId, offset, error: t('app.resultReadMismatch') }); return
+      }
+      setExecutionPage(response)
+      setExecutionRead(null)
+    }).catch(error => {
+      if (!cancelled && runId === runIdRef.current) setExecutionRead({ runId, offset, error: String(error) })
+    })
     return () => { cancelled = true }
-  }, [displayedRun?.run_id, displayedRun?.execution_revision, executionOffset])
-  const executionTotal = executionPage?.total_executions ?? displayedRun?.execution_count ?? 0
+  }, [displayedRun?.run_id, displayedRun?.execution_revision, executionOffset, executionRetry])
+  const visibleExecutionPage = executionPage?.run_id === displayedRun?.run_id ? executionPage : null
+  const displayedOffset = visibleExecutionPage?.offset ?? 0
+  const executionTotal = visibleExecutionPage?.total_executions ?? displayedRun?.execution_count ?? 0
   const executions = {
-    items: executionPage?.executions ?? [], offset: executionOffset, total: executionTotal,
-    start: executionTotal === 0 ? 0 : executionOffset + 1,
-    end: Math.min(executionTotal, executionOffset + (executionPage?.executions.length ?? 0)),
+    items: visibleExecutionPage?.executions ?? [], offset: displayedOffset, total: executionTotal,
+    start: !visibleExecutionPage?.executions.length ? 0 : displayedOffset + 1,
+    end: Math.min(executionTotal, displayedOffset + (visibleExecutionPage?.executions.length ?? 0)),
     hasNewer: executionOffset > 0,
-    hasOlder: executionOffset + (executionPage?.executions.length ?? 0) < executionTotal,
+    hasOlder: executionOffset + EXECUTION_WINDOW_SIZE < (displayedRun?.execution_count ?? executionTotal),
   }
+  const executionReadCurrent = executionRead?.runId === displayedRun?.run_id ? executionRead : null
 
   // Only the active Message tab is pulled, and only while the panel is expanded.
   // A window belonging to another run or tab is ignored rather than shown.
@@ -718,14 +747,27 @@ function App() {
   useEffect(() => {
     if (!displayedRun || !messagesExpanded) return
     let cancelled = false
+    const runId = displayedRun.run_id
+    const target = messageTarget
+    setMessageRead({ runId, target })
     void invoke<MessageRowsResponse>('get_last_run_messages', {
-      runId: displayedRun.run_id, target: messageTarget, offset: 0, limit: MESSAGE_WINDOW_SIZE,
+      runId, target, offset: 0, limit: MESSAGE_WINDOW_SIZE,
     }).then(response => {
-      if (!cancelled && response.run_id === runIdRef.current) setMessagePage(response)
-    }).catch(() => {})
+      if (cancelled || runId !== runIdRef.current) return
+      if (response.run_id !== runId || response.target !== target || response.offset !== 0) {
+        setMessageRead({ runId, target, error: t('app.resultReadMismatch') }); return
+      }
+      setMessagePage(response)
+      setMessageRead(null)
+    }).catch(error => {
+      if (!cancelled && runId === runIdRef.current) setMessageRead({ runId, target, error: String(error) })
+    })
     return () => { cancelled = true }
-  }, [displayedRun?.run_id, messageWindow.revision, messageTarget, messagesExpanded])
+  }, [displayedRun?.run_id, messageWindow.revision, messageTarget, messagesExpanded, messageRetry])
+  const currentMessageRead = messageRead?.runId === displayedRun?.run_id && messageRead?.target === messageTarget ? messageRead : null
   const messages = messageWindow
+  const messagePageMatches = messagePage?.run_id === displayedRun?.run_id && messagePage?.target === messageTarget
+  const messageVisibleTotal = messagePageMatches ? messagePage.total_messages : messages.total
 
   useEffect(() => {
     setExportError(null)
@@ -740,11 +782,7 @@ function App() {
       const statuses = await invoke<ToolStatus[]>('get_tool_status')
       setTools(statuses)
       setToolRefreshRevision(current => current + 1)
-      const [resources, identities, backends] = await Promise.all([
-        invoke<Record<string, string>>('get_live_resources'),
-        invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
-        invoke<Record<string, VisaBackend>>('get_live_backends'),
-      ])
+      const [resources, identities, backends] = await readLiveBindings()
       for (const id of Object.keys(discoveryRequests.current)) discoveryRequests.current[id]++
       setDiscoveredResources({})
       setDiscoveryErrors({})
@@ -764,6 +802,13 @@ function App() {
     }
   }, [])
 
+  const clearRunWindows = useCallback(() => {
+    setExecutionOffset(0)
+    setExecutionPage(null)
+    setMessagePage(null)
+    setExecutionRead(null)
+    setMessageRead(null)
+  }, [])
   const installTemplate = useCallback((loadedDraft: WorkflowDraft, example = false) => {
     setExampleLocation(null)
     setDeferSetup(example)
@@ -786,15 +831,13 @@ function App() {
     setValidationStatus('valid')
     setRunMetadata(null)
     setLastRunExecutionMode(null)
-    setExecutionPage(null)
-    setMessagePage(null)
+    clearRunWindows()
     setRunWorkflowSnapshot(null)
     setChartPanels(loadedDraft.output_views ? savedChartsToPanels(loadedDraft.output_views.charts) : [])
-    setExecutionOffset(0)
     setWorkflowChangedSinceRun(false)
     setCsvStreamStatus(null)
     clearRunFeedback()
-  }, [clearValidation, clearRunFeedback])
+  }, [clearValidation, clearRunFeedback, clearRunWindows])
 
   function navigateExample(target: Locate): boolean {
     // Unlike a main-window button, a detached reader can send an event
@@ -908,10 +951,10 @@ function App() {
       setSelectedStepId(null)
       setSelectedPaletteStep(null)
       setDraftCreationError(null)
+      clearValidation()
       setRunMetadata(null)
       setLastRunExecutionMode(null)
-      setExecutionPage(null)
-      setMessagePage(null)
+      clearRunWindows()
       setRunWorkflowSnapshot(null)
       setChartPanels([])
       setExecutionOffset(0)
@@ -925,7 +968,7 @@ function App() {
       setDraftLoading(false)
     }
     return true
-  }, [clearRunFeedback, examples.markTemplate])
+  }, [clearRunFeedback, clearValidation, clearRunWindows, examples.markTemplate])
   createDraftRef.current = createDraft
 
   useEffect(() => {
@@ -1007,8 +1050,6 @@ function App() {
       ? branch === 'else' ? parent.else_steps : parent.then_steps
       : parent?.type === 'for' || parent?.type === 'while' ? parent.steps : steps
     if (!Number.isInteger(index) || index < 0 || index > siblings.length) return
-    const isControl = preset.value === 'for' || preset.value === 'while' || preset.value === 'if'
-    if (isControl && parentId && containerPath(steps, parentId).length + 1 >= 8) return
     if (preset.value.startsWith('bg-') && !workflowDraft.workflow.interaction.enabled) {
       setValidationError(uiMessage("app.enableFGBGInteractionInWorkflowSettingsBeforeAdding")); return
     }
@@ -1028,6 +1069,7 @@ function App() {
     }
     const id = nextStepId(preset.prefix, steps)
     const newStep = createPresetStep(preset.value, id, target ?? '')
+    if (!canPlaceSteps(steps, [newStep], parentId)) return
     if (newStep.type === 'bg-interaction' && newStep.operation.kind === 'command' &&
       workflowDraft.tool_instances.find(instance => instance.id === workflowDraft.backgrounds?.find(b => b.id === target)?.tool_instance_id)?.tool === 'serial') {
       newStep.operation = { kind: 'command', command: 'serial-send', wait_for_completion: false,
@@ -1479,11 +1521,7 @@ function App() {
           instanceId: toolId, ...(clear ? {} : { resource: resourceDrafts[toolId] ?? '', identity: resourceIdentityDrafts[toolId] ?? null, backend: backendDrafts[toolId] ?? 'system' }),
         })
       }
-      const [resources, identities, backends] = await Promise.all([
-        invoke<Record<string, string>>('get_live_resources'),
-        invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
-        invoke<Record<string, VisaBackend>>('get_live_backends'),
-      ])
+      const [resources, identities, backends] = await readLiveBindings()
       setSavedResources(resources)
       setResourceIdentities(identities)
       setSavedBackends(backends)
@@ -1813,11 +1851,7 @@ function App() {
       const fitData = chartFitData
       const statuses = await invoke<ToolStatus[]>('get_tool_status')
       setTools(statuses)
-      const [bindings, persistedIdentities, persistedBackends] = await Promise.all([
-        invoke<Record<string, string>>('get_live_resources'),
-        invoke<Record<string, ResourceIdentity>>('get_live_resource_identities'),
-        invoke<Record<string, VisaBackend>>('get_live_backends'),
-      ])
+      const [bindings, persistedIdentities, persistedBackends] = await readLiveBindings()
       const referenced = workflowDraft.tool_instances.filter(instance =>
         workflowDraft.backgrounds?.some(background => background.tool_instance_id === instance.id) ||
         allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.target === instance.id))
@@ -1881,8 +1915,7 @@ function App() {
         setExecutionOffset(0)
         setRunStatus('running')
         setRunMetadata(null)
-        setExecutionPage(null)
-        setMessagePage(null)
+        clearRunWindows()
         setRunError(null)
         setShowLastRunError(true)
         setClearLastRunError(null)
@@ -1904,7 +1937,7 @@ function App() {
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
-        backgroundCsv: backgroundCsvEnabled && workflowDraft.backgrounds?.length ? { output_folder: backgroundCsvFolder ?? 'data', background_id: backgroundCsvTarget === 'all' ? null : backgroundCsvTarget, scopes_format: backgroundCsvMode, serial_format: serialCsvMode } : null,
+        backgroundCsv: backgroundCsvOptions(backgroundCsvEnabled, Boolean(workflowDraft.backgrounds?.length), backgroundCsvFolder, backgroundCsvTarget, backgroundCsvMode, serialCsvMode),
         confirmedResources,
         confirmedBackends,
       })
@@ -1977,8 +2010,7 @@ function App() {
       setExecutionOffset(0)
       setRunStatus('running')
       setRunMetadata(null)
-      setExecutionPage(null)
-      setMessagePage(null)
+      clearRunWindows()
       setRunError(null)
       setShowLastRunError(true)
       setClearLastRunError(null)
@@ -1988,7 +2020,7 @@ function App() {
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
-        backgroundCsv: backgroundCsvEnabled && workflowDraft.backgrounds?.length ? { output_folder: backgroundCsvFolder ?? 'data', background_id: backgroundCsvTarget === 'all' ? null : backgroundCsvTarget, scopes_format: backgroundCsvMode, serial_format: serialCsvMode } : null,
+        backgroundCsv: backgroundCsvOptions(backgroundCsvEnabled, Boolean(workflowDraft.backgrounds?.length), backgroundCsvFolder, backgroundCsvTarget, backgroundCsvMode, serialCsvMode),
       })
       if (isCurrentRunGeneration(generation, runGenerationRef.current)) {
         runIdRef.current = results.run_id
@@ -2048,8 +2080,7 @@ function App() {
       setRunChartFitData(false)
       setRunMetadata(null)
       setLastRunExecutionMode(null)
-      setExecutionPage(null)
-      setMessagePage(null)
+      clearRunWindows()
       setExecutionOffset(0)
       clearRunFeedback()
       setStopRequest(null)
@@ -2144,7 +2175,6 @@ function App() {
     ? `${addingToParent.type.toUpperCase()} ${insertionTargetId}${addingToParent.type === 'if'
       ? ` → ${insertionContainer?.branch === 'else' ? 'ELSE' : 'THEN'}` : ''}`
     : t("app.rootWorkflow")
-  const insertionDepth = addingToParent ? containerPath(workflowDraft?.workflow.steps ?? [], addingToParent.id).length + 1 : 0
   const selectedPalettePreset = STEP_PRESETS.find(preset => preset.value === selectedPaletteStep)
   const selectedPaletteLocked = selectedPalettePreset?.category === 'Background Workflow'
     ? !workflowDraft?.backgrounds?.length
@@ -2154,7 +2184,7 @@ function App() {
       : selectedPalettePreset?.tool
       ? !workflowDraft?.tool_instances.some(instance => instance.tool === selectedPalettePreset.tool)
       : false
-  const selectedPaletteTooDeep = insertionDepth >= 8 && (selectedPaletteStep === 'for' ||
+  const selectedPaletteTooDeep = !canPlaceControl(workflowDraft?.workflow.steps ?? [], addingToParent?.id ?? null) && (selectedPaletteStep === 'for' ||
     selectedPaletteStep === 'while' || selectedPaletteStep === 'if')
   const paletteCategories = STEP_CATEGORIES.map(({ category, tool }) => ({
     category,
@@ -2942,7 +2972,7 @@ function App() {
                     </button>
                   </h3>
                   <p className="run-result-count">
-                    {t(messages.total === 1 ? 'app.messageCountOne' : 'app.messageCountMany', { count: messages.total.toLocaleString(locale) })} {t("app.oldestFirst")}{messages.discarded > 0 && messages.retained > 0 && t("app.showingTheMostRecent", { value1: messages.retained.toLocaleString(locale) })}
+                    {t(messageVisibleTotal === 1 ? 'app.messageCountOne' : 'app.messageCountMany', { count: messageVisibleTotal.toLocaleString(locale) })} {t("app.oldestFirst")}{messageVisibleTotal > MESSAGE_WINDOW_SIZE && messages.retained > 0 && t("app.showingTheMostRecent", { value1: messages.retained.toLocaleString(locale) })}
                   </p>
                   {messagesExpanded && <>
                     <div className="last-run-page-tabs" role="tablist" aria-label={t("app.messages")}>
@@ -2957,8 +2987,11 @@ function App() {
                       ))}
                     </div>
                     <div id="run-messages-body" role="tabpanel" aria-labelledby={`message-tab-${MESSAGE_TARGETS.indexOf(messageTarget)}`}>
+                      {currentMessageRead && <p role={currentMessageRead.error ? 'alert' : 'status'}>{currentMessageRead.error
+                        ? <>{t('app.resultReadFailed')}{currentMessageRead.error} <button type="button" onClick={() => setMessageRetry(v => v + 1)}>{t('app.resultReadRetry')}</button></>
+                        : t('app.resultReadLoading')}</p>}
                       {messages.items.length === 0
-                        ? <p className="step-properties-empty">
+                        ? currentMessageRead?.error ? null : <p className="step-properties-empty">
                             {messages.total > 0 ? t("app.loadingMessages") : t("app.noMessagesWereProducedByThisRun")}
                           </p>
                         : <ol className="run-message-list" aria-label={t("app.messages2", { value1: t(`messages.${messageTarget}`) })}>
@@ -2986,15 +3019,18 @@ function App() {
                   <p className="run-result-count">
                     {t(executions.total === 1 ? 'app.executionCountOne' : 'app.executionCountMany', { count: executions.total.toLocaleString(locale) })} {t("app.latestFirst")}</p>
                   {executionsExpanded && <>
+                  {executionReadCurrent && <p role={executionReadCurrent.error ? 'alert' : 'status'}>{executionReadCurrent.error
+                    ? <>{t('app.resultReadFailed')}{executionReadCurrent.error} <button type="button" onClick={() => setExecutionRetry(v => v + 1)}>{t('app.resultReadRetry')}</button></>
+                    : t('app.resultReadLoading')}</p>}
                   {executions.total > EXECUTION_WINDOW_SIZE && <div className="section-header">
                     <p aria-live="polite">
                       {t("app.showing")}{executions.start.toLocaleString(locale)}{t("app.ndash")}{executions.end.toLocaleString(locale)} {t("app.of")}{executions.total.toLocaleString(locale)}
                     </p>
                     <div className="result-chart-panel-actions">
                       <button className="action-button" type="button" disabled={!executions.hasNewer}
-                        onClick={() => setExecutionOffset(Math.max(0, executions.offset - EXECUTION_WINDOW_SIZE))}>{t("app.newer")}</button>
+                        onClick={() => setExecutionOffset(Math.max(0, executionOffset - EXECUTION_WINDOW_SIZE))}>{t("app.newer")}</button>
                       <button className="action-button" type="button" disabled={!executions.hasOlder}
-                        onClick={() => setExecutionOffset(executions.offset + EXECUTION_WINDOW_SIZE)}>{t("app.older")}</button>
+                        onClick={() => setExecutionOffset(executionOffset + EXECUTION_WINDOW_SIZE)}>{t("app.older")}</button>
                     </div>
                   </div>}
                   <ol key={executions.offset} className="run-result-list" aria-label={t("app.lastRunExecutionResults2")} tabIndex={0}>

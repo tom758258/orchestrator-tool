@@ -88,3 +88,5 @@ cleanup succeeds. After execution stops, rows already committed before a
 failure or incomplete termination remain
 eligible for manual export. Rows still staged by a failed or stopped owning
 scope are not exported.
+
+A write or final flush error is reported alongside independent run and cleanup failures. Successfully committed memory data remain available; failed writes are not reported as saved.

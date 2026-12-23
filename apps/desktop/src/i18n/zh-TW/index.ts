@@ -35,7 +35,6 @@ import steps from './steps.ts'
 import timeFormat from './timeFormat.ts'
 import toolSetupEditor from './toolSetupEditor.ts'
 import virtualizedOutputTable from './virtualizedOutputTable.ts'
-import workflowCanvas from './workflowCanvas.ts'
 import workflowRunSummary from './workflowRunSummary.ts'
 
 export default {
@@ -76,6 +75,5 @@ export default {
   ...timeFormat,
   ...toolSetupEditor,
   ...virtualizedOutputTable,
-  ...workflowCanvas,
   ...workflowRunSummary,
 }
