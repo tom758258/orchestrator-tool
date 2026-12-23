@@ -14,7 +14,7 @@
 | Step | When to use it |
 | --- | --- |
 | Set Waveform | Program one channel before enabling it. Choose the waveform, voltage, load and mode. |
-| Set Output | Select one or more settings to change. Unchecked fields are omitted. |
+| Set Output | Select one or more settings to change. New steps start with CH1 load at 50 Ω. Unchecked fields are omitted. |
 | Output ON / Output OFF | Switch a channel or both channels on dual-channel models. |
 | Status | Observe a channel or both channels together. |
 | Readback | Get a separate snapshot of waveform, output, advanced or Sync settings. |
@@ -42,6 +42,14 @@ Use amplitude in Vpp (peak to peak) and offset, or select **Use high and low lev
 - **Sweep** moves from start to stop with linear or logarithmic spacing. Set sweep time and optionally hold and return times.
 - **List sweep** takes 1–128 numbers in Hz in the entered order, including repeats. Choose fixed points, a variable or a previous step’s numeric array. Immediate needs a dwell time per point. Bus advances on triggers.
 - **Trigger source** for counted burst and ordinary sweep can be immediate, bus, timer with interval or external with slope. Select Trigger delay to specify a value, including zero. Leave it unchecked to omit it. Gated burst and List Sweep have no delay setting.
+
+## Set Output
+
+A new **Set Output** step starts on CH1 with only **Load** selected, at 50 Ω. That is an actual setting: running the step can replace an earlier High-Z load. If you only want to change polarity, select **Polarity** first, then uncheck **Load**. Opening, copying or saving an existing step never adds the 50 Ω load.
+
+Only checked settings are changed; unchecked settings show just their checkbox and are omitted. At least one setting stays selected, so the last checked setting cannot be unchecked. To replace it, check the new setting first, then uncheck the old one. The selected setting's value remains editable, and numeric settings keep their data source choices. An existing step saved with no setting selected is not filled in automatically; check a setting to fix it.
+
+Load accepts 1–10000 Ω or High-Z. Enter both voltage bounds together. Enabling voltage limits requires both bounds. When changing load and both bounds together, also specify whether to enable the limits.
 
 Advanced writes automatically verify settings. A failed verification stops the step. Use a separate Readback step only when you need an independent observation.
 

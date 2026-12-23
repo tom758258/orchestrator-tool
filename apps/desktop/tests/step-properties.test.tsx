@@ -7,7 +7,8 @@ import ProcessEditor from '../src/ProcessEditor'
 import { useState } from 'react'
 import InputValueEditor, { ExpressionOperandEditor } from '../src/InputValueEditor'
 import { I18nProvider } from '../src/i18n/I18nProvider'
-import type { InteractionStep, ProcessStep, WorkflowStep } from '../src/workflow'
+import WavegenActionEditor from '../src/WavegenActionEditor'
+import type { InteractionStep, ProcessStep, ToolActionStep, WorkflowStep } from '../src/workflow'
 import { InteractionEditor } from '../src/InteractionEditor'
 import { createToolConfigurationFixture } from './support/toolConfigurationFixture'
 
@@ -376,3 +377,248 @@ test('all 21 Process operations show contextual help and a result type', () => {
   }
   expect(count).toBe(21)
 })
+
+function renderWavegenStep(initial: ToolActionStep, options: {
+  disabled?: boolean; language?: 'en' | 'zh-TW'
+} = {}) {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 2 }, settings_metadata: {
+    waveforms: ['sine'], advanced_modes_by_waveform: {}, modulation_shapes: [],
+    parameter_units: { voltage_limit_low: 'V', voltage_limit_high: 'V' }, parameter_choices: {},
+    trigger_sources: {}, limits: { frequency_hz: [0.000001, 20000000], ramp_triangle_max_frequency_hz: 200000 },
+  } })
+  const changes = vi.fn()
+  function Harness() {
+    const [step, setStep] = useState(initial)
+    return <WavegenActionEditor step={step} instances={[{ id: 'wavegen-1', tool: 'wavegen', setup: {} }]}
+      earlierSteps={[]} earlierVariables={['threshold', 'other']} backgrounds={[]}
+      stepLabel={item => item.id} disabled={options.disabled ?? false} executableKey="wavegen.exe"
+      executionMode="simulate" onChange={next => { changes(next); setStep(next) }} />
+  }
+  const view = render(<I18nProvider initialLanguage={options.language ?? 'en'}><Harness /></I18nProvider>)
+  return { ...view, changes, step: () => changes.mock.calls.at(-1)?.[0] as ToolActionStep | undefined }
+}
+
+const wavegenOutputStep = (arguments_: Record<string, unknown>, bindings?: ToolActionStep['bindings']): ToolActionStep => ({
+  type: 'tool-action', id: 'output', target: 'wavegen-1', action: 'set-output', arguments: arguments_, bindings,
+})
+
+test('Wavegen Set Output new step starts with CH1 load 50 and keeps the last setting', async () => {
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand wavegen details' })
+  tab('Workflow')
+  fireEvent.click(screen.getByRole('button', { name: 'Wavegen Set Output' }))
+  click('Add Step')
+  const properties = within(screen.getByRole('region', { name: 'Properties' }))
+  expect(properties.getByText(/New steps start with CH1 load at 50 Ω/)).toBeTruthy()
+  expect(properties.queryByRole('button', { name: /Output Setup/ })).toBeNull()
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Channel' }).value).toBe('1')
+  const load = properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' })
+  expect(load.checked).toBe(true)
+  expect(load.disabled).toBe(true)
+  expect(properties.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).value).toBe('50')
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'High-Z' }).disabled).toBe(false)
+  for (const field of ['Polarity', 'Lower voltage limit', 'Upper voltage limit',
+    'Enable voltage limits', 'Enable autorange']) {
+    const box = properties.getByRole<HTMLInputElement>('checkbox', { name: field })
+    expect(box.checked).toBe(false)
+    expect(box.disabled).toBe(false)
+  }
+  expect(properties.queryByRole('combobox', { name: 'Polarity' })).toBeNull()
+  expect(properties.queryByRole('spinbutton', { name: /Lower voltage limit/ })).toBeNull()
+  let saved = await savedDraft()
+  expect(saved.workflow.steps.at(-1)).toMatchObject({
+    target: 'wavegen-1', action: 'set-output', arguments: { channel: 1, load: 50 },
+  })
+  expect(saved.workflow.steps.at(-1).bindings).toBeUndefined()
+
+  fireEvent.change(properties.getByRole('spinbutton', { name: 'Load (Ω)' }), { target: { value: '75' } })
+  saved = await savedDraft()
+  expect(saved.workflow.steps.at(-1).arguments).toEqual({ channel: 1, load: 75 })
+  fireEvent.click(properties.getByRole('checkbox', { name: 'Polarity' }))
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).disabled).toBe(false)
+  fireEvent.click(properties.getByRole('checkbox', { name: 'Load' }))
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Polarity' }).disabled).toBe(true)
+  expect(properties.getByRole<HTMLSelectElement>('combobox', { name: 'Polarity' }).value).toBe('normal')
+  expect(properties.queryByRole('spinbutton', { name: 'Load (Ω)' })).toBeNull()
+  expect(properties.queryByRole('checkbox', { name: 'High-Z' })).toBeNull()
+  saved = await savedDraft()
+  expect(saved.workflow.steps.at(-1).arguments).toEqual({ channel: 1, polarity: 'normal' })
+  expect(saved.workflow.steps.at(-1).bindings).toBeUndefined()
+}, 15000)
+
+test('Wavegen Set Output counts false, zero, High-Z and binding-only as the last setting', async () => {
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+
+  let view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limits_enabled: false }))
+  expect(box('Enable voltage limits').checked).toBe(true)
+  expect(box('Enable voltage limits').disabled).toBe(true)
+  const limits = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Enable voltage limits' })
+  expect(limits.value).toBe('false')
+  expect(limits.disabled).toBe(false)
+  fireEvent.change(limits, { target: { value: 'true' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limits_enabled: true })
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1 },
+    { voltage_limit_low: { source: 'variable', variable: 'threshold' } }))
+  expect(box('Lower voltage limit').checked).toBe(true)
+  expect(box('Lower voltage limit').disabled).toBe(true)
+  const source = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value Source' })
+  expect(source.value).toBe('variable')
+  fireEvent.change(screen.getByRole('combobox', { name: 'Referenced Variable' }), { target: { value: 'other' } })
+  expect(view.step()?.bindings).toEqual({ voltage_limit_low: { source: 'variable', variable: 'other' } })
+  fireEvent.change(source, { target: { value: 'literal' } })
+  expect(view.step()?.arguments).toEqual({ channel: 1, voltage_limit_low: 0 })
+  expect(view.step()?.bindings).toBeUndefined()
+  expect(box('Lower voltage limit').disabled).toBe(true)
+  expect(screen.getByRole('alert').textContent).toContain('Enter both voltage limits together')
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, voltage_limit_low: 0 }))
+  expect(box('Lower voltage limit').disabled).toBe(true)
+  fireEvent.change(await screen.findByRole('spinbutton', { name: 'Lower voltage limit (V)' }), { target: { value: '-2' } })
+  expect(view.step()?.arguments.voltage_limit_low).toBe(-2)
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 'high-z' }))
+  expect(box('Load').disabled).toBe(true)
+  expect(box('High-Z').checked).toBe(true)
+  expect(screen.queryByRole('spinbutton', { name: 'Load (Ω)' })).toBeNull()
+  fireEvent.click(box('High-Z'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 50 })
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).value).toBe('50')
+  fireEvent.click(box('High-Z'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, load: 'high-z' })
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1 }))
+  for (const field of ['Load', 'Polarity', 'Lower voltage limit', 'Upper voltage limit',
+    'Enable voltage limits', 'Enable autorange']) {
+    expect(box(field).checked).toBe(false)
+    expect(box(field).disabled).toBe(false)
+  }
+  expect(view.changes).not.toHaveBeenCalled()
+  fireEvent.click(box('Polarity'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal' })
+  expect(box('Load').checked).toBe(false)
+  expect(box('Polarity').disabled).toBe(true)
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, polarity: 'inverted' }))
+  expect(box('Load').checked).toBe(false)
+  expect(box('Polarity').disabled).toBe(true)
+  expect(view.changes).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+test('Wavegen Set Output removal clears bindings and busy state locks editing', async () => {
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+
+  let view = renderWavegenStep(wavegenOutputStep({ channel: 1, polarity: 'normal' },
+    { voltage_limit_low: { source: 'variable', variable: 'threshold' } }))
+  expect(box('Lower voltage limit').disabled).toBe(false)
+  fireEvent.click(box('Lower voltage limit'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal' })
+  expect(view.step()?.bindings).toBeUndefined()
+  expect(box('Polarity').disabled).toBe(true)
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 75, polarity: 'normal', future: 1 },
+    { load: { source: 'variable', variable: 'threshold' } }))
+  expect(box('Load').disabled).toBe(false)
+  fireEvent.click(box('Load'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal', future: 1 })
+  expect(view.step()?.bindings).toBeUndefined()
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50, future: 1 }))
+  expect(box('Load').disabled).toBe(true)
+  fireEvent.click(box('Polarity'))
+  fireEvent.click(box('Load'))
+  expect(view.step()?.arguments).toEqual({ channel: 1, polarity: 'normal', future: 1 })
+  view.unmount()
+
+  view = renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }), { disabled: true })
+  expect(box('Load').disabled).toBe(true)
+  expect(box('High-Z').disabled).toBe(true)
+  expect(box('Polarity').disabled).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Channel' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Value Source' }).disabled).toBe(true)
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Load (Ω)' }).disabled).toBe(true)
+  expect(view.changes).not.toHaveBeenCalled()
+})
+
+test('Wavegen Set Output labels render in Traditional Chinese', () => {
+  renderWavegenStep(wavegenOutputStep({ channel: 1, load: 50 }), { language: 'zh-TW' })
+  const load = screen.getByRole<HTMLInputElement>('checkbox', { name: '負載阻抗' })
+  expect(load.checked).toBe(true)
+  expect(load.disabled).toBe(true)
+  expect(screen.getByRole<HTMLInputElement>('spinbutton', { name: '負載阻抗 (Ω)' }).value).toBe('50')
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '極性' }).checked).toBe(false)
+  expect(screen.queryByRole('combobox', { name: '極性' })).toBeNull()
+})
+
+test('Wavegen existing Setup and Set Output steps load, copy and save without added load', async () => {
+  const steps: ToolActionStep[] = [
+    { type: 'tool-action', id: 'polarity-only', target: 'wavegen-1', action: 'set-output',
+      arguments: { channel: 1, polarity: 'inverted' } },
+    { type: 'tool-action', id: 'high-z-only', target: 'wavegen-1', action: 'set-output',
+      arguments: { channel: 2, load: 'high-z' } },
+    { type: 'tool-action', id: 'blank-output', target: 'wavegen-1', action: 'set-output',
+      arguments: { channel: 1 } },
+  ]
+  state.loadedDraft = { ...structuredClone(original),
+    tool_instances: original.tool_instances.map(item => item.tool === 'wavegen'
+      ? { ...item, setup: { output: { channels: [{ channel: 1, load: 'high-z' }] } } } : item),
+    workflow: { ...original.workflow, steps } }
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await screen.findByRole('button', { name: 'Expand wavegen details' })
+  click('Open Template')
+  await screen.findByText('Template loaded.')
+  tab('Workflow')
+  const properties = within(screen.getByRole('region', { name: 'Properties' }))
+  const selectStep = (id: string) =>
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Step .*${id}$`) }))
+
+  selectStep('polarity-only')
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).checked).toBe(false)
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Polarity' }).disabled).toBe(true)
+  selectStep('high-z-only')
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'High-Z' }).checked).toBe(true)
+  selectStep('blank-output')
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).checked).toBe(false)
+  expect(properties.getByRole<HTMLInputElement>('checkbox', { name: 'Load' }).disabled).toBe(false)
+
+  let saved = await savedDraft()
+  expect(saved.workflow.steps).toEqual(steps)
+  expect(saved.tool_instances.find((item: { id: string }) => item.id === 'wavegen-1').setup)
+    .toEqual({ output: { channels: [{ channel: 1, load: 'high-z' }] } })
+
+  selectStep('polarity-only')
+  const panel = screen.getByRole('tabpanel', { name: 'Workflow' })
+  fireEvent.keyDown(panel, { key: 'c', ctrlKey: true })
+  fireEvent.keyDown(panel, { key: 'v', ctrlKey: true })
+  saved = await savedDraft()
+  expect(saved.workflow.steps).toHaveLength(4)
+  expect(saved.workflow.steps.filter((step: { arguments: unknown }) =>
+    JSON.stringify(step.arguments) === JSON.stringify({ channel: 1, polarity: 'inverted' }))).toHaveLength(2)
+
+  tab('Setup')
+  fireEvent.click(await screen.findByRole('button', { name: 'Expand Output Setup' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Apply CH1 Polarity' }))
+  saved = await savedDraft()
+  expect(saved.tool_instances.find((item: { id: string }) => item.id === 'wavegen-1').setup)
+    .toEqual({ output: { channels: [{ channel: 1, load: 'high-z', polarity: 'normal' }] } })
+  expect(saved.workflow.steps).toHaveLength(4)
+  expect(saved.workflow.steps.find((step: { id: string }) => step.id === 'high-z-only').arguments).toEqual({ channel: 2, load: 'high-z' })
+
+  tab('Workflow')
+  selectStep('high-z-only')
+  const propertiesAfterSetup = within(screen.getByRole('region', { name: 'Properties' }))
+  fireEvent.click(propertiesAfterSetup.getByRole('checkbox', { name: 'Polarity' }))
+  fireEvent.click(propertiesAfterSetup.getByRole('checkbox', { name: 'Load' }))
+  saved = await savedDraft()
+  expect(saved.workflow.steps.find((step: { id: string }) => step.id === 'high-z-only').arguments).toEqual({ channel: 2, polarity: 'normal' })
+  expect(saved.tool_instances.find((item: { id: string }) => item.id === 'wavegen-1').setup)
+    .toEqual({ output: { channels: [{ channel: 1, load: 'high-z', polarity: 'normal' }] } })
+}, 15000)

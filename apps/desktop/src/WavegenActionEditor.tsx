@@ -3,7 +3,7 @@ import type { InputValueWire } from './inputValue'
 import { useI18n } from './i18n/I18nProvider'
 import { OutputFields } from './toolSetup/WavegenSetupFields'
 import type { ToolInstance } from './toolSetup/types'
-import { triggerDefaults, useWavegenCapabilities, waveformDefaults, waveforms, waveModes, type WavegenTarget } from './wavegen'
+import { canUncheckOutputSetting, outputKeys, triggerDefaults, useWavegenCapabilities, waveformDefaults, waveforms, waveModes, type WavegenTarget } from './wavegen'
 import type { BackgroundConfig, ToolActionStep, WorkflowStep } from './workflow'
 
 type Props = WavegenTarget & {
@@ -38,7 +38,14 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
     if (binding) bound[binding[0]] = binding[1]
     onChange({ ...step, arguments: next, bindings: Object.keys(bound).length ? bound : undefined })
   }
-  const set = (key: string, value?: unknown) => value === undefined ? edit({}, [key]) : edit({ [key]: value })
+  const set = (key: string, value?: unknown) => {
+    // Set Output keeps at least one selected setting; the checkbox is also
+    // disabled for the last one, and this guard covers the update path.
+    if (value === undefined && action === 'set-output' && outputKeys.includes(key)
+      && !canUncheckOutputSetting(args, bindings, key)) return
+    if (value === undefined) edit({}, [key])
+    else edit({ [key]: value })
+  }
   function bind(key: string, input: InputValueWire) {
     if (input.source === 'literal') set(key, input.value)
     else edit({}, [key], [key, input])

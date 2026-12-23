@@ -13,6 +13,20 @@ export const outputDefaults: Record<string, number | boolean | string> = {
   load: 50, polarity: 'normal', voltage_limit_low: -5, voltage_limit_high: 5,
   voltage_limits_enabled: false, autorange_enabled: true,
 }
+export const outputKeys = Object.keys(outputDefaults)
+
+// A setting counts as selected when its key exists in arguments or bindings,
+// whatever the value (0, false, 'high-z' and binding-only all count).
+export function selectedOutputKeys(args: Record<string, unknown>, bound?: Record<string, unknown>): string[] {
+  return outputKeys.filter(key => Object.hasOwn(args, key) || Object.hasOwn(bound ?? {}, key))
+}
+
+export function canUncheckOutputSetting(
+  args: Record<string, unknown>, bound: Record<string, unknown> | undefined, key: string,
+): boolean {
+  const selected = selectedOutputKeys(args, bound)
+  return !selected.includes(key) || selected.length > 1
+}
 type Capabilities = {
   capabilities: { channel_count: number }
   settings_metadata: {
@@ -104,7 +118,7 @@ export function waveformDefaults(waveform: string, mode: string, channel: unknow
 export function waveArguments(action: string): Record<string, unknown> {
   switch (action) {
     case 'set-waveform': return waveformDefaults('sine', 'cw')
-    case 'set-output': return { channel: 1 }
+    case 'set-output': return { channel: 1, load: outputDefaults.load }
     case 'set-sync': return { source_channel: 1, mode: 'normal', polarity: 'normal' }
     case 'output-on': case 'output-off': case 'status': return { channel: 1 }
     case 'readback': return { channel: 1, kind: 'waveform' }

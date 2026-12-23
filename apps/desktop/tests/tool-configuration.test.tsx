@@ -6,7 +6,9 @@ import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import App from '../src/App'
 import { loadReadbackPeers } from '../src/electronicload'
 import WavegenActionEditor from '../src/WavegenActionEditor'
-import { waveforms, waveformDefaults } from '../src/wavegen'
+import WavegenSetupFields from '../src/toolSetup/WavegenSetupFields'
+import { useState } from 'react'
+import { waveforms, waveformDefaults, type WavegenSetup } from '../src/wavegen'
 import { curatedResultFields } from '../src/inputValue'
 import ElectronicLoadActionEditor from '../src/ElectronicLoadActionEditor'
 import ScopesActionEditor from '../src/ScopesActionEditor'
@@ -2369,11 +2371,21 @@ test('Wavegen Setup, identify, save and drain respect the confirmed backend and 
   })
   await mount()
   const card = instance(id)
-  const load = (await card.findAllByRole<HTMLInputElement>('checkbox', { name: 'Load' }))[0]
+  const toggle = await card.findByRole<HTMLButtonElement>('button', { name: 'Expand Output Setup' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(card.queryByRole('checkbox', { name: 'Apply CH1 Load' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(card.getByRole('button', { name: 'Collapse Output Setup' }).getAttribute('aria-expanded')).toBe('true')
+  const load = await card.findByRole<HTMLInputElement>('checkbox', { name: 'Apply CH1 Load' })
   expect(load.checked).toBe(false)
+  expect(card.getByRole<HTMLInputElement>('spinbutton', { name: 'CH1 Load (Ω)' }).disabled).toBe(true)
   fireEvent.click(load)
   expect((await savedDraft()).tool_instances.find((item: ToolInstance) => item.id === id)?.setup).toEqual({ output: { channels: [{ channel: 1, load: 50 }] } })
-  fireEvent.click(load)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Output Setup' }))
+  expect((await savedDraft()).tool_instances.find((item: ToolInstance) => item.id === id)?.setup).toEqual({ output: { channels: [{ channel: 1, load: 50 }] } })
+  fireEvent.click(card.getByRole('button', { name: 'Expand Output Setup' }))
+  expect(card.getByRole<HTMLInputElement>('checkbox', { name: 'Apply CH1 Load' }).checked).toBe(true)
+  fireEvent.click(card.getByRole('checkbox', { name: 'Apply CH1 Load' }))
   expect((await savedDraft()).tool_instances.find((item: ToolInstance) => item.id === id)?.setup).toEqual({})
   click('Live')
   const button = (name: string) => card.getByRole<HTMLButtonElement>('button', { name })
@@ -2431,4 +2443,194 @@ test('Wavegen invalidates an earlier queue report when a peer drains the same de
     await card.findByText(/Shared queue/)
   }
   expect(first.queryByText(/Shared queue/)).toBeNull()
+})
+
+function renderWavegenSetup(initial: WavegenSetup, language: 'en' | 'zh-TW' = 'en') {
+  const changes = vi.fn()
+  function Harness() {
+    const [value, setValue] = useState(initial)
+    return <WavegenSetupFields value={value} disabled={false} executionMode="simulate"
+      executableKey="wavegen.exe" onChange={next => { changes(next); setValue(next) }} />
+  }
+  const view = render(<I18nProvider initialLanguage={language}><Harness /></I18nProvider>)
+  return { ...view, changes, setup: () => changes.mock.calls.at(-1)?.[0] as WavegenSetup | undefined }
+}
+
+test('Wavegen Output Setup expands to a channel table with greyed unchecked fields', async () => {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 2 } })
+  const { changes, setup } = renderWavegenSetup({})
+  const toggle = screen.getByRole<HTMLButtonElement>('button', { name: 'Expand Output Setup' })
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('checkbox', { name: 'Apply CH1 Load' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(screen.getByRole('button', { name: 'Collapse Output Setup' }).getAttribute('aria-expanded')).toBe('true')
+  await screen.findByRole('checkbox', { name: 'Apply CH1 Load' })
+  expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+    'Channel', 'Load (Ω)', 'Polarity', 'Lower voltage limit (V)', 'Upper voltage limit (V)',
+    'Enable voltage limits', 'Enable autorange',
+  ])
+  expect(screen.getAllByRole('rowheader').map(cell => cell.textContent)).toEqual(['CH1', 'CH2'])
+  const apply = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name })
+  const spin = (name: string) => screen.getByRole<HTMLInputElement>('spinbutton', { name })
+  const combo = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name })
+  for (const channel of [1, 2]) {
+    for (const field of ['Load', 'Polarity', 'Lower voltage limit', 'Upper voltage limit',
+      'Enable voltage limits', 'Enable autorange']) {
+      const box = apply(`Apply CH${channel} ${field}`)
+      expect(box.checked).toBe(false)
+      expect(box.disabled).toBe(false)
+    }
+    expect(spin(`CH${channel} Load (Ω)`).value).toBe('50')
+    expect(spin(`CH${channel} Load (Ω)`).disabled).toBe(true)
+    expect(apply(`CH${channel} High-Z`).disabled).toBe(true)
+    expect(combo(`CH${channel} Polarity`).value).toBe('normal')
+    expect(combo(`CH${channel} Polarity`).disabled).toBe(true)
+    expect(spin(`CH${channel} Lower voltage limit (V)`).value).toBe('-5')
+    expect(spin(`CH${channel} Lower voltage limit (V)`).disabled).toBe(true)
+    expect(spin(`CH${channel} Upper voltage limit (V)`).value).toBe('5')
+    expect(spin(`CH${channel} Upper voltage limit (V)`).disabled).toBe(true)
+    expect(combo(`CH${channel} Enable voltage limits`).value).toBe('false')
+    expect(combo(`CH${channel} Enable voltage limits`).disabled).toBe(true)
+    expect(combo(`CH${channel} Enable autorange`).value).toBe('true')
+    expect(combo(`CH${channel} Enable autorange`).disabled).toBe(true)
+  }
+  expect(changes).not.toHaveBeenCalled()
+
+  fireEvent.click(apply('Apply CH2 Load'))
+  fireEvent.click(apply('CH2 High-Z'))
+  expect(setup()).toEqual({ output: { channels: [{ channel: 2, load: 'high-z' }] } })
+  expect(spin('CH2 Load (Ω)').disabled).toBe(true)
+  expect(spin('CH2 Load (Ω)').value).toBe('50')
+
+  fireEvent.click(apply('Apply CH1 Load'))
+  expect(spin('CH1 Load (Ω)').disabled).toBe(false)
+  expect(apply('CH1 High-Z').disabled).toBe(false)
+  fireEvent.click(apply('CH1 High-Z'))
+  expect(spin('CH1 Load (Ω)').disabled).toBe(true)
+  expect(spin('CH1 Load (Ω)').value).toBe('50')
+  fireEvent.click(apply('CH1 High-Z'))
+  expect(spin('CH1 Load (Ω)').disabled).toBe(false)
+  fireEvent.change(spin('CH1 Load (Ω)'), { target: { value: '75' } })
+
+  fireEvent.click(apply('Apply CH1 Polarity'))
+  expect(combo('CH1 Polarity').disabled).toBe(false)
+  fireEvent.change(combo('CH1 Polarity'), { target: { value: 'inverted' } })
+
+  fireEvent.click(apply('Apply CH1 Lower voltage limit'))
+  expect(screen.getByRole('alert').textContent).toContain('CH1: Enter both voltage limits together')
+  fireEvent.change(spin('CH1 Lower voltage limit (V)'), { target: { value: '0' } })
+  fireEvent.click(apply('Apply CH1 Upper voltage limit'))
+  expect(screen.getByRole('alert').textContent).toContain('CH1: When changing load and both limits')
+
+  fireEvent.click(apply('Apply CH1 Enable voltage limits'))
+  expect(combo('CH1 Enable voltage limits').value).toBe('false')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(apply('Apply CH1 Enable autorange'))
+  fireEvent.change(combo('CH1 Enable autorange'), { target: { value: 'false' } })
+  expect(setup()).toEqual({ output: { channels: [
+    { channel: 1, load: 75, polarity: 'inverted', voltage_limit_low: 0, voltage_limit_high: 5,
+      voltage_limits_enabled: false, autorange_enabled: false },
+    { channel: 2, load: 'high-z' },
+  ] } })
+
+  const callsBeforeToggle = changes.mock.calls.length
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Output Setup' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  expect(changes).toHaveBeenCalledTimes(callsBeforeToggle)
+  expect(apply('Apply CH1 Load').checked).toBe(true)
+  expect(spin('CH1 Load (Ω)').value).toBe('75')
+  expect(apply('CH2 High-Z').checked).toBe(true)
+
+  fireEvent.click(apply('Apply CH1 Polarity'))
+  expect(combo('CH1 Polarity').disabled).toBe(true)
+  expect(combo('CH1 Polarity').value).toBe('normal')
+  expect(setup()?.output?.channels[0]).not.toHaveProperty('polarity')
+  for (const field of ['Load', 'Lower voltage limit', 'Upper voltage limit',
+    'Enable voltage limits', 'Enable autorange']) fireEvent.click(apply(`Apply CH1 ${field}`))
+  expect(setup()).toEqual({ output: { channels: [{ channel: 2, load: 'high-z' }] } })
+  fireEvent.click(apply('Apply CH2 Load'))
+  expect(setup()).toEqual({})
+  expect(spin('CH1 Load (Ω)').disabled).toBe(true)
+  expect(spin('CH1 Load (Ω)').value).toBe('50')
+})
+
+test('Wavegen Output Setup keeps unsupported channel data and shows capability errors while collapsed', async () => {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 1 } })
+  const single = renderWavegenSetup({})
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  await screen.findByRole('checkbox', { name: 'Apply CH1 Load' })
+  expect(screen.queryByRole('checkbox', { name: 'Apply CH2 Load' })).toBeNull()
+  single.unmount()
+
+  const existing = renderWavegenSetup({ output: { channels: [
+    { channel: 2, polarity: 'inverted' }, { channel: 1, load: 50 },
+  ] } })
+  expect(screen.getByRole('button', { name: 'Expand Output Setup' }).getAttribute('aria-expanded')).toBe('false')
+  expect((await screen.findByRole('alert')).textContent).toContain('CH2: The selected model does not support')
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Apply CH2 Polarity' }).checked).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'CH2 Polarity' }).value).toBe('inverted')
+  expect(existing.changes).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Apply CH2 Polarity' }))
+  expect(existing.setup()).toEqual({ output: { channels: [{ channel: 1, load: 50 }] } })
+  existing.unmount()
+
+  vi.mocked(invoke).mockRejectedValue(new Error('capability boom'))
+  const failed = renderWavegenSetup({ output: { channels: [{ channel: 1, load: 50 }] } })
+  expect((await screen.findByRole('alert')).textContent).toContain('capability boom')
+  expect(screen.getByRole('button', { name: 'Expand Output Setup' }).getAttribute('aria-expanded')).toBe('false')
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  const load = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Apply CH1 Load' })
+  expect(load.checked).toBe(true)
+  expect(load.disabled).toBe(true)
+  expect(failed.changes).not.toHaveBeenCalled()
+})
+
+test('Wavegen Output Setup warnings stay visible while collapsed without duplicating on expand', async () => {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 2 } })
+  const warned = renderWavegenSetup({ output: { channels: [
+    { channel: 1, voltage_limit_low: -5 },
+    { channel: 2, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 },
+  ] } })
+  const alerts = () => screen.getAllByRole('alert').map(alert => alert.textContent)
+  expect(alerts()).toEqual([
+    'CH1: Enter both voltage limits together. Both are required to enable limits.',
+    'CH2: When changing load and both limits, specify whether to enable limits.',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  await screen.findByRole('checkbox', { name: 'Apply CH1 Lower voltage limit' })
+  expect(alerts()).toHaveLength(2)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Apply CH1 Upper voltage limit' }))
+  expect(alerts()).toEqual([
+    'CH2: When changing load and both limits, specify whether to enable limits.',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Output Setup' }))
+  expect(alerts()).toHaveLength(1)
+  expect(warned.setup()).toEqual({ output: { channels: [
+    { channel: 1, voltage_limit_low: -5, voltage_limit_high: 5 },
+    { channel: 2, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 },
+  ] } })
+  warned.unmount()
+
+  const quiet = renderWavegenSetup({ output: { channels: [{ channel: 1, load: 50 }] } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  quiet.unmount()
+
+  renderWavegenSetup({ output: { channels: [{ channel: 1, voltage_limit_high: 5 }] } }, 'zh-TW')
+  expect(screen.getByRole('alert').textContent).toContain('CH1: 電壓上下限須成對設定')
+})
+
+test('Wavegen Output Setup table labels render in Traditional Chinese', async () => {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 2 } })
+  renderWavegenSetup({}, 'zh-TW')
+  fireEvent.click(screen.getByRole('button', { name: '展開輸出設定' }))
+  await screen.findByRole('checkbox', { name: '套用 CH1 負載阻抗' })
+  expect(screen.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
+    '通道', '負載阻抗 (Ω)', '極性', '電壓下限 (V)', '電壓上限 (V)', '啟用電壓限制', '啟用自動範圍',
+  ])
+  const load = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'CH1 負載阻抗 (Ω)' })
+  expect(load.value).toBe('50')
+  expect(load.disabled).toBe(true)
+  expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'CH1 極性' }).value).toBe('normal')
 })
