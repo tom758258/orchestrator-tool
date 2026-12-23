@@ -276,43 +276,7 @@ fn read_wavegen_simulated_queue(exe: &Path, model: &str) -> Result<ErrorQueueRes
             "orchestrator-wavegen-error-queue",
             READ_TIMEOUT,
         )
-        .and_then(|terminal| {
-            let succeeded = terminal["state"] == "succeeded" && terminal["ok"] == true;
-            let mut evidence = if succeeded {
-                let result = terminal["result"].clone();
-                if result["identity"]["canonical_model_id"] != model {
-                    return Err("Wavegen simulated queue returned a different model".into());
-                }
-                result
-            } else {
-                terminal
-                    .pointer("/error/details/domain_error/error_queue")
-                    .cloned()
-                    .ok_or_else(|| {
-                        format!("Wavegen simulated queue failed: {}", terminal["error"])
-                    })?
-            };
-            let fields = evidence
-                .as_object_mut()
-                .ok_or("Invalid Wavegen queue data")?;
-            fields.insert("action".into(), serde_json::json!("read-errors"));
-            fields.insert("simulated".into(), serde_json::json!(true));
-            fields.insert("success".into(), serde_json::json!(succeeded));
-            if !fields.contains_key("has_errors") {
-                let errors = fields
-                    .get("errors")
-                    .and_then(Value::as_array)
-                    .ok_or("Missing Wavegen queue errors")?;
-                fields.insert("has_errors".into(), serde_json::json!(!errors.is_empty()));
-            }
-            if !succeeded {
-                fields.insert(
-                    "error".into(),
-                    serde_json::json!(terminal["error"].to_string()),
-                );
-            }
-            parse_wavegen_queue(&evidence, succeeded, ExecutionMode::Simulate)
-        });
+        .and_then(|terminal| parse_wavegen_simulated_terminal(&terminal, model));
     let shutdown = session.shutdown(Duration::from_secs(15));
     let shutdown_error = match shutdown {
         Ok(status) if status.success() => None,
@@ -332,6 +296,54 @@ fn read_wavegen_simulated_queue(exe: &Path, model: &str) -> Result<ErrorQueueRes
         }
         (Err(prior), Some(error)) => Err(format!("{prior}; {error}")),
     }
+}
+
+fn parse_wavegen_simulated_terminal(
+    terminal: &Value,
+    model: &str,
+) -> Result<ErrorQueueResult, String> {
+    let succeeded = terminal["state"] == "succeeded" && terminal["ok"] == true;
+    let mut evidence = if succeeded {
+        let result = terminal["result"].clone();
+        if result["identity"]["canonical_model_id"] != model {
+            return Err("Wavegen simulated queue returned a different model".into());
+        }
+        result
+    } else {
+        if terminal
+            .pointer("/error/details/domain_error/identity/canonical_model_id")
+            .is_some_and(|identity| !identity.is_null() && identity != model)
+        {
+            return Err(format!(
+                "Wavegen simulated queue failure identifies a different model (expected {model}); {}",
+                terminal["error"]
+            ));
+        }
+        terminal
+            .pointer("/error/details/domain_error/error_queue")
+            .cloned()
+            .ok_or_else(|| format!("Wavegen simulated queue failed: {}", terminal["error"]))?
+    };
+    let fields = evidence
+        .as_object_mut()
+        .ok_or("Invalid Wavegen queue data")?;
+    fields.insert("action".into(), serde_json::json!("read-errors"));
+    fields.insert("simulated".into(), serde_json::json!(true));
+    fields.insert("success".into(), serde_json::json!(succeeded));
+    if !fields.contains_key("has_errors") {
+        let errors = fields
+            .get("errors")
+            .and_then(Value::as_array)
+            .ok_or("Missing Wavegen queue errors")?;
+        fields.insert("has_errors".into(), serde_json::json!(!errors.is_empty()));
+    }
+    if !succeeded {
+        fields.insert(
+            "error".into(),
+            serde_json::json!(terminal["error"].to_string()),
+        );
+    }
+    parse_wavegen_queue(&evidence, succeeded, ExecutionMode::Simulate)
 }
 
 fn parse_wavegen_queue(
@@ -660,14 +672,71 @@ fn read_queue(
                 stderr.trim().to_owned()
             }
         })?;
-        parse_reply(
+        let reply = parse_reply(
             diagnostic,
             &response,
             output.status.code(),
             mode,
             batch_size,
-        )
+        )?;
+        if let Some(model) = simulation {
+            // A failure without observed entries is still the original
+            // failure. Any successful or partially observed queue must be
+            // attributable to the selected simulation identity.
+            if reply.failure.is_none() || !reply.entries.is_empty() {
+                let identity = if diagnostic == Diagnostic::Meters && reply.failure.is_some() {
+                    &response["partial_result"]
+                } else {
+                    &response
+                };
+                if let Err(error) = validate_simulated_queue_identity(diagnostic, identity, model) {
+                    return Err(match reply.failure {
+                        Some(prior) => format!("{prior}; {error}"),
+                        None => error,
+                    });
+                }
+            }
+        }
+        Ok(reply)
     })
+}
+
+fn validate_simulated_queue_identity(
+    diagnostic: Diagnostic,
+    response: &Value,
+    model: &crate::simulation_model::SimulationModel,
+) -> Result<(), String> {
+    let matches = match diagnostic {
+        Diagnostic::Meters => model
+            .resource
+            .and_then(|resource| resource.strip_prefix("SIM::"))
+            .is_some_and(|expected| response["model"] == expected),
+        Diagnostic::Powers => model.resource.is_some_and(|resource| {
+            response["request"]["resource"] == resource
+                && response["data"]["resource"]["name"] == resource
+                && response["data"]["resource"]["simulated"] == true
+                && (response["data"]["resource"]["model_id"].is_null()
+                    || response["data"]["resource"]["model_id"] == model.id)
+        }),
+        Diagnostic::Scopes => {
+            let expected_resource = format!("SIM::{}::INSTR", model.id);
+            let expected_model = model.id.split_once('-').map(|(_, model)| model);
+            response["resource"] == expected_resource
+                && response["idn"]["model"]
+                    .as_str()
+                    .zip(expected_model)
+                    .is_some_and(|(returned, expected)| returned.eq_ignore_ascii_case(expected))
+        }
+    };
+    if matches {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} returned an unconfirmed simulation model or resource (expected {})",
+            diagnostic.command(),
+            model.id
+        ))
+    }
 }
 
 struct ReadReply {
@@ -913,6 +982,72 @@ mod tests {
     }
 
     #[test]
+    fn simulated_wavegen_partial_queue_is_not_attributed_to_wrong_model() {
+        let model = "keysight-33521b";
+        let mut terminal = json!({
+            "state":"failed","ok":false,"error":{
+                "message":"partial read",
+                "details":{"domain_error":{
+                    "identity":{"canonical_model_id":model},
+                    "error_queue":{"errors":[{"code":-100}],"has_errors":true,
+                        "read_count":2,"max_reads":20,"empty_confirmed":false,"limit_reached":false}
+                }}
+            }
+        });
+        let report = parse_wavegen_simulated_terminal(&terminal, model).unwrap();
+        assert_eq!(report.status, ErrorQueueStatus::Failed);
+        assert_eq!(report.entries[0].code, "-100");
+        terminal["error"]["details"]["domain_error"]["identity"]["canonical_model_id"] =
+            json!("keysight-33512b");
+        let error = parse_wavegen_simulated_terminal(&terminal, model).unwrap_err();
+        assert!(error.contains("different model") && error.contains("partial read"));
+    }
+
+    #[test]
+    fn simulated_queue_replies_must_identify_the_selected_model() {
+        let meter = crate::simulation_model::resolve("meters", Some("keysight-34460a"))
+            .unwrap()
+            .unwrap();
+        let powers = crate::simulation_model::resolve("powers", Some("keysight-e3646a"))
+            .unwrap()
+            .unwrap();
+        let scope = crate::simulation_model::resolve("scopes", Some("keysight-dsox2004a"))
+            .unwrap()
+            .unwrap();
+        let cases = [
+            (
+                Diagnostic::Meters,
+                meter,
+                json!({"model":"34460A"}),
+                json!({"model":"34461A"}),
+            ),
+            (
+                Diagnostic::Powers,
+                powers,
+                json!({
+                    "request":{"resource":"ASRL1::SIM::E3646A::INSTR"},
+                    "data":{"resource":{"name":"ASRL1::SIM::E3646A::INSTR","simulated":true,"model_id":null}}
+                }),
+                json!({
+                    "request":{"resource":"USB0::SIM::E36312A::INSTR"},
+                    "data":{"resource":{"name":"USB0::SIM::E36312A::INSTR","simulated":true,"model_id":null}}
+                }),
+            ),
+            (
+                Diagnostic::Scopes,
+                scope,
+                json!({"resource":"SIM::keysight-dsox2004a::INSTR","idn":{"model":"DSOX2004A"}}),
+                json!({"resource":"SIM::keysight-dsox4024a::INSTR","idn":{"model":"DSOX4024A"}}),
+            ),
+        ];
+        for (diagnostic, model, good, wrong) in cases {
+            assert!(validate_simulated_queue_identity(diagnostic, &good, model).is_ok());
+            assert!(validate_simulated_queue_identity(diagnostic, &wrong, model).is_err());
+            assert!(validate_simulated_queue_identity(diagnostic, &json!({}), model).is_err());
+        }
+    }
+
+    #[test]
     fn scopes_distinguishes_reported_errors_from_failure_and_confirms_empty() {
         let error =
             json!({"code": -113, "message": "Undefined header, channel 1", "is_error": true});
@@ -1031,7 +1166,7 @@ if [ "$*" = 'error --json --max-reads 1 --resource=USB::Saved Address --backend=
     touch first-read
     echo '{"schema_version":2,"command":{"name":"error"},"ok":true,"execution":{"mode":"real","hardware_touched":true},"data":{"errors":["-100,\"Command error, channel 1\""],"read_count":1}}'
 elif [ "$*" = 'error --json --max-reads 20 --simulate --resource=USB0::SIM::E36312A::INSTR' ]; then
-    echo '{"schema_version":2,"command":{"name":"error"},"ok":true,"execution":{"mode":"simulate","hardware_touched":false},"data":{"errors":[],"read_count":1}}'
+    echo '{"schema_version":2,"command":{"name":"error"},"ok":true,"execution":{"mode":"simulate","hardware_touched":false},"request":{"resource":"USB0::SIM::E36312A::INSTR"},"data":{"resource":{"name":"USB0::SIM::E36312A::INSTR","simulated":true,"model_id":null},"errors":[],"read_count":1}}'
 else
     echo 'Unexpected command arguments' >&2
     exit 2

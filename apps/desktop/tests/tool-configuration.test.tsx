@@ -3377,6 +3377,7 @@ test('App saves model-only edit and sends selected model to manual operations wi
   expect(saved.tool_instances[1]).toEqual(original.tool_instances[1])
   click('Simulation')
   expect(power.getByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' }).value).toBe(models[1].id)
+  expect(power.queryByText(/Queue empty/i)).toBeNull()
 })
 
 test('saved Scopes Background measurement warns while collapsed and is retained', async () => {

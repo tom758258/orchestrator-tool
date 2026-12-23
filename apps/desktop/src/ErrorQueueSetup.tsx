@@ -45,14 +45,15 @@ export default function ErrorQueueSetup({ children, tool, instanceId, executionM
   const [capability, setCapability] = useState<{ key: string; supported: boolean | null; error?: string } | null>(null)
   const [readback, setReadback] = useState<{
     bindingKey: string
+    executionMode: ExecutionMode
     generation: number
     pending: boolean
     lastRead: { key: string; result: ErrorQueueResult } | null
-  }>({ bindingKey, generation: 0, pending: false, lastRead: null })
+  }>({ bindingKey, executionMode, generation: 0, pending: false, lastRead: null })
   // Expire device evidence when the target changes, without
   // remounting the resource editor (which would interrupt keyboard input).
-  if ((!live || tool === 'electronicload' || tool === 'wavegen') && readback.bindingKey !== bindingKey) {
-    setReadback({ bindingKey, generation: readback.generation + 1, pending: false, lastRead: null })
+  if ((!live || readback.executionMode === 'simulate' || tool === 'electronicload' || tool === 'wavegen') && readback.bindingKey !== bindingKey) {
+    setReadback({ bindingKey, executionMode, generation: readback.generation + 1, pending: false, lastRead: null })
   }
   const result = readback.lastRead?.key === bindingKey ? readback.lastRead.result : null
   useEffect(() => {
