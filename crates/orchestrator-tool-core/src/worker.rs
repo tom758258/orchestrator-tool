@@ -206,7 +206,7 @@ pub struct WorkerSession {
 #[derive(Debug, Default)]
 struct RunEvidence {
     summary: Option<Value>,
-    fatal: Vec<String>,
+    fatal: Vec<Value>,
     protocol_errors: Vec<String>,
     eof: bool,
 }
@@ -492,7 +492,7 @@ impl WorkerSession {
             || (event["event"] == "status"
                 && (event["worker_state"] == "failed" || !event["fatal_error"].is_null()))
         {
-            evidence.fatal.push(event.to_string());
+            evidence.fatal.push(event.clone());
         }
         if observation == JobObservation::Conflict {
             evidence
@@ -915,10 +915,12 @@ impl WorkerSession {
             );
         }
         if !evidence.fatal.is_empty() {
-            return Err(WorkerShutdownError::Contract(format!(
-                "Worker fatal errors: {} ({status})",
-                evidence.fatal.join("; ")
-            )));
+            return Err(WorkerShutdownError::FatalEvents {
+                events: evidence.fatal.clone(),
+                status,
+                eof: evidence.eof,
+                protocol_errors: evidence.protocol_errors.clone(),
+            });
         }
         if !status.success() && !check_nonzero_evidence {
             return Ok(status);
@@ -1096,6 +1098,56 @@ pub enum WorkerShutdownError {
     ProcessIo(io::Error),
     Reader(io::Error),
     Contract(String),
+    FatalEvents {
+        events: Vec<Value>,
+        status: ExitStatus,
+        eof: bool,
+        protocol_errors: Vec<String>,
+    },
+}
+
+impl WorkerShutdownError {
+    /// Background dispatch already reports some concrete JSONL fatal events.
+    /// Retain the shutdown outcome and only elide copies explicitly identified
+    /// by the caller, not arbitrary equal text or later distinct events.
+    pub(crate) fn background_report(&self, mut reported: impl FnMut(&Value) -> bool) -> String {
+        let Self::FatalEvents {
+            events,
+            status,
+            eof,
+            protocol_errors,
+        } = self
+        else {
+            return self.to_string();
+        };
+        let remaining: Vec<_> = events
+            .iter()
+            .filter(|event| !reported(event))
+            .map(Value::to_string)
+            .collect();
+        let copies = events.len() - remaining.len();
+        let mut detail = if remaining.is_empty() {
+            format!("Worker fatal errors: {copies} event(s) already reported")
+        } else if copies == 0 {
+            format!("Worker fatal errors: {}", remaining.join("; "))
+        } else {
+            format!(
+                "Worker fatal errors: {}; {copies} event(s) already reported",
+                remaining.join("; ")
+            )
+        };
+        detail.push_str(&format!(" ({status})"));
+        if !eof {
+            detail.push_str("; stdout EOF not confirmed");
+        }
+        if !protocol_errors.is_empty() {
+            detail.push_str(&format!(
+                "; Worker protocol errors: {}",
+                protocol_errors.join("; ")
+            ));
+        }
+        format!("Worker v3 shutdown: {detail}")
+    }
 }
 
 impl fmt::Display for WorkerShutdownError {
@@ -1108,6 +1160,15 @@ impl fmt::Display for WorkerShutdownError {
             Self::ProcessIo(error) => write!(formatter, "Worker process I/O error: {error}"),
             Self::Reader(error) => write!(formatter, "Worker stdout reader error: {error}"),
             Self::Contract(message) => write!(formatter, "Worker v3 shutdown: {message}"),
+            Self::FatalEvents { events, status, .. } => write!(
+                formatter,
+                "Worker v3 shutdown: Worker fatal errors: {} ({status})",
+                events
+                    .iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ),
         }
     }
 }
@@ -1117,7 +1178,7 @@ impl Error for WorkerShutdownError {
         match self {
             Self::Stop(source) => Some(source),
             Self::ProcessIo(source) | Self::Reader(source) => Some(source),
-            Self::GracefulTimeout(_) | Self::Contract(_) => None,
+            Self::GracefulTimeout(_) | Self::Contract(_) | Self::FatalEvents { .. } => None,
         }
     }
 }
@@ -1568,5 +1629,41 @@ pub fn start_worker(
             let _ = stderr_reader.join();
             Err(error)
         }
+    }
+}
+
+#[cfg(test)]
+mod shutdown_report_tests {
+    use super::*;
+
+    #[test]
+    fn fatal_shutdown_report_omits_only_reported_occurrence_and_keeps_independent_evidence() {
+        let first = serde_json::json!({"event":"status","fatal_error":{"message":"same fault"}});
+        let later =
+            serde_json::json!({"event":"status","fatal_error":{"message":"distinct fault"}});
+        let error = WorkerShutdownError::FatalEvents {
+            events: vec![first.clone(), first.clone(), later.clone()],
+            status: ExitStatus::default(),
+            eof: false,
+            protocol_errors: vec!["independent protocol fault".into()],
+        };
+        let mut reported = Some(first.clone());
+        let report = error.background_report(|event| {
+            if reported.as_ref() == Some(event) {
+                reported.take();
+                true
+            } else {
+                false
+            }
+        });
+        assert_eq!(report.matches(&first.to_string()).count(), 1);
+        assert_eq!(report.matches(&later.to_string()).count(), 1);
+        assert!(report.contains("1 event(s) already reported"), "{report}");
+        assert!(report.contains("stdout EOF not confirmed"), "{report}");
+        assert!(report.contains("independent protocol fault"), "{report}");
+        assert!(
+            report.contains(&ExitStatus::default().to_string()),
+            "{report}"
+        );
     }
 }

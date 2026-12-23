@@ -21,7 +21,11 @@ pub fn fixture(scenario: &str) {
     // Hold only the command response, leaving the stop endpoint responsive.
     let delayed = matches!(
         scenario,
-        "stop-before-ack" | "failure-before-ack" | "timeout-before-ack" | "result-before-ack"
+        "stop-before-ack"
+            | "failure-before-ack"
+            | "failure-before-ack-tail"
+            | "timeout-before-ack"
+            | "result-before-ack"
     );
     let mut held_response: Option<(Instant, TestRequest, String)> = None;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -145,7 +149,10 @@ pub fn fixture(scenario: &str) {
             )
         {
             let (_, mut metadata) = pending.take().unwrap();
-            if matches!(scenario, "async-failure" | "failure-before-ack") {
+            if matches!(
+                scenario,
+                "async-failure" | "failure-before-ack" | "failure-before-ack-tail"
+            ) {
                 emit(
                     json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"measurement_failed","message":"measurement failed","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
                 );
@@ -165,12 +172,22 @@ pub fn fixture(scenario: &str) {
         );
         thread::sleep(Duration::from_millis(1));
     }
+    if scenario == "failure-before-ack-tail" {
+        // Independent failure during the bounded shutdown, not a second copy
+        // of the previously reported measurement failure.
+        emit(
+            json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"shutdown_failed","message":"shutdown fixture fault","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
+        );
+    }
     status("ended");
     emit(
         json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"captured":captured,"errors":0,
         "overflow_detected":null,"overflow_monitoring":"off","final_drain_complete":null,"data_integrity":"unknown",
         "trigger_count_infinite":false,"expected_readings":null,"stop_reason":if stopped {"stop_requested"} else {"max_samples_reached"}}),
     );
+    if scenario == "failure-before-ack-tail" {
+        process::exit(7);
+    }
 }
 
 fn operation(id: &str, operation: Value) -> Value {
@@ -212,6 +229,7 @@ pub fn contract(real: bool) {
             "result-before-ack",
             "stop-before-ack",
             "failure-before-ack",
+            "failure-before-ack-tail",
             "timeout-before-ack",
             "quarantine",
             "quarantined-command",
@@ -275,7 +293,10 @@ pub fn contract(real: bool) {
         }
         if matches!(
             scenario,
-            "stop-before-ack" | "failure-before-ack" | "timeout-before-ack"
+            "stop-before-ack"
+                | "failure-before-ack"
+                | "failure-before-ack-tail"
+                | "timeout-before-ack"
         ) {
             steps[1]["timeout_ms"] = json!(if scenario == "timeout-before-ack" {
                 100
@@ -411,7 +432,9 @@ pub fn contract(real: bool) {
         let error = match scenario {
             "missing-source" => Some("did not execute"),
             "slot-busy" => Some("Result Slot is busy"),
-            "async-failure" | "failure-before-ack" => Some("measurement failed"),
+            "async-failure" | "failure-before-ack" | "failure-before-ack-tail" => {
+                Some("measurement failed")
+            }
             "mismatch" => Some("Command ID mismatch"),
             "rejected" => Some("rejected"),
             "unknown" | "quarantine" | "timeout-before-ack" => Some("Dispatch Outcome Unknown"),
@@ -435,7 +458,37 @@ pub fn contract(real: bool) {
                     "failure must interrupt foreground wait"
                 );
             }
-            if scenario == "failure-before-ack" {
+            if matches!(
+                scenario,
+                "failure-before-ack" | "failure-before-ack-tail" | "async-failure"
+            ) {
+                assert_eq!(
+                    actual.matches("measurement failed").count(),
+                    1,
+                    "{scenario}: {actual}"
+                );
+                assert!(
+                    actual.contains("background-1:") && actual.contains("Worker v3 shutdown"),
+                    "{scenario}: {actual}"
+                );
+                if scenario == "failure-before-ack-tail" {
+                    assert_eq!(
+                        actual.matches("shutdown fixture fault").count(),
+                        1,
+                        "{scenario}: {actual}"
+                    );
+                    assert!(
+                        actual.contains("exit status: 7") || actual.contains("exit code: 7"),
+                        "{scenario}: {actual}"
+                    );
+                } else {
+                    assert!(
+                        actual.contains("exit status: 0") || actual.contains("exit code: 0"),
+                        "{scenario}: {actual}"
+                    );
+                }
+            }
+            if matches!(scenario, "failure-before-ack" | "failure-before-ack-tail") {
                 assert!(
                     started.elapsed() < Duration::from_secs(3),
                     "failure must interrupt ACK admission"

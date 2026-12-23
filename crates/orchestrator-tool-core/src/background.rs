@@ -2232,21 +2232,43 @@ impl Dispatcher {
         }
         let worker_run_id = session.ready().run_id().to_owned();
         let mut event_error = None;
-        let result = session
-            .shutdown_background_with_events(shutdown, |event| {
-                if let Err(error) = self.event(event) {
-                    // Shutdown still drains tail events. Latch the first error before
-                    // a later valid event can overflow the Buffer and mask it.
-                    if self.buffer_fail_run {
-                        self.failure.fail(format!("{}: {error}", self.config.id));
-                    }
-                    event_error.get_or_insert(error);
+        let result = session.shutdown_background_with_events(shutdown, |event| {
+            if let Err(error) = self.event(event) {
+                // Shutdown still drains tail events. Latch the first error before
+                // a later valid event can overflow the Buffer and mask it.
+                if self.buffer_fail_run {
+                    self.failure.fail(format!("{}: {error}", self.config.id));
                 }
-            })
-            .map_err(|e| e.to_string());
+                event_error.get_or_insert(error);
+            }
+        });
         let (status, stop_accepted) = match result {
             Ok(evidence) => evidence,
             Err(error) => {
+                // If the drain itself observed the first fatal event, retain
+                // its exact source-qualified record before comparing the
+                // Worker shutdown's separate copy of that JSONL event.
+                if let Some(event_error) = &event_error {
+                    self.failure
+                        .record_additional(format!("{}: {event_error}", self.config.id));
+                }
+                let mut recorded = self.failure.details();
+                let error = error.background_report(|event| {
+                    let context = match event["event"].as_str() {
+                        Some("status") => "Worker failed",
+                        Some("error") => "Worker fatal error",
+                        _ => return false,
+                    };
+                    let report = format!("{}: {context}: {event}", self.config.id);
+                    // Consume one exact report per actual event occurrence.
+                    // Another identical event in the stream remains visible.
+                    if let Some(index) = recorded.iter().position(|detail| detail == &report) {
+                        recorded.swap_remove(index);
+                        true
+                    } else {
+                        false
+                    }
+                });
                 if let Some(event_error) = event_error {
                     self.failure
                         .record_additional(format!("{}: {error}", self.config.id));
@@ -2521,8 +2543,13 @@ impl Dispatcher {
                             self.event(event).and_then(|()| self.tick(active, false))
                         {
                             self.fail(&error);
-                            if let Some(s) = session.take() {
-                                let _ = self.stop(s, shutdown, false, false);
+                            if let Some(s) = session.take()
+                                && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                            {
+                                self.failure.record_additional(format!(
+                                    "{}: {shutdown_error}",
+                                    self.config.id
+                                ));
                             }
                             self.finish("failed", "incomplete", Some(error));
                         }
@@ -2553,8 +2580,11 @@ impl Dispatcher {
                     }
                     Err(error) => {
                         self.fail(&error.to_string());
-                        if let Some(s) = session.take() {
-                            let _ = self.stop(s, shutdown, false, false);
+                        if let Some(s) = session.take()
+                            && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                        {
+                            self.failure
+                                .record_additional(format!("{}: {shutdown_error}", self.config.id));
                         }
                         self.finish("failed", "incomplete", Some(error.to_string()));
                     }
@@ -2564,8 +2594,11 @@ impl Dispatcher {
                 && let Err(error) = self.tick(active, true)
             {
                 self.fail(&error);
-                if let Some(s) = session.take() {
-                    let _ = self.stop(s, shutdown, false, false);
+                if let Some(s) = session.take()
+                    && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                {
+                    self.failure
+                        .record_additional(format!("{}: {shutdown_error}", self.config.id));
                 }
                 self.finish("failed", "incomplete", Some(error));
             }
