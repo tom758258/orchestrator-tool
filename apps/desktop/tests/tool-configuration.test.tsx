@@ -1479,7 +1479,9 @@ test.each(['simulate', 'live'] as const)('Meters overflow warning follows Allow 
   const onChange = vi.fn((next: ToolInstance[]) => { value = next })
   const view = () => <ToolSetupEditor value={value} steps={steps} onChange={onChange} disabled={false}
     backgrounds={[{ id: 'background-1', tool_instance_id: 'meters-1', live_monitor: false, limit_count: limit }]}
-    configuredToolTypes={['meters']} resourceIdentities={{}} executionMode={executionMode}
+    configuredToolTypes={['meters']}
+    resourceIdentities={executionMode === 'live' ? { 'meters-1': { model: 'Test Meter' } } : {}}
+    executionMode={executionMode}
     metersExecutableKey="meters.exe" powersExecutableKey="" scopesExecutableKey=""
     renderResource={() => null} renderPowersDeviceStatus={() => null} />
   const { rerender } = render(view())
@@ -1535,7 +1537,8 @@ test.each(['simulate', 'live'] as const)('Meters overflow warning follows Allow 
     expect(screen.queryByRole('checkbox', { name: 'Allow Buffer Overflow Risk' })).toBeNull()
   }
   expect(onChange).toHaveBeenCalledTimes(5)
-  expect(calls()).toEqual([['get_meters_capabilities', { executionMode }]])
+  expect(calls()).toEqual([['get_meters_capabilities',
+    executionMode === 'live' ? { model: 'Test Meter', executionMode } : { executionMode }]])
 })
 
 test('Meters role controls six Background modes without deleting existing steps', async () => {
@@ -2633,4 +2636,636 @@ test('Wavegen Output Setup table labels render in Traditional Chinese', async ()
   expect(load.value).toBe('50')
   expect(load.disabled).toBe(true)
   expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'CH1 極性' }).value).toBe('normal')
+})
+
+// --- Setup collapse warnings: inner summaries and the outer card marker ---
+
+type SetupHarnessOptions = {
+  backgrounds?: BackgroundConfig[]
+  executionMode?: 'simulate' | 'live'
+  identities?: Record<string, { model: string | null; model_id?: string | null } | null>
+  configured?: ToolInstance['tool'][]
+  language?: 'en' | 'zh-TW'
+  loadExecutableReady?: boolean
+  onLoadSettingOperation?: (instanceId: string, command: string, onDispatched: () => void) => Promise<unknown>
+  caps?: Record<string, unknown>
+  failures?: string[]
+  keySuffix?: string
+}
+
+function mockSetupCapabilities(options: SetupHarnessOptions = {}) {
+  const defaults: Record<string, unknown> = {
+    get_meters_capabilities: { model: 'Meter', model_id: 'meter', reading_memory_limit: 1000,
+      trigger_modes: ['software', 'immediate', 'external', 'software-custom', 'immediate-custom', 'external-custom'],
+      limits: { buffer_drain_size: { min: 1, max: 1000 }, sample_count: { min: 1, max: 1000 },
+        trigger_count: { min: 1, max: 1000 } },
+      measurements: [{ measurement_name: 'voltage-dc', range_values: [10, 30] },
+        { measurement_name: 'current-dc', range_values: [1] }] },
+    get_powers_capabilities: { model_id: 'powers', model_name: 'Powers', channels: [1],
+      protection_features: { ovp_voltage: true, ocp: true, ocp_delay: false, ocp_delay_triggers: [] } },
+    get_scopes_capabilities: { model_id: 'scopes', model_name: 'Scopes', analog_channels: 2,
+      acquisition_modes: ['normal', 'average'], average_counts: [4, 16, 64] },
+    get_wavegen_capabilities: { capabilities: { channel_count: 2 } },
+    get_electronicload_capabilities: loadCapabilities,
+  }
+  vi.mocked(invoke).mockImplementation(async command => {
+    if (options.failures?.includes(command)) throw new Error(`${command} failed`)
+    if (command in defaults) return options.caps?.[command] ?? defaults[command]
+    throw new Error(`Unexpected command: ${command}`)
+  })
+}
+
+function renderSetup(initial: ToolInstance[], options: SetupHarnessOptions = {}) {
+  mockSetupCapabilities(options)
+  let instances = initial
+  let opts = options
+  const changes = vi.fn((next: ToolInstance[]) => { instances = next })
+  const view = () => <I18nProvider initialLanguage={opts.language ?? 'en'}>
+    <ToolSetupEditor value={instances} steps={[]} disabled={false}
+      onChange={next => { changes(next); result.rerender(view()) }}
+      configuredToolTypes={opts.configured ?? [...new Set(instances.map(item => item.tool))]}
+      resourceIdentities={opts.identities ?? {}} executionMode={opts.executionMode ?? 'simulate'}
+      metersExecutableKey={`meters${opts.keySuffix ?? ''}.exe`} powersExecutableKey={`powers${opts.keySuffix ?? ''}.exe`}
+      scopesExecutableKey={`scopes${opts.keySuffix ?? ''}.exe`}
+      wavegenExecutableKey={`wavegen${opts.keySuffix ?? ''}.exe`} loadExecutableKey={`electronicload${opts.keySuffix ?? ''}.exe`}
+      loadExecutableReady={opts.loadExecutableReady}
+      onLoadSettingOperation={opts.onLoadSettingOperation as never}
+      backgrounds={opts.backgrounds} onBackgroundsChange={vi.fn()}
+      renderResource={() => null}
+      renderPowersDeviceStatus={() => <p>Device status result</p>} />
+  </I18nProvider>
+  const result = render(view())
+  return { ...result, changes, instances: () => instances,
+    update: (next: ToolInstance[], nextOptions: SetupHarnessOptions = {}) => {
+      instances = next; opts = { ...opts, ...nextOptions }; mockSetupCapabilities(opts); result.rerender(view())
+    },
+    refresh: () => result.rerender(view()) }
+}
+
+const metersInstance = (setup: Partial<Extract<ToolInstance, { tool: 'meters' }>['setup']> = {}): ToolInstance => ({
+  id: 'meters-1', tool: 'meters',
+  setup: { measurement: 'voltage-dc', range_mode: 'auto', manual_range: null, nplc: 1,
+    auto_zero: 'on', dcv_input_impedance: null, current_terminal: null, trigger_mode: 'software', ...setup },
+})
+const badge = (card: ReturnType<typeof instance>) => card.queryByText(/Setup warning|設定警告/)
+const visibleText = (card: ReturnType<typeof instance>, text: RegExp) => {
+  const found = card.queryAllByText(text)
+  return found.some(element => !isInaccessible(element))
+}
+
+test('Setup warning Meters summaries stay visible while collapsed and mark the outer card', async () => {
+  // Foreground trigger conflict: inner summary, outer marker, then fixing it.
+  const fg = renderSetup([metersInstance({ trigger_mode: 'immediate' })])
+  let card = instance('meters-1')
+  expect(card.getByRole('button', { name: 'Collapse Measurement Setup' }).getAttribute('aria-expanded')).toBe('true')
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Foreground Meters requires Single/)).toBe(true)
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  expect(card.getByText(/Meters · Immediate · DC Voltage/)).toBeTruthy()
+  fireEvent.click(card.getByRole('button', { name: 'Expand meters-1' }))
+  expect(badge(card)).toBeNull()
+  expect(visibleText(card, /Foreground Meters requires Single/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Expand Measurement Setup' }))
+  expect(card.getAllByText(/Foreground Meters requires Single/)).toHaveLength(1)
+  fireEvent.change(card.getByRole('combobox', { name: 'Trigger Mode' }), { target: { value: 'software' } })
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+  fg.unmount()
+
+  // Unsupported trigger mode, trigger-count and memory overflow, accepted risk.
+  const background: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: 2000 }]
+  const bg = renderSetup([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: background,
+      caps: { get_meters_capabilities: { model: 'Meter', model_id: 'meter', reading_memory_limit: 1000,
+        trigger_modes: ['software'],
+        limits: { buffer_drain_size: { min: 1, max: 1000 }, sample_count: { min: 1, max: 1000 },
+          trigger_count: { min: 1, max: 1000 } },
+        measurements: [{ measurement_name: 'voltage-dc', range_values: [10, 30] }] } } })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  for (const text of [/does not support this trigger mode/, /Trigger count exceeds limit/,
+    /Reading memory exceeded/]) expect(visibleText(card, text)).toBe(true)
+  expect(visibleText(card, /Memory 1,000/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  bg.update([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2,
+    allow_buffer_overflow_risk: true })], { backgrounds: background })
+  fireEvent.click(instance('meters-1').getByRole('button', { name: 'Expand meters-1' }))
+  card = instance('meters-1')
+  expect(visibleText(card, /Buffer overflow risk accepted; data may be permanently lost/)).toBe(true)
+  expect(visibleText(card, /Reading memory exceeded/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Expand Measurement Setup' }))
+  expect(visibleText(card, /High Buffer Overflow Risk Accepted/)).toBe(true)
+  expect(card.queryByText(/Buffer overflow risk accepted; data may be permanently lost/)).toBeNull()
+  bg.unmount()
+
+  // Unbounded Custom without accepted risk warns collapsed and on the card;
+  // accepting keeps a warning, and a finite normal count clears the last one.
+  const unboundedBackground: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: null }]
+  const unbounded = renderSetup([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: unboundedBackground })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card,
+    /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true))
+  expect(card.getAllByText('Infinite acquisition requires Allow Buffer Overflow Risk.')
+    .filter(element => !isInaccessible(element))).toHaveLength(1)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true)
+  expect(card.getAllByText('Infinite acquisition requires Allow Buffer Overflow Risk.')
+    .filter(element => !isInaccessible(element))).toHaveLength(1)
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  unbounded.update([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2,
+    allow_buffer_overflow_risk: true })], { backgrounds: unboundedBackground })
+  expect(badge(instance('meters-1'))).toBeTruthy()
+  fireEvent.click(instance('meters-1').getByRole('button', { name: 'Expand meters-1' }))
+  card = instance('meters-1')
+  expect(visibleText(card, /Buffer overflow risk accepted; data may be permanently lost/)).toBe(true)
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Expand Measurement Setup' }))
+  expect(visibleText(card, /High Buffer Overflow Risk Accepted/)).toBe(true)
+  expect(card.queryByText(/Buffer overflow risk accepted; data may be permanently lost/)).toBeNull()
+  unbounded.update([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: [{ id: 'bg-1', tool_instance_id: 'meters-1', live_monitor: false, limit_count: 10 }] })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /High Buffer Overflow Risk Accepted/)).toBe(false))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+  expect(card.queryByText('Infinite acquisition requires Allow Buffer Overflow Risk.')).toBeNull()
+  unbounded.unmount()
+
+  const unboundedZh = renderSetup([metersInstance({ trigger_mode: 'immediate-custom', sample_count: 2 })],
+    { backgrounds: unboundedBackground, language: 'zh-TW' })
+  card = within(screen.getByRole('button', { name: '收合 meters-1' }).closest('fieldset')!)
+  fireEvent.click(card.getByRole('button', { name: '收合量測設定' }))
+  await waitFor(() => expect(visibleText(card, /無限擷取需要允許緩衝區溢位風險/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: '收合 meters-1' }))
+  expect(badge(card)?.textContent).toContain('設定警告')
+  unboundedZh.unmount()
+
+  // Manual range unsupported, range options failed, and the normal state.
+  const range = renderSetup([metersInstance({ range_mode: 'manual', manual_range: 3 })])
+  card = instance('meters-1')
+  await waitFor(() => expect(card.getByRole('combobox', { name: /Manual Range/ })).toBeTruthy())
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  await waitFor(() => expect(visibleText(card, /manual range in use is not supported/)).toBe(true))
+  range.unmount()
+
+  const failed = renderSetup([metersInstance()], { failures: ['get_meters_capabilities'] })
+  card = instance('meters-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  await waitFor(() => expect(visibleText(card, /Supported range options could not be loaded/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  failed.unmount()
+
+  const normal = renderSetup([metersInstance({ allow_buffer_overflow_risk: true })])
+  card = instance('meters-1')
+  await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('get_meters_capabilities', expect.anything()))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+  expect(normal.changes).not.toHaveBeenCalled()
+})
+
+test('Setup warning Meters Live without an identified model does not warn from the default profile', async () => {
+  // The default profile would reject this trigger mode, trigger count,
+  // reading memory and manual range, but Live has no identified model yet.
+  const background: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: 2000 }]
+  const setup = { trigger_mode: 'immediate-custom' as const, sample_count: 2,
+    range_mode: 'manual' as const, manual_range: 3 }
+  const caps = { get_meters_capabilities: { model: 'Meter', model_id: 'meter',
+    reading_memory_limit: 1000, trigger_modes: ['software'],
+    limits: { buffer_drain_size: { min: 1, max: 1000 }, sample_count: { min: 1, max: 1000 },
+      trigger_count: { min: 1, max: 1000 } },
+    measurements: [{ measurement_name: 'voltage-dc', range_values: [10, 30] }] } }
+  const modelWarnings = [/does not support this trigger mode/, /Trigger count exceeds limit/,
+    /Reading memory exceeded/, /manual range in use is not supported/]
+  const live = renderSetup([metersInstance(setup)],
+    { backgrounds: background, caps, executionMode: 'live', identities: {} })
+  let card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Memory 1,000/)).toBe(true))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
+  expect(card.queryByText(/unsupported; preserved/)).toBeNull()
+  // Trigger options keep their disabled state but must not claim the
+  // default profile makes them unsupported before identification.
+  const triggerSelect = card.getByRole('combobox', { name: 'Trigger Mode' }) as HTMLSelectElement
+  expect([...triggerSelect.options].map(option => option.textContent)
+    .some(text => text?.includes('unsupported by'))).toBe(false)
+  expect(triggerSelect.selectedOptions[0].textContent).toBe('Immediate Custom')
+  expect([...triggerSelect.options].find(option => option.value === 'immediate')?.disabled).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeNull()
+
+  // Once the model is identified the same settings warn again.
+  live.update([metersInstance(setup)], { backgrounds: background, caps, executionMode: 'live',
+    identities: { 'meters-1': { model: 'Meter', model_id: 'meter' } } })
+  fireEvent.click(instance('meters-1').getByRole('button', { name: 'Expand meters-1' }))
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
+  for (const text of modelWarnings) expect(visibleText(card, text)).toBe(true)
+  const identifiedTrigger = card.getByRole('combobox', { name: 'Trigger Mode', hidden: true }) as HTMLSelectElement
+  expect(identifiedTrigger.selectedOptions[0].textContent).toBe('Immediate Custom (unsupported by Meter)')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  live.unmount()
+
+  // Simulation keeps the unsupported suffix, and the Traditional Chinese
+  // suffix is gated the same way in Live without an identified model.
+  const sim = renderSetup([metersInstance(setup)], { backgrounds: background, caps })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card, /Trigger count exceeds limit/)).toBe(true))
+  const simTrigger = card.getByRole('combobox', { name: 'Trigger Mode' }) as HTMLSelectElement
+  expect(simTrigger.selectedOptions[0].textContent).toBe('Immediate Custom (unsupported by Meter)')
+  sim.unmount()
+
+  const zh = renderSetup([metersInstance(setup)],
+    { backgrounds: background, caps, executionMode: 'live', identities: {}, language: 'zh-TW' })
+  card = within(screen.getByRole('button', { name: '收合 meters-1' }).closest('fieldset')!)
+  await waitFor(() => expect(visibleText(card, /記憶體 1,000/)).toBe(true))
+  const zhTrigger = card.getByRole('combobox', { name: '觸發模式' }) as HTMLSelectElement
+  expect([...zhTrigger.options].map(option => option.textContent)
+    .some(text => text?.includes('不支援'))).toBe(false)
+  expect(zhTrigger.selectedOptions[0].textContent).toBe('立即自訂')
+  zh.unmount()
+
+  // A failed default-profile query does not warn either, while the
+  // independent unbounded Custom warning still does.
+  const unboundedBackground: BackgroundConfig[] = [{ id: 'bg-1', tool_instance_id: 'meters-1',
+    live_monitor: false, limit_count: null }]
+  const failed = renderSetup([metersInstance(setup)],
+    { backgrounds: unboundedBackground, executionMode: 'live', identities: {},
+      failures: ['get_meters_capabilities'] })
+  card = instance('meters-1')
+  await waitFor(() => expect(visibleText(card,
+    /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true))
+  expect(visibleText(card, /Supported range options could not be loaded/)).toBe(false)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Supported range options could not be loaded/)).toBe(false)
+  expect(visibleText(card, /Infinite acquisition requires Allow Buffer Overflow Risk/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  failed.unmount()
+
+  // Accepted overflow risk and the foreground conflict are independent of
+  // the model and keep warning in Live without an identified model.
+  const accepted = renderSetup([metersInstance({ ...setup, allow_buffer_overflow_risk: true })],
+    { backgrounds: unboundedBackground, executionMode: 'live', identities: {} })
+  card = instance('meters-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  await waitFor(() => expect(visibleText(card,
+    /Buffer overflow risk accepted; data may be permanently lost/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  accepted.unmount()
+
+  const fg = renderSetup([metersInstance({ trigger_mode: 'immediate' })],
+    { executionMode: 'live', identities: {} })
+  card = instance('meters-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Measurement Setup' }))
+  expect(visibleText(card, /Foreground Meters requires Single/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse meters-1' }))
+  expect(badge(card)).toBeTruthy()
+  fg.unmount()
+})
+
+test('Setup warning Powers protection summaries integrate channels and mark the outer card', async () => {
+  const setup = { protection: { channels: [
+    { channel: 1, ovp_voltage: 0, ocp: 'off' as const, ocp_delay: 0, ocp_delay_trigger: 'setting-change' as const },
+    { channel: 2, ocp: 'on' as const },
+    { channel: 3, ovp_voltage: 5 },
+  ] } }
+  const view = renderSetup([{ id: 'powers-1', tool: 'powers', setup }])
+  const card = instance('powers-1')
+  expect(card.getByRole('button', { name: 'Expand Protection Setup' }).getAttribute('aria-expanded')).toBe('false')
+  await waitFor(() => expect(visibleText(card, /Unsupported channels: CH2, CH3/)).toBe(true))
+  expect(visibleText(card, /CH1: unsupported settings \(OCP Delay \(s\), OCP Delay Trigger\)/)).toBe(true)
+  expect(card.queryByText(/CH2: unsupported settings/)).toBeNull()
+  expect(isInaccessible(card.getByText('Device status result'))).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(card)).toBeTruthy()
+  fireEvent.click(card.getByRole('button', { name: 'Expand powers-1' }))
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Expand Protection Setup' }))
+  expect(card.queryByText(/Unsupported channels:/)).toBeNull()
+  expect(card.queryByText(/CH1: unsupported settings/)).toBeNull()
+  expect(visibleText(card, /Device status result/)).toBe(true)
+  expect(card.getAllByText(/Unsupported by the current model; existing value preserved/).length).toBeGreaterThan(0)
+  // Editing the settings down to supported ones clears the marker.
+  view.update([{ id: 'powers-1', tool: 'powers',
+    setup: { protection: { channels: [{ channel: 1, ocp: 'on' }] } } }])
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Protection Setup' }))
+  await waitFor(() => expect(card.queryByText(/Unsupported channels:/)).toBeNull())
+  fireEvent.click(card.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(card)).toBeNull()
+  view.unmount()
+
+  // Capability failure reports only the failure, without derived warnings.
+  const failed = renderSetup([{ id: 'powers-1', tool: 'powers', setup }],
+    { failures: ['get_powers_capabilities'] })
+  const failedCard = instance('powers-1')
+  await waitFor(() => expect(visibleText(failedCard, /Capability unavailable\. Check the configured powers-tool/)).toBe(true))
+  expect(failedCard.queryByText(/Unsupported channels:/)).toBeNull()
+  expect(failedCard.queryByText(/unsupported settings/)).toBeNull()
+  fireEvent.click(failedCard.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(failedCard)).toBeTruthy()
+  failed.unmount()
+
+  // No protection configuration on the model: warns only with existing settings.
+  const noProtection = { get_powers_capabilities: { model_id: 'plain', model_name: 'Plain', channels: [1],
+    protection_features: { ovp_voltage: false, ocp: false, ocp_delay: false, ocp_delay_triggers: [] } } }
+  const unavailable = renderSetup([{ id: 'powers-1', tool: 'powers',
+    setup: { protection: { channels: [{ channel: 1, ocp: 'on' }] } } }], { caps: noProtection })
+  const unavailableCard = instance('powers-1')
+  await waitFor(() => expect(visibleText(unavailableCard,
+    /Protection configuration is unavailable for the current model/)).toBe(true))
+  expect(unavailableCard.queryByText(/unsupported settings/)).toBeNull()
+  unavailable.unmount()
+  const unconfigured = renderSetup([{ id: 'powers-1', tool: 'powers', setup: {} }],
+    { caps: noProtection })
+  const unconfiguredCard = instance('powers-1')
+  await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('get_powers_capabilities', expect.anything()))
+  fireEvent.click(unconfiguredCard.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(unconfiguredCard)).toBeNull()
+  unconfigured.unmount()
+
+  // Live without a selected resource and while loading: no incompatibility guess.
+  // Switching the capability source to a supporting model clears the warning.
+  const switched = renderSetup([{ id: 'powers-1', tool: 'powers', setup }])
+  await waitFor(() => expect(visibleText(instance('powers-1'), /Unsupported channels: CH2, CH3/)).toBe(true))
+  switched.update([{ id: 'powers-1', tool: 'powers', setup }],
+    { keySuffix: '-2', caps: { get_powers_capabilities: { model_id: 'big', model_name: 'Big',
+      channels: [1, 2, 3], protection_features: { ovp_voltage: true, ocp: true, ocp_delay: true,
+        ocp_delay_triggers: ['setting-change'] } } } })
+  await waitFor(() => expect(instance('powers-1').queryByText(/Unsupported channels:/)).toBeNull())
+  fireEvent.click(instance('powers-1').getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(instance('powers-1'))).toBeNull()
+  switched.unmount()
+
+  const live = renderSetup([{ id: 'powers-1', tool: 'powers', setup }], { executionMode: 'live' })
+  const liveCard = instance('powers-1')
+  expect(liveCard.queryByText(/Unsupported channels:/)).toBeNull()
+  fireEvent.click(liveCard.getByRole('button', { name: 'Collapse powers-1' }))
+  expect(badge(liveCard)).toBeNull()
+  live.unmount()
+})
+
+test('Setup warning Scopes two sections summarize independently and share one outer marker', async () => {
+  const setup = { acquisition: { acquisition_type: 'average' as const, average_count: 16 },
+    channels: [{ channel: 3, coupling: 'dc' as const }, { channel: 4, probe_ratio: 10, invert: false }] }
+  const caps = { get_scopes_capabilities: { model_id: 'scope', model_name: 'Scope', analog_channels: 2,
+    acquisition_modes: ['normal'], average_counts: [4] } }
+  const view = renderSetup([{ id: 'scopes-1', tool: 'scopes', setup }], { caps })
+  const card = instance('scopes-1')
+  expect(card.getByRole('button', { name: 'Expand Acquisition Setup' }).getAttribute('aria-expanded')).toBe('false')
+  expect(card.getByRole('button', { name: 'Expand Channel Configuration' }).getAttribute('aria-expanded')).toBe('false')
+  await waitFor(() => expect(visibleText(card, /Unsupported channels: CH3, CH4/)).toBe(true))
+  expect(visibleText(card, /existing Acquisition Type preserved/)).toBe(true)
+  expect(visibleText(card, /existing Average Count preserved/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(card.getAllByText(/Setup warning/)).toHaveLength(1)
+  fireEvent.click(card.getByRole('button', { name: 'Expand scopes-1' }))
+  expect(badge(card)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Expand Acquisition Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Expand Channel Configuration' }))
+  expect(card.queryByText(/Unsupported channels:/)).toBeNull()
+  expect(card.getAllByText(/existing Acquisition Type preserved/)).toHaveLength(1)
+  expect((card.getByRole('spinbutton', { name: 'Channel 4 Probe Ratio' }) as HTMLInputElement).value).toBe('10')
+  // Clearing one section keeps the marker until the last warning is gone.
+  view.update([{ id: 'scopes-1', tool: 'scopes',
+    setup: { channels: setup.channels } }], { caps })
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Acquisition Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse Channel Configuration' }))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(card)).toBeTruthy()
+  view.update([{ id: 'scopes-1', tool: 'scopes', setup: {} }], { caps })
+  expect(badge(instance('scopes-1'))).toBeNull()
+  view.unmount()
+
+  // Capability failure is reported once, without derived incompatibilities.
+  const failed = renderSetup([{ id: 'scopes-1', tool: 'scopes', setup }],
+    { failures: ['get_scopes_capabilities'] })
+  const failedCard = instance('scopes-1')
+  await waitFor(() => expect(visibleText(failedCard, /Capability unavailable:/)).toBe(true))
+  expect(failedCard.getAllByText(/Capability unavailable:/).filter(el => !isInaccessible(el))).toHaveLength(1)
+  expect(failedCard.queryByText(/Unsupported channels:/)).toBeNull()
+  expect(failedCard.queryByText(/existing Acquisition Type preserved/)).toBeNull()
+  fireEvent.click(failedCard.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(failedCard)).toBeTruthy()
+  failed.unmount()
+
+  // Unavailable acquisition information is not an unsupported setting.
+  const unknown = renderSetup([{ id: 'scopes-1', tool: 'scopes', setup }],
+    { caps: { get_scopes_capabilities: { model_id: 'scope', model_name: 'Scope', analog_channels: 4,
+      acquisition_modes: null, average_counts: null } } })
+  const unknownCard = instance('scopes-1')
+  await waitFor(() => expect(visibleText(unknownCard,
+    /Acquisition capability information is unavailable/)).toBe(true))
+  expect(unknownCard.queryByText(/existing Acquisition Type preserved/)).toBeNull()
+  expect(unknownCard.queryByText(/Unsupported channels:/)).toBeNull()
+  unknown.unmount()
+})
+
+test('Setup warning Wavegen and Electronic Load report existing warnings to the outer card', async () => {
+  const wave = renderSetup([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, voltage_limit_low: -5 }] } } }])
+  let card = instance('wavegen-1')
+  expect(visibleText(card, /CH1: Enter both voltage limits together/)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Collapse wavegen-1' }))
+  expect(badge(card)).toBeTruthy()
+  wave.update([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, voltage_limit_high: 5 }] } } }])
+  expect(badge(instance('wavegen-1'))).toBeTruthy()
+  wave.update([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, voltage_limits_enabled: true }] } } }])
+  expect(badge(instance('wavegen-1'))).toBeTruthy()
+  wave.update([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 }] } } }])
+  expect(badge(instance('wavegen-1'))).toBeTruthy()
+  wave.update([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, load: 50 }] } } }])
+  expect(badge(instance('wavegen-1'))).toBeNull()
+  wave.unmount()
+
+  // Unsupported CH2 and a capability failure coexisting with a bounds warning.
+  const single = renderSetup([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 2, polarity: 'inverted' }] } } }],
+    { caps: { get_wavegen_capabilities: { capabilities: { channel_count: 1 } } } })
+  card = instance('wavegen-1')
+  await waitFor(() => expect(visibleText(card, /CH2: The selected model does not support/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse wavegen-1' }))
+  expect(badge(card)).toBeTruthy()
+  single.unmount()
+
+  const failed = renderSetup([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, voltage_limit_low: -5 }] } } }],
+    { failures: ['get_wavegen_capabilities'] })
+  card = instance('wavegen-1')
+  await waitFor(() => expect(visibleText(card, /get_wavegen_capabilities failed/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse wavegen-1' }))
+  expect(badge(card)).toBeTruthy()
+  failed.update([{ id: 'wavegen-1', tool: 'wavegen',
+    setup: { output: { channels: [{ channel: 1, voltage_limit_low: -5 }] } } }],
+    { failures: [], keySuffix: '-2' })
+  expect(badge(instance('wavegen-1'))).toBeTruthy()
+  failed.unmount()
+
+  // Electronic Load: only the capability failure marks the card.
+  const loadFailed = renderSetup([{ id: 'load-1', tool: 'electronicload', setup: {} }],
+    { failures: ['get_electronicload_capabilities'] })
+  card = instance('load-1')
+  await waitFor(() => expect(visibleText(card, /get_electronicload_capabilities failed/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse load-1' }))
+  expect(badge(card)).toBeTruthy()
+  loadFailed.update([{ id: 'load-1', tool: 'electronicload', setup: {} }], { failures: [], keySuffix: '-2' })
+  await waitFor(() => expect(badge(instance('load-1'))).toBeNull())
+  loadFailed.unmount()
+
+  const operate = vi.fn(async () => { throw new Error('device refused') })
+  const load = renderSetup([{ id: 'load-1', tool: 'electronicload', setup: {} }],
+    { onLoadSettingOperation: operate })
+  card = instance('load-1')
+  await screen.findByText('IT8812C')
+  expect(visibleText(card, /standalone|Simulation/i)).toBe(true)
+  fireEvent.click(card.getByRole('button', { name: 'Expand Protection Setup' }))
+  fireEvent.click(card.getByRole('button', { name: 'Protection Status' }))
+  await waitFor(() => expect(visibleText(card, /device refused/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse load-1' }))
+  expect(badge(card)).toBeNull()
+  load.unmount()
+
+  const identify = renderSetup([{ id: 'load-1', tool: 'electronicload', setup: {} }],
+    { executionMode: 'live' })
+  card = instance('load-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse load-1' }))
+  expect(badge(card)).toBeNull()
+  identify.unmount()
+
+  const notReady = renderSetup([{ id: 'load-1', tool: 'electronicload', setup: {} }],
+    { loadExecutableReady: false })
+  card = instance('load-1')
+  fireEvent.click(card.getByRole('button', { name: 'Collapse load-1' }))
+  expect(badge(card)).toBeNull()
+  notReady.unmount()
+})
+
+test('Setup warning cards stay independent across instances, deletion, ID reuse and Serial', async () => {
+  const serial: ToolInstance = { id: 'serial-1', tool: 'serial', setup: {
+    transport: 'tcp', baud: 9600, data_bits: 8, parity: 'none', stop_bits: 1,
+    flow_control: 'none', timeout_ms: 1000, connect_timeout_ms: 3000, io_timeout_ms: 2500 } }
+  const scopes: ToolInstance = { id: 'scopes-1', tool: 'scopes',
+    setup: { channels: [{ channel: 4, invert: true }] } }
+  const view = renderSetup([serial, scopes, { id: 'scopes-2', tool: 'scopes', setup: {} },
+    metersInstance(), { id: 'powers-1', tool: 'powers', setup: {} }],
+    { configured: ['serial', 'scopes', 'meters', 'powers'] })
+  await waitFor(() => expect(visibleText(instance('scopes-1'), /Unsupported channels: CH4/)).toBe(true))
+  for (const id of ['serial-1', 'scopes-1', 'scopes-2', 'meters-1', 'powers-1']) {
+    fireEvent.click(instance(id).getByRole('button', { name: `Collapse ${id}` }))
+  }
+  expect(badge(instance('scopes-1'))).toBeTruthy()
+  for (const id of ['serial-1', 'scopes-2', 'meters-1', 'powers-1']) expect(badge(instance(id))).toBeNull()
+  const callsBefore = vi.mocked(invoke).mock.calls.length
+  fireEvent.click(instance('scopes-1').getByRole('button', { name: 'Expand scopes-1' }))
+  fireEvent.click(instance('scopes-1').getByRole('button', { name: 'Collapse scopes-1' }))
+  view.refresh(); view.refresh()
+  expect(instance('scopes-1').getAllByText(/Setup warning/)).toHaveLength(1)
+  expect(vi.mocked(invoke).mock.calls.length).toBe(callsBefore)
+  expect(view.changes).not.toHaveBeenCalled()
+  // Delete the warned instance and reuse its ID: no inherited marker.
+  fireEvent.click(instance('scopes-1').getByRole('button', { name: 'Expand scopes-1' }))
+  fireEvent.click(instance('scopes-1').getByRole('button', { name: 'Remove Tool Instance' }))
+  expect(screen.queryByRole('button', { name: /scopes-1/ })).toBeNull()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Tool type' }), { target: { value: 'scopes' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add Tool Instance' }))
+  const recreated = instance('scopes-1')
+  fireEvent.click(recreated.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(instance('scopes-1'))).toBeNull()
+  expect(view.instances().find(item => item.id === 'scopes-1')?.setup).toEqual({})
+  // Reusing the same ID for a different tool must not inherit a marker.
+  view.update(view.instances().map((item): ToolInstance => item.id === 'scopes-1'
+    ? { id: 'scopes-1', tool: 'serial' as const, setup: serial.setup } : item))
+  expect(badge(instance('scopes-1'))).toBeNull()
+})
+
+test('Setup warning marker renders in Traditional Chinese beside a long display name', async () => {
+  const name = '非常長的示波器實例名稱用來確認窄版面不會遮擋按鈕與模式標記'
+  renderSetup([{ id: 'scopes-1', tool: 'scopes', display_name: name,
+    setup: { channels: [{ channel: 4, invert: true }] } }], { language: 'zh-TW' })
+  const card = within(screen.getByRole('button', { name: '收合 scopes-1' }).closest('fieldset')!)
+  await waitFor(() => expect(visibleText(card, /不支援的通道：CH4/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: '收合 scopes-1' }))
+  expect(badge(card)?.textContent).toContain('設定警告')
+  expect(card.getByText(name)).toBeTruthy()
+  expect(card.getByRole('button', { name: '展開 scopes-1' }).getAttribute('aria-expanded')).toBe('false')
+})
+
+test('Setup warning resets on New Template and recomputes on Open Template with the same ID', async () => {
+  await mount()
+  const card = instance('scopes-1')
+  await waitFor(() => expect(visibleText(card, /Unsupported channels: CH4/)).toBe(true))
+  fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(instance('scopes-1'))).toBeTruthy()
+  const saved = await savedDraft()
+  expect(saved.tool_instances).toEqual(original.tool_instances)
+  click('New Template')
+  tab('Setup')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Collapse scopes-1' })).toBeTruthy())
+  const fresh = instance('scopes-1')
+  expect(badge(fresh)).toBeNull()
+  await waitFor(() => expect(visibleText(fresh, /Unsupported channels: CH4/)).toBe(true))
+  fireEvent.click(fresh.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(instance('scopes-1'))).toBeTruthy()
+  state.loadedDraft = { ...structuredClone(original),
+    tool_instances: original.tool_instances.map((item): ToolInstance =>
+      item.id === 'scopes-1' ? { id: item.id, tool: 'scopes', setup: {} } : item) }
+  click('Open Template')
+  tab('Setup')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Collapse scopes-1' })).toBeTruthy())
+  const opened = instance('scopes-1')
+  await waitFor(() => expect(opened.queryByText(/Unsupported channels:/)).toBeNull())
+  fireEvent.click(opened.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(instance('scopes-1'))).toBeNull()
+})
+
+test('Setup warning stale capability replies do not overwrite the current model', async () => {
+  const pending = new Map<string, (value: unknown) => void>()
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command !== 'get_scopes_capabilities') throw new Error(`Unexpected command: ${command}`)
+    const modelId = (args as { modelId?: string }).modelId ?? 'simulate'
+    return new Promise(resolve => pending.set(modelId, resolve))
+  })
+  let instances: ToolInstance[] = [{ id: 'scopes-1', tool: 'scopes',
+    setup: { channels: [{ channel: 4, invert: true }] } }]
+  let identities: Record<string, { model: string | null; model_id: string }> =
+    { 'scopes-1': { model: null, model_id: 'old-model' } }
+  const view = () => <ToolSetupEditor value={instances} steps={[]} disabled={false}
+    onChange={next => { instances = next }} configuredToolTypes={['scopes']}
+    resourceIdentities={identities} executionMode="live"
+    metersExecutableKey="" powersExecutableKey="" scopesExecutableKey="scopes.exe"
+    renderResource={() => null} renderPowersDeviceStatus={() => null} />
+  const { rerender } = render(view())
+  identities = { 'scopes-1': { model: null, model_id: 'new-model' } }
+  rerender(view())
+  await act(async () => {
+    pending.get('new-model')?.({ analog_channels: 4, acquisition_modes: ['normal'], average_counts: [4] })
+  })
+  const card = instance('scopes-1')
+  expect(card.queryByText(/Unsupported channels:/)).toBeNull()
+  await act(async () => {
+    pending.get('old-model')?.({ analog_channels: 2, acquisition_modes: ['normal'], average_counts: [4] })
+  })
+  expect(card.queryByText(/Unsupported channels:/)).toBeNull()
+  fireEvent.click(card.getByRole('button', { name: 'Collapse scopes-1' }))
+  expect(badge(card)).toBeNull()
 })

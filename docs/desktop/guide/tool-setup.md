@@ -37,6 +37,31 @@ collapsing an outer instance. Successful **New Template** or **Open Template**
 restores the default states, including External Tools cards. These UI states
 are not saved in the Template or local settings.
 
+### Collapsed setup warnings
+
+Known setup problems stay visible while sections are collapsed. When a
+Meters, Powers or Scopes setup section is collapsed, a short warning under its
+heading names the problem, such as an unsupported trigger mode, protection
+settings the current model does not support, or channels beyond the model's
+channel count; Wavegen output warnings likewise stay visible. Expand the
+section to see the detailed hints and edit the settings. Existing settings are
+preserved, not deleted, while they are unsupported.
+
+When the whole Tool Instance card is collapsed and it has such a warning, its
+heading shows one **⚠ Setup warning** marker next to the execution mode badge,
+with the usual summary. Expand the card to see which section reports the
+warning; the marker disappears while the card is expanded, and normal cards
+show no marker or warning count. Fixing the last warning removes the marker
+without changing expansion states.
+
+Capability information that is still loading, a Live Resource that has not
+been selected yet, general explanations and Simulation notes do not raise the
+marker. For Electronic Load, only a capability query failure marks the card;
+device readback and manual operation results stay in their own sections and
+do not. Serial communication settings have no such warning. The absence of a
+marker does not mean validation passed or that the setup was verified on real
+hardware.
+
 ### Add and name an instance
 
 - **Add Tool Instance** has a **Tool type (select from list)** dropdown that offers only Tool Types configured in Tools, including those with a Missing or Error status.
@@ -82,7 +107,7 @@ Choose whether to enable Background Streaming first. Foreground uses Single, one
 | Software Custom, Immediate Custom, External Custom (background) | Sample Count, optional Buffer Drain Size, Allow Buffer Overflow Risk; finite sources use Trigger Count |
 | External / External Custom | Optional Hardware Trigger Slope and Hardware Trigger Delay (s); unspecified uses tool defaults |
 
-Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance.
+Unsupported modes are disabled when model capabilities are available. Known reading-memory limits are shown. Planned readings above capacity display Reading memory exceeded and require explicit risk acceptance. Unbounded Custom acquisition likewise requires explicit risk acceptance; without it, the collapsed section and card show a setup warning.
 
 - Measurement fields stay visible; inapplicable fields are disabled.
 - The external meters-tool remains authoritative for the actual model capability and numeric limits.

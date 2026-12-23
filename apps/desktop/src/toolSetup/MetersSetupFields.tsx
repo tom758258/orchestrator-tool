@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ExecutionMode } from '../executionMode'
 import type { BackgroundConfig } from '../workflow'
-import type { MetersSetup } from './types'
+import type { MetersSetup, SetupWarningProps } from './types'
 
 const METERS_NPLC_OPTIONS = [0.02, 0.2, 1, 10, 100] as const
 
@@ -35,14 +35,14 @@ function formatRange(value: number, unit: string): string {
   return `${Number((value / 10 ** exponent).toPrecision(12))} ${prefix[exponent]}${unit}`
 }
 
-export default function MetersSetupFields({ value, onChange, model, executionMode, metersExecutableKey, background }: {
+export default function MetersSetupFields({ value, onChange, model, executionMode, metersExecutableKey, background, onWarningChange }: {
   value: { meters: MetersSetup }
   onChange: (value: { meters: MetersSetup }) => void
   model?: string | null
   executionMode: ExecutionMode
   metersExecutableKey: string
   background?: BackgroundConfig
-}) {
+} & SetupWarningProps) {
   const { t } = useI18n()
   const [capabilities, setCapabilities] = useState<{
     requestedModel: string | null | undefined
@@ -85,12 +85,37 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
     && Number.isInteger(sampleCount) && sampleCount >= 0
     ? plannedTriggerCount * BigInt(sampleCount)
     : null
-  const memoryOverflow = meterCapabilities !== null && expectedReadings !== null
+  // In Live without an identified model the capability query returns the
+  // default profile; do not report model-dependent incompatibility from it.
+  // Independent warnings below (foreground conflict, unbounded Custom and
+  // accepted overflow risk) still apply, as in Simulation.
+  const modelIdentified = executionMode !== 'live' || Boolean(model?.trim())
+  const memoryOverflow = modelIdentified && meterCapabilities !== null && expectedReadings !== null
     && expectedReadings > BigInt(meterCapabilities.reading_memory_limit)
-  const triggerCountOverflow = meterCapabilities !== null && plannedTriggerCount !== null
+  const triggerCountOverflow = modelIdentified && meterCapabilities !== null && plannedTriggerCount !== null
     && plannedTriggerCount > BigInt(meterCapabilities.limits.trigger_count.max)
-  const selectedModeSupported = meterCapabilities === null
+  const selectedModeSupported = !modelIdentified || meterCapabilities === null
     || meterCapabilities.trigger_modes.includes(triggerMode)
+  const foregroundTriggerConflict = !background && triggerMode !== 'software'
+  const manualRangeUnsupported = modelIdentified && meters.range_mode === 'manual' && meters.manual_range !== null
+    && ranges !== undefined && !ranges.includes(meters.manual_range)
+  const rangeOptionsUnavailable = modelIdentified && currentCapabilities !== null && ranges === undefined
+  const acceptedOverflowRisk = Boolean(background && customMode && meters.allow_buffer_overflow_risk)
+  const unboundedCustom = Boolean(background && customMode && background.limit_count === null)
+  const warnings = [
+    ...(foregroundTriggerConflict ? [t("toolSetupEditor.foregroundMetersRequiresSingleSelectSingleOrEnableBackground")] : []),
+    ...(!selectedModeSupported ? [t("toolSetupEditor.theSelectedModelDoesNotSupportThisTriggerMode")] : []),
+    ...(background && customMode && triggerCountOverflow ? [t("toolSetupEditor.triggerCountExceedsLimit")] : []),
+    ...(background && customMode && memoryOverflow && !meters.allow_buffer_overflow_risk
+      ? [t("toolSetupEditor.readingMemoryExceeded")] : []),
+    ...(unboundedCustom && !meters.allow_buffer_overflow_risk
+      ? [t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")] : []),
+    ...(acceptedOverflowRisk ? [t("toolSetupEditor.acceptedBufferOverflowRiskSummary")] : []),
+    ...(manualRangeUnsupported ? [t("toolSetupEditor.manualRangeUnsupported")] : []),
+    ...(rangeOptionsUnavailable ? [t("toolSetupEditor.supportedRangeOptionsCouldNotBeLoaded")] : []),
+  ]
+  const hasWarning = warnings.length > 0
+  useEffect(() => { onWarningChange?.(hasWarning) }, [hasWarning, onWarningChange])
 
   const triggerOptions: { value: NonNullable<MetersSetup['trigger_mode']>; label: string }[] = [
     { value: 'software', label: background ? t("toolSetupEditor.software") : t("toolSetupEditor.single") },
@@ -108,6 +133,8 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
           aria-label={t("toolSetupEditor.measurementSetup", { value1: expanded ? t("toolSetupEditor.collapse") : t("toolSetupEditor.expand") })} onClick={() => setExpanded(!expanded)}>
           {expanded ? '−' : '+'}
         </button>{t("toolSetupEditor.measurementSetup2")}</h4>
+      {!expanded && warnings.map(warning =>
+        <p key={warning} className="tool-setup-hint" role="alert">{warning}</p>)}
       <div hidden={!expanded}>
       <p className="tool-setup-hint">{t("toolSetupEditor.appliedBeforeTheRunStarts")}</p>
       <div className="meters-setup-fields">
@@ -123,7 +150,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
             {triggerOptions.filter(option => background || option.value === 'software').map(option => {
               const supported = meterCapabilities === null || meterCapabilities.trigger_modes.includes(option.value)
               return <option key={option.value} value={option.value} disabled={!supported}>
-                {option.label}{supported ? '' : t("toolSetupEditor.unsupportedBy", { value1: meterCapabilities?.model })}
+                {option.label}{supported || !modelIdentified ? '' : t("toolSetupEditor.unsupportedBy", { value1: meterCapabilities?.model })}
               </option>
             })}
             {!background && triggerMode !== 'software' && <option value={triggerMode} disabled>{triggerOptions.find(option => option.value === triggerMode)?.label ?? triggerMode.replace(/^[a-z]/, letter => letter.toUpperCase())} {t("toolSetupEditor.requiresBackground")}</option>}
@@ -172,7 +199,6 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
               {meterCapabilities.model} {t("toolSetupEditor.memory")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.plannedTriggers")}{plannedTriggerCount === null
                 ? t("toolSetupEditor.unboundedTriggerCount")
                 : formatInteger(plannedTriggerCount)}
-              {plannedTriggerCount === null && t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")}
             </p>
           )}
           {triggerCountOverflow && meterCapabilities && plannedTriggerCount !== null && (
@@ -192,11 +218,17 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
                   <span>{t("toolSetupEditor.aSuccessfulFinishDoesNotGuaranteeCompleteDataCheck")}</span>
                   <span>{t("toolSetupEditor.allowRiskDoesNotEnsureOverflowMonitoringIsActive")}</span>
                 </div>
-              : memoryOverflow && meterCapabilities && expectedReadings !== null && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
-                  <strong>{t("toolSetupEditor.readingMemoryExceeded")}</strong>
-                  <span>{formatInteger(expectedReadings)} {t("toolSetupEditor.planned")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.capacity")}</span>
-                  <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
-                </div>
+              : <>
+                  {unboundedCustom && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
+                    <strong>{t("toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk")}</strong>
+                    <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
+                  </div>}
+                  {memoryOverflow && meterCapabilities && expectedReadings !== null && <div className="meters-setup-feedback meters-setup-feedback-blocking" role="alert">
+                    <strong>{t("toolSetupEditor.readingMemoryExceeded")}</strong>
+                    <span>{formatInteger(expectedReadings)} {t("toolSetupEditor.planned")}{formatInteger(meterCapabilities.reading_memory_limit)} {t("toolSetupEditor.capacity")}</span>
+                    <span>{t("toolSetupEditor.enableAllowBufferOverflowRiskToProceed")}</span>
+                  </div>}
+                </>
           }
         </>}
 
@@ -232,7 +264,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
               onChange={event => onChange({ ...value, meters: { ...meters, manual_range: Number(event.target.value) } })}>
               {meters.manual_range === null && <option value="" disabled>{t("toolSetupEditor.selectARange")}</option>}
               {meters.manual_range !== null && !ranges.includes(meters.manual_range) && (
-                <option value={meters.manual_range} disabled>{formatRange(meters.manual_range, unit)} {t("toolSetupEditor.unsupportedPreserved")}</option>
+                <option value={meters.manual_range} disabled>{formatRange(meters.manual_range, unit)}{modelIdentified ? ` ${t("toolSetupEditor.unsupportedPreserved")}` : ''}</option>
               )}
               {ranges.map(range => <option key={range} value={range}>{formatRange(range, unit)}</option>)}
             </select>
@@ -241,7 +273,7 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
               <option value="">{currentCapabilities ? t("toolSetupEditor.rangeOptionsUnavailable") : t("toolSetupEditor.loadingRangeOptions")}</option>
             </select>
           )}
-          {currentCapabilities && ranges === undefined && (
+          {rangeOptionsUnavailable && (
             <span className="tool-setup-hint">{t("toolSetupEditor.supportedRangeOptionsCouldNotBeLoaded")}</span>
           )}
         </label>

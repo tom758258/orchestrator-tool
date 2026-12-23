@@ -18,7 +18,7 @@ export default {
   "toolSetupEditor.memory": " · 記憶體 ",
   "toolSetupEditor.plannedTriggers": " · 預計觸發次數 ",
   "toolSetupEditor.unboundedTriggerCount": "無上限",
-  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": "。無限擷取需要允許緩衝區溢位風險。",
+  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": "無限擷取需要允許緩衝區溢位風險。",
   "toolSetupEditor.triggerCountExceedsLimit": "觸發次數超過上限",
   "toolSetupEditor.planned": " 預計／ ",
   "toolSetupEditor.maximum": " 上限。",
@@ -157,5 +157,10 @@ export default {
   "toolSetupEditor.scopeSummary": "{type} · {acquisition} · 已設定 {count} 個通道",
   "toolSetupEditor.tcpSummary": "Serial · TCP 用戶端 · {value1} ms I/O 逾時",
   "toolSetupEditor.serialSummary": "Serial · {value1} 鮑率 · {value2} 資料位元",
-  "toolSetupEditor.manualRangeSummary": "手動 {value1} {value2}"
+  "toolSetupEditor.manualRangeSummary": "手動 {value1} {value2}",
+  "toolSetupEditor.setupWarning": "設定警告",
+  "toolSetupEditor.acceptedBufferOverflowRiskSummary": "已接受緩衝區溢位風險，擷取速度超過讀取速度時可能永久遺失資料。",
+  "toolSetupEditor.manualRangeUnsupported": "正在使用的手動量程不支援；既有設定已保留。",
+  "toolSetupEditor.unsupportedChannels": "不支援的通道：{value1}。既有設定已保留。",
+  "toolSetupEditor.unsupportedSettings": "CH{value1}：不支援的設定（{value2}）。既有設定已保留。"
 }

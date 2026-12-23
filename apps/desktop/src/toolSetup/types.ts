@@ -43,3 +43,9 @@ export type PowersProtectionChannel = {
 }
 export type PowersSetup = { protection?: { channels: PowersProtectionChannel[] } }
 
+
+// Setup fields report whether any applicable warning is present so the
+// instance card can show a marker while the whole card is collapsed.
+export type SetupWarningProps = {
+  onWarningChange?: (hasWarning: boolean) => void
+}

@@ -18,7 +18,7 @@ export default {
   "toolSetupEditor.memory": " · Memory ",
   "toolSetupEditor.plannedTriggers": " · Planned triggers ",
   "toolSetupEditor.unboundedTriggerCount": "unbounded",
-  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": ". Infinite acquisition requires Allow Buffer Overflow Risk.",
+  "toolSetupEditor.infiniteAcquisitionRequiresAllowBufferOverflowRisk": "Infinite acquisition requires Allow Buffer Overflow Risk.",
   "toolSetupEditor.triggerCountExceedsLimit": "Trigger count exceeds limit",
   "toolSetupEditor.planned": " planned / ",
   "toolSetupEditor.maximum": " maximum.",
@@ -157,5 +157,10 @@ export default {
   "toolSetupEditor.scopeSummary": "{type} · {acquisition} · {count} configured channels",
   "toolSetupEditor.tcpSummary": "Serial · TCP Client · {value1} ms I/O timeout",
   "toolSetupEditor.serialSummary": "Serial · {value1} baud · {value2} bits",
-  "toolSetupEditor.manualRangeSummary": "Manual {value1} {value2}"
+  "toolSetupEditor.manualRangeSummary": "Manual {value1} {value2}",
+  "toolSetupEditor.setupWarning": "Setup warning",
+  "toolSetupEditor.acceptedBufferOverflowRiskSummary": "Buffer overflow risk accepted; data may be permanently lost if acquisition outpaces draining.",
+  "toolSetupEditor.manualRangeUnsupported": "The manual range in use is not supported by the current model; existing setting preserved.",
+  "toolSetupEditor.unsupportedChannels": "Unsupported channels: {value1}. Existing settings are preserved.",
+  "toolSetupEditor.unsupportedSettings": "CH{value1}: unsupported settings ({value2}). Existing settings are preserved."
 }

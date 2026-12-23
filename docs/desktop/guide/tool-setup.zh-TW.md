@@ -27,6 +27,14 @@ Tool Instance
 
 編輯、切換頁籤或收合外層卡片時，展開狀態會保留。成功新增或開啟範本後，卡片與設定區塊恢復預設狀態，包含 External Tools。收合狀態不寫入範本或本機設定。
 
+### 收合時的設定警告
+
+已知的設定問題在區塊收合時仍會顯示。Meters、Powers 或 Scopes 的設定區塊收合時，標題下方會以簡短警告指出問題，例如不支援的觸發模式、目前型號不支援的保護設定，或超過型號通道數的通道；Wavegen 輸出警告同樣保持可見。展開區塊即可看到詳細提示並編輯設定。不支援的既有設定會保留，不會被刪除。
+
+整張工具實例卡片收合且有這類警告時，標題會在執行模式標記旁顯示一個 **⚠ 設定警告**，原有摘要照常顯示。展開卡片即可看出是哪個區塊回報警告；卡片展開時標記消失，正常卡片不顯示標記或警告數量。修正最後一項警告後標記同步消失，展開狀態不變。
+
+能力資訊載入中、尚未選擇真實硬體資源、一般說明與 Simulation 說明不會觸發標記。Electronic Load 只有能力查詢失敗會標記卡片；設備回讀與手動操作結果留在各自區塊，不會觸發。Serial 通信設定沒有這類警告。沒有標記不代表驗證通過，也不代表已完成實機驗證。
+
 ### 新增及命名實例
 
 1. 在 **工具（Tools）** 設定所需外部工具。
@@ -72,7 +80,7 @@ Meters 的 **量測設定（Measurement Setup）** 預設展開，可用 **− /
 | 軟體自訂（Software Custom）、立即自訂（Immediate Custom）、外部自訂（External Custom）（背景） | 樣本數（Sample Count）、選用緩衝區讀取批次大小（選填）（Buffer Drain Size (optional)）、允許緩衝區溢位風險（Allow Buffer Overflow Risk）；有限來源使用 Trigger Count |
 | 外部（External） / 外部自訂（External Custom） | 選用硬體觸發斜率（Hardware Trigger Slope）與硬體觸發延遲（s）（Hardware Trigger Delay (s)）；未指定使用工具預設 |
 
-取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。
+取得型號支援能力後，不支援的模式會停用。已知的讀值記憶體容量會顯示；預期筆數超過容量時顯示 Reading memory exceeded，須明確接受溢位風險。無上限的 Custom 擷取同樣須明確接受溢位風險；未接受時，收合的區塊與卡片會顯示設定警告。
 
 - Measurement 欄位會固定顯示；不適用的欄位會 disabled。
 - 實際 model capability 與 numeric limits 仍由 external meters-tool 最終驗證；Desktop 不會重新建立它的 capability database。
