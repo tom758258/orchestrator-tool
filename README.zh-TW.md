@@ -87,7 +87,7 @@ Cargo.lock
 [Desktop Cargo.lock](apps/desktop/src-tauri/Cargo.lock) 及
 [package-lock.json](apps/desktop/package-lock.json)。
 發行與授權資訊請參閱 [第三方授權聲明](THIRD_PARTY_NOTICES.txt)。
-Python 僅用於維護與驗證離線 Help，一般 Desktop 建置與使用者不需要 Python。
+Python 用於維護離線 Help 和驗證 Windows 發行套件，一般 Desktop 建置與使用者不需要 Python。
 
 ## 安裝
 
@@ -177,7 +177,7 @@ dist/windows-x64/
 
 日常 CI 執行產品測試；Workflow 預設 **build** 模式只產生 EXE。正式候選版請在
 同一手動 Workflow 選擇 **release-acceptance**，或在 Windows x64 主機、乾淨且已
-提交的 HEAD 上安裝鎖定 Help 依賴
+提交的 HEAD 上使用內建 `tomllib` 的 Python 3.11 以上版本安裝鎖定的 Help 依賴
 （`python -m pip install -r scripts/requirements-help.txt`）後執行
 `.\scripts\release-acceptance.ps1`。它驗證來源與鎖定版本，無硬體執行前端、
 Help、封裝、Rust 與 Tauri 測試一次，經 `build-all.ps1 -SkipNpmCi` 建置，產生

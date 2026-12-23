@@ -96,8 +96,8 @@ Exact resolved dependencies are in [Cargo.lock](Cargo.lock),
 [Desktop Cargo.lock](apps/desktop/src-tauri/Cargo.lock) and
 [package-lock.json](apps/desktop/package-lock.json). See the
 [third-party notices](THIRD_PARTY_NOTICES.txt) for licensing and distribution.
-Python is used only to maintain and verify offline Help; normal Desktop builds
-and users do not need Python.
+Python is used for offline Help maintenance and Windows release validation.
+Normal Desktop builds and users do not need Python.
 
 ## Install
 
@@ -194,7 +194,8 @@ a GUI or hardware test.
 Daily CI runs the product tests; the workflow's default **build** mode only
 produces the EXEs. For a formal release candidate, select
 **release-acceptance** in the same manual workflow, or on a Windows x64 host
-from a clean, committed HEAD install the locked Help dependency
+from a clean, committed HEAD use Python 3.11 or newer (for `tomllib`) to
+install the locked Help dependency
 (`python -m pip install -r scripts/requirements-help.txt`) and run
 `.\scripts\release-acceptance.ps1`. It validates source and locked versions,
 runs the frontend, Help, package, Rust and Tauri tests once without hardware,

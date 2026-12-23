@@ -5,10 +5,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 function Get-OrchestratorWorkspaceVersion {
     param([string]$RepoRoot)
-    $text = Get-Content -LiteralPath (Join-Path $RepoRoot 'Cargo.toml') -Raw
-    $match = [regex]::Match($text, '(?m)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"')
-    if (-not $match.Success) { throw "Missing workspace package version." }
-    return $match.Groups[1].Value
+    # Read the declared workspace version independently of member overrides.
+    $readVersion = @'
+import sys, tomllib
+from pathlib import Path
+manifest = tomllib.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+version = manifest.get('workspace', {}).get('package', {}).get('version')
+if isinstance(version, str):
+    print(version)
+'@
+    $version = & python -c $readVersion (Join-Path $RepoRoot 'Cargo.toml')
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read Cargo.toml with Python tomllib." }
+    if ([string]::IsNullOrWhiteSpace($version)) { throw "Missing workspace package version." }
+    return $version
 }
 
 function Get-OrchestratorReleasePayload {
