@@ -1,7 +1,26 @@
+[繁體中文](README.zh-TW.md)
+
 # Orchestrator Tool CLI
 
 [CLI User Guide](USER_GUIDE.md) | [Core](../core/README.md) | [Project README](../../README.md)
 The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engineering and diagnostic interface over the shared Rust Core. It checks local tool configuration, executable status, external-tool manifests and selected Worker startup paths. The CLI does **not** edit or execute workflow Templates.
+
+## Purpose and development
+
+The root workspace package `orchestrator-tool-cli` uses Clap and depends directly on Core, not Desktop. Its entry point is `crates/orchestrator-tool-cli/src/main.rs`.
+
+From the repository root:
+
+```powershell
+cargo build --locked -p orchestrator-tool-cli
+cargo test --locked -p orchestrator-tool-cli
+cargo run --locked -p orchestrator-tool-cli -- --help
+cargo run --locked -p orchestrator-tool-cli -- --version
+cargo run --locked -p orchestrator-tool-cli -- doctor
+cargo run --locked -p orchestrator-tool-cli -- tools list
+```
+
+The same commands can be invoked using `.\orchestrator-tool.exe` directly from the complete Windows distribution directory, without Cargo.
 
 ## Commands
 
@@ -17,7 +36,57 @@ The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engine
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
 
-`--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax. The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool. In particular, `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
+`--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax. The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool. The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`). Global `--config` is read by diagnostic commands, not consumed by every subcommand. In particular, `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
+
+## Configuration
+
+Without `--config`, the CLI uses an empty in-memory configuration, **not** an automatically discovered Desktop settings file. To inspect specific external EXEs, supply an existing TOML file:
+
+```toml
+[tools]
+meters = "C:/Example/Meters/meters-tool.exe"
+powers = "C:/Example/Powers/powers-tool.exe"
+```
+
+The paths above are illustrative; use paths to your installed tools. Relative executable paths in the file are resolved relative to that file's directory. An unknown tool ID, missing configuration file or invalid TOML/configuration makes commands that load configuration fail. No executable search fallback is performed when a path is unconfigured.
+
+## Tool diagnostics
+
+From the distribution directory, using the TOML file above as `tools.toml`:
+
+```powershell
+.\orchestrator-tool.exe doctor
+.\orchestrator-tool.exe tools list
+.\orchestrator-tool.exe --config .\tools.toml tools inspect meters
+```
+
+| Status | Meaning |
+| --- | --- |
+| `available` | Configured path is a file; not proof of compatibility or successful launch |
+| `missing` | Configured path does not exist |
+| `not-file` | Path is not a regular file |
+| `not-configured` | No path configured |
+| `not-probed` | EXE unavailable, Manifest not probed |
+| `incompatible` | Manifest or applicable adapter compatibility requirements are not met |
+
+## Worker diagnostics
+
+| Tool ID | Registry | worker-check |
+| --- | --- | --- |
+| `meters` | Yes | Yes |
+| `powers` | Yes | Yes |
+| `scopes` | Yes | — |
+| `serial` | Yes | — |
+| `wavegen` | Yes | Yes |
+| `electronicload` | Yes | Yes |
+
+From the distribution directory (first configure an available Meters EXE):
+
+```powershell
+.\orchestrator-tool.exe --config .\tools.toml tools worker-check meters
+```
+
+`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1. Ordinary Tool diagnostics are human-readable, not a stable machine interface. Only `example validate` offers a JSON output flag (`example inspect` displays manifest JSON plus diagnostics, not a single JSON output contract).
 
 ## Example engineering commands
 
@@ -36,39 +105,33 @@ for the wire contract.
 | `example extract-template <SOURCE> <DESTINATION>` | Write new standalone Template with permanent resources |
 | `example export-html <SOURCE> <DESTINATION> [--overwrite]` | Export one offline HTML document |
 
+`--strict` applies to validate and pack; Normal is the default. Strict treats well-formed unresolved teaching references as errors; unused files warn in both modes. Invalid structure and unsafe resources fail both modes. `--import-resources` requires `--template` on init; the source must be a standalone Template. Unpack and extract-template write to new destinations, without overwrite flags; pack and export-html require explicit `--overwrite` to replace an existing file.
+
+From the extracted Windows distribution directory (the directory, ZIP and HTML destinations do not already exist):
+
+```powershell
+.\orchestrator-tool.exe example init demo-example --id demo --title "Demo"
+.\orchestrator-tool.exe example validate demo-example --json
+.\orchestrator-tool.exe example pack demo-example demo-example.example
+.\orchestrator-tool.exe example inspect demo-example.example
+.\orchestrator-tool.exe example export-html demo-example demo-example.html
+```
+
+For official Examples, complete the content and apply Strict validation as specified by [Example Package](../contracts/example-package.md).
+
 Exit status is 0 on success (Normal warnings are allowed), 1 for validation or
 I/O failure, and Clap's usage error status for invalid arguments. There is no
 Example Run or visual editor in the CLI. Validate does not prove availability
 of external Tool executables, Simulation success or hardware communication.
 
-## Configuration
+## Output and exit behavior
 
-Without `--config`, the CLI uses an empty in-memory configuration, **not** an automatically discovered Desktop settings file. To inspect specific external EXEs, supply an existing TOML file:
+`doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves. `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status. Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0. Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
 
-```toml
-[tools]
-meters = "C:/Example/Meters/meters-tool.exe"
-powers = "C:/Example/Powers/powers-tool.exe"
-```
+## Testing and verification
 
-The paths above are illustrative; use paths to your installed tools. Relative executable paths in the file are resolved relative to that file's directory. An unknown tool ID or invalid configuration fails validation. No executable search fallback is performed when a path is unconfigured.
+Unit tests live with CLI source; `crates/orchestrator-tool-cli/tests/` contains argument, Example and custom fake Worker harness tests that require the CLI executable. Shared fixtures are in `tests/fixtures/`. Core tests own Core business logic. Select focused tests using the development commands above, then the applicable baseline. Default tests do not need hardware.
 
-## Status and exit behavior
-
-`doctor` and `tools list` report `available`, `missing`, `not-file` or `not-configured` status; `doctor` shows `[OK]` for available entries. Those commands do not turn an unavailable external tool into a command failure by themselves. `tools inspect` reports `not-probed` when its executable is unavailable; otherwise it invokes the configured tool to inspect the manifest and compatibility. A manifest probe failure produces a failing exit status. Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail.
-
-`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. Tool diagnostics remain human-readable. Only `example validate` provides a JSON output flag.
-
-## Development and references
-
-The `orchestrator-tool-cli` workspace package builds the binary from `crates/orchestrator-tool-cli/src/main.rs`. Run these commands from the repository root. Its integration tests include Example and fake Worker checks that require the CLI binary.
-
-```sh
-cargo build --locked -p orchestrator-tool-cli
-cargo test --locked -p orchestrator-tool-cli
-cargo run --locked -- --help
-cargo run --locked -- doctor
-cargo run --locked -- tools list
-```
+## Documentation and integration
 
 For practical PowerShell steps and troubleshooting see the [CLI User Guide](USER_GUIDE.md). For Core/module ownership see [Core README](../core/README.md); for external execution rules see [External Tool Boundary](../architecture/external-tool-boundary.md). Follow [AGENTS.md](../../AGENTS.md) and [Testing Guidelines](../testing-guidelines.md) when modifying code.
