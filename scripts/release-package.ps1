@@ -45,18 +45,27 @@ function New-OrchestratorReleasePackage {
     if (@(Get-ChildItem -LiteralPath $CandidateDir -Force).Count -ne 0) {
         throw "Release candidate directory must be empty."
     }
+    $packageError = $null
     try {
         $payload = Get-OrchestratorReleasePayload -RepoRoot $RepoRoot
         foreach ($name in $payload.Keys) {
             $destination = Join-Path $bundleDir $name
-            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force -ErrorAction Stop | Out-Null
             Copy-Item -LiteralPath $payload[$name] -Destination $destination -ErrorAction Stop
         }
         [IO.Compression.ZipFile]::CreateFromDirectory(
             $bundleDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
+    } catch {
+        $packageError = $_
+        throw
     } finally {
-        if (Test-Path -LiteralPath $bundleDir) {
-            Remove-Item -LiteralPath $bundleDir -Recurse -Force
+        try {
+            if (Test-Path -LiteralPath $bundleDir -ErrorAction Stop) {
+                Remove-Item -LiteralPath $bundleDir -Recurse -Force -ErrorAction Stop
+            }
+        } catch {
+            if ($null -eq $packageError) { throw }
+            throw "$($packageError.Exception.Message) Bundle cleanup also failed: $($_.Exception.Message)"
         }
     }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()
