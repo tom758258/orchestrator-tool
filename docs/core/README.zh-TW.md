@@ -36,7 +36,7 @@ Template 可攜式：EXE 路徑、Live Resource、Live Backend 選擇、執行�
 1. 驗證 Template，依選定模式準備實際參照的 EXE、設定及資源需求。在啟動所需 Worker 之前檢查 Manifest 與相容性。
 2. 執行前啟動 Foreground Worker 並驗證 Ready 資訊；Background Worker 則由明確的 Worker ON Step 啟動。進行適用設定、身分與安全檢查，再依序執行 Step，發出進度與已提交資料列事件。
 3. 完成、Stop 或失敗時，進行適用的 Background、設備安全請求及 Worker 關閉；後續 Worker 啟動失敗時也清理已啟動的 Worker。
-4. 適用清理完成後判定 Run 結果。保留結果的 Core API 僅在生命週期成功時回傳成功結果；Desktop 的串流路徑則在 Run 失敗時仍於目前 StoredRun 保留已提交資料。
+4. 適用清理完成後判定 Run 結果。保留結果的 Core API 可能回傳含失敗 StepExecution 的 `Ok(WorkflowRunResult)`；僅有 `Ok` 不表示 Workflow 成功。須檢查 `step_executions()` 與各項 `StepOutcome`。生命週期或執行錯誤也可能直接回傳 `Err`。Desktop 使用 Core 串流路徑，其 Summary 區分成功、失敗及停止，並在 Run 失敗或停止時仍於目前 StoredRun 保留已提交資料。
 
 ## 外部工具與 Worker
 

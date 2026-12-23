@@ -20,7 +20,7 @@ cargo run --locked -p orchestrator-tool-cli -- doctor
 cargo run --locked -p orchestrator-tool-cli -- tools list
 ```
 
-The same commands can be invoked using `.\orchestrator-tool.exe` directly from the complete Windows distribution directory, without Cargo.
+To use the released CLI, invoke the arguments after `cargo run ... --` using `.\orchestrator-tool.exe` directly from the complete Windows distribution directory, without Cargo. The Cargo build and test commands require the source checkout.
 
 ## Commands
 
@@ -52,7 +52,7 @@ The paths above are illustrative; use paths to your installed tools. Relative ex
 
 ## Tool diagnostics
 
-From the distribution directory, using the TOML file above as `tools.toml`:
+From the distribution directory, the first two commands use empty defaults. The third uses the TOML file above as `tools.toml`; add the same global `--config .\tools.toml` option to doctor or tools list to inspect configured paths:
 
 ```powershell
 .\orchestrator-tool.exe doctor
@@ -105,7 +105,7 @@ for the wire contract.
 | `example extract-template <SOURCE> <DESTINATION>` | Write new standalone Template with permanent resources |
 | `example export-html <SOURCE> <DESTINATION> [--overwrite]` | Export one offline HTML document |
 
-`--strict` applies to validate and pack; Normal is the default. Strict treats well-formed unresolved teaching references as errors; unused files warn in both modes. Invalid structure and unsafe resources fail both modes. `--import-resources` requires `--template` on init; the source must be a standalone Template. Unpack and extract-template write to new destinations, without overwrite flags; pack and export-html require explicit `--overwrite` to replace an existing file.
+`--strict` applies to validate and pack; Normal is the default. Strict treats well-formed unresolved teaching references as errors; unused files warn in both modes. Invalid structure and unsafe resources fail both modes. `--import-resources` requires `--template` on init; the source must be a standalone Template. Unpack and extract-template write to new destinations, without overwrite flags. Pack validates the staged archive before publication and requires explicit `--overwrite` to replace an existing file. For export-html, `--overwrite` only permits replacing a recognized HTML document or an empty/whitespace-only placeholder; non-HTML files (including an Example archive renamed to .html), unsafe destinations, files inside the Example source directory and the source/saved Example archive are protected. Choose a separate HTML destination.
 
 From the extracted Windows distribution directory (the directory, ZIP and HTML destinations do not already exist):
 

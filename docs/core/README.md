@@ -36,7 +36,7 @@ The Template is portable: EXE paths, Live Resources, Live backend selection, exe
 1. Validate the Template and prepare only the referenced executable, setup and resource requirements for the selected mode. Check manifests and compatibility before launching required Workers.
 2. Start Foreground Workers before execution and validate Ready information. Background Workers instead start at explicit Worker ON Steps. Apply applicable setup/identity/safety checks, then execute ordered Steps and emit progress and committed-row events.
 3. On completion, Stop or failure, perform applicable background, device-level safety requests and Worker shutdown; also clean up Workers already started if a later launch fails.
-4. Return the run outcome after applicable cleanup. The retaining Core path returns a successful result only after its lifecycle succeeds; Desktop's streaming path holds committed data in its current StoredRun even when a run fails.
+4. Return the run outcome after applicable cleanup. The retaining Core path can return `Ok(WorkflowRunResult)` containing a failed StepExecution; `Ok` alone does not mean the Workflow succeeded. Inspect `step_executions()` and each `StepOutcome`. Lifecycle or execution errors can instead return `Err`. Desktop uses the streaming Core path: its summary distinguishes success, failure and stopped execution, and the current StoredRun retains committed data even when a run fails or stops.
 
 ## External Tools and Workers
 

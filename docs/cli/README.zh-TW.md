@@ -20,7 +20,7 @@ cargo run --locked -p orchestrator-tool-cli -- doctor
 cargo run --locked -p orchestrator-tool-cli -- tools list
 ```
 
-發行版可直接從完整 Windows 發行套件目錄以 `.\orchestrator-tool.exe` 呼叫同一套指令（無須 Cargo）。
+若使用已發行的 CLI，從完整 Windows 發行套件目錄以 `.\orchestrator-tool.exe` 直接帶入 `cargo run ... --` 後的 CLI 參數，無須 Cargo。Cargo build 與 test 指令仍須從原始碼副本執行。
 
 ## 指令總覽
 
@@ -52,7 +52,7 @@ powers = "C:/Example/Powers/powers-tool.exe"
 
 ## 工具診斷
 
-從發行套件目錄執行；`tools.toml` 為前述設定檔：
+從發行套件目錄執行，前兩個指令使用空的預設設定；第三個使用前述 `tools.toml` 設定檔。若要以 doctor 或 tools list 檢查已設定路徑，也可加上相同的全域 `--config .\tools.toml` 選項：
 
 ```powershell
 .\orchestrator-tool.exe doctor
@@ -104,7 +104,7 @@ powers = "C:/Example/Powers/powers-tool.exe"
 | `example extract-template <SOURCE> <DESTINATION>` | 寫入新的獨立 Template 及其永久資源 |
 | `example export-html <SOURCE> <DESTINATION> [--overwrite]` | 匯出單一離線 HTML 文件 |
 
-`--strict` 適用於 validate 和 pack；預設 Normal。Strict 將無法解析的合法教學參照視為錯誤，未使用的檔案在兩種模式中均為警告；無效結構或不安全資源在兩種模式均失敗。只有 init 搭配 `--template` 時才可指定 `--import-resources`；初始資料來源必須是獨立 Template。unpack 與 extract-template 以新目的地輸出，不支援 overwrite；pack 與 export-html 必須明確選擇 `--overwrite` 才可替換既有檔案。
+`--strict` 適用於 validate 和 pack；預設 Normal。Strict 將無法解析的合法教學參照視為錯誤，未使用的檔案在兩種模式中均為警告；無效結構或不安全資源在兩種模式均失敗。只有 init 搭配 `--template` 時才可指定 `--import-resources`；初始資料來源必須是獨立 Template。unpack 與 extract-template 以新目的地輸出，不支援 overwrite。pack 在發布前驗證暫存 ZIP 封裝，須明確選擇 `--overwrite` 才可替換既有檔案。export-html 的 `--overwrite` 僅可替換可辨識的 HTML 文件或空白／僅有空白字元的占位檔；非 HTML 檔案（包括改名為 .html 的 Example 封裝）、不安全的目的地、Example 來源資料夾內的檔案，以及來源／已儲存的 Example 封裝均受到保護。請選擇獨立的 HTML 目的地。
 
 從已解壓的 Windows 發行套件目錄執行（`demo-example`、ZIP 與 HTML 目的地原先不存在）：
 
