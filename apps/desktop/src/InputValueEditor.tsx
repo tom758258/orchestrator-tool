@@ -323,9 +323,10 @@ type InputValueEditorProps = ReferenceOptions & {
   sourceLabel?: string
   literalLabel?: string
   literalDefault?: number | string
+  literalEditor?: ReactNode
 }
 
-export default function InputValueEditor({ value, onChange, sourceLabel, literalLabel,
+export default function InputValueEditor({ value, onChange, sourceLabel, literalLabel, literalEditor,
   timeFormat, onTimeFormatChange, literalDefault = 0, numericSetpoint = false, numericCalculation = false, allowStringLiteral = false, allowBooleanLiteral = false, allowNullLiteral = false, allowTimestamp = true, ...references }: InputValueEditorProps) {
   const { t } = useI18n()
 
@@ -338,6 +339,7 @@ export default function InputValueEditor({ value, onChange, sourceLabel, literal
 
   return (
     <>
+      {value.source === 'literal' && literalEditor}
       <label className="step-property-field">
         <span className="step-property-label">{sourceLabel ?? t("inputValueEditor.valueSource")}</span>
         <select value={value.source} disabled={references.disabled}
@@ -401,7 +403,7 @@ export default function InputValueEditor({ value, onChange, sourceLabel, literal
           {operandEditor('right')}
         </div>
       ) : (
-        value.source !== 'elapsed-time' && value.source !== 'timestamp' &&
+        value.source !== 'elapsed-time' && value.source !== 'timestamp' && !(value.source === 'literal' && literalEditor) &&
         <OperandEditor {...references} allowStringLiteral={allowStringLiteral} allowBooleanLiteral={allowBooleanLiteral} allowNullLiteral={allowNullLiteral} value={value} literalLabel={literalLabel} onChange={onChange} />
       )}
     </>

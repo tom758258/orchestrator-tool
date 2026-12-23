@@ -37,7 +37,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Powers Steps](steps/powers.md)
 - [Scopes Steps](steps/scopes.md)
 - [Serial Steps](steps/serial.md)
-- [Wavegen Steps](steps/wavegen.md) covers waveform settings, applicable readback fields and output checks.
+- [Wavegen Steps](steps/wavegen.md) covers waveform and grouped output settings, applicable readback fields and output checks.
 - [Electronic Load Steps](steps/electronicload.md)
 
 ### Advanced acquisition

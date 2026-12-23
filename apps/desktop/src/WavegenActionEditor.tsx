@@ -3,7 +3,7 @@ import type { InputValueWire } from './inputValue'
 import { useI18n } from './i18n/I18nProvider'
 import { OutputFields } from './toolSetup/WavegenSetupFields'
 import type { ToolInstance } from './toolSetup/types'
-import { canUncheckOutputSetting, outputKeys, triggerDefaults, useWavegenCapabilities, waveformDefaults, waveforms, waveModes, type WavegenTarget } from './wavegen'
+import { canUncheckOutputSetting, type OutputGroup, triggerDefaults, useWavegenCapabilities, waveformDefaults, waveforms, waveModes, type WavegenTarget } from './wavegen'
 import type { BackgroundConfig, ToolActionStep, WorkflowStep } from './workflow'
 
 type Props = WavegenTarget & {
@@ -39,21 +39,40 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
     onChange({ ...step, arguments: next, bindings: Object.keys(bound).length ? bound : undefined })
   }
   const set = (key: string, value?: unknown) => {
-    // Set Output keeps at least one selected setting; the checkbox is also
-    // disabled for the last one, and this guard covers the update path.
-    if (value === undefined && action === 'set-output' && outputKeys.includes(key)
-      && !canUncheckOutputSetting(args, bindings, key)) return
     if (value === undefined) edit({}, [key])
     else edit({ [key]: value })
+  }
+  function editOutput(values: Record<string, unknown>, clear: string[] = [], group?: OutputGroup) {
+    if (disabled || (group && !canUncheckOutputSetting(args, bindings, group))) return
+    edit(values, clear)
+  }
+  function outputNumeric(key: string, label: string, value: unknown, locked: boolean, highZ = false) {
+    const source: InputValueWire = (highZ ? undefined : bindings?.[key]) ?? { source: 'literal', value: value === '50' ? 50 : value }
+    const literal = <label className="step-property-field wavegen-output-field">
+      <span className="step-property-label">{label}</span>
+      <input type="number" step="any" disabled={locked} placeholder={highZ ? '—' : undefined}
+        min={key === 'load' ? 1 : undefined} max={key === 'load' ? 10000 : undefined} value={String(source.source === 'literal' ? source.value ?? '' : '')}
+        onChange={event => {
+          if (!locked) set(key, event.target.value === '' ? null : event.target.valueAsNumber)
+        }} />
+    </label>
+    return <div className="wavegen-output-numeric">
+      <InputValueEditor {...refs} disabled={locked} allowTimestamp={false} numericCalculation literalLabel={label}
+        sourceLabel={t('inputValueEditor.namedSource', { label })} literalEditor={literal}
+        value={source} onChange={input => { if (!locked) bind(key, input) }} />
+    </div>
   }
   function bind(key: string, input: InputValueWire) {
     if (input.source === 'literal') set(key, input.value)
     else edit({}, [key], [key, input])
   }
   function select(key: string, options: (number | string)[], change = (value: string | number) => set(key, value), fallback = options[0]) {
-    const selected = args[key] ?? fallback
-    if (!count) options = [selected as string | number]
-    const unsupported = !options.includes(selected as string | number)
+    // A malformed old Set Output step may lack arguments entirely.
+    // Do not display a phantom CH1 that cannot be explicitly selected.
+    const missingChannel = action === 'set-output' && key === 'channel' && args.channel == null
+    const selected = missingChannel ? '' : args[key] ?? fallback
+    if (!count) options = missingChannel ? [] : [selected as string | number]
+    const unsupported = !missingChannel && !options.includes(selected as string | number)
     return <label className="step-property-field" key={key}>
       <span className="step-property-label">{t('wave.' + key)}</span>
       <select value={String(selected)} disabled={disabled || !count}
@@ -61,6 +80,7 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
           const value = options.find(option => String(option) === e.target.value)
           if (value !== undefined && count) change(value)
         }}>
+        {missingChannel && <option value="" disabled>{t('wave.selectChannel')}</option>}
         {unsupported && <option disabled>{String(selected)}</option>}
         {options.map(value => <option key={value} value={value}>{typeof value === 'number' ? 'CH' + value
           : value.startsWith('PN') ? value : t('wave.' + value)}</option>)}
@@ -178,7 +198,7 @@ export default function WavegenActionEditor({ step, onChange, executionMode, mod
     {query?.error && <p role="alert">{query.error}</p>}
     {!count && !query?.error && <p className="tool-setup-hint">{t('wave.unavailable')}</p>}
     {action === 'set-waveform' ? waveform()
-      : action === 'set-output' ? <>{channel()}<OutputFields args={args} bound={bindings} numeric={numeric} disabled={disabled} change={set} /></>
+      : action === 'set-output' ? <>{channel()}<OutputFields args={args} bound={bindings} numeric={outputNumeric} disabled={disabled} keepOne edit={editOutput} /></>
       : action === 'set-sync' ? <>{select('source_channel', channels)}{select('mode', meta?.parameter_choices.sync_mode ?? ['normal', 'carrier'])}{select('polarity', polarity)}</>
       : action === 'readback' ? <>
           {select('kind', ['waveform', 'output', 'advanced', 'sync'], kind => kind === 'sync'

@@ -1909,36 +1909,95 @@ textarea:disabled {
   font-weight: normal;
 }
 
-.wavegen-output-table {
-  min-width: 980px;
+.wavegen-output-channel + .wavegen-output-channel {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
 
-.wavegen-output-table input[type="checkbox"] {
-  width: auto;
+.wavegen-output-channel h5 {
+  margin: 12px 0;
+  font-size: 1rem;
+}
+
+.wavegen-output-form {
+  min-width: 0;
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+}
+
+.wavegen-output-heading {
+  font-weight: 600;
+  margin: 0;
+}
+
+.wavegen-output-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.wavegen-output-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.wavegen-output-choice input {
+  margin: 0;
   flex: none;
 }
 
-.wavegen-output-cell {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+.wavegen-output-hint {
+  margin: 0;
 }
 
-.wavegen-output-editor {
-  flex: 1;
+.wavegen-output-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.wavegen-output-field,
+.wavegen-output-numeric {
   min-width: 0;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
 }
 
-.wavegen-output-load {
-  display: flex;
-  flex-direction: column;
+.wavegen-output-numeric .step-property-field {
+  min-width: 0;
   gap: 6px;
 }
 
-.wavegen-output-highz {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.wavegen-output-form input:not([type="checkbox"]),
+.wavegen-output-form select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 34px;
+  font: inherit;
+}
+
+.wavegen-output-form .step-property-label {
+  overflow-wrap: anywhere;
+}
+
+.wavegen-output-numeric .value-source-help,
+.wavegen-output-numeric .step-properties-empty {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 500px) {
+  .wavegen-output-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .powers-status-table th:last-child {
