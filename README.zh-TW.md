@@ -38,23 +38,24 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 
 ## 元件分工
 
-- **Core**（`src/lib.rs`）：Template 驗證、Workflow 執行、本機設定、
+- **Core**（`crates/orchestrator-tool-core/src/lib.rs`）：Template 驗證、Workflow 執行、本機設定、
   外部 Process／Worker 生命週期、工具整合及結果。
-- **CLI**（`src/main.rs`）：透過 Core 提供指令探索、工具檢查、設定診斷及支援的
-  Worker 檢查；不負責執行 Workflow。
+- **CLI**（`crates/orchestrator-tool-cli/src/main.rs`）：透過 Core 提供指令探索、
+  工具檢查、設定診斷及支援的 Worker 檢查。CLI 不負責執行 Workflow。
 - **Desktop**（`apps/desktop`）：React／TypeScript 前端與 Tauri 2 Rust 應用程式，
   負責 Tool Setup、Workflow 編輯與執行、結果及匯出。
 
-Core 與 CLI 共用根目錄的 Cargo Package。Desktop 直接依賴 Core；
+Core 與 CLI 是根 Cargo 工作區中的兩個獨立套件，共用版本與 Cargo.lock。
+Desktop 在工作區外保有自己的 Cargo.lock，建置與執行時都直接依賴 Core。
 Tauri Commands 維持應用程式邊界。參閱 [Architecture Overview](docs/architecture/overview.md)
 及 [External Tool Boundary](docs/architecture/external-tool-boundary.md)。
 
 ## 專案結構
 
 ```text
-src/
-  lib.rs                    # 共用 Rust Core
-  main.rs                   # 工程與診斷 CLI
+crates/
+  orchestrator-tool-core/   # 共用 Rust 程式庫及其測試
+  orchestrator-tool-cli/    # 診斷 CLI、內嵌 Help 及需要執行檔的測試
 apps/desktop/
   src/                      # React / TypeScript 前端
   src-tauri/                # Tauri 應用程式 Crate
@@ -63,7 +64,7 @@ docs/
   architecture/ contracts/  # 架構與正式契約
   help/                     # 離線 Help 維護
 scripts/                    # 建置與 Help 維護
-tests/                      # 整合測試
+tests/fixtures/             # 共用測試資料
 .github/workflows/          # CI 與手動 Windows 建置
 Cargo.toml
 Cargo.lock
@@ -73,7 +74,8 @@ Cargo.lock
 
 | 元件 | 用途 |
 | --- | --- |
-| Rust、Clap | Core 與 CLI |
+| Rust | Core、CLI 與 Desktop 後端 |
+| Clap | CLI 參數解析 |
 | Serde、serde_json、TOML | Template 資料與本機設定 |
 | ureq、rust_decimal | Worker HTTP 通訊及十進位數值運算 |
 | csv、rust_xlsxwriter | CSV 與 XLSX 匯出 |
@@ -85,7 +87,7 @@ Cargo.lock
 [Desktop Cargo.lock](apps/desktop/src-tauri/Cargo.lock) 及
 [package-lock.json](apps/desktop/package-lock.json)。
 發行與授權資訊請參閱 [第三方授權聲明](THIRD_PARTY_NOTICES.txt)。
-Python 僅用於維護與驗證離線 Help，一般 Desktop 建置與使用者不需要 Python。
+Python 用於維護離線 Help 和驗證 Windows 發行套件，一般 Desktop 建置與使用者不需要 Python。
 
 ## 安裝
 
@@ -131,7 +133,7 @@ Rust 依賴由 Cargo 依既有 Manifest 與 Lockfile 解析。
 
 ### 從原始碼開發
 
-從 Repository 根目錄可執行 `cargo run --locked -- --help` 查看 CLI。
+從 Repository 根目錄可執行 `cargo run --locked --bin orchestrator-tool -- --help` 查看 CLI。
 完成安裝步驟後，從 Repository 根目錄啟動完整 Desktop：
 
 ```powershell
@@ -175,8 +177,8 @@ dist/windows-x64/
 
 日常 CI 執行產品測試；Workflow 預設 **build** 模式只產生 EXE。正式候選版請在
 同一手動 Workflow 選擇 **release-acceptance**，或在 Windows x64 主機、乾淨且已
-提交的 HEAD 上安裝鎖定 Help 依賴
-（`python -m pip install -r scripts/requirements-help.txt`）後執行
+提交的 HEAD 上安裝 Help 與 Cargo 設定檔驗證所需的指定版本 Python 套件
+（`python -m pip install -r scripts/requirements-release.txt`）後執行
 `.\scripts\release-acceptance.ps1`。它驗證來源與鎖定版本，無硬體執行前端、
 Help、封裝、Rust 與 Tauri 測試一次，經 `build-all.ps1 -SkipNpmCi` 建置，產生
 `orchestrator-tool-<version>-windows-x64.zip` 與 `checksums.txt`，驗證 ZIP 內容
@@ -187,7 +189,8 @@ Help、封裝、Rust 與 Tauri 測試一次，經 `build-all.ps1 -SkipNpmCi` 建
 
 ## 測試
 
-Core／CLI 基準檢查從 Repository 根目錄執行：
+從 Repository 根目錄執行以下指令可檢查 Core 與 CLI。若只需建置或測試單一套件，
+可在 `cargo build` 或 `cargo test` 加上 `-p orchestrator-tool-core` 或 `-p orchestrator-tool-cli`。
 
 ```powershell
 cargo fmt --all --check

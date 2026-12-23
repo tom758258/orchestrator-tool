@@ -3,6 +3,24 @@ Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+function Get-OrchestratorWorkspaceVersion {
+    param([string]$RepoRoot)
+    # Read the declaration independently of member overrides. Python 3.12's
+    # tomllib lacks TOML 1.1 support, so use the pinned release parser.
+    $readVersion = @'
+import sys, tomli
+from pathlib import Path
+manifest = tomli.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+version = manifest.get('workspace', {}).get('package', {}).get('version')
+if isinstance(version, str):
+    print(version)
+'@
+    $version = & python -c $readVersion (Join-Path $RepoRoot 'Cargo.toml')
+    if ($LASTEXITCODE -ne 0) { throw "Unable to read Cargo.toml with tomli (scripts/requirements-release.txt)." }
+    if ([string]::IsNullOrWhiteSpace($version)) { throw "Missing workspace package version." }
+    return $version
+}
+
 function Get-OrchestratorReleasePayload {
     param([string]$RepoRoot)
     $dist = Join-Path $RepoRoot 'dist/windows-x64'
@@ -28,18 +46,27 @@ function New-OrchestratorReleasePackage {
     if (@(Get-ChildItem -LiteralPath $CandidateDir -Force).Count -ne 0) {
         throw "Release candidate directory must be empty."
     }
+    $packageError = $null
     try {
         $payload = Get-OrchestratorReleasePayload -RepoRoot $RepoRoot
         foreach ($name in $payload.Keys) {
             $destination = Join-Path $bundleDir $name
-            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force -ErrorAction Stop | Out-Null
             Copy-Item -LiteralPath $payload[$name] -Destination $destination -ErrorAction Stop
         }
         [IO.Compression.ZipFile]::CreateFromDirectory(
             $bundleDir, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $true)
+    } catch {
+        $packageError = $_
+        throw
     } finally {
-        if (Test-Path -LiteralPath $bundleDir) {
-            Remove-Item -LiteralPath $bundleDir -Recurse -Force
+        try {
+            if (Test-Path -LiteralPath $bundleDir -ErrorAction Stop) {
+                Remove-Item -LiteralPath $bundleDir -Recurse -Force -ErrorAction Stop
+            }
+        } catch {
+            if ($null -eq $packageError) { throw }
+            throw "$($packageError.Exception.Message) Bundle cleanup also failed: $($_.Exception.Message)"
         }
     }
     $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath).Hash.ToLowerInvariant()

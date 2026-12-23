@@ -8,10 +8,10 @@ those rules.
 
 Orchestrator Tool is Windows-first. Install stable Rust, a current Node.js
 environment, and the Microsoft Edge WebView2 Runtime when running the full
-Desktop application. The repository already contains the Rust lockfile and
-the Desktop frontend package lockfile.
+Desktop application. The repository already contains separate Cargo lockfiles for
+the Core/CLI workspace and Desktop, plus the Desktop frontend package lockfile.
 
-From the repository root, the normal package commands are:
+From the repository root, these commands cover both workspace members.
 
     cargo build --locked
     cargo test --locked
@@ -40,10 +40,10 @@ skipped, blocked, or not run.
 
 ## Component ownership
 
-- **Core** is the root Rust library. It owns workflow and Template semantics,
-  validation, execution, configuration, external process and Worker
+- **Core** is the `orchestrator-tool-core` library package. It owns workflow and
+  Template semantics, validation, execution, configuration, external process and Worker
   lifecycle, result data, and shared adapters.
-- **CLI** is the root package's engineering and diagnostic binary. It owns
+- **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It owns
   command-line presentation for discovery, inspection, and Worker diagnostics;
   it is not required to mirror Desktop workflow authoring.
 - **Desktop** is the Tauri application and the primary workflow operation

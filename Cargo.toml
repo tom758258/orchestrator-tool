@@ -1,40 +1,18 @@
-[package]
-name = "orchestrator-tool"
+[workspace]
+members = ["crates/orchestrator-tool-core", "crates/orchestrator-tool-cli"]
+exclude = ["apps/desktop/src-tauri"]
+resolver = "3"
+
+[workspace.package]
 version = "0.4.0"
 edition = "2024"
 publish = false
 license = "MIT"
 
-[dependencies]
-base64 = "0.23"
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-clap = { version = "4.6", features = ["derive"] }
+[workspace.dependencies]
+calamine = { version = "0.35", default-features = false }
 csv = "1"
-flate2 = { version = "1.1.9", default-features = false, features = ["zlib-rs"] }
-imagesize = { version = "=0.15.0", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp"] }
-rawzip = "=0.5.3"
-rust_decimal = { version = "1.43", default-features = false, features = ["std"] }
-rust_xlsxwriter = { version = "0.99.1", default-features = false, features = ["constant_memory"] }
-rusty_jpeg = { version = "=0.5.2", default-features = false, features = ["std"] }
-serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["unbounded_depth"] }
 tempfile = "=3.27.0"
-toml = "0.9"
-ureq = { version = "3.4", default-features = false, features = ["json"] }
-url = "=2.5.8"
 zip = { version = "=8.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-rustix = { version = "=1.1.6", features = ["fs", "process"] }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem"] }
-
-[[test]]
-name = "worker"
-path = "tests/worker.rs"
-harness = false
-
-[dev-dependencies]
-calamine = { version = "0.35", default-features = false }

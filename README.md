@@ -43,24 +43,28 @@ and [Template Format](docs/contracts/template-schema.md) for exact behavior.
 
 ## Components
 
-- **Core** (`src/lib.rs`): Template validation, Workflow execution, local
-  configuration, external process and Worker lifecycle, adapters and results.
-- **CLI** (`src/main.rs`): command discovery, tool inspection, configuration
-  diagnostics and supported Worker checks over Core; not a workflow runner.
+- **Core** (`crates/orchestrator-tool-core/src/lib.rs`): Template validation,
+  Workflow execution, local configuration, external process and Worker
+  lifecycle, adapters and results.
+- **CLI** (`crates/orchestrator-tool-cli/src/main.rs`): command discovery,
+  tool inspection, configuration diagnostics and supported Worker checks
+  over Core. The CLI does not run workflows.
 - **Desktop** (`apps/desktop`): React/TypeScript frontend and Tauri 2 Rust
   application for Tool Setup, Workflow editing, execution, results and export.
 
-Core and CLI share the root Cargo package. Desktop depends on Core directly;
-Tauri commands remain the application boundary. See
+Core and CLI are separate packages in the root Cargo workspace and share a
+version and Cargo.lock. Desktop keeps its own Cargo.lock outside the workspace
+and depends directly on Core at build time and runtime. Tauri commands remain
+the application boundary. See
 [Architecture Overview](docs/architecture/overview.md) and
 [External Tool Boundary](docs/architecture/external-tool-boundary.md).
 
 ## Project Structure
 
 ```text
-src/
-  lib.rs                    # Shared Rust Core
-  main.rs                   # Engineering and diagnostic CLI
+crates/
+  orchestrator-tool-core/   # Shared Rust library and its tests
+  orchestrator-tool-cli/    # Diagnostic CLI, embedded Help and binary tests
 apps/desktop/
   src/                      # React / TypeScript frontend
   src-tauri/                # Tauri application crate
@@ -69,7 +73,7 @@ docs/
   architecture/ contracts/  # Architecture and formal contracts
   help/                     # Offline Help maintenance
 scripts/                    # Build and Help maintenance
-tests/                      # Integration tests
+tests/fixtures/             # Shared test data
 .github/workflows/          # CI and manual Windows build
 Cargo.toml
 Cargo.lock
@@ -79,7 +83,8 @@ Cargo.lock
 
 | Component | Purpose |
 | --- | --- |
-| Rust, Clap | Core and CLI |
+| Rust | Core, CLI and Desktop backend |
+| Clap | CLI argument parsing |
 | Serde, serde_json, TOML | Template data and local configuration |
 | ureq, rust_decimal | Worker HTTP communication and decimal calculations |
 | csv, rust_xlsxwriter | CSV and XLSX export |
@@ -91,8 +96,8 @@ Exact resolved dependencies are in [Cargo.lock](Cargo.lock),
 [Desktop Cargo.lock](apps/desktop/src-tauri/Cargo.lock) and
 [package-lock.json](apps/desktop/package-lock.json). See the
 [third-party notices](THIRD_PARTY_NOTICES.txt) for licensing and distribution.
-Python is used only to maintain and verify offline Help; normal Desktop builds
-and users do not need Python.
+Python is used for offline Help maintenance and Windows release validation.
+Normal Desktop builds and users do not need Python.
 
 ## Install
 
@@ -140,7 +145,8 @@ for configured EXEs. See the [CLI User Guide](docs/cli/USER_GUIDE.md).
 
 ### Source development
 
-From the repository root, inspect the CLI with `cargo run --locked -- --help`.
+From the repository root, inspect the CLI with
+`cargo run --locked --bin orchestrator-tool -- --help`.
 After the Install step, launch the full Desktop from the repository root:
 
 ```powershell
@@ -188,8 +194,9 @@ a GUI or hardware test.
 Daily CI runs the product tests; the workflow's default **build** mode only
 produces the EXEs. For a formal release candidate, select
 **release-acceptance** in the same manual workflow, or on a Windows x64 host
-from a clean, committed HEAD install the locked Help dependency
-(`python -m pip install -r scripts/requirements-help.txt`) and run
+from a clean, committed HEAD install the pinned Python dependencies for
+Help and Cargo manifest validation
+(`python -m pip install -r scripts/requirements-release.txt`) and run
 `.\scripts\release-acceptance.ps1`. It validates source and locked versions,
 runs the frontend, Help, package, Rust and Tauri tests once without hardware,
 builds through `build-all.ps1 -SkipNpmCi`, stages
@@ -203,7 +210,9 @@ hardware, and does not create a tag or GitHub Release.
 
 ## Test
 
-From the repository root, the Core/CLI baseline is:
+Run these checks from the repository root for both Core and CLI. To build or
+test one package, add `-p orchestrator-tool-core` or `-p orchestrator-tool-cli`
+to `cargo build` or `cargo test`.
 
 ```powershell
 cargo fmt --all --check

@@ -934,14 +934,12 @@ mod tests {
         use crate::{run::run_workflow, workflow::StepOutcome};
         use std::time::Duration;
         let executable = std::fs::canonicalize(
-            std::env::var_os("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
+            crate::test_paths::from_env("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
                 .expect("Set ORCHESTRATOR_TEST_SERIAL_EXECUTABLE to real serial-tool binary"),
         )
         .unwrap();
-        let file = std::env::temp_dir().join(format!(
-            "orchestrator-serial-foreground-{transport}-{}.bin",
-            std::process::id()
-        ));
+        let scratch = tempfile::tempdir().unwrap();
+        let file = scratch.path().join("serial-foreground.bin");
         std::fs::write(&file, [0x01, 0x02, 0x03]).unwrap();
         let template = Template::from_json_str(
             &serde_json::json!({
@@ -1047,7 +1045,10 @@ mod tests {
                 && output["rx_bytes"] == 2 && output["rx_text"] == "LM"));
         assert!(matches!(result.step_executions()[14].outcome(),
             StepOutcome::Succeeded { output } if output["file_bytes"] == 3 && output["bytes_written"] == 3));
-        std::fs::remove_file(file).unwrap();
+        std::fs::remove_file(&file).expect("failed to remove Serial test input");
+        scratch
+            .close()
+            .expect("failed to clean up Serial foreground test files");
     }
 
     // Opt-in cross-repository contract check. Use the serial-tool Worker from PR #29:
@@ -1060,7 +1061,7 @@ mod tests {
         use std::time::Duration;
 
         let executable = std::fs::canonicalize(
-            std::env::var_os("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
+            crate::test_paths::from_env("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
                 .expect("Set ORCHESTRATOR_TEST_SERIAL_EXECUTABLE to serial-tool PR #29 binary"),
         )
         .unwrap();
@@ -1186,7 +1187,7 @@ mod tests {
         use std::time::Duration;
 
         let executable = std::fs::canonicalize(
-            std::env::var_os("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
+            crate::test_paths::from_env("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
                 .expect("Set ORCHESTRATOR_TEST_SERIAL_EXECUTABLE to real serial-tool binary"),
         )
         .unwrap();
@@ -1557,7 +1558,7 @@ mod tests {
         expected_arguments: &[[&str; 2]],
         expected_unit: &str,
     ) {
-        let executable = std::env::var_os("ORCHESTRATOR_TEST_METERS_EXECUTABLE")
+        let executable = crate::test_paths::from_env("ORCHESTRATOR_TEST_METERS_EXECUTABLE")
             .expect("set ORCHESTRATOR_TEST_METERS_EXECUTABLE to a real meters-tool executable");
         let executable = std::fs::canonicalize(executable).unwrap();
         let template = Template::from_json_str(

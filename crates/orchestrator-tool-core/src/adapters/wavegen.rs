@@ -657,7 +657,7 @@ mod tests {
     #[test]
     fn wavegen_conflicts_with_another_tool_on_the_same_live_resource() {
         let template = Template::from_json_str(include_str!(
-            "../../examples/wavegen-11-scopes/template.json"
+            "../../../../examples/wavegen-11-scopes/template.json"
         ))
         .unwrap();
         let mut config = Config::default();
@@ -826,9 +826,10 @@ mod tests {
 
     #[test]
     fn wavegen_permission_covers_setup_and_nested_control_only_in_live() {
-        let mut t: Value =
-            serde_json::from_str(include_str!("../../examples/wavegen-01-sine/template.json"))
-                .unwrap();
+        let mut t: Value = serde_json::from_str(include_str!(
+            "../../../../examples/wavegen-01-sine/template.json"
+        ))
+        .unwrap();
         let literal = json!({"source":"literal","value":true});
         let mut step = t["workflow"]["steps"][2].clone();
         t["workflow"]["steps"] = json!([step]);

@@ -51,3 +51,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub mod workflow_export;
 
 pub mod simulation_model;
+
+#[cfg(test)]
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;

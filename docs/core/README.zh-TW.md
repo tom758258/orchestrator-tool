@@ -1,7 +1,8 @@
 # Orchestrator Tool Core
 
 [專案 README](../../README.zh-TW.md) | [CLI](../cli/README.zh-TW.md) | [Desktop](../desktop/README.zh-TW.md)
-Core 是根目錄 `orchestrator-tool` Cargo Package 中，以 `src/lib.rs` 為入口的共用 Rust Library，提供診斷 CLI 與 Tauri Desktop 後端使用的協調執行邏輯。它不是獨立 Crate，也不是儀器驅動程式。
+
+`orchestrator-tool-core` 是根 Cargo 工作區中的獨立套件，從 `crates/orchestrator-tool-core/src/lib.rs` 提供共用的 `orchestrator_tool` 程式庫。診斷 CLI 與 Tauri Desktop 後端都透過它協調工作流程。
 
 ## 主要職責
 
@@ -18,8 +19,8 @@ Core 是根目錄 `orchestrator-tool` Cargo Package 中，以 `src/lib.rs` 為�
 
 ## 架構邊界
 
-- `src/main.rs` 是 CLI 入口，透過 Core 進行探索與診斷；參數解析及命令列顯示不屬於 Core。
-- `apps/desktop/src-tauri` 直接依賴根目錄 Rust Library。Tauri Commands 與 React／TypeScript UI 不應另外實作一套 Workflow Engine。
+- `crates/orchestrator-tool-cli/src/main.rs` 是 CLI 入口，透過 Core 進行探索與診斷；參數解析及命令列顯示不屬於 Core。
+- `apps/desktop/src-tauri` 在建置與執行時都直接依賴 Core。Tauri Commands 與 React／TypeScript UI 不應另外實作一套 Workflow Engine。
 - Meters、Powers、Scopes、Serial 等外部工具是獨立執行檔與發行項目。實體 I/O、VISA／SCPI、儀器型號及設備層級安全由其各自專案負責，參閱 [External Tool Boundary](../architecture/external-tool-boundary.md)。
 - Template 保存可攜式 Tool Instance 與 Workflow 定義；EXE 路徑和 Live Resource 屬於本機設定。Runtime Results 不會形成持久化 Run History 資料庫。
 - Core 協調 Worker 啟動、執行與清理。Worker 接受 Job 不等於 Job 完成；Run 結果仍需依最終 Job 與關閉／安全清理狀態判定。
@@ -29,8 +30,8 @@ Core 是根目錄 `orchestrator-tool` Cargo Package 中，以 `src/lib.rs` 為�
 從 Repository 根目錄執行：
 
 ```sh
-cargo build --locked
-cargo test --locked
+cargo build --locked -p orchestrator-tool-core
+cargo test --locked -p orchestrator-tool-core
 ```
 
 修改時應先執行最相關的聚焦檢查，再視需要進行更廣泛的 Package 驗證。依循 [AGENTS.md](../../AGENTS.md) 與 [Testing Guidelines](../testing-guidelines.md)；一般驗證不需要實體儀器。機器可讀 Schema 應以正式 Contract 為準，而不是以本 README 取代規格。

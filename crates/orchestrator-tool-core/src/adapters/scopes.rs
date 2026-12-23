@@ -1008,11 +1008,22 @@ fn unique_output_paths(
 }
 
 #[cfg(test)]
+#[path = "../../tests/support/workspace.rs"]
+mod workspace;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     #[ignore = "Requires explicitly supplied Scopes simulation executable"]
     fn scopes_real_setup_state_survives_jobs() {
+        workspace::run_ignored_test(
+            "adapters::scopes::tests::scopes_real_setup_state_survives_jobs",
+            check_setup_state,
+        );
+    }
+
+    fn check_setup_state() {
         let exe = std::env::var_os("ORCHESTRATOR_TEST_SCOPES_EXE").expect("Scopes EXE required");
         let spec = simulate_worker_launch_spec(PathBuf::from(exe));
         let session = crate::worker::start_worker(&spec, Duration::from_secs(10)).unwrap();
@@ -1024,7 +1035,7 @@ mod tests {
         )
         .unwrap();
         let template = crate::template::Template::from_json_str(include_str!(
-            "../../tests/fixtures/scopes/setup-measure.json"
+            "../../../../tests/fixtures/scopes/setup-measure.json"
         ))
         .unwrap();
         apply_setup(

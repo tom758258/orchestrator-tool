@@ -1182,7 +1182,7 @@ pub(crate) fn saved_model<'a>(
 mod tests {
     use super::*;
 
-    const CAPS: &str = include_str!("../../tests/fixtures/electronicload/capabilities.json");
+    const CAPS: &str = include_str!("../../../../tests/fixtures/electronicload/capabilities.json");
 
     #[test]
     fn capabilities_validate_setup_metadata() {

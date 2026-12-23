@@ -22,6 +22,20 @@ try {
     $candidate = Join-Path $root 'candidate'
     New-Item -ItemType Directory -Path $candidate -Force | Out-Null
     $version = '1.2.3'
+    $manifest = @'
+[workspace.package]
+authors = ["Ex\x61mple"]
+version = '1.2.3'
+
+[workspace.dependencies]
+serde_json = {
+    version = "1.0", features = ["unbounded_depth"],
+}
+'@
+    [IO.File]::WriteAllText((Join-Path $root 'Cargo.toml'), $manifest)
+    if ((Get-OrchestratorWorkspaceVersion -RepoRoot $root) -cne $version) {
+        throw 'Incorrect workspace package version.'
+    }
     $payload = Get-OrchestratorReleasePayload -RepoRoot $root
     foreach ($name in $payload.Keys) {
         $path = $payload[$name]

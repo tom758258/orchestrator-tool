@@ -1,7 +1,8 @@
 # Orchestrator Tool Core
 
 [Project README](../../README.md) | [CLI](../cli/README.md) | [Desktop](../desktop/README.md)
-Core is the shared Rust library in `src/lib.rs` of the root `orchestrator-tool` Cargo package. It supplies orchestration behavior to the diagnostic CLI and the Tauri Desktop backend. It is not a separate crate or an instrument driver.
+
+The `orchestrator-tool-core` package in the root Cargo workspace provides the `orchestrator_tool` library at `crates/orchestrator-tool-core/src/lib.rs`. The diagnostic CLI and Tauri Desktop backend share its orchestration behavior.
 
 ## Responsibilities
 
@@ -18,8 +19,8 @@ These are module groups, not additional packages. Consult [Architecture Overview
 
 ## Boundaries
 
-- `src/main.rs` is the CLI entry point. It calls Core for discovery and diagnostics; Core does not own argument parsing or command-line presentation.
-- `apps/desktop/src-tauri` depends directly on the root Rust library. Tauri commands and the React/TypeScript interface must not become a second workflow engine.
+- `crates/orchestrator-tool-cli/src/main.rs` is the CLI entry point. It calls Core for discovery and diagnostics and handles argument parsing and presentation itself.
+- `apps/desktop/src-tauri` depends directly on Core at build time and runtime. Tauri commands and the React/TypeScript interface must not become a second workflow engine.
 - Meters, Powers, Scopes, Serial and other supported external tools are separate executables and distributions. Their own projects own physical I/O, VISA/SCPI, instrument models and device-level safety. See [External Tool Boundary](../architecture/external-tool-boundary.md).
 - Templates describe portable Tool Instances and Workflow behavior. Executable paths and Live Resources are machine-local configuration; runtime results are not a persistent run-history database.
 - Core coordinates Worker startup, execution and cleanup. A Worker accepting a Job is not proof of completion; a run's outcome must respect final Job results and shutdown/safety behavior.
@@ -29,8 +30,8 @@ These are module groups, not additional packages. Consult [Architecture Overview
 From the repository root:
 
 ```sh
-cargo build --locked
-cargo test --locked
+cargo build --locked -p orchestrator-tool-core
+cargo test --locked -p orchestrator-tool-core
 ```
 
 Run only the checks relevant to a change before any broader package baseline. Follow [AGENTS.md](../../AGENTS.md) and [Testing Guidelines](../testing-guidelines.md); normal validation does not require real instruments. The relevant contracts, not this overview, define machine-readable schemas.

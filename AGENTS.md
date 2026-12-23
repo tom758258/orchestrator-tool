@@ -11,9 +11,9 @@ These instructions define long-term, repository-specific boundaries for agents w
 
 ## 2. Architecture Boundaries
 
-- The root `orchestrator-tool` Cargo package contains the Core library in `src/lib.rs` and the CLI binary in `src/main.rs`.
-- The CLI may depend on Core. Core must not contain CLI-specific behavior.
-- The Desktop/Tauri application depends on Core. Core must not depend on Tauri, frontend frameworks, TypeScript, or WebView APIs.
+- The root virtual Cargo workspace contains only `crates/orchestrator-tool-core` (library `orchestrator_tool`) and `crates/orchestrator-tool-cli` (binary `orchestrator-tool`).
+- CLI depends on Core. Keep CLI behavior and clap out of Core. CLI must remain independent of Desktop and Tauri.
+- Desktop at `apps/desktop/src-tauri` depends directly on Core at build time and runtime. Keep CLI out of Desktop and keep Tauri, frontend frameworks, TypeScript, and WebView APIs out of Core.
 - Keep Tauri commands thin. Tool discovery, process management, workflow validation, scheduling, template semantics, and tool adapters belong in Core.
 - Do not introduce WebUI, an HTTP server, VISA/SCPI control, embedded Python, tool contracts, IPC schemas, workflow schemas, or plugin systems without a concrete requirement.
 
@@ -27,7 +27,7 @@ These instructions define long-term, repository-specific boundaries for agents w
 
 - Development and deployment are Windows-first, but use Rust path and process abstractions that do not unnecessarily hard-code Windows behavior in Core.
 - Do not add a pinned Rust toolchain, minimum Rust version, Tauri dependencies, async runtime, serialization framework, or other dependency until the implementation needs it.
-- Keep Core and CLI in the same Cargo package unless a real component boundary requires another package.
+- Core and CLI share the workspace version, root Cargo.lock and target directory. Desktop stays outside the workspace with its own Cargo.lock and target directory.
 
 ## Desktop Tool Integration Consistency
 
@@ -51,7 +51,8 @@ These instructions define long-term, repository-specific boundaries for agents w
   non-contractual wording unless they protect an explicit contract or safety
   requirement. Keep test complexity and maintenance cost proportional to risk.
 - Run the narrowest relevant checks first, then the package checks when practical.
-- Repository baseline checks are:
+- Keep integration tests under the owning package's `tests/`. Tests requiring the CLI binary (including the custom Worker harness and its support modules) belong to CLI. Shared fixtures stay in `tests/fixtures/` at the repository root.
+- Root workspace baseline checks cover Core and CLI:
   - `cargo fmt --all --check`
   - `cargo clippy --locked --all-targets --all-features -- -D warnings`
   - `cargo test --locked`

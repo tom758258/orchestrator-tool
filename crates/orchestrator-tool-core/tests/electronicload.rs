@@ -1,4 +1,4 @@
-use std::{env, path::PathBuf, time::Duration};
+use std::{env, time::Duration};
 
 use orchestrator_tool::{
     config::Config,
@@ -13,7 +13,10 @@ use orchestrator_tool::{
 };
 use serde_json::{Value, json};
 
-const MEASUREMENT: &str = include_str!("fixtures/electronicload/measure.json");
+#[path = "../../../tests/support/paths.rs"]
+mod test_paths;
+
+const MEASUREMENT: &str = include_str!("../../../tests/fixtures/electronicload/measure.json");
 
 #[test]
 fn electronicload_template_validates_parameter_bindings_and_round_trips() {
@@ -126,7 +129,7 @@ fn sim_environment() -> Config {
 
 fn configure(config: &mut Config, tool: ToolId, key: &str) {
     let executable =
-        PathBuf::from(env::var_os(key).unwrap_or_else(|| panic!("Set {key} to the external CLI")));
+        test_paths::from_env(key).unwrap_or_else(|| panic!("Set {key} to the external CLI"));
     config.set_executable_path(&tool, executable.canonicalize().unwrap());
 }
 

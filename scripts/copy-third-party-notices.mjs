@@ -127,7 +127,7 @@ function record(name, declaredLicense, source, origin, { notices, empty }) {
 }
 
 const crates = new Map();
-for (const manifest of ['Cargo.toml', 'apps/desktop/src-tauri/Cargo.toml']) {
+for (const manifest of ['crates/orchestrator-tool-cli/Cargo.toml', 'apps/desktop/src-tauri/Cargo.toml']) {
   for (const pkg of rustPackages(join(root, manifest))) crates.set(pkg.id, pkg);
 }
 for (const pkg of [...crates.values()].sort((a, b) => a.id.localeCompare(b.id))) {

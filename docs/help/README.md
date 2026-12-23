@@ -2,7 +2,7 @@
 
 Desktop operator content is maintained in the two `docs/desktop/USER_GUIDE*.md` entry pages plus the bilingual `docs/desktop/guide/` and `docs/desktop/steps/` chapters. CLI content is maintained in `docs/cli/USER_GUIDE*.md`. These sources are operator-facing, distinct from the engineering READMEs.
 
-`scripts/generate_help.py` produces the tracked Desktop landing pages `desktop.html` and `desktop.zh-TW.html` and one local HTML page for each translated guide chapter under `apps/desktop/public/help/`. It also produces `src/cli_help/cli.html`, `cli.zh-TW.html`, and `help.css` for embedding in the CLI EXE. Do not manually edit generated files. The existing `docs/help/template.html` and `help.css` are shared presentation sources. Neither Help requires an online service or a documentation server.
+`scripts/generate_help.py` produces the tracked Desktop landing pages `desktop.html` and `desktop.zh-TW.html` and one local HTML page for each translated guide chapter under `apps/desktop/public/help/`. It also produces `crates/orchestrator-tool-cli/src/cli_help/cli.html`, `cli.zh-TW.html`, and `help.css` for embedding in the CLI EXE. Do not manually edit generated files. The existing `docs/help/template.html` and `help.css` are shared presentation sources. Neither Help requires an online service or a documentation server.
 
 Use the existing pinned Python Help requirements, then from the repository root:
 

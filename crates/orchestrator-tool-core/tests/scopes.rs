@@ -15,11 +15,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+#[path = "support/workspace.rs"]
+mod workspace;
+
 fn sample(name: &str) -> Template {
     Template::from_json_str(
         &fs::read_to_string(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/scopes")
+                .join("../../tests/fixtures/scopes")
                 .join(name),
         )
         .unwrap(),
@@ -160,6 +163,13 @@ fn scopes_live_preflight_and_launch_preserve_opaque_identity() {
 #[test]
 #[ignore = "Requires explicitly supplied Scopes and Meters simulation executables"]
 fn scopes_real_simulation_vertical_slices() {
+    workspace::run_ignored_test(
+        "scopes_real_simulation_vertical_slices",
+        check_vertical_slices,
+    );
+}
+
+fn check_vertical_slices() {
     let exe =
         PathBuf::from(env::var_os("ORCHESTRATOR_TEST_SCOPES_EXE").expect("Scopes EXE required"));
     let meters =

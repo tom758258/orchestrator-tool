@@ -58,9 +58,11 @@ powers = "C:/Example/Powers/powers-tool.exe"
 
 ## 開發與參考
 
-從 Repository 根目錄執行：
+根工作區的 `orchestrator-tool-cli` 套件以 `crates/orchestrator-tool-cli/src/main.rs` 為入口。從 Repository 根目錄建置、測試或執行 CLI。測試包含需要 CLI 執行檔的 Example 與模擬 Worker。
 
 ```sh
+cargo build --locked -p orchestrator-tool-cli
+cargo test --locked -p orchestrator-tool-cli
 cargo run --locked -- --help
 cargo run --locked -- doctor
 cargo run --locked -- tools list

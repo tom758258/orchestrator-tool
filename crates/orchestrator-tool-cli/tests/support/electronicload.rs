@@ -7,7 +7,8 @@ use orchestrator_tool::{
 use serde_json::Value;
 
 const PREFIX: &str = "load-fixture-";
-const CAPABILITIES: &str = include_str!("../fixtures/electronicload/capabilities.json");
+const CAPABILITIES: &str =
+    include_str!("../../../../tests/fixtures/electronicload/capabilities.json");
 
 pub(super) fn run_fixture_if_selected(args: &[OsString]) -> bool {
     let executable = env::current_exe().unwrap();

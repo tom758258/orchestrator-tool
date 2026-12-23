@@ -6,16 +6,18 @@ semantics are defined in [Template Format](../contracts/template-schema.md).
 
 ## Component ownership
 
-Orchestrator Tool keeps three product layers:
+The root Cargo workspace contains the Core and CLI packages. Desktop uses
+its own manifest and lockfile outside the workspace. The CLI, Desktop backend
+and Desktop build script all depend directly on Core.
 
-- **Core** is the Rust library in the root Cargo package. It owns template
+- **Core** is the `orchestrator_tool` library in `orchestrator-tool-core`. It owns template
   loading and validation, workflow execution, variables and expressions,
   output/result projection, configuration, executable inspection, process
   management, Common Worker sessions, and the adapters needed to prepare
   supported external-tool runs. Core must remain independent of Tauri,
   frontend frameworks, TypeScript, and WebView APIs.
-- **CLI** is the binary in the same Cargo package. It is an engineering and
-  diagnostic interface for command discovery, tool listing, configuration
+- **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It is an
+  engineering and diagnostic interface for command discovery, tool listing, configuration
   inspection, manifest inspection, and bounded Powers/Meters Worker checks. It
   may call Core, but it is not a second Desktop workflow editor and does not
   provide a workflow run command.

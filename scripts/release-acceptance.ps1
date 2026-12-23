@@ -19,7 +19,8 @@ $script:Steps = @(
     [pscustomobject]@{ name = $_; result = "NOT RUN"; duration_ms = $null; error = $null }
 }
 $script:ToolVersions = [ordered]@{}
-$lockfiles = @("Cargo.lock", "apps/desktop/src-tauri/Cargo.lock", "apps/desktop/package-lock.json", "scripts/requirements-help.txt")
+$lockfiles = @("Cargo.lock", "apps/desktop/src-tauri/Cargo.lock", "apps/desktop/package-lock.json",
+    "scripts/requirements-help.txt", "scripts/requirements-release.txt")
 $script:LockHashes = [ordered]@{}
 $script:Commit = $null
 $script:Version = $null
@@ -75,12 +76,16 @@ function Invoke-TestCommand {
     if ($LASTEXITCODE -ne 0) { throw "$Executable $($Arguments -join ' ') failed (exit $LASTEXITCODE)." }
 }
 
-function Get-CargoVersion {
-    param([string]$Path)
-    $text = Get-Content -LiteralPath $Path -Raw
-    $match = [regex]::Match($text, '(?m)^version\s*=\s*"([^"]+)"')
-    if (-not $match.Success) { throw "Missing package version: $Path" }
-    return $match.Groups[1].Value
+function Assert-CargoPackageVersions {
+    param([string]$Manifest, [string[]]$Packages)
+    # Cargo resolves version.workspace inheritance for each member.
+    $metadata = Invoke-Checked "cargo" @("metadata", "--locked", "--no-deps", "--format-version", "1", "--manifest-path", $Manifest) | ConvertFrom-Json
+    foreach ($name in $Packages) {
+        $found = @($metadata.packages | Where-Object { $_.name -ceq $name })
+        if ($found.Count -ne 1 -or $found[0].version -cne $script:Version) {
+            throw "$name version mismatch in $Manifest."
+        }
+    }
 }
 
 function Assert-CargoLockVersion {
@@ -121,20 +126,24 @@ try {
         if ($helpRequirement -cne "Markdown==$($script:ToolVersions.markdown)") {
             throw "Installed Markdown does not match scripts/requirements-help.txt."
         }
-    }
-    Invoke-Step "versions" {
-        $script:Version = Get-CargoVersion (Join-Path $repoRoot "Cargo.toml")
-        foreach ($path in @("apps\desktop\src-tauri\Cargo.toml")) {
-            $actual = Get-CargoVersion (Join-Path $repoRoot $path)
-            if ($actual -cne $script:Version) { throw "Version mismatch in $path" }
+        $script:ToolVersions.tomli = Invoke-Checked "python" @("-c", "from importlib.metadata import version; print(version('tomli'))")
+        if ((Get-Content -LiteralPath "scripts/requirements-release.txt") -cnotcontains "tomli==$($script:ToolVersions.tomli)") {
+            throw "Installed tomli does not match scripts/requirements-release.txt."
         }
+    }
+    . (Join-Path $PSScriptRoot "release-package.ps1")
+    Invoke-Step "versions" {
+        $script:Version = Get-OrchestratorWorkspaceVersion -RepoRoot $repoRoot
+        $members = @("orchestrator-tool-core", "orchestrator-tool-cli")
+        Assert-CargoPackageVersions "Cargo.toml" $members
+        Assert-CargoPackageVersions "apps/desktop/src-tauri/Cargo.toml" @("orchestrator-tool-desktop")
         $package = Get-Content -LiteralPath (Join-Path $repoRoot "apps\desktop\package.json") -Raw | ConvertFrom-Json
         $tauri = Get-Content -LiteralPath (Join-Path $repoRoot "apps\desktop\src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
         if ($package.version -cne $script:Version -or $tauri.version -cne $script:Version) {
             throw "Desktop package/Tauri versions do not match Rust version $script:Version."
         }
-        Assert-CargoLockVersion "Cargo.lock" @("orchestrator-tool")
-        Assert-CargoLockVersion "apps/desktop/src-tauri/Cargo.lock" @("orchestrator-tool", "orchestrator-tool-desktop")
+        Assert-CargoLockVersion "Cargo.lock" $members
+        Assert-CargoLockVersion "apps/desktop/src-tauri/Cargo.lock" @("orchestrator-tool-core", "orchestrator-tool-desktop")
         # Windows PowerShell cannot parse the empty packages key in npm's lockfile.
         $npmVersions = Invoke-Checked "node" @("-p",
             "JSON.stringify([require('./apps/desktop/package-lock.json').version, require('./apps/desktop/package-lock.json').packages[''].version])")
@@ -151,7 +160,8 @@ try {
             "licenses\echarts-6.1.0\LICENSE", "licenses\echarts-6.1.0\NOTICE",
             "licenses\echarts-6.1.0\licenses\LICENSE-d3",
             "licenses\rolldown-1.2.5\LICENSE-modulepreload-polyfill",
-            "src\cli_help\cli.html", "src\cli_help\cli.zh-TW.html",
+            "crates\orchestrator-tool-cli\src\cli_help\cli.html",
+            "crates\orchestrator-tool-cli\src\cli_help\cli.zh-TW.html",
             "apps\desktop\public\help\desktop.html",
             "apps\desktop\public\help\desktop.zh-TW.html"
         )) {
@@ -189,7 +199,6 @@ try {
             if ((Get-Item -LiteralPath $file).Length -eq 0) { throw "Empty EXE: $file" }
         }
     }
-    . (Join-Path $PSScriptRoot "release-package.ps1")
     Invoke-Step "stage-release" {
         $shortCommit = $script:Commit.Substring(0, 8)
         $name = "orchestrator-tool-$script:Version-windows-x64-$shortCommit-$runId"
@@ -245,14 +254,20 @@ try {
     $script:Ok = $true
 } catch {
     $script:Failure = Format-ReportError $_.Exception.Message
-    Write-Warning $script:Failure
+    Write-Warning $script:Failure -WarningAction Continue
 } finally {
     Pop-Location
-    if (Test-Path -LiteralPath $extractDir) {
-        Remove-Item -LiteralPath $extractDir -Recurse -Force -ErrorAction Continue
-    }
-    if (-not $script:Ok -and $script:CandidateDir -and (Test-Path -LiteralPath $script:CandidateDir)) {
-        Remove-Item -LiteralPath $script:CandidateDir -Force -Recurse -ErrorAction SilentlyContinue
+    # Cleanup is best effort. Preserve the step failure and still write both reports.
+    $cleanupDirs = @($extractDir)
+    if (-not $script:Ok -and $script:CandidateDir) { $cleanupDirs += $script:CandidateDir }
+    foreach ($dir in $cleanupDirs) {
+        try {
+            if (Test-Path -LiteralPath $dir -ErrorAction Stop) {
+                Remove-Item -LiteralPath $dir -Force -Recurse -ErrorAction Stop
+            }
+        } catch {
+            Write-Warning (Format-ReportError "Cleanup failed for $dir. $($_.Exception.Message)") -WarningAction Continue
+        }
     }
     if (-not $script:Ok) { $script:CandidateDir = $null }
     $report = [ordered]@{

@@ -4,6 +4,11 @@ Orchestrator Tool validates workflow coordination and integration with external 
 
 ## Test ownership
 
+Place Rust integration tests in the owning workspace member's `tests/` directory.
+Tests that launch `orchestrator-tool` belong to the CLI package so Cargo provides
+the executable path. This includes the custom Worker harness and its support
+modules. Keep shared inputs in the repository's `tests/fixtures/` directory.
+
 - **Core:** Template parsing and validation, Workflow control and scoping, Binding, tool-instance ownership, Worker lifecycle, Foreground results, Background capture, data quality, Output, export, and safety cleanup.
 - **CLI:** Diagnostic command arguments, observable output and exit behavior; it need not reproduce the Desktop Workflow editor.
 - **Desktop frontend:** Rendered user controls, editing and Template round trips, visible states and errors. Prefer Vitest/React Testing Library for components and existing Node tests for pure modules. Mock native I/O at the Tauri boundary.

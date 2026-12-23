@@ -85,10 +85,11 @@ texts. Byte-identical text is stored once; distinct copyright and license
 text is preserved without rewriting the original bytes. ECharts, the
 Rolldown modulepreload polyfill and MPL-2.0 retain separate upstream texts.
 The Rust collection follows the Windows x64 normal/build dependency graphs
-of both Cargo packages; npm collection uses installed non-dev lock entries
-plus Vite and Rolldown. Pure dev-only inputs are excluded except these
-frontend runtime contributors. Other build inputs are retained
-conservatively unless their absence from the distribution is established.
+of the CLI and Desktop packages, including Core. The npm collection uses
+installed non-dev lock entries plus Vite and Rolldown. Pure dev-only
+inputs are excluded except these frontend runtime contributors. Other
+build inputs are retained conservatively unless their absence from the
+distribution is established.
 This is not a complete analysis of the final linked or tree-shaken binaries.
 Empty package notice files are omitted and flagged in the index; unexpected
 non-UTF-8 notice files stop packaging for review. Supplemental upstream files
