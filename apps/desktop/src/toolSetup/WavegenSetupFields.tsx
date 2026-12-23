@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import {
   canUncheckOutputSetting, outputDefaults, selectedOutputKeys, useWavegenCapabilities,
@@ -98,6 +98,10 @@ export default function WavegenSetupFields({ value, disabled, onChange, ...targe
         {expanded ? '−' : '+'}
       </button>{t('wave.outputSetup')}</h4>
     {query?.error && <p role="alert">{query.error}</p>}
+    {rows.map(({ channel, existing, unsupported }) => <Fragment key={channel}>
+      {unsupported && <p role="alert" className="tool-setup-hint">CH{channel}: {t('wave.unsupported')}</p>}
+      <OutputAlerts args={existing ?? { channel }} prefix={`CH${channel}: `} />
+    </Fragment>)}
     <div hidden={!expanded}>
       <p className="tool-setup-hint">{t('wave.optional')}</p>
       {!count && !query?.error && <p className="tool-setup-hint">{t('wave.unavailable')}</p>}
@@ -109,13 +113,11 @@ export default function WavegenSetupFields({ value, disabled, onChange, ...targe
               {t('wave.' + key)}{unit(key) ? ` (${unit(key)})` : ''}
             </th>)}
           </tr></thead>
-          <tbody>{rows.map(({ channel, existing, unsupported }) => {
+          <tbody>{rows.map(({ channel, existing }) => {
             const args: Record<string, unknown> = existing ?? { channel }
             const applyDisabled = disabled || !count
             return <tr key={channel}>
-              <th scope="row">CH{channel}
-                {unsupported && <span role="alert" className="tool-setup-hint">{t('wave.unsupported')}</span>}
-              </th>
+              <th scope="row">CH{channel}</th>
               {Object.entries(outputDefaults).map(([key, initial]) => {
                 const checked = Object.hasOwn(args, key)
                 const editorDisabled = applyDisabled || !checked
@@ -157,8 +159,6 @@ export default function WavegenSetupFields({ value, disabled, onChange, ...targe
           })}</tbody>
         </table>
       </div>}
-      {rows.map(({ channel, existing }) =>
-        <OutputAlerts key={channel} args={existing ?? { channel }} prefix={`CH${channel}: `} />)}
     </div>
   </div>
 }

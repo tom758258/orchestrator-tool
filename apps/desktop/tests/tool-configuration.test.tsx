@@ -2566,8 +2566,9 @@ test('Wavegen Output Setup keeps unsupported channel data and shows capability e
     { channel: 2, polarity: 'inverted' }, { channel: 1, load: 50 },
   ] } })
   expect(screen.getByRole('button', { name: 'Expand Output Setup' }).getAttribute('aria-expanded')).toBe('false')
+  expect((await screen.findByRole('alert')).textContent).toContain('CH2: The selected model does not support')
   fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
-  expect(await screen.findByText(/does not support this setting/)).toBeTruthy()
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Apply CH2 Polarity' }).checked).toBe(true)
   expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'CH2 Polarity' }).value).toBe('inverted')
   expect(existing.changes).not.toHaveBeenCalled()
@@ -2584,6 +2585,40 @@ test('Wavegen Output Setup keeps unsupported channel data and shows capability e
   expect(load.checked).toBe(true)
   expect(load.disabled).toBe(true)
   expect(failed.changes).not.toHaveBeenCalled()
+})
+
+test('Wavegen Output Setup warnings stay visible while collapsed without duplicating on expand', async () => {
+  vi.mocked(invoke).mockResolvedValue({ capabilities: { channel_count: 2 } })
+  const warned = renderWavegenSetup({ output: { channels: [
+    { channel: 1, voltage_limit_low: -5 },
+    { channel: 2, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 },
+  ] } })
+  const alerts = () => screen.getAllByRole('alert').map(alert => alert.textContent)
+  expect(alerts()).toEqual([
+    'CH1: Enter both voltage limits together. Both are required to enable limits.',
+    'CH2: When changing load and both limits, specify whether to enable limits.',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Expand Output Setup' }))
+  await screen.findByRole('checkbox', { name: 'Apply CH1 Lower voltage limit' })
+  expect(alerts()).toHaveLength(2)
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Apply CH1 Upper voltage limit' }))
+  expect(alerts()).toEqual([
+    'CH2: When changing load and both limits, specify whether to enable limits.',
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Collapse Output Setup' }))
+  expect(alerts()).toHaveLength(1)
+  expect(warned.setup()).toEqual({ output: { channels: [
+    { channel: 1, voltage_limit_low: -5, voltage_limit_high: 5 },
+    { channel: 2, load: 50, voltage_limit_low: -5, voltage_limit_high: 5 },
+  ] } })
+  warned.unmount()
+
+  const quiet = renderWavegenSetup({ output: { channels: [{ channel: 1, load: 50 }] } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  quiet.unmount()
+
+  renderWavegenSetup({ output: { channels: [{ channel: 1, voltage_limit_high: 5 }] } }, 'zh-TW')
+  expect(screen.getByRole('alert').textContent).toContain('CH1: 電壓上下限須成對設定')
 })
 
 test('Wavegen Output Setup table labels render in Traditional Chinese', async () => {
