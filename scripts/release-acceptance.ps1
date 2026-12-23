@@ -254,7 +254,7 @@ try {
     $script:Ok = $true
 } catch {
     $script:Failure = Format-ReportError $_.Exception.Message
-    Write-Warning $script:Failure
+    Write-Warning $script:Failure -WarningAction Continue
 } finally {
     Pop-Location
     # Cleanup is best effort. Preserve the step failure and still write both reports.
@@ -266,7 +266,7 @@ try {
                 Remove-Item -LiteralPath $dir -Force -Recurse -ErrorAction Stop
             }
         } catch {
-            Write-Warning (Format-ReportError "Cleanup failed for $dir. $($_.Exception.Message)")
+            Write-Warning (Format-ReportError "Cleanup failed for $dir. $($_.Exception.Message)") -WarningAction Continue
         }
     }
     if (-not $script:Ok) { $script:CandidateDir = $null }
