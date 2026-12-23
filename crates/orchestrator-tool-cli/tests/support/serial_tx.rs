@@ -212,7 +212,8 @@ fn failure(
 }
 
 pub fn contract(real: bool) {
-    let file = env::temp_dir().join(format!("serial-bg-tx-{}.bin", process::id()));
+    let scratch = tempfile::tempdir().unwrap();
+    let file = scratch.path().join("serial-bg-tx.bin");
     fs::write(&file, [0, 1, 2, 255]).unwrap();
     let scenarios: &[&str] = if real {
         &["success"]
@@ -239,8 +240,7 @@ pub fn contract(real: bool) {
         ]
     };
     for &scenario in scenarios {
-        let marker = env::temp_dir().join(format!("serial-bg-tx-{}-{scenario}.log", process::id()));
-        let _ = fs::remove_file(&marker);
+        let marker = scratch.path().join(format!("{scenario}.log"));
         let on = json!({"type":"background","id":"on","background_id":"bg","action":"worker-on","capture":true});
         let tx = send(
             "send",
@@ -489,7 +489,5 @@ pub fn contract(real: bool) {
             "Serial BG TX {scenario} ({}): passed",
             if real { "real Tool SIM" } else { "fake Worker" }
         );
-        let _ = fs::remove_file(marker);
     }
-    fs::remove_file(file).unwrap();
 }

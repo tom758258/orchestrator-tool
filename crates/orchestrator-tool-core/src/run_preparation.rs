@@ -938,10 +938,8 @@ mod tests {
                 .expect("Set ORCHESTRATOR_TEST_SERIAL_EXECUTABLE to real serial-tool binary"),
         )
         .unwrap();
-        let file = std::env::temp_dir().join(format!(
-            "orchestrator-serial-foreground-{transport}-{}.bin",
-            std::process::id()
-        ));
+        let scratch = tempfile::tempdir().unwrap();
+        let file = scratch.path().join("serial-foreground.bin");
         std::fs::write(&file, [0x01, 0x02, 0x03]).unwrap();
         let template = Template::from_json_str(
             &serde_json::json!({
@@ -1047,7 +1045,6 @@ mod tests {
                 && output["rx_bytes"] == 2 && output["rx_text"] == "LM"));
         assert!(matches!(result.step_executions()[14].outcome(),
             StepOutcome::Succeeded { output } if output["file_bytes"] == 3 && output["bytes_written"] == 3));
-        std::fs::remove_file(file).unwrap();
     }
 
     // Opt-in cross-repository contract check. Use the serial-tool Worker from PR #29:
