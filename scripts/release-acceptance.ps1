@@ -252,11 +252,17 @@ try {
     Write-Warning $script:Failure
 } finally {
     Pop-Location
-    if (Test-Path -LiteralPath $extractDir) {
-        Remove-Item -LiteralPath $extractDir -Recurse -Force -ErrorAction Continue
-    }
-    if (-not $script:Ok -and $script:CandidateDir -and (Test-Path -LiteralPath $script:CandidateDir)) {
-        Remove-Item -LiteralPath $script:CandidateDir -Force -Recurse -ErrorAction SilentlyContinue
+    # Cleanup is best effort. Preserve the step failure and still write both reports.
+    $cleanupDirs = @($extractDir)
+    if (-not $script:Ok -and $script:CandidateDir) { $cleanupDirs += $script:CandidateDir }
+    foreach ($dir in $cleanupDirs) {
+        try {
+            if (Test-Path -LiteralPath $dir -ErrorAction Stop) {
+                Remove-Item -LiteralPath $dir -Force -Recurse -ErrorAction Stop
+            }
+        } catch {
+            Write-Warning (Format-ReportError "Cleanup failed for $dir. $($_.Exception.Message)")
+        }
     }
     if (-not $script:Ok) { $script:CandidateDir = $null }
     $report = [ordered]@{
