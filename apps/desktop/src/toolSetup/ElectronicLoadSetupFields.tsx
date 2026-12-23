@@ -1,12 +1,13 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import { executionModeLabel, type ExecutionMode } from '../executionMode'
 import {
   protectionLimits, useLoadCapabilities, type ElectronicLoadSetup, type LoadCapabilities, type LoadSettingOperation,
   type Limits, type LoadSettingReadbacks, type LoadReadbackRevision,
 } from '../electronicload'
+import type { SetupWarningProps } from './types'
 
-type Props = {
+type Props = SetupWarningProps & {
   value: ElectronicLoadSetup
   executionMode: ExecutionMode
   modelId?: string | null
@@ -106,10 +107,14 @@ type FieldsProps = Pick<Props, 'value' | 'executionMode' | 'disabled' | 'resourc
 }
 
 export default function ElectronicLoadSetupFields({
-  value, executionMode, modelId, liveResource, executableKey, executableReady = true, readbackRevision, disabled, resourceReady, onChange, onOperate,
+  value, executionMode, modelId, liveResource, executableKey, executableReady = true, readbackRevision, disabled, resourceReady, onChange, onOperate, onWarningChange,
 }: Props) {
   const { t } = useI18n()
   const query = useLoadCapabilities(executionMode, modelId, executableKey)
+  // Only a capability query failure marks the card; readback and manual
+  // operation results stay in their existing sections.
+  const hasWarning = Boolean(query?.error)
+  useEffect(() => { onWarningChange?.(hasWarning) }, [hasWarning, onWarningChange])
   const caps = query?.caps
   const target = JSON.stringify([executionMode, modelId, liveResource, executableKey, resourceReady, readbackRevision?.all ?? 0])
   const fields = { value, executionMode, disabled, resourceReady, onChange, onOperate, caps }

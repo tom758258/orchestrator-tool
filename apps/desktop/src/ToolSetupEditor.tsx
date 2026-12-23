@@ -1,6 +1,6 @@
 import { useI18n } from './i18n/I18nProvider'
 import { toolInstanceLabel, toolTypeLabel } from './toolInstanceLabel'
-import { useEffect, useState, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useState, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { executionModeLabel, type ExecutionMode } from './executionMode'
 import BackgroundSetup from './BackgroundSetup'
@@ -70,11 +70,42 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
   }
 
   const [collapsedIds, setCollapsedIds] = useState<string[]>([])
+  const [warningIds, setWarningIds] = useState<string[]>([])
+  const valueRef = useRef(value)
+  valueRef.current = value
+  // Stable per-instance reporters: reporting the same state returns the
+  // previous state, and a removed instance can never be re-added by a
+  // late report.
+  const reportWarning = useCallback((key: string, hasWarning: boolean) => {
+    if (hasWarning && !valueRef.current.some(instance => `${instance.tool}:${instance.id}` === key)) return
+    setWarningIds(current => hasWarning === current.includes(key) ? current
+      : hasWarning ? [...current, key] : current.filter(item => item !== key))
+  }, [])
+  const warningReporters = useRef(new Map<string, (hasWarning: boolean) => void>())
+  const warningReporter = (instance: ToolInstance) => {
+    const key = `${instance.tool}:${instance.id}`
+    let reporter = warningReporters.current.get(key)
+    if (!reporter) {
+      reporter = hasWarning => reportWarning(key, hasWarning)
+      warningReporters.current.set(key, reporter)
+    }
+    return reporter
+  }
   useEffect(() => {
     setCollapsedIds(current => {
       const remaining = current.filter(id => value.some(instance => instance.id === id))
       return remaining.length === current.length ? current : remaining
     })
+    setWarningIds(current => {
+      const remaining = current.filter(key =>
+        value.some(instance => `${instance.tool}:${instance.id}` === key))
+      return remaining.length === current.length ? current : remaining
+    })
+    for (const key of warningReporters.current.keys()) {
+      if (!value.some(instance => `${instance.tool}:${instance.id}` === key)) {
+        warningReporters.current.delete(key)
+      }
+    }
   }, [value])
   useEffect(() => {
     if (locate) setCollapsedIds(current => current.filter(id => id !== locate.id))
@@ -131,6 +162,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
             ? { id, tool, setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000, connect_timeout_ms: 3000, io_timeout_ms: 1000 } }
             : { id, tool, setup: {} }
         setCollapsedIds(current => current.filter(collapsedId => collapsedId !== id))
+        setWarningIds(current => current.filter(warningId => warningId !== `${tool}:${id}`))
         onChange([...value, instance])
       }}>{t("toolSetupEditor.addToolInstance")}</button>
       </div>
@@ -163,6 +195,8 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
               }}>{toolInstanceLabel(instance, false)}</button>
             : <span>{toolInstanceLabel(instance, false)}</span>}
           <span className={`execution-mode-badge execution-mode-${executionMode}`}>{executionModeLabel(executionMode, t)}</span>
+          {collapsed && warningIds.includes(`${instance.tool}:${instance.id}`) &&
+            <span className="tool-setup-warning-badge" role="status">⚠ {t("toolSetupEditor.setupWarning")}</span>}
         </legend>
         {instance.display_name?.trim() && <p className="tool-setup-hint">{t("toolSetupEditor.instanceID")}{instance.id}</p>}
         {!configuredToolTypes.includes(instance.tool) && <p className="tool-setup-hint" role="status">
@@ -189,6 +223,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
           <p>{toolTypeLabel(instance.tool)}</p>
           {instance.tool === 'meters'
             ? <MetersSetupFields metersExecutableKey={metersExecutableKey}
+                onWarningChange={warningReporter(instance)}
                 model={executionMode === 'live' ? resourceIdentities[instance.id]?.model : undefined}
                 executionMode={executionMode}
                 background={background}
@@ -202,7 +237,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                   }
                 }} />
             : instance.tool === 'powers'
-              ? <PowersSetupFields value={instance.setup}
+              ? <PowersSetupFields value={instance.setup} onWarningChange={warningReporter(instance)}
                   modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : undefined}
                   executionMode={executionMode}
                   powersExecutableKey={powersExecutableKey}
@@ -213,11 +248,12 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                   </div>
                 </PowersSetupFields>
               : instance.tool === 'scopes'
-                ? <ScopesSetupFields value={instance.setup} onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
+                ? <ScopesSetupFields value={instance.setup} onWarningChange={warningReporter(instance)} onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))}
                     modelId={executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : undefined}
                     executionMode={executionMode} scopesExecutableKey={scopesExecutableKey} />
               : instance.tool === 'electronicload'
                 ? <ElectronicLoadSetupFields value={instance.setup} executionMode={executionMode}
+                    onWarningChange={warningReporter(instance)}
                     modelId={resourceIdentities[instance.id]?.model_id} liveResource={savedResources?.[instance.id]}
                     executableKey={loadExecutableKey ?? ''}
                     readbackRevision={loadReadbackRevisions?.[instance.id]}
@@ -230,6 +266,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
                 ? <SerialSetupFields value={instance.setup} onChange={setup =>
                     onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />
               : <WavegenSetupFields value={instance.setup} executionMode={executionMode} disabled={disabled}
+                  onWarningChange={warningReporter(instance)}
                   modelId={resourceIdentities[instance.id]?.model_id} executableKey={wavegenExecutableKey ?? ''}
                   onChange={setup => onChange(value.map(item => item.id === instance.id ? { ...instance, setup } : item))} />}
           {onBackgroundsChange && instance.tool !== 'electronicload' && instance.tool !== 'wavegen' && <BackgroundSetup instance={instance} value={backgrounds} steps={steps} onChange={onBackgroundsChange}

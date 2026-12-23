@@ -37,6 +37,31 @@ collapsing an outer instance. Successful **New Template** or **Open Template**
 restores the default states, including External Tools cards. These UI states
 are not saved in the Template or local settings.
 
+### Collapsed setup warnings
+
+Known setup problems stay visible while sections are collapsed. When a
+Meters, Powers or Scopes setup section is collapsed, a short warning under its
+heading names the problem, such as an unsupported trigger mode, protection
+settings the current model does not support, or channels beyond the model's
+channel count; Wavegen output warnings likewise stay visible. Expand the
+section to see the detailed hints and edit the settings. Existing settings are
+preserved, not deleted, while they are unsupported.
+
+When the whole Tool Instance card is collapsed and it has such a warning, its
+heading shows one **⚠ Setup warning** marker next to the execution mode badge,
+with the usual summary. Expand the card to see which section reports the
+warning; the marker disappears while the card is expanded, and normal cards
+show no marker or warning count. Fixing the last warning removes the marker
+without changing expansion states.
+
+Capability information that is still loading, a Live Resource that has not
+been selected yet, general explanations and Simulation notes do not raise the
+marker. For Electronic Load, only a capability query failure marks the card;
+device readback and manual operation results stay in their own sections and
+do not. Serial communication settings have no such warning. The absence of a
+marker does not mean validation passed or that the setup was verified on real
+hardware.
+
 ### Add and name an instance
 
 - **Add Tool Instance** has a **Tool type (select from list)** dropdown that offers only Tool Types configured in Tools, including those with a Missing or Error status.

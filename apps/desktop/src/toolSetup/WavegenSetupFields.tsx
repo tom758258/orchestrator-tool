@@ -1,23 +1,31 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n/I18nProvider'
 import {
   canUncheckOutputSetting, outputDefaults, selectedOutputKeys, useWavegenCapabilities,
   type WavegenSetup, type WavegenTarget,
 } from '../wavegen'
+import type { SetupWarningProps } from './types'
 
 const unit = (key: string) => key === 'load' ? 'Ω' : key.startsWith('voltage_limit_') ? 'V' : undefined
+
+function outputAlertState(args: Record<string, unknown>, bound?: Record<string, unknown>) {
+  const selected = (key: string) => selectedOutputKeys(args, bound).includes(key)
+  return {
+    bounds: selected('voltage_limit_low') !== selected('voltage_limit_high')
+      || (args.voltage_limits_enabled === true && !selected('voltage_limit_low')),
+    limitState: selected('load') && selected('voltage_limit_low')
+      && selected('voltage_limit_high') && !selected('voltage_limits_enabled'),
+  }
+}
 
 function OutputAlerts({ args, bound, prefix = '' }: {
   args: Record<string, unknown>; bound?: Record<string, unknown>; prefix?: string
 }) {
   const { t } = useI18n()
-  const selected = (key: string) => selectedOutputKeys(args, bound).includes(key)
+  const alerts = outputAlertState(args, bound)
   return <>
-    {(selected('voltage_limit_low') !== selected('voltage_limit_high') ||
-      (args.voltage_limits_enabled === true && !selected('voltage_limit_low'))) &&
-      <p role="alert">{prefix}{t('wave.bounds')}</p>}
-    {selected('load') && selected('voltage_limit_low') && selected('voltage_limit_high') && !selected('voltage_limits_enabled') &&
-      <p role="alert">{prefix}{t('wave.limitState')}</p>}
+    {alerts.bounds && <p role="alert">{prefix}{t('wave.bounds')}</p>}
+    {alerts.limitState && <p role="alert">{prefix}{t('wave.limitState')}</p>}
   </>
 }
 
@@ -68,9 +76,9 @@ export function OutputFields({ args, bound, numeric, disabled, change }: OutputP
   </>
 }
 
-export default function WavegenSetupFields({ value, disabled, onChange, ...target }: WavegenTarget & {
+export default function WavegenSetupFields({ value, disabled, onChange, onWarningChange, ...target }: WavegenTarget & {
   value: WavegenSetup; disabled: boolean; onChange: (next: WavegenSetup) => void
-}) {
+} & SetupWarningProps) {
   const { t } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const query = useWavegenCapabilities(target)
@@ -81,6 +89,13 @@ export default function WavegenSetupFields({ value, disabled, onChange, ...targe
     const unsupported = count === 1 && channel === 2
     return (!count || unsupported) && !existing ? [] : [{ channel, existing, unsupported }]
   })
+  const hasWarning = Boolean(query?.error)
+    || rows.some(row => row.unsupported)
+    || channels.some(channel => {
+      const alerts = outputAlertState(channel)
+      return alerts.bounds || alerts.limitState
+    })
+  useEffect(() => { onWarningChange?.(hasWarning) }, [hasWarning, onWarningChange])
   const update = (channel: number, existing: (Record<string, unknown> & { channel: number }) | undefined,
     key: string, setting?: unknown) => {
     const next = channels.filter(item => item.channel !== channel)

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ExecutionMode } from '../executionMode'
 import type { BackgroundConfig } from '../workflow'
-import type { MetersSetup } from './types'
+import type { MetersSetup, SetupWarningProps } from './types'
 
 const METERS_NPLC_OPTIONS = [0.02, 0.2, 1, 10, 100] as const
 
@@ -35,14 +35,14 @@ function formatRange(value: number, unit: string): string {
   return `${Number((value / 10 ** exponent).toPrecision(12))} ${prefix[exponent]}${unit}`
 }
 
-export default function MetersSetupFields({ value, onChange, model, executionMode, metersExecutableKey, background }: {
+export default function MetersSetupFields({ value, onChange, model, executionMode, metersExecutableKey, background, onWarningChange }: {
   value: { meters: MetersSetup }
   onChange: (value: { meters: MetersSetup }) => void
   model?: string | null
   executionMode: ExecutionMode
   metersExecutableKey: string
   background?: BackgroundConfig
-}) {
+} & SetupWarningProps) {
   const { t } = useI18n()
   const [capabilities, setCapabilities] = useState<{
     requestedModel: string | null | undefined
@@ -91,6 +91,23 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
     && plannedTriggerCount > BigInt(meterCapabilities.limits.trigger_count.max)
   const selectedModeSupported = meterCapabilities === null
     || meterCapabilities.trigger_modes.includes(triggerMode)
+  const foregroundTriggerConflict = !background && triggerMode !== 'software'
+  const manualRangeUnsupported = meters.range_mode === 'manual' && meters.manual_range !== null
+    && ranges !== undefined && !ranges.includes(meters.manual_range)
+  const rangeOptionsUnavailable = currentCapabilities !== null && ranges === undefined
+  const acceptedOverflowRisk = Boolean(background && customMode && meters.allow_buffer_overflow_risk)
+  const warnings = [
+    ...(foregroundTriggerConflict ? [t("toolSetupEditor.foregroundMetersRequiresSingleSelectSingleOrEnableBackground")] : []),
+    ...(!selectedModeSupported ? [t("toolSetupEditor.theSelectedModelDoesNotSupportThisTriggerMode")] : []),
+    ...(background && customMode && triggerCountOverflow ? [t("toolSetupEditor.triggerCountExceedsLimit")] : []),
+    ...(background && customMode && memoryOverflow && !meters.allow_buffer_overflow_risk
+      ? [t("toolSetupEditor.readingMemoryExceeded")] : []),
+    ...(acceptedOverflowRisk ? [t("toolSetupEditor.acceptedBufferOverflowRiskSummary")] : []),
+    ...(manualRangeUnsupported ? [t("toolSetupEditor.manualRangeUnsupported")] : []),
+    ...(rangeOptionsUnavailable ? [t("toolSetupEditor.supportedRangeOptionsCouldNotBeLoaded")] : []),
+  ]
+  const hasWarning = warnings.length > 0
+  useEffect(() => { onWarningChange?.(hasWarning) }, [hasWarning, onWarningChange])
 
   const triggerOptions: { value: NonNullable<MetersSetup['trigger_mode']>; label: string }[] = [
     { value: 'software', label: background ? t("toolSetupEditor.software") : t("toolSetupEditor.single") },
@@ -108,6 +125,8 @@ export default function MetersSetupFields({ value, onChange, model, executionMod
           aria-label={t("toolSetupEditor.measurementSetup", { value1: expanded ? t("toolSetupEditor.collapse") : t("toolSetupEditor.expand") })} onClick={() => setExpanded(!expanded)}>
           {expanded ? '−' : '+'}
         </button>{t("toolSetupEditor.measurementSetup2")}</h4>
+      {!expanded && warnings.map(warning =>
+        <p key={warning} className="tool-setup-hint" role="alert">{warning}</p>)}
       <div hidden={!expanded}>
       <p className="tool-setup-hint">{t("toolSetupEditor.appliedBeforeTheRunStarts")}</p>
       <div className="meters-setup-fields">
