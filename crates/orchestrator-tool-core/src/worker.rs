@@ -207,8 +207,40 @@ pub struct WorkerSession {
 struct RunEvidence {
     summary: Option<Value>,
     fatal: Vec<Value>,
-    protocol_errors: Vec<String>,
+    protocol_errors: Vec<ProtocolEvidence>,
     eof: bool,
+}
+
+#[derive(Debug)]
+struct ProtocolEvidence {
+    message: String,
+    reported_by_background: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EventConsumer {
+    Normal,
+    Background,
+    Shutdown,
+}
+
+// A conflicting Job observation already requires retained shutdown evidence.
+// Keep that identity separate from other validation errors at receipt.
+enum EventProtocolError {
+    Message(String),
+    AsyncJobConflict,
+}
+
+impl From<String> for EventProtocolError {
+    fn from(message: String) -> Self {
+        Self::Message(message)
+    }
+}
+
+impl From<&str> for EventProtocolError {
+    fn from(message: &str) -> Self {
+        Self::Message(message.into())
+    }
 }
 
 impl WorkerSession {
@@ -242,6 +274,18 @@ impl WorkerSession {
     }
 
     pub(crate) fn job_status(&self, timeout: Duration) -> Result<Option<Value>, String> {
+        self.job_status_for(timeout, EventConsumer::Normal)
+    }
+
+    pub(crate) fn background_job_status(&self, timeout: Duration) -> Result<Option<Value>, String> {
+        self.job_status_for(timeout, EventConsumer::Background)
+    }
+
+    fn job_status_for(
+        &self,
+        timeout: Duration,
+        consumer: EventConsumer,
+    ) -> Result<Option<Value>, String> {
         // A lost read-only poll is not evidence of command failure. The Workflow
         // deadline still bounds waiting, and the sole JSONL reader keeps running.
         let status = match WorkerClient::new(&self.ready).status_with_timeout(timeout) {
@@ -258,8 +302,17 @@ impl WorkerSession {
             false,
         )?;
         if self.ready.features().get("common.async_jobs").is_some() {
-            let mut jobs = self.jobs.lock().map_err(|_| "poisoned Job Tracker")?;
-            if jobs.snapshot(&status)? == JobObservation::Conflict || jobs.has_conflicts() {
+            let (observation, conflicted) = {
+                let mut jobs = self.jobs.lock().map_err(|_| "poisoned Job Tracker")?;
+                (jobs.snapshot(&status)?, jobs.has_conflicts())
+            };
+            if observation == JobObservation::Conflict || conflicted {
+                // A new conflicting HTTP observation is its own occurrence;
+                // the remembered tracker state is not another event.
+                if consumer == EventConsumer::Background && observation == JobObservation::Conflict
+                {
+                    self.retain_background_protocol_error("conflicting async Job snapshot");
+                }
                 return Err("conflicting async Job snapshot".into());
             }
         }
@@ -469,7 +522,7 @@ impl WorkerSession {
         }
     }
 
-    fn record_event(&self, event: &Value) -> Result<(), String> {
+    fn record_event(&self, event: &Value) -> Result<(), EventProtocolError> {
         common_v3::event_envelope(event, self.ready.run_id())?;
         if event["event"] == "status" {
             common_v3::async_status_snapshots(event, self.ready.features())?;
@@ -495,16 +548,14 @@ impl WorkerSession {
             evidence.fatal.push(event.clone());
         }
         if observation == JobObservation::Conflict {
-            evidence
-                .protocol_errors
-                .push("conflicting async Job evidence".into());
-            return Err("conflicting async Job evidence".into());
+            return Err(EventProtocolError::AsyncJobConflict);
         }
         if event["event"] == "summary" {
             if evidence.summary.is_some() {
-                evidence
-                    .protocol_errors
-                    .push("duplicate Worker summary".into());
+                evidence.protocol_errors.push(ProtocolEvidence {
+                    message: "duplicate Worker summary".into(),
+                    reported_by_background: false,
+                });
             } else {
                 evidence.summary = Some(event.clone());
             }
@@ -539,7 +590,7 @@ impl WorkerSession {
     /// samples or domain events needed by the existing Meters adapter.
     fn observe_stream_wait_events(&self) -> Result<(), String> {
         for _ in 0..64 {
-            match self.recv_worker_event(Duration::from_millis(1)) {
+            match self.recv_worker_event(Duration::from_millis(1), EventConsumer::Normal) {
                 Ok(event) => {
                     if event["event"] == "summary"
                         || (event["event"] == "error" && event["scope"] == "worker")
@@ -616,7 +667,10 @@ impl WorkerSession {
             if remaining.is_zero() {
                 return Err("deferred stream source start timed out".into());
             }
-            let event = match self.recv_worker_event(remaining.min(Duration::from_millis(300))) {
+            let event = match self.recv_worker_event(
+                remaining.min(Duration::from_millis(300)),
+                EventConsumer::Normal,
+            ) {
                 Ok(event) => event,
                 Err(WorkerEventError::Timeout(_)) => continue,
                 Err(error) => return Err(format!("deferred stream source start: {error}")),
@@ -648,30 +702,91 @@ impl WorkerSession {
     /// The startup `ready` event is consumed during `start_worker` and is not
     /// returned by this method. Events are generic `serde_json::Value` objects.
     pub fn recv_event(&self, timeout: Duration) -> Result<serde_json::Value, WorkerEventError> {
+        self.recv_event_for(timeout, EventConsumer::Normal)
+    }
+
+    // Both active Background call sites report returned errors before stop.
+    pub(crate) fn recv_background_event(
+        &self,
+        timeout: Duration,
+    ) -> Result<Value, WorkerEventError> {
+        self.recv_event_for(timeout, EventConsumer::Background)
+    }
+
+    fn recv_event_for(
+        &self,
+        timeout: Duration,
+        consumer: EventConsumer,
+    ) -> Result<Value, WorkerEventError> {
         if let Some(event) = self
             .pending_events
             .lock()
-            .map_err(|_| WorkerEventError::Protocol("poisoned pending Worker events".into()))?
+            .map_err(|_| {
+                self.receive_error(
+                    WorkerEventError::Protocol("poisoned pending Worker events".into()),
+                    consumer,
+                    false,
+                )
+            })?
             .pop_front()
         {
             return Ok(event);
         }
-        self.recv_worker_event(timeout)
+        self.recv_worker_event(timeout, consumer)
     }
 
-    fn recv_worker_event(&self, timeout: Duration) -> Result<Value, WorkerEventError> {
-        if self.queue_overflow.load(Ordering::Acquire)
-            && !self.queue_overflow_reported.swap(true, Ordering::AcqRel)
-        {
-            let message = "Worker event queue overflow; data incomplete".to_owned();
+    // Each actual event/receive failure enters the retained evidence once.
+    // A Background caller consumes that occurrence in its main error; the
+    // shutdown collector retains independent failures even when text matches.
+    /// A Background command/status handler recorded an actual new protocol
+    /// conflict in the shared Job Tracker and reports that occurrence itself.
+    pub(crate) fn retain_background_protocol_error(&self, message: &str) {
+        self.evidence
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .protocol_errors
+            .push(ProtocolEvidence {
+                message: message.into(),
+                reported_by_background: true,
+            });
+    }
+
+    fn receive_error(
+        &self,
+        error: WorkerEventError,
+        consumer: EventConsumer,
+        retain_protocol: bool,
+    ) -> WorkerEventError {
+        let message = match &error {
+            WorkerEventError::Protocol(message) if retain_protocol => Some(message.clone()),
+            _ if consumer == EventConsumer::Shutdown => Some(error.to_string()),
+            _ => None,
+        };
+        if let Some(message) = message {
             self.evidence
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .protocol_errors
-                .push(message.clone());
+                .push(ProtocolEvidence {
+                    message,
+                    reported_by_background: consumer == EventConsumer::Background,
+                });
+        }
+        error
+    }
+
+    fn recv_worker_event(
+        &self,
+        timeout: Duration,
+        consumer: EventConsumer,
+    ) -> Result<Value, WorkerEventError> {
+        if self.queue_overflow.load(Ordering::Acquire)
+            && !self.queue_overflow_reported.swap(true, Ordering::AcqRel)
+        {
+            let message = "Worker event queue overflow; data incomplete".to_owned();
             // Signal immediately, then allow the sole shutdown consumer to
             // retain events that were successfully queued before overflow.
-            return Err(WorkerEventError::Protocol(message));
+            return Err(self.receive_error(WorkerEventError::Protocol(message), consumer, true));
         }
         let Some(receiver) = self.event_receiver.as_ref() else {
             return Err(WorkerEventError::Disconnected);
@@ -693,18 +808,38 @@ impl WorkerSession {
                     }
                     match serde_json::from_slice::<serde_json::Value>(&line) {
                         Ok(value) => {
-                            self.record_event(&value)
-                                .map_err(WorkerEventError::Protocol)?;
+                            self.record_event(&value).map_err(|error| match error {
+                                EventProtocolError::AsyncJobConflict => self.receive_error(
+                                    WorkerEventError::Protocol(
+                                        "conflicting async Job evidence".into(),
+                                    ),
+                                    consumer,
+                                    true,
+                                ),
+                                EventProtocolError::Message(message) => self.receive_error(
+                                    WorkerEventError::Protocol(message),
+                                    consumer,
+                                    false,
+                                ),
+                            })?;
                             return Ok(value);
                         }
-                        Err(error) => return Err(WorkerEventError::InvalidJson(error)),
+                        Err(error) => {
+                            return Err(self.receive_error(
+                                WorkerEventError::InvalidJson(error),
+                                consumer,
+                                false,
+                            ));
+                        }
                     }
                 }
                 Ok(StdoutMessage::Eof) => {
                     self.evidence.lock().unwrap_or_else(|e| e.into_inner()).eof = true;
                     return Err(WorkerEventError::Disconnected);
                 }
-                Ok(StdoutMessage::Error(error)) => return Err(WorkerEventError::Io(error)),
+                Ok(StdoutMessage::Error(error)) => {
+                    return Err(self.receive_error(WorkerEventError::Io(error), consumer, false));
+                }
                 Err(RecvTimeoutError::Timeout) => return Err(WorkerEventError::Timeout(timeout)),
                 Err(RecvTimeoutError::Disconnected) => return Err(WorkerEventError::Disconnected),
             }
@@ -843,20 +978,13 @@ impl WorkerSession {
                 return Err(WorkerShutdownError::GracefulTimeout(timeout));
             }
 
-            match self
-                .recv_event(SHUTDOWN_POLL_INTERVAL.min(deadline.saturating_duration_since(now)))
-            {
+            match self.recv_event_for(
+                SHUTDOWN_POLL_INTERVAL.min(deadline.saturating_duration_since(now)),
+                EventConsumer::Shutdown,
+            ) {
                 Ok(event) => on_event(event),
                 Err(WorkerEventError::Timeout(_) | WorkerEventError::Disconnected) => {}
-                Err(error) => {
-                    let message = error.to_string();
-                    let mut evidence = self.evidence.lock().unwrap_or_else(|e| e.into_inner());
-                    if !evidence.protocol_errors.contains(&message) {
-                        evidence.protocol_errors.push(message);
-                    }
-                    drop(evidence);
-                    thread::sleep(SHUTDOWN_POLL_INTERVAL);
-                }
+                Err(_) => thread::sleep(SHUTDOWN_POLL_INTERVAL),
             }
         }
     }
@@ -883,17 +1011,14 @@ impl WorkerSession {
             if remaining.is_zero() {
                 break;
             }
-            match self.recv_event(remaining.min(Duration::from_millis(100))) {
+            match self.recv_event_for(
+                remaining.min(Duration::from_millis(100)),
+                EventConsumer::Shutdown,
+            ) {
                 Ok(event) => on_event(event),
                 Err(WorkerEventError::Timeout(_)) => {}
                 Err(WorkerEventError::Disconnected) => break,
-                Err(error) => {
-                    self.evidence
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .protocol_errors
-                        .push(error.to_string());
-                }
+                Err(_) => {}
             }
         }
         drop(self.event_receiver.take());
@@ -904,37 +1029,59 @@ impl WorkerSession {
         // Return the real exit status so callers preserve its numeric evidence;
         // summary validation below is required before declaring exit 0 successful.
         let evidence = self.evidence.lock().unwrap_or_else(|e| e.into_inner());
-        if let (Some(summary), Some(actual)) = (evidence.summary.as_ref(), status.code())
-            && let Some(intended) = summary["exit_code"].as_i64()
-            && intended != i64::from(actual)
-        {
+        let summary_exit = evidence
+            .summary
+            .as_ref()
+            .and_then(|summary| summary["exit_code"].as_i64());
+        let exit_mismatch = summary_exit.filter(|intended| {
+            status
+                .code()
+                .is_some_and(|actual| *intended != i64::from(actual))
+        });
+        if let (Some(intended), Some(actual)) = (exit_mismatch, status.code()) {
             let _ = writeln!(
                 io::stderr(),
                 "Worker {} Summary intended exit {intended}, actual exit {actual}",
                 self.ready.run_id()
             );
         }
+        let protocol_errors: Vec<_> = evidence
+            .protocol_errors
+            .iter()
+            .filter(|entry| !check_nonzero_evidence || !entry.reported_by_background)
+            .map(|entry| entry.message.clone())
+            .collect();
         if !evidence.fatal.is_empty() {
             return Err(WorkerShutdownError::FatalEvents {
                 events: evidence.fatal.clone(),
                 status,
                 eof: evidence.eof,
-                protocol_errors: evidence.protocol_errors.clone(),
+                protocol_errors,
+                summary_exit_mismatch: exit_mismatch,
             });
         }
         if !status.success() && !check_nonzero_evidence {
             return Ok(status);
         }
-        if !evidence.eof {
+        if !evidence.eof && (!check_nonzero_evidence || evidence.protocol_errors.is_empty()) {
             return Err(WorkerShutdownError::Contract(
                 "stdout EOF not confirmed".into(),
             ));
         }
         if !evidence.protocol_errors.is_empty() {
-            return Err(WorkerShutdownError::Contract(format!(
-                "Worker protocol errors: {}",
-                evidence.protocol_errors.join("; ")
-            )));
+            let reported = evidence.protocol_errors.len() - protocol_errors.len();
+            let mut details = protocol_errors;
+            if reported > 0 {
+                details.push(format!("{reported} event(s) already reported"));
+            }
+            let mut message = format!("Worker protocol errors: {} ({status})", details.join("; "));
+            if let Some(intended) = exit_mismatch {
+                message.push_str(&format!("; Summary intended exit {intended}"));
+            }
+            if !evidence.eof {
+                message.push_str("; stdout EOF not confirmed");
+            }
+            return Err(WorkerShutdownError::Contract(message));
         }
         if self
             .jobs
@@ -1103,6 +1250,7 @@ pub enum WorkerShutdownError {
         status: ExitStatus,
         eof: bool,
         protocol_errors: Vec<String>,
+        summary_exit_mismatch: Option<i64>,
     },
 }
 
@@ -1116,6 +1264,7 @@ impl WorkerShutdownError {
             status,
             eof,
             protocol_errors,
+            summary_exit_mismatch,
         } = self
         else {
             return self.to_string();
@@ -1137,6 +1286,9 @@ impl WorkerShutdownError {
             )
         };
         detail.push_str(&format!(" ({status})"));
+        if let Some(intended) = summary_exit_mismatch {
+            detail.push_str(&format!("; Summary intended exit {intended}"));
+        }
         if !eof {
             detail.push_str("; stdout EOF not confirmed");
         }
@@ -1646,6 +1798,7 @@ mod shutdown_report_tests {
             status: ExitStatus::default(),
             eof: false,
             protocol_errors: vec!["independent protocol fault".into()],
+            summary_exit_mismatch: None,
         };
         let mut reported = Some(first.clone());
         let report = error.background_report(|event| {

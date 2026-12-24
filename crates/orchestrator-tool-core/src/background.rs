@@ -1542,7 +1542,7 @@ impl Dispatcher {
             if Instant::now() >= deadline {
                 break Err(COMMAND_ADMISSION_TIMEOUT.into());
             }
-            match session.recv_event(Duration::from_millis(1)) {
+            match session.recv_background_event(Duration::from_millis(1)) {
                 Ok(event) => {
                     if let Err(error) = self.event(event) {
                         self.fail(&error);
@@ -1601,6 +1601,9 @@ impl Dispatcher {
                         .accepted(&client_id, native_command, &worker_id)?
                         == crate::common_job::JobObservation::Conflict
                     {
+                        session.retain_background_protocol_error(
+                            "Serial Async Job ACK identity conflict",
+                        );
                         return Err("Serial Async Job ACK identity conflict".into());
                     }
                 }
@@ -1823,8 +1826,8 @@ impl Dispatcher {
     }
 
     fn event_inner(&mut self, event: Value, draining: bool) -> Result<(), String> {
-        if self.serial {
-            self.serial_job_event(&event)?;
+        if self.serial && !self.serial_job_event(&event, draining)? {
+            return Ok(());
         }
         let native = event.clone();
         let is_data = native["event"] == "sample" || native["event"] == "rx";
@@ -1888,20 +1891,32 @@ impl Dispatcher {
         result
     }
 
-    fn serial_job_event(&mut self, event: &Value) -> Result<(), String> {
+    fn serial_job_event(&mut self, event: &Value, draining: bool) -> Result<bool, String> {
         if !matches!(event["event"].as_str(), Some("status" | "job_finished")) {
-            return Ok(());
+            return Ok(true);
         }
         let Some(jobs) = &self.jobs else {
-            return Ok(());
+            return Ok(true);
         };
         let terminals: Vec<_> = {
             let mut jobs = jobs.lock().unwrap_or_else(|e| e.into_inner());
-            if event["event"] == "status" {
-                jobs.snapshot(event)?;
+            if event["event"] == "status"
+                && jobs.snapshot(event)? == crate::common_job::JobObservation::Conflict
+            {
+                return Err("Conflicting Serial Job terminal identity".into());
             }
             if jobs.has_conflicts() {
-                return Err("Conflicting Serial Job terminal identity".into());
+                // The sticky tracker conflict has already been observed by
+                // Worker receipt/command handling. During drain do not
+                // publish any ambiguous terminal; the Worker shutdown
+                // verdict still checks tracker conflicts and retained
+                // protocol evidence independently. A later valid Status
+                // must not manufacture another copy of that earlier error.
+                return if draining {
+                    Ok(false)
+                } else {
+                    Err("Conflicting Serial Job terminal identity".into())
+                };
             }
             jobs.jobs()
                 .filter_map(|(client, job)| {
@@ -1973,7 +1988,7 @@ impl Dispatcher {
                 self.pending_command = None;
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn retire_serial_jobs(&self, keep_latest: bool) {
@@ -2413,9 +2428,11 @@ impl Dispatcher {
                 && self.failure.check().is_ok()
             {
                 self.next_job_poll = Instant::now() + Duration::from_millis(100);
-                if let Some(mut status) = session.job_status(Duration::from_millis(100))? {
+                if let Some(mut status) =
+                    session.background_job_status(Duration::from_millis(100))?
+                {
                     status["event"] = json!("status");
-                    self.serial_job_event(&status)?;
+                    self.serial_job_event(&status, false)?;
                     if status["worker_state"] == "failed" || !status["fatal_error"].is_null() {
                         return Err(format!("Serial Worker failed: {status}"));
                     }
@@ -2572,7 +2589,7 @@ impl Dispatcher {
                 let Some(active) = &session else {
                     break;
                 };
-                match active.recv_event(Duration::from_millis(1)) {
+                match active.recv_background_event(Duration::from_millis(1)) {
                     Ok(event) => {
                         if let Err(error) =
                             self.event(event).and_then(|()| self.tick(active, false))
