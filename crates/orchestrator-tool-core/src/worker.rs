@@ -316,6 +316,14 @@ impl WorkerSession {
                 if consumer == EventConsumer::Background && observation == JobObservation::Conflict
                 {
                     self.retain_background_protocol_error("conflicting async Job snapshot");
+                    // The same HTTP observation can independently report a
+                    // Worker failure. Return both before stopping; the poll
+                    // caller will not receive this status on the error path.
+                    if status["worker_state"] == "failed" || !status["fatal_error"].is_null() {
+                        return Err(format!(
+                            "conflicting async Job snapshot; Serial Worker failed: {status}"
+                        ));
+                    }
                 }
                 return Err("conflicting async Job snapshot".into());
             }

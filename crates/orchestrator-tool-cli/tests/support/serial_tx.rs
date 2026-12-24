@@ -55,8 +55,14 @@ pub fn fixture(scenario: &str) {
             let mut code = "202 Accepted";
             let reply = if request.path == "/status" {
                 code = "200 OK";
-                let reply = status(&last, "active");
-                if scenario == "mismatch-http" && !last.is_null() {
+                let mut reply = status(&last, "active");
+                if matches!(scenario, "mismatch-http" | "mismatch-http-fatal") && !last.is_null() {
+                    if scenario == "mismatch-http-fatal" {
+                        // One valid HTTP snapshot contains independent Worker
+                        // failure and conflicting terminal Job evidence.
+                        reply["worker_state"] = json!("failed");
+                        reply["fatal_error"] = json!({"category":"worker","code":"review_fatal","message":"independent HTTP fatal","details":{}});
+                    }
                     last = Value::Null;
                 }
                 reply
@@ -227,7 +233,12 @@ pub fn fixture(scenario: &str) {
             // The single-event regression deliberately omits the wrong
             // worker_job_id from every later HTTP/JSONL status. Retain the
             // old snapshot-conflict fixture as a separate control.
-            if !mismatch || matches!(scenario, "mismatch-snapshot" | "mismatch-http") {
+            if !mismatch
+                || matches!(
+                    scenario,
+                    "mismatch-snapshot" | "mismatch-http" | "mismatch-http-fatal"
+                )
+            {
                 last = terminal.clone();
             }
             if scenario == "mismatch-twice" {
@@ -235,7 +246,10 @@ pub fn fixture(scenario: &str) {
             }
             if matches!(scenario, "snapshot-jsonl" | "snapshot-loop") {
                 emit(status(&last, "active"));
-            } else if !matches!(scenario, "snapshot-http" | "mismatch-http") {
+            } else if !matches!(
+                scenario,
+                "snapshot-http" | "mismatch-http" | "mismatch-http-fatal"
+            ) {
                 emit(terminal.clone());
                 if scenario == "duplicate-conflict" {
                     let mut duplicate = terminal;
@@ -311,6 +325,7 @@ pub fn contract(real: bool) {
             "mismatch",
             "mismatch-snapshot",
             "mismatch-http",
+            "mismatch-http-fatal",
             "mismatch-before-ack",
             "mismatch-before-ack-status",
             "mismatch-before-ack-fatal-status",
@@ -545,7 +560,7 @@ pub fn contract(real: bool) {
                     1
                 };
                 let reason = match scenario {
-                    "mismatch-http" => "conflicting async Job snapshot",
+                    "mismatch-http" | "mismatch-http-fatal" => "conflicting async Job snapshot",
                     "mismatch-before-ack"
                     | "mismatch-before-ack-status"
                     | "mismatch-before-ack-fatal-status" => {
@@ -600,6 +615,13 @@ pub fn contract(real: bool) {
                 } else {
                     assert!(
                         actual.contains("exit status: 0") || actual.contains("exit code: 0"),
+                        "{actual}"
+                    );
+                }
+                if scenario == "mismatch-http-fatal" {
+                    assert_eq!(
+                        actual.matches("independent HTTP fatal").count(),
+                        1,
                         "{actual}"
                     );
                 }
