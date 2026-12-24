@@ -122,12 +122,23 @@ pub fn fixture(scenario: &str) {
             if request.path == "/command"
                 && matches!(
                     scenario,
-                    "before-ack" | "mismatch-before-ack" | "timeout-ack" | "stop-ack"
+                    "before-ack"
+                        | "mismatch-before-ack"
+                        | "mismatch-before-ack-status"
+                        | "mismatch-before-ack-fatal-status"
+                        | "timeout-ack"
+                        | "stop-ack"
                 )
             {
                 held = Some((
                     Instant::now()
-                        + if matches!(scenario, "before-ack" | "mismatch-before-ack") {
+                        + if matches!(
+                            scenario,
+                            "before-ack"
+                                | "mismatch-before-ack"
+                                | "mismatch-before-ack-status"
+                                | "mismatch-before-ack-fatal-status"
+                        ) {
                             Duration::from_millis(150)
                         } else {
                             Duration::from_secs(5)
@@ -188,6 +199,25 @@ pub fn fixture(scenario: &str) {
         {
             let (_, mut request, response) = held.take().unwrap();
             let _ = request.stream.write_all(response.as_bytes());
+            if matches!(
+                scenario,
+                "mismatch-before-ack-status" | "mismatch-before-ack-fatal-status"
+            ) {
+                assert!(
+                    pending.is_none(),
+                    "the terminal must precede the delayed ACK"
+                );
+                assert!(
+                    last.is_null(),
+                    "the follow-up status must not contain a new conflict"
+                );
+                let mut observation = status(&Value::Null, "active");
+                if scenario == "mismatch-before-ack-fatal-status" {
+                    observation["worker_state"] = json!("failed");
+                    observation["fatal_error"] = json!({"category":"worker","code":"status_failed","message":"separate status failure","details":{}});
+                }
+                emit(observation);
+            }
         }
         if pending
             .as_ref()
@@ -282,6 +312,8 @@ pub fn contract(real: bool) {
             "mismatch-snapshot",
             "mismatch-http",
             "mismatch-before-ack",
+            "mismatch-before-ack-status",
+            "mismatch-before-ack-fatal-status",
             "mismatch-file",
             "mismatch-twice",
             "mismatch-other-protocol",
@@ -514,7 +546,11 @@ pub fn contract(real: bool) {
                 };
                 let reason = match scenario {
                     "mismatch-http" => "conflicting async Job snapshot",
-                    "mismatch-before-ack" => "Serial Async Job ACK identity conflict",
+                    "mismatch-before-ack"
+                    | "mismatch-before-ack-status"
+                    | "mismatch-before-ack-fatal-status" => {
+                        "Serial Async Job ACK identity conflict"
+                    }
                     _ => "conflicting async Job evidence",
                 };
                 assert_eq!(
@@ -564,6 +600,13 @@ pub fn contract(real: bool) {
                 } else {
                     assert!(
                         actual.contains("exit status: 0") || actual.contains("exit code: 0"),
+                        "{actual}"
+                    );
+                }
+                if scenario == "mismatch-before-ack-fatal-status" {
+                    assert_eq!(
+                        actual.matches("separate status failure").count(),
+                        1,
                         "{actual}"
                     );
                 }

@@ -306,9 +306,13 @@ impl WorkerSession {
                 let mut jobs = self.jobs.lock().map_err(|_| "poisoned Job Tracker")?;
                 (jobs.snapshot(&status)?, jobs.has_conflicts())
             };
-            if observation == JobObservation::Conflict || conflicted {
+            if observation == JobObservation::Conflict
+                || (conflicted && consumer != EventConsumer::Background)
+            {
                 // A new conflicting HTTP observation is its own occurrence;
                 // the remembered tracker state is not another event.
+                // Background receives a valid status to distinguish the
+                // already-reported conflict from independent fatal evidence.
                 if consumer == EventConsumer::Background && observation == JobObservation::Conflict
                 {
                     self.retain_background_protocol_error("conflicting async Job snapshot");
