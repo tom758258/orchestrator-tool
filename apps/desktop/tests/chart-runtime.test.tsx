@@ -153,3 +153,219 @@ test.each(['histogram', 'boxplot'] as const)('independent %s and line read error
     } finally { a.remove(); b.remove() }
   }
 })
+
+function rawChartFixture() {
+  const names = ['A', 'B']
+  const first = addChartPanel([], 'P', ['A'])[0]
+  const second = { ...first, id: first.id + 1, title: 'B', outputs: ['B'] }
+  const combo = { ...first, id: first.id + 2, title: 'A + B', type: 'combo' as const, outputs: names }
+  const scatter = { ...first, id: first.id + 3, title: 'B against A', type: 'scatter' as const,
+    scatterXOutput: 'A', outputs: ['B'] }
+  const portals = new Map<number, HTMLElement>()
+  for (const panel of [first, second, combo, scatter]) {
+    const slot = document.createElement('div')
+    document.body.append(slot)
+    portals.set(panel.id, slot)
+  }
+  const cache = new Map<string, ReturnType<typeof createPageChartData>>()
+  const props = { runId: 1, revision: 2, rowCount: 2, page: 'P', numericNames: names,
+    timestampNames: [], outputs: [], onPanelsChange, onSavingChange, chartData: cache,
+    portalSlots: portals, running: false }
+  return { first, second, combo, scatter, cache, props,
+    slot: (id: number) => within(portals.get(id)!),
+    cleanup: () => { for (const slot of portals.values()) slot.remove() } }
+}
+
+type RawRequest = { runId: number; page: string; outputs: string[]; startRow: number; limit: number }
+function rawReply(request: RawRequest, rows = request.limit) {
+  return { run_id: request.runId, page: request.page, start_row: request.startRow, row_count: rows,
+    series: Object.fromEntries(request.outputs.map(name =>
+      [name, Array.from({ length: rows }, (_, index) => request.startRow + index + 1)])) }
+}
+
+test.each([false, true])('loaded independent raw chart stays clean while another dependency fails (reverse=%s)', async reverse => {
+  const { first, second, combo, scatter, cache, props, slot, cleanup } = rawChartFixture()
+  const loaded = reverse ? second : first, missing = reverse ? first : second
+  const seen: RawRequest[] = []
+  let rejectRead!: (reason: Error) => void
+  let attempt = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('get_last_run_chart_series')
+    const request = args as RawRequest
+    seen.push(request)
+    if (request.outputs.includes(missing.outputs[0])) {
+      if (++attempt === 1) return new Promise((_, reject) => { rejectRead = reject })
+      if (attempt === 2) throw Error('retry failed again')
+    }
+    return rawReply(request)
+  })
+  const view = render(<ResultChart {...props} panels={[loaded]} />)
+  try {
+    await waitFor(() => expect(cache.get('P')?.length(loaded.outputs[0])).toBe(2))
+    view.rerender(<ResultChart {...props} panels={[loaded, missing, combo, scatter]} />)
+    await waitFor(() => expect(rejectRead).toBeTypeOf('function'))
+    for (const id of [missing.id, combo.id, scatter.id]) expect(slot(id).getByText('Loading results…')).toBeTruthy()
+    expect(slot(loaded.id).queryByText('Loading results…')).toBeNull()
+    await act(async () => rejectRead(Error('independent read fault')))
+    for (const id of [missing.id, combo.id, scatter.id]) await slot(id).findByText(/independent read fault/)
+    expect(slot(loaded.id).queryByRole('alert')).toBeNull()
+    expect(slot(loaded.id).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(slot(loaded.id).getByText('Plot')).toBeTruthy()
+    fireEvent.click(slot(combo.id).getByRole('button', { name: 'Retry' }))
+    await slot(missing.id).findByText(/retry failed again/)
+    fireEvent.click(slot(scatter.id).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cache.get('P')?.length(missing.outputs[0])).toBe(2))
+    for (const id of [loaded.id, missing.id, combo.id, scatter.id]) {
+      expect(slot(id).queryByRole('alert')).toBeNull()
+      expect(slot(id).queryByRole('button', { name: 'Retry' })).toBeNull()
+      expect(slot(id).getByText('Plot')).toBeTruthy()
+    }
+    expect(seen.map(request => request.outputs)).toEqual([loaded.outputs, missing.outputs, missing.outputs, missing.outputs])
+    expect([...cache.get('P')!.getSeries(loaded.outputs[0])]).toEqual([1, 2])
+  } finally { view.unmount(); cleanup() }
+})
+
+test('separate raw request groups preserve partial data, independent failures and independently scoped Retry', async () => {
+  const { first, second, combo, cache, props, slot, cleanup } = rawChartFixture()
+  const seen: RawRequest[] = []
+  let failA = true, failB = true
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('get_last_run_chart_series')
+    const request = args as RawRequest
+    seen.push(request)
+    if (failA && request.outputs.includes('A') && request.startRow > 0) throw Error('A tail fault')
+    if (failB && request.outputs.includes('B')) throw Error('B initial fault')
+    return rawReply(request)
+  })
+  const view = render(<ResultChart {...props} rowCount={1} revision={1} panels={[first]} />)
+  try {
+    await waitFor(() => expect(cache.get('P')?.length('A')).toBe(1))
+    view.rerender(<ResultChart {...props} panels={[first, second, combo]} />)
+    await slot(first.id).findByText(/A tail fault/)
+    await slot(second.id).findByText(/B initial fault/)
+    expect(slot(first.id).queryByText(/B initial fault/)).toBeNull()
+    expect(slot(second.id).queryByText(/A tail fault/)).toBeNull()
+    expect(slot(combo.id).getByRole('alert').textContent).toContain('A tail fault')
+    expect(slot(combo.id).getByRole('alert').textContent).toContain('B initial fault')
+    expect([...cache.get('P')!.getSeries('A')]).toEqual([1])
+    expect(cache.get('P')?.length('B')).toBe(0)
+    failA = false
+    fireEvent.click(slot(first.id).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cache.get('P')?.length('A')).toBe(2))
+    expect(slot(first.id).queryByRole('alert')).toBeNull()
+    expect(slot(second.id).getByRole('alert').textContent).toContain('B initial fault')
+    expect(slot(combo.id).getByRole('alert').textContent).not.toContain('A tail fault')
+    expect(seen.map(({ outputs, startRow }) => [outputs, startRow])).toEqual([
+      [['A'], 0], [['A'], 1], [['B'], 0], [['A'], 1],
+    ])
+    failB = false
+    fireEvent.click(slot(second.id).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cache.get('P')?.length('B')).toBe(2))
+    expect(slot(combo.id).getByText('Plot')).toBeTruthy()
+    expect(slot(combo.id).queryByRole('alert')).toBeNull()
+    expect(seen.map(({ outputs, startRow }) => [outputs, startRow])).toEqual([
+      [['A'], 0], [['A'], 1], [['B'], 0], [['A'], 1], [['B'], 0],
+    ])
+  } finally { view.unmount(); cleanup() }
+})
+
+test.each([false, true])('late raw group response after replacing selected outputs cannot affect new chart (reject=%s)', async rejects => {
+  const { first, second, cache, props, slot, cleanup } = rawChartFixture()
+  let finishOld!: () => void
+  const seen: string[][] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('get_last_run_chart_series')
+    const request = args as RawRequest
+    seen.push(request.outputs)
+    if (request.outputs.includes('A')) return new Promise((resolve, reject) => {
+      finishOld = () => rejects ? reject(Error('old A fault')) : resolve(rawReply(request))
+    })
+    return rawReply(request)
+  })
+  const view = render(<ResultChart {...props} panels={[first]} />)
+  try {
+    await waitFor(() => expect(finishOld).toBeTypeOf('function'))
+    view.rerender(<ResultChart {...props} panels={[second]} />)
+    await waitFor(() => expect(cache.get('P')?.length('B')).toBe(2))
+    await act(async () => finishOld())
+    expect(cache.get('P')?.length('A')).toBe(0)
+    expect([...cache.get('P')!.getSeries('B')]).toEqual([1, 2])
+    expect(slot(second.id).queryByRole('alert')).toBeNull()
+    expect(slot(second.id).queryByRole('button', { name: 'Retry' })).toBeNull()
+    expect(seen).toEqual([['A'], ['B']])
+  } finally { view.unmount(); cleanup() }
+})
+
+test.each([false, true])('retry of failed raw group does not cancel or reissue a pending independent group (reject=%s)', async rejectB => {
+  const { first, second, combo, cache, props, slot, cleanup } = rawChartFixture()
+  const seen: RawRequest[] = []
+  let failA = true
+  let finishB!: () => void
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('get_last_run_chart_series')
+    const request = args as RawRequest
+    seen.push(request)
+    if (request.outputs.includes('A') && request.startRow > 0 && failA) {
+      failA = false
+      throw Error('A first tail failed')
+    }
+    if (request.outputs.includes('B')) return new Promise((resolve, reject) => {
+      finishB = () => rejectB ? reject(Error('B independent failure')) : resolve(rawReply(request))
+    })
+    return rawReply(request)
+  })
+  const view = render(<ResultChart {...props} rowCount={1} revision={1} panels={[first]} />)
+  try {
+    await waitFor(() => expect(cache.get('P')?.length('A')).toBe(1))
+    view.rerender(<ResultChart {...props} panels={[first, second, combo]} />)
+    await slot(first.id).findByText(/A first tail failed/)
+    await waitFor(() => expect(finishB).toBeTypeOf('function'))
+    expect(slot(second.id).getByText('Loading results…')).toBeTruthy()
+    fireEvent.click(slot(first.id).getByRole('button', { name: 'Retry' }))
+    expect(slot(first.id).getByText('Loading results…')).toBeTruthy()
+    expect(seen.map(({ outputs }) => outputs)).toEqual([['A'], ['A'], ['B']])
+    await act(async () => finishB())
+    await waitFor(() => expect(cache.get('P')?.length('A')).toBe(2))
+    expect(slot(first.id).queryByRole('alert')).toBeNull()
+    expect(seen.map(({ outputs, startRow }) => [outputs, startRow])).toEqual([
+      [['A'], 0], [['A'], 1], [['B'], 0], [['A'], 1],
+    ])
+    if (rejectB) {
+      expect(slot(second.id).getByRole('alert').textContent).toContain('B independent failure')
+      expect(slot(combo.id).getByRole('alert').textContent).toContain('B independent failure')
+    } else {
+      expect(slot(second.id).queryByRole('alert')).toBeNull()
+      expect(slot(combo.id).getByText('Plot')).toBeTruthy()
+    }
+  } finally { view.unmount(); cleanup() }
+})
+
+test('malformed batch fails only its actual names atomically and an overlapping chart reports the group once', async () => {
+  const { first, second, combo, cache, props, slot, cleanup } = rawChartFixture()
+  const seen: string[][] = []
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    expect(command).toBe('get_last_run_chart_series')
+    const request = args as RawRequest
+    seen.push(request.outputs)
+    if (seen.length === 1) return { ...rawReply(request), series: { A: [1, 2] } }
+    return rawReply(request)
+  })
+  const view = render(<ResultChart {...props} panels={[first, second, combo]} />)
+  try {
+    const mismatch = /Result response does not match the requested source or range/
+    await slot(first.id).findByText(mismatch)
+    await slot(second.id).findByText(mismatch)
+    const combined = slot(combo.id).getByRole('alert').textContent!
+    expect(combined.match(new RegExp(mismatch.source, 'g'))).toHaveLength(1)
+    expect(cache.get('P')?.length('A')).toBe(0)
+    expect(cache.get('P')?.length('B')).toBe(0)
+    fireEvent.click(slot(first.id).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cache.get('P')?.length('A')).toBe(2))
+    expect(slot(first.id).queryByRole('alert')).toBeNull()
+    expect(slot(second.id).getByRole('alert').textContent).toMatch(mismatch)
+    fireEvent.click(slot(combo.id).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(cache.get('P')?.length('B')).toBe(2))
+    expect(slot(combo.id).queryByRole('alert')).toBeNull()
+    expect(seen).toEqual([['A', 'B'], ['A'], ['B']])
+  } finally { view.unmount(); cleanup() }
+})

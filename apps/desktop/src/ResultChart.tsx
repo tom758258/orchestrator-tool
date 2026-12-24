@@ -16,6 +16,13 @@ const CHART_SERIES_CHUNK_ROWS = 25_000
 const EMPTY_DATA = createPageChartData()
 const EMPTY_OUTPUTS: OutputStep[] = []
 type StatisticalState = { key: string; response?: StatisticalDto; error?: string }
+type SeriesSource = { runId: number | null; page: string; outputs: string; cache: Map<string, PageChartData> }
+type SeriesReadState = SeriesSource & { errors: ReadonlyMap<string, { message: string }> }
+type SeriesLoader = { source: SeriesSource; retry: (names: readonly string[]) => boolean }
+
+function sameSeriesSource(a: SeriesSource | null | undefined, b: SeriesSource) {
+  return !!a && a.runId === b.runId && a.page === b.page && a.outputs === b.outputs && a.cache === b.cache
+}
 
 export default function ResultChart({ runId, revision, rowCount, numericNames, timestampNames, outputs, panels, onPanelsChange, page, chartData, portalSlots, onSavingChange, running, changeSettings, fitData, draftPages, editDraft = false, templateDefinition = false, locate, onFollowChart }: {
   runId: number | null
@@ -79,9 +86,11 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   const latestRowCountRef = useRef(rowCount)
   latestRowCountRef.current = rowCount
   const [loadGeneration, setLoadGeneration] = useState(0)
-  const [read, setRead] = useState<{ runId: number | null; page: string; outputs: string; error?: string } | null>(null)
-  const readState = read?.runId === runId && read.page === page && read.outputs === requestedKey ? read : null
-  const loaderActiveRef = useRef<object | null>(null)
+  const [read, setRead] = useState<SeriesReadState | null>(null)
+  const seriesSource = { runId, page, outputs: requestedKey, cache: chartData }
+  const readState = sameSeriesSource(read, seriesSource) ? read : null
+  const retryRef = useRef<SeriesReadState | null>(null)
+  const loaderActiveRef = useRef<SeriesLoader | null>(null)
   const statisticalRequests = useMemo(() => runId === null || running ? [] : chartViews
     .filter(({ panel, selectedOutputs, unavailableRunData }) => !unavailableRunData && selectedOutputs.length === panel.outputs.length)
     .map(({ panel }) => ({ panel, key: statisticalRequestKey(runId, panel) }))
@@ -113,17 +122,30 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
   useEffect(() => {
     const outputs = JSON.parse(requestedKey) as string[]
     const existing = chartData.get(page)
+    const retry = retryRef.current
+    retryRef.current = null
     if (outputs.length === 0) {
       chartData.delete(page)
       loaderActiveRef.current = null
+      setRead(null)
       return
     }
 
-    const source = { runId, page, outputs: requestedKey }
-    setRead(source)
+    const source = { runId, page, outputs: requestedKey, cache: chartData }
+    // Explicit Retry clears only this panel's failed dependencies. Keep
+    // unrelated failures in place; normal revisions/source changes reload
+    // the missing data as before.
+    const failures = new Map(retry && sameSeriesSource(retry, source) ? retry.errors : [])
+    const publishFailures = () => setRead({ ...source, errors: new Map(failures) })
+    publishFailures()
     let cancelled = false
     let caughtUp = false
-    const token = {}
+    const token: SeriesLoader = { source, retry: names => {
+      if (cancelled) return false
+      for (const name of names) failures.delete(name)
+      publishFailures()
+      return true
+    } }
     loaderActiveRef.current = token
     const local = existing ?? createPageChartData()
     chartData.set(page, local)
@@ -135,34 +157,42 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
       try {
         while (!cancelled) {
           const target = latestRowCountRef.current
-          const groups = chartLoadGroups(local, outputs, target, CHART_SERIES_CHUNK_ROWS)
+          const groups = chartLoadGroups(local, outputs.filter(name => !failures.has(name)), target, CHART_SERIES_CHUNK_ROWS)
           if (groups.length === 0) {
-            caughtUp = true
+            caughtUp = failures.size === 0
             break
           }
-          let progressed = false
           for (const { startRow, names, limit } of groups) {
             if (cancelled) break
             if (!names.every(name => local.length(name) === startRow)) return
-            const response = await invoke<ChartSeriesResponse>('get_last_run_chart_series', {
-              runId, page, outputs: names, startRow, limit,
-            })
-            if (cancelled) return
-            if (response.run_id !== runId || response.page !== page || response.start_row !== startRow) {
-              throw new Error(t('app.resultReadMismatch'))
+            try {
+              const response = await invoke<ChartSeriesResponse>('get_last_run_chart_series', {
+                runId, page, outputs: names, startRow, limit,
+              })
+              if (cancelled) return
+              if (response.run_id !== runId || response.page !== page || response.start_row !== startRow) {
+                throw new Error(t('app.resultReadMismatch'))
+              }
+              const tails = names.map(name => response.series[name])
+              if (tails.some(tail => !Array.isArray(tail))) throw new Error(t('app.resultReadMismatch'))
+              const tailLength = tails[0].length
+              if (tailLength === 0 || tailLength > limit || tails.some(tail => tail.length !== tailLength)) throw new Error(t('app.resultReadMismatch'))
+              if (!names.every(name => local.length(name) === startRow)) return
+              for (let index = 0; index < names.length; index++) {
+                if (!local.append(names[index], startRow, tails[index])) return
+              }
+              setDataVersion(version => version + 1)
+            } catch (error) {
+              if (cancelled) return
+              // A request is atomic across its actual output group. Other
+              // groups can still load, and already-complete panels stay clean.
+              const fault = { message: String(error) }
+              for (const name of names) failures.set(name, fault)
+              publishFailures()
             }
-            const tails = names.map(name => response.series[name])
-            if (tails.some(tail => !Array.isArray(tail))) throw new Error(t('app.resultReadMismatch'))
-            const tailLength = tails[0].length
-            if (tailLength === 0 || tailLength > limit || tails.some(tail => tail.length !== tailLength)) throw new Error(t('app.resultReadMismatch'))
-            if (!names.every(name => local.length(name) === startRow)) return
-            for (let index = 0; index < names.length; index++) {
-              if (!local.append(names[index], startRow, tails[index])) return
-            }
-            setDataVersion(version => version + 1)
-            progressed = true
           }
-          if (!progressed) break
+          // Each group either appended data or recorded a failure. A retry
+          // queued while another group was pending can now be loaded.
         }
       } finally {
         if (loaderActiveRef.current === token) {
@@ -178,9 +208,14 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
     }
 
     void runLoader().then(() => {
-      if (!cancelled) setRead(null)
+      if (!cancelled && failures.size === 0) setRead(null)
     }).catch(error => {
-      if (!cancelled) setRead({ ...source, error: String(error) })
+      if (cancelled) return
+      const fault = { message: String(error) }
+      for (const name of outputs) {
+        if (!failures.has(name) && local.length(name) < latestRowCountRef.current) failures.set(name, fault)
+      }
+      publishFailures()
     })
     return () => { cancelled = true }
   }, [runId, page, requestedKey, chartData, loadGeneration])
@@ -207,6 +242,20 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
         const statisticState = statistical[panel.id]
         const statisticReady = statisticKey !== null && statisticState?.key === statisticKey && !!statisticState.response
         const isStatistical = panel.type === 'histogram' || panel.type === 'boxplot'
+        const missing = chartRawOutputs(visiblePanel).filter(name => requestedNames.includes(name)
+          && (data?.length(name) ?? 0) < rowCount)
+        const failedNames = missing.filter(name => readState?.errors.has(name))
+        const panelErrors = [...new Set(failedNames.map(name => readState!.errors.get(name)!))]
+        const retryPanel = () => {
+          if (!readState) return
+          const active = loaderActiveRef.current
+          // If a different group is still in flight, simply make the failed
+          // names eligible again. Do not cancel or duplicate unrelated reads.
+          if (active && sameSeriesSource(active.source, readState) && active.retry(failedNames)) return
+          retryRef.current = { ...readState,
+            errors: new Map([...readState.errors].filter(([name]) => !failedNames.includes(name))) }
+          setLoadGeneration(v => v + 1)
+        }
         const analysisReady = runId !== null && !waitingForRunData && (isStatistical ? statisticReady : panel.type === 'line' ||
           (data !== null && data.commonLength(chartRequiredOutputs(visiblePanel)) >= rowCount))
         const enoughOutputs = panel.type !== 'combo' || selectedOutputs.length >= 2
@@ -224,9 +273,9 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
           onFollow={onFollowChart && panel.persistentId ? () => onFollowChart(panel.persistentId!) : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
-          {!isStatistical && !waiting && !unavailableRunData && selectedOutputs.length > 0 && readState && <p role={readState.error ? 'alert' : 'status'}>{readState.error
-        ? <>{t('app.resultReadFailed')}{readState.error} <button type="button" onClick={() => setLoadGeneration(v => v + 1)}>{t('app.resultReadRetry')}</button></>
-        : t('app.resultReadLoading')}</p>}
+          {!isStatistical && !waiting && !unavailableRunData && selectedOutputs.length > 0 && readState && missing.length > 0 && <p role={panelErrors.length > 0 ? 'alert' : 'status'}>{panelErrors.length > 0
+            ? <>{t('app.resultReadFailed')}{panelErrors.map(error => error.message).join('; ')} <button type="button" onClick={retryPanel}>{t('app.resultReadRetry')}</button></>
+            : t('app.resultReadLoading')}</p>}
           <fieldset className="result-chart-outputs" disabled={waiting}>
             <legend>{t("resultChart.outputs")}</legend>
             {needsPage && <p role="status">{t("resultChart.sourceUnavailable")}</p>}
