@@ -594,7 +594,7 @@ pub fn safe_off_all(
     let job = command_result(&terminal);
     if execution_mode == ExecutionMode::Simulate {
         let result = job?;
-        validate_simulated_model(session, result)?;
+        validate_simulated_model(session, "safe-off", result)?;
         validate_simulated_safe_off_for_channels(result, simulation_channels(session)?)?;
         return Ok(PowersSafeOffResult::Simulated);
     }
@@ -1035,7 +1035,7 @@ fn run_command(
     )?;
     let result = command_result(&terminal)?;
     if execution_mode == ExecutionMode::Simulate {
-        validate_simulated_model(session, result)?;
+        validate_simulated_model(session, worker_command, result)?;
         validate_simulated_write(worker_command, &arguments, result)?;
         validate_simulated_read_for_channels(
             worker_command,
@@ -1120,6 +1120,7 @@ fn matches_simulated_protection_settings(arguments: &Value, protection: &Value) 
 
 fn validate_simulated_model(
     session: &WorkerSession,
+    worker_command: &str,
     result: &Value,
 ) -> Result<(), PowersActionError> {
     let model = session
@@ -1129,7 +1130,11 @@ fn validate_simulated_model(
         .unwrap_or(SIMULATION_MODEL_ID);
     if result
         .pointer("/data/resource/model_id")
-        .is_some_and(|returned| returned.as_str() != Some(model))
+        .is_some_and(|returned| {
+            // Single-channel SIM measure can report a resource without identity.
+            // The local command, not the reply's request field, controls the exception.
+            !(worker_command == "measure" && returned.is_null()) && returned.as_str() != Some(model)
+        })
         || result
             .pointer("/data/plan/target/planning_model_id")
             .is_some_and(|returned| returned.as_str() != Some(model))
