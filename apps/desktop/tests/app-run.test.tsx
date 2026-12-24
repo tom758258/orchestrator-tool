@@ -4502,3 +4502,101 @@ test('B1 valid nested FG/BG export paths are the only content allowed to differ 
   bg.operation.wait_for_completion = false
   await expect(verifiedExportTemplate('saved.json', JSON.stringify(submitted))).rejects.toThrow(/Invalid exported Template reply/)
 })
+
+test.each(['create', 'open', 'open-library', 'load-template'] as const)(
+  'B1 pending Quit child cleanup must succeed before a new Example operation: %s',
+  async action => {
+    mainClose.destroy.mockReset().mockResolvedValue(undefined)
+    const app = await mountSerialExample()
+    await app.clickAction('Create Example')
+    expect(invoke).not.toHaveBeenCalledWith('example_window', expect.objectContaining({ action: 'close' }))
+    await app.apply({ ...app.current.draft, files: { 'resources/send.bin': { ...app.file, token: 2 } } }, 'b1-pending-window')
+    const { actions, faults } = quitExportFixture()
+    const original = vi.mocked(invoke).getMockImplementation()!
+    const events: string[] = []
+    let oldViewer = 1, viewerFails = true
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'example_built_ins') return [{ id: 'demo', title: 'Demo exercise', category: '', description: '',
+        language: 'en', tags: [], difficulty: 'beginner', required_tools: [] }]
+      if (command === 'example_library_template') return { needs_destination: false, id: 'demo' }
+      if (command === 'example_window') {
+        const { label, action: windowAction } = args as { label: string; action: string }
+        if (label === 'example-viewer' && windowAction === 'exists') return oldViewer || false
+        if (label === 'example-viewer' && windowAction === 'close') {
+          events.push('close-viewer')
+          if (viewerFails) throw Error('Viewer close rejected')
+          oldViewer = 0
+          return true
+        }
+        if (label === 'example-editor' && windowAction === 'close') events.push('close-editor')
+      }
+      if (command === 'example_change') events.push((args as { change: { action: string } }).change.action)
+      return original(command, args)
+    })
+    faults.child = true
+    vi.mocked(message).mockResolvedValueOnce('Save and Continue')
+    await b1Action('Quit')
+    expect(screen.getByText(/Viewer close rejected.*Editor close rejected/s)).toBeTruthy()
+    expect(mainClose.destroy).not.toHaveBeenCalled()
+    expect(actions).toEqual(['extract', 'close-example'])
+    // The permanent standalone Template remains usable while child cleanup is pending.
+    await b1Action('Save Template')
+    expect(JSON.parse((b1Writes().at(-1)![1] as { templateJson: string }).templateJson).workflow.steps[0].arguments.path)
+      .toBe('/permanent/example-resources-a/resources/send.bin')
+    expect(events.filter(event => event === 'close-editor')).toHaveLength(1)
+    const operate = async () => {
+      if (action === 'create') await app.clickAction('Create Example')
+      else if (action === 'open') {
+        vi.mocked(open).mockResolvedValueOnce('other.example')
+        await chooseExampleFile()
+      } else {
+        const dialog = await openExampleLibrary()
+        fireEvent.click(await dialog.findByRole('button', { name: /Demo exercise/ }))
+        await act(async () => fireEvent.click(dialog.getByRole('button', { name: action === 'open-library' ? 'Open Example' : 'Load Template Only' })))
+      }
+    }
+    await operate()
+    expect(actions).toEqual(['extract', 'close-example'])
+    expect(screen.getByText(/Viewer close rejected.*Editor close rejected/s)).toBeTruthy()
+    viewerFails = false
+    await operate()
+    expect(actions).toEqual(['extract', 'close-example'])
+    expect(screen.getByText(/Editor close rejected/)).toBeTruthy()
+    expect(oldViewer).toBe(0)
+    faults.child = false
+    await operate()
+    expect(actions).toEqual(['extract', 'close-example', action])
+    expect(events.indexOf(action)).toBeGreaterThan(events.lastIndexOf('close-editor'))
+    expect(events.filter(event => event === 'close-viewer')).toHaveLength(3)
+    expect(mainClose.destroy).not.toHaveBeenCalled()
+    const closedEditorCount = events.filter(event => event === 'close-editor').length
+    vi.mocked(open).mockResolvedValueOnce('another.example')
+    await chooseExampleFile()
+    expect(actions.at(-1)).toBe('open')
+    expect(events.filter(event => event === 'close-editor')).toHaveLength(closedEditorCount)
+  },
+)
+
+test('B1 resource-free committed Quit also gates a new Example until old child cleanup completes', async () => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  tab('Workflow')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Clear Workflow' })))
+  const { actions, faults } = quitExportFixture()
+  faults.child = true
+  vi.mocked(message).mockResolvedValueOnce('Discard and Continue')
+  await b1Action('Quit')
+  expect(screen.getByText(/Editor close rejected/)).toBeTruthy()
+  expect(screen.queryByText(/former execution files may no longer exist/)).toBeNull()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save Template' }).disabled).toBe(false)
+  vi.mocked(open).mockResolvedValueOnce('other.example')
+  await chooseExampleFile()
+  expect(actions).toEqual(['clear'])
+  expect(screen.getByText(/Editor close rejected/)).toBeTruthy()
+  faults.child = false
+  vi.mocked(open).mockResolvedValueOnce('other.example')
+  await chooseExampleFile()
+  expect(actions).toEqual(['clear', 'open'])
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+})

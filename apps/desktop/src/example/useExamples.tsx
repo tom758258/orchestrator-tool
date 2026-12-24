@@ -294,6 +294,11 @@ export function useExamples(
     }
   }
   async function change(action: string, fields: object = {}) {
+    // A failed Quit may have committed the old Example close but left a
+    // child window alive. Never hand that window a new session; finish
+    // its pending cleanup before any Library create/load/replacement.
+    if (action === 'create' || action === 'open' || action === 'open-library' || action === 'load-template')
+      await finishQuitCleanup()
     const previous = snapshot.current
     const request = crypto.randomUUID()
     let next: Snapshot
