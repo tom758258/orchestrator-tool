@@ -1,0 +1,3 @@
+{
+  "install": "if ! dpkg -s libwebkit2gtk-4.1-dev >/dev/null 2>&1; then sudo DEBIAN_FRONTEND=noninteractive apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y libwebkit2gtk-4.1-dev; fi && python3 -m pip install --no-input -r scripts/requirements-help.txt && npm --prefix apps/desktop ci --no-audit --no-fund && npm --prefix apps/desktop run build"
+}
