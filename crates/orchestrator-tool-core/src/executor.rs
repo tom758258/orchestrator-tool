@@ -477,6 +477,24 @@ impl Execution<'_> {
                                 (StepOutcome::Cancelled, ControlFlow::WorkflowStopped)
                             }
                             Err(message) => {
+                                // Interaction can surface the same fatal record returned by
+                                // the active dispatcher or shared failure signal.
+                                let admission_timeout =
+                                    matches!(operation, InteractionOperation::Command { .. })
+                                        && message
+                                            == format!(
+                                                "{background_id}: Dispatch Outcome Unknown: {}",
+                                                crate::background::COMMAND_ADMISSION_TIMEOUT
+                                            );
+                                let (message, evidence) = if admission_timeout
+                                    || self.failure_signal.check().as_ref().err() == Some(&message)
+                                {
+                                    (message.clone(), Some(message))
+                                } else {
+                                    self.failure_signal
+                                        .background_step_error(background_id, message)
+                                };
+                                observed_failure = evidence;
                                 (StepOutcome::Failed { message }, ControlFlow::Continue)
                             }
                         }

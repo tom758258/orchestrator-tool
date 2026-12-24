@@ -224,7 +224,7 @@ export default function ResultChart({ runId, revision, rowCount, numericNames, t
           onFollow={onFollowChart && panel.persistentId ? () => onFollowChart(panel.persistentId!) : undefined}
           running={running} hasRows={rowCount > 0} onSavingChange={onSavingChange}
           canExport={!waiting && !unavailableRunData && selectedOutputs.length > 0 && analysisReady && enoughOutputs}>
-          {readState && <p role={readState.error ? 'alert' : 'status'}>{readState.error
+          {!isStatistical && !waiting && !unavailableRunData && selectedOutputs.length > 0 && readState && <p role={readState.error ? 'alert' : 'status'}>{readState.error
         ? <>{t('app.resultReadFailed')}{readState.error} <button type="button" onClick={() => setLoadGeneration(v => v + 1)}>{t('app.resultReadRetry')}</button></>
         : t('app.resultReadLoading')}</p>}
           <fieldset className="result-chart-outputs" disabled={waiting}>

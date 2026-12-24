@@ -116,6 +116,13 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
         runId, page, offset: requestedOffset, limit: requestedLimit,
       }).then(response => {
         if (cancelled || generation !== requestGenerationRef.current) return
+        // Progress is batched; an otherwise valid snapshot can arrive ahead
+        // of the metadata. Keep the previous coherent window until the next
+        // progress notification requests that revision.
+        if (response.run_id === runId && response.page === page
+          && response.offset === requestedOffset
+          && response.revision > revision && response.total_rows >= rowCount
+          && response.rows.length === Math.min(requestedLimit, Math.max(0, response.total_rows - requestedOffset))) return
         if (!outputWindowResponseIsCurrent(response, requested, generation, requestGenerationRef.current)) {
           setReading({ runId, page, error: t('app.resultReadMismatch') }); return
         }

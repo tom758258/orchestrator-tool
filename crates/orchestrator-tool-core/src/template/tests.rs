@@ -2105,12 +2105,12 @@ fn scopes_background_column_names_are_unique_in_both_export_modes() {
     for fixed in ["timestamp_utc", "elapsed_s", "captured"] {
         let mut bad = wire.clone();
         bad["backgrounds"][0]["scopes_measurements"][0]["id"] = json!(fixed);
-        assert!(
-            Template::from_json_str(&bad.to_string())
-                .unwrap_err()
-                .to_string()
-                .contains(fixed)
-        );
+        let error = Template::from_json_str(&bad.to_string())
+            .unwrap_err()
+            .to_string();
+        for expected in ["background-1", fixed, &format!("fixed column {fixed}")] {
+            assert!(error.contains(expected), "{error}");
+        }
     }
     for suffix in ["a_unit", "a_valid", "a_reason"] {
         let mut valid = wire.clone();
@@ -2121,21 +2121,24 @@ fn scopes_background_column_names_are_unique_in_both_export_modes() {
             .as_array_mut()
             .unwrap()
             .push(second);
-        assert!(
-            Template::from_json_str(&valid.to_string())
+        let assert_conflict = |wire: &serde_json::Value| {
+            let error = Template::from_json_str(&wire.to_string())
                 .unwrap_err()
-                .to_string()
-                .contains(suffix)
-        );
+                .to_string();
+            for expected in [
+                "background-1",
+                suffix,
+                "Measurement a",
+                &format!("Measurement {suffix}"),
+            ] {
+                assert!(error.contains(expected), "{error}");
+            }
+        };
+        assert_conflict(&valid);
         valid["backgrounds"][0]["scopes_measurements"]
             .as_array_mut()
             .unwrap()
             .reverse();
-        assert!(
-            Template::from_json_str(&valid.to_string())
-                .unwrap_err()
-                .to_string()
-                .contains(suffix)
-        );
+        assert_conflict(&valid);
     }
 }

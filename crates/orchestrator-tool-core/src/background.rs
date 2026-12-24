@@ -694,6 +694,8 @@ pub(crate) fn check_runtime_reuse(spec: &WorkerLaunchSpec) -> Result<(), String>
     Ok(())
 }
 
+pub(crate) const COMMAND_ADMISSION_TIMEOUT: &str = "Command admission deadline expired";
+
 struct Runtime {
     sender: mpsc::SyncSender<Command>,
     thread: JoinHandle<()>,
@@ -726,8 +728,11 @@ impl BackgroundManager {
     fn check_interaction_failure(&self) -> Result<(), String> {
         self.failure.check()?;
         if let Some(error) = self.interaction.snapshot().failure {
-            self.failure.fail(error.clone());
-            return Err(error);
+            self.failure.fail(error);
+            // The dispatcher can publish the shared evidence between our
+            // first check and the interaction notification. Return the
+            // latched cause rather than a second presentation of it.
+            return self.failure.check();
         }
         Ok(())
     }
@@ -813,11 +818,13 @@ impl BackgroundManager {
                                 id,
                                 generation,
                                 CommandState::DispatchOutcomeUnknown,
-                                Some("Dispatch Outcome Unknown: admission deadline expired".into()),
+                                Some(format!(
+                                    "Dispatch Outcome Unknown: {COMMAND_ADMISSION_TIMEOUT}"
+                                )),
                             );
-                            return Err(
-                                "Dispatch Outcome Unknown: admission deadline expired".into()
-                            );
+                            return Err(format!(
+                                "{background}: Dispatch Outcome Unknown: {COMMAND_ADMISSION_TIMEOUT}"
+                            ));
                         }
                         self.check_interaction()?;
                     }
@@ -1220,7 +1227,7 @@ impl BackgroundManager {
                         }
                         Err(error) => {
                             dispatcher.fail(&error);
-                            dispatcher.finish("failed", "incomplete", Some(error.clone()));
+                            dispatcher.finish("failed", "incomplete");
                             let _ = ready_tx.send(Err(error));
                         }
                     }
@@ -1379,11 +1386,10 @@ impl SoftwareTimer {
 
 fn append_error(target: &mut Option<String>, error: &str) {
     match target {
-        Some(prior) if !prior.split("; ").any(|part| part == error) => {
+        Some(prior) => {
             prior.push_str("; ");
             prior.push_str(error);
         }
-        Some(_) => {}
         None => *target = Some(error.to_owned()),
     }
 }
@@ -1513,14 +1519,28 @@ impl Dispatcher {
                 return Err("Workflow stopping before command acceptance".into());
             }
             match rx.recv_timeout(Duration::from_millis(5)) {
-                Ok(response) => break response.map_err(|e| e.to_string()),
+                Ok(response) => {
+                    break response.map_err(|error| match error {
+                        // The HTTP task has exactly this command's admission
+                        // deadline. Its typed timeout and the caller deadline
+                        // are two observations of the same failed admission.
+                        crate::worker_http::WorkerHttpError::Request(ureq::Error::Timeout(_)) => {
+                            COMMAND_ADMISSION_TIMEOUT.into()
+                        }
+                        other => other.to_string(),
+                    });
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    break Err("Command admission transport ended".into());
+                    break Err(if Instant::now() >= deadline {
+                        COMMAND_ADMISSION_TIMEOUT.into()
+                    } else {
+                        "Command admission transport ended".into()
+                    });
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
             if Instant::now() >= deadline {
-                break Err("Command admission deadline expired".into());
+                break Err(COMMAND_ADMISSION_TIMEOUT.into());
             }
             match session.recv_event(Duration::from_millis(1)) {
                 Ok(event) => {
@@ -1596,20 +1616,21 @@ impl Dispatcher {
             }
             Err(error) => {
                 let error = format!("Dispatch Outcome Unknown: {error}");
-                self.interaction.observe(
-                    id,
-                    self.generation,
-                    CommandState::DispatchOutcomeUnknown,
-                    Some(error.clone()),
-                );
                 if let Some(key) = &self.safety_key {
                     quarantined_runtimes()
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .insert(key.clone());
                 }
-                self.failure.fail(error.clone());
-                Err(error)
+                let evidence = format!("{}: {error}", self.config.id);
+                self.failure.record_additional(evidence.clone());
+                self.interaction.observe(
+                    id,
+                    self.generation,
+                    CommandState::DispatchOutcomeUnknown,
+                    Some(error),
+                );
+                Err(evidence)
             }
         }
     }
@@ -1629,6 +1650,12 @@ impl Dispatcher {
         worker.error = error;
     }
     fn fail(&mut self, error: &str) {
+        self.failure
+            .record_additional(format!("{}: {error}", self.config.id));
+        self.finish_recorded_failure(error);
+    }
+
+    fn finish_recorded_failure(&mut self, error: &str) {
         if let Some(id) = self.pending_command.take() {
             self.interaction.observe(
                 id,
@@ -1637,8 +1664,6 @@ impl Dispatcher {
                 Some(error.into()),
             );
         }
-        self.failure
-            .record_additional(format!("{}: {error}", self.config.id));
         // Keep accepting valid tail samples until bounded shutdown completes.
         if let Some(index) = self.current {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1738,7 +1763,7 @@ impl Dispatcher {
         });
         Ok(())
     }
-    fn finish(&mut self, status: &str, quality: &str, error: Option<String>) {
+    fn finish(&mut self, status: &str, quality: &str) {
         let quality = if quality == "no_loss_detected" {
             self.summary
                 .as_ref()
@@ -1773,9 +1798,6 @@ impl Dispatcher {
                 .into();
                 metadata.quality = quality.into();
             }
-            if let Some(error) = error {
-                append_error(&mut metadata.error, &error);
-            }
             if let Some(error) = flush_error {
                 append_error(&mut metadata.error, &error);
                 metadata.status = "failed".into();
@@ -1793,10 +1815,14 @@ impl Dispatcher {
             }
             return Err("Capture already OFF".into());
         }
-        self.finish("completed", "unknown", None);
+        self.finish("completed", "unknown");
         self.failure.check()
     }
     fn event(&mut self, event: Value) -> Result<(), String> {
+        self.event_inner(event, false)
+    }
+
+    fn event_inner(&mut self, event: Value, draining: bool) -> Result<(), String> {
         if self.serial {
             self.serial_job_event(&event)?;
         }
@@ -1818,6 +1844,12 @@ impl Dispatcher {
                         }
                     }
                 };
+            }
+            // Active interaction observers may read the error immediately.
+            // During shutdown, stop_inner owns first-tail-error collection.
+            if !draining && let Err(error) = &result {
+                self.failure
+                    .record_additional(format!("{}: {error}", self.config.id));
             }
             let quality = result.clone().and_then(|()| {
                 if self.scopes
@@ -1905,6 +1937,10 @@ impl Dispatcher {
                     .interaction
                     .command(id)
                     .is_ok_and(|status| status.state != crate::interaction::CommandState::Failed);
+                if first_failure {
+                    self.failure
+                        .record_additional(format!("{}: {error}", self.config.id));
+                }
                 self.interaction.observe(
                     id,
                     self.generation,
@@ -1917,7 +1953,7 @@ impl Dispatcher {
                 // A valid failed Job fails the Run, but is not evidence that a
                 // subsequent, fully verified Worker OFF was unconfirmed.
                 if first_failure {
-                    self.fail(&error);
+                    self.finish_recorded_failure(&error);
                 }
                 continue;
             }
@@ -2233,7 +2269,7 @@ impl Dispatcher {
         let worker_run_id = session.ready().run_id().to_owned();
         let mut event_error = None;
         let result = session.shutdown_background_with_events(shutdown, |event| {
-            if let Err(error) = self.event(event) {
+            if let Err(error) = self.event_inner(event, true) {
                 // Shutdown still drains tail events. Latch the first error before
                 // a later valid event can overflow the Buffer and mask it.
                 if self.buffer_fail_run {
@@ -2466,7 +2502,7 @@ impl Dispatcher {
                                     )
                                 {
                                     self.fail(&e);
-                                    self.finish("failed", "incomplete", Some(e.clone()));
+                                    self.finish("failed", "incomplete");
                                     let _ = reply.send(Err(e));
                                     return;
                                 }
@@ -2476,7 +2512,7 @@ impl Dispatcher {
                                 } else {
                                     "no_loss_detected"
                                 };
-                                self.finish("completed", quality, None);
+                                self.finish("completed", quality);
                                 self.interaction
                                     .worker_off(&self.config.id, self.generation, true);
                                 self.state("off", None);
@@ -2498,7 +2534,7 @@ impl Dispatcher {
                         .unwrap_or(Ok(false));
                     if let Err(e) = &result {
                         self.fail(e);
-                        self.finish("failed", "incomplete", Some(e.clone()));
+                        self.finish("failed", "incomplete");
                     } else {
                         let quality = if self.serial {
                             "unknown"
@@ -2512,7 +2548,6 @@ impl Dispatcher {
                                 "completed"
                             },
                             quality,
-                            None,
                         );
                         self.state("off", None);
                     }
@@ -2525,7 +2560,7 @@ impl Dispatcher {
                     if let Some(session) = session.take() {
                         let _ = self.stop(session, shutdown, false, false);
                     }
-                    self.finish("incomplete", "unknown", None);
+                    self.finish("incomplete", "unknown");
                     return;
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
@@ -2551,7 +2586,7 @@ impl Dispatcher {
                                     self.config.id
                                 ));
                             }
-                            self.finish("failed", "incomplete", Some(error));
+                            self.finish("failed", "incomplete");
                         }
                     }
                     Err(WorkerEventError::Timeout(_)) => {
@@ -2569,12 +2604,12 @@ impl Dispatcher {
                                 } else {
                                     "no_loss_detected"
                                 };
-                                self.finish("completed", quality, None);
+                                self.finish("completed", quality);
                                 self.state("pending-release", None);
                             }
                             Err(e) => {
                                 self.fail(&e);
-                                self.finish("failed", "incomplete", Some(e));
+                                self.finish("failed", "incomplete");
                             }
                         }
                     }
@@ -2586,7 +2621,7 @@ impl Dispatcher {
                             self.failure
                                 .record_additional(format!("{}: {shutdown_error}", self.config.id));
                         }
-                        self.finish("failed", "incomplete", Some(error.to_string()));
+                        self.finish("failed", "incomplete");
                     }
                 }
             }
@@ -2600,7 +2635,7 @@ impl Dispatcher {
                     self.failure
                         .record_additional(format!("{}: {shutdown_error}", self.config.id));
                 }
-                self.finish("failed", "incomplete", Some(error));
+                self.finish("failed", "incomplete");
             }
             if idle || session.is_none() {
                 thread::sleep(Duration::from_millis(5));
@@ -2678,9 +2713,27 @@ mod tests {
             let key = runtime_safety_key(&make(left));
             assert_eq!(key, runtime_safety_key(&make(right)));
             quarantined_runtimes().lock().unwrap().insert(key.clone());
-            assert!(check_runtime_reuse(&make(right)).is_err());
+            for equivalent in [
+                right.to_owned(),
+                format!(" {right}"),
+                format!("{right} "),
+                format!(" {right} "),
+            ] {
+                assert!(check_runtime_reuse(&make(&equivalent)).is_err());
+                assert_eq!(
+                    runtime_safety_key(&sim(&equivalent)),
+                    format!("resource:{equivalent:?}")
+                );
+            }
             assert!(check_runtime_reuse(&make(other)).is_ok());
+            for distinct in [
+                "USB0::0x1234::0x5678::PROBE40::1::INSTR",
+                "TCPIP0::probe40.invalid::5025::SOCKET",
+            ] {
+                assert!(check_runtime_reuse(&make(distinct)).is_ok());
+            }
             quarantined_runtimes().lock().unwrap().remove(&key);
+            assert!(check_runtime_reuse(&make(right)).is_ok());
         }
     }
     #[test]
@@ -3007,7 +3060,7 @@ mod tests {
                             dispatcher.fail(&error);
                             // The normal dispatcher retains valid tail data during shutdown.
                             dispatcher.event(sample(3)).unwrap();
-                            dispatcher.finish("failed", "incomplete", Some(error));
+                            dispatcher.finish("failed", "incomplete");
                         }
                     }
                 },

@@ -555,10 +555,10 @@ impl Template {
                     return Err(invalid("Scopes measurement interval must be finite, nonnegative, and at most 86400 seconds".into()));
                 }
                 let mut names = std::collections::HashSet::new();
-                let mut columns: std::collections::HashSet<String> =
+                let mut columns: std::collections::HashMap<String, String> =
                     ["timestamp_utc", "elapsed_s", "captured"]
                         .into_iter()
-                        .map(str::to_owned)
+                        .map(|name| (name.to_owned(), format!("fixed column {name}")))
                         .collect();
                 for measurement in &background.scopes_measurements {
                     if measurement.id.is_empty()
@@ -585,10 +585,12 @@ impl Template {
                     .into_iter()
                     .skip(3)
                     {
-                        if !columns.insert(column.clone()) {
+                        if let Some(previous) = columns
+                            .insert(column.clone(), format!("Measurement {}", measurement.id))
+                        {
                             return Err(invalid(format!(
-                                "Scopes Background Measurement {} conflicts with output column {column}",
-                                measurement.id
+                                "Scopes Background {}: Measurement {} conflicts with output column {column} from {previous}",
+                                background.id, measurement.id
                             )));
                         }
                     }

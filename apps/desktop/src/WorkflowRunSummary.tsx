@@ -81,10 +81,10 @@ export default function WorkflowRunSummary({
       {displayedRun?.status === 'stopped' && <p role="status">{t("workflowRunSummary.runStopped")}</p>}
       {displayedRun?.powers_cleanup?.map(cleanup => <div key={cleanup.instance}>
         <p role={cleanup.failure ? 'alert' : 'status'}>{cleanup.instance} · {t(cleanup.mode === 'simulate' ? 'workflowRunSummary.simulation' : 'workflowRunSummary.live')} · {t(cleanup.mode === 'simulate' && !cleanup.failure
-          ? 'workflowRunSummary.powersSimulated' : cleanup.output_off_confirmed === true ? 'workflowRunSummary.powersOffConfirmed' : cleanup.output_off_confirmed === false ? 'workflowRunSummary.powersOffUnconfirmed' : 'workflowRunSummary.powersNoReadback')}</p>
+          ? 'workflowRunSummary.powersSimulated' : cleanup.output_off_confirmed === true ? 'workflowRunSummary.powersOffConfirmed' : (cleanup.output_off_confirmed === false || cleanup.outputs.length > 0) ? 'workflowRunSummary.powersOffUnconfirmed' : 'workflowRunSummary.powersNoReadback')}</p>
         {cleanup.outputs.map(output => <p key={output.channel}>CH{output.channel} · {output.enabled ? 'ON' : 'OFF'}</p>)}
         {cleanup.mode === 'live' && <p>{t(cleanup.instrument_errors === null ? 'workflowRunSummary.powersDiagnosticsUnavailable' : 'workflowRunSummary.powersDiagnosticsRead')}</p>}
-        {cleanup.instrument_errors?.map((error, index) => <FailureDetails key={index} message={error} />)}
+        {cleanup.instrument_errors?.map((error, index) => <p key={index} className="run-result-message">{error}</p>)}
         {cleanup.failure && <FailureDetails message={cleanup.failure} />}
       </div>)}
       {displayedRun?.wavegen_cleanup?.map(cleanup => <div key={cleanup.instance + '/' + cleanup.output}>

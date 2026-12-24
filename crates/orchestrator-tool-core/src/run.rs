@@ -691,7 +691,7 @@ fn run_workflow_internal(
     for error in execution_failure
         .clone()
         .into_iter()
-        .chain(options.failure.details())
+        .chain(options.failure.details_for_final_report())
         .chain(
             background_cleanup
                 .as_ref()

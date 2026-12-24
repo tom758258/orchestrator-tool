@@ -120,3 +120,36 @@ test('ordinary chart shows partial-read failure in its actual panel and retries 
     view.unmount()
   } finally {slots.delete(panel.id);slot.remove()}
 })
+
+test.each(['histogram', 'boxplot'] as const)('independent %s and line read errors stay isolated in either direction', async (type) => {
+  for (const seriesFails of [true, false]) {
+    const a = document.createElement('div'), b = document.createElement('div')
+    document.body.append(a, b)
+    const statistic = {...panel, id: panel.id + 1, type, title: 'Stats'}
+    const portals = new Map([[panel.id, a], [statistic.id, b]])
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'get_last_run_histogram' || command === 'get_last_run_box_plot') {
+        if (!seriesFails) throw Error('Statistic failure only')
+        return type === 'histogram'
+          ? {run_id: 1, page: 'A', output: 'V', sample_count: 2, mean: 2, std_dev: 1, bins: [{start: 1, end: 3, count: 2}]}
+          : {run_id: 1, page: 'A', items: [{output: 'V', count: 2, lower_whisker: 1, q1: 1.25, median: 1.5, q3: 1.75, upper_whisker: 2, outliers: []}]}
+      }
+      if (command === 'get_last_run_chart_series') {
+        if (seriesFails) throw Error('Ordinary series failure only')
+        return {run_id: 1, page: 'A', start_row: 0, series: {V: [11, 12]}}
+      }
+      throw Error(String(command))
+    })
+    try {
+      const view = render(<ResultChart runId={1} revision={2} rowCount={2} page="A" numericNames={name} timestampNames={[]} outputs={[]} panels={[panel, statistic]}
+        onPanelsChange={onPanelsChange} onSavingChange={onSavingChange} chartData={new Map()} portalSlots={portals} running={false} />)
+      const fault = seriesFails ? 'Ordinary series failure only' : 'Statistic failure only'
+      await waitFor(() => expect((seriesFails ? a : b).textContent).toContain(fault))
+      const successful = seriesFails ? b : a
+      await within(successful).findByText('Plot')
+      expect(successful.textContent).not.toContain(fault)
+      expect(within(successful).queryByRole('button', { name: 'Retry' })).toBeNull()
+      view.unmount()
+    } finally { a.remove(); b.remove() }
+  }
+})

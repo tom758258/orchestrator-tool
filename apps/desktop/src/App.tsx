@@ -769,7 +769,7 @@ function App() {
   const currentMessageRead = messageRead?.runId === displayedRun?.run_id && messageRead?.target === messageTarget ? messageRead : null
   const messages = messageWindow
   const messagePageMatches = messagePage?.run_id === displayedRun?.run_id && messagePage?.target === messageTarget
-  const messageVisibleTotal = messagePageMatches ? messagePage.total_messages : messages.total
+  const messageVisibleTotal = messagesExpanded && messagePageMatches ? messagePage.total_messages : messages.total
 
   useEffect(() => {
     setExportError(null)
@@ -2974,7 +2974,7 @@ function App() {
                     </button>
                   </h3>
                   <p className="run-result-count">
-                    {t(messageVisibleTotal === 1 ? 'app.messageCountOne' : 'app.messageCountMany', { count: messageVisibleTotal.toLocaleString(locale) })} {t("app.oldestFirst")}{messageVisibleTotal > MESSAGE_WINDOW_SIZE && messages.retained > 0 && t("app.showingTheMostRecent", { value1: messages.retained.toLocaleString(locale) })}
+                    {t(messageVisibleTotal === 1 ? 'app.messageCountOne' : 'app.messageCountMany', { count: messageVisibleTotal.toLocaleString(locale) })} {t("app.oldestFirst")}{messagesExpanded && messageVisibleTotal > MESSAGE_WINDOW_SIZE && messages.retained > 0 && t("app.showingTheMostRecent", { value1: messages.retained.toLocaleString(locale) })}
                   </p>
                   {messagesExpanded && <>
                     <div className="last-run-page-tabs" role="tablist" aria-label={t("app.messages")}>

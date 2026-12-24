@@ -2,23 +2,29 @@
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, Default)]
-pub struct RunFailure(Arc<Mutex<Vec<String>>>);
+pub struct RunFailure(Arc<Mutex<FailureRecords>>);
+
+#[derive(Debug, Default)]
+struct FailureRecords {
+    errors: Vec<String>,
+    reported_count: usize,
+}
 
 impl RunFailure {
     /// Keep the first cause, including errors raised by synchronous observers.
     pub fn fail(&self, message: impl Into<String>) {
-        let mut errors = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if errors.is_empty() {
-            errors.push(message.into());
+        let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if records.errors.is_empty() {
+            records.errors.push(message.into());
         }
     }
 
     /// Preserve independent cleanup evidence without replacing the first cause.
     pub fn record_additional(&self, message: impl Into<String>) {
-        let mut errors = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let message = message.into();
-        if !errors.contains(&message) {
-            errors.push(message);
+        if !records.errors.contains(&message) {
+            records.errors.push(message);
         }
     }
 
@@ -33,9 +39,9 @@ impl RunFailure {
         let prefix = format!("{id}: ");
         let qualified = format!("{prefix}{error}");
         let details = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if details.contains(&qualified) {
+        if details.errors.contains(&qualified) {
             (qualified.clone(), Some(qualified))
-        } else if error.starts_with(&prefix) && details.contains(&error) {
+        } else if error.starts_with(&prefix) && details.errors.contains(&error) {
             // A Capture OFF / final-flush reply can already carry its
             // source-qualified evidence. Do not qualify or report it twice.
             (error.clone(), Some(error))
@@ -45,11 +51,37 @@ impl RunFailure {
     }
 
     pub fn details(&self) -> Vec<String> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .errors
+            .clone()
+    }
+
+    /// Core's final result incorporates all evidence currently recorded,
+    /// including records already shown by the failed step. Mark that exact
+    /// boundary; later Desktop CSV flushes are independent occurrences.
+    pub(crate) fn details_for_final_report(&self) -> Vec<String> {
+        let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        records.reported_count = records.errors.len();
+        records.errors.clone()
+    }
+
+    /// Evidence not yet incorporated into the Core completion result. The
+    /// caller can append these without guessing from the formatted message.
+    pub fn unreported_details(&self) -> Vec<String> {
+        let records = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        records.errors[records.reported_count..].to_vec()
     }
 
     pub fn check(&self) -> Result<(), String> {
-        match self.0.lock().unwrap_or_else(|e| e.into_inner()).first() {
+        match self
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .errors
+            .first()
+        {
             Some(message) => Err(message.clone()),
             None => Ok(()),
         }
@@ -99,12 +131,19 @@ mod tests {
             failure.background_step_error("bg-b", "bg-a: separate flush failure".into()),
             ("bg-a: separate flush failure".into(), None)
         );
+        assert_eq!(failure.unreported_details(), failure.details());
+        assert_eq!(failure.details_for_final_report(), failure.details());
+        assert!(failure.unreported_details().is_empty());
+        failure.record_additional("fg: later final flush");
+        assert_eq!(failure.unreported_details(), ["fg: later final flush"]);
+        assert_eq!(failure.check(), Err("bg-a: identical error".into()));
         assert_eq!(
             failure.details(),
             [
                 "bg-a: identical error",
                 "bg-b: identical error",
-                "bg-a: separate flush failure"
+                "bg-a: separate flush failure",
+                "fg: later final flush"
             ]
         );
     }

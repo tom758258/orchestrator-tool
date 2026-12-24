@@ -28,7 +28,7 @@ Desktop 是以 Windows 為優先的 Tauri 2／React／TypeScript／Vite 應用�
 
 | 層級 | 責任 |
 | --- | --- |
-| React／TypeScript | Draft、Workflow Canvas、Tool Setup、Runtime 互動與結果呈現。 |
+| React／TypeScript | Draft、Sequence Editor、Tool Setup、Runtime 互動與結果呈現。 |
 | Tauri | Native Command、本機檔案／設定、作用中操作鎖、IPC 轉換與保留結果。 |
 | Core | Template 驗證、Registry／Adapter、執行、排程、Worker 通訊及清理。 |
 | 外部工具 | 設備／協定專屬行為及實體 I/O。 |
@@ -82,7 +82,7 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 | 範圍 | 入口 |
 | --- | --- |
 | 應用程式 | `src/main.tsx`、`src/App.tsx` |
-| Template 與 Workflow | `src/templateDraft.ts`、`src/workflow.ts`、`src/WorkflowCanvas.tsx`、`src/StepPropertiesEditor.tsx` |
+| Template 與 Workflow | `src/templateDraft.ts`、`src/workflow.ts`、`src/SequenceEditor.tsx`、`src/StepPropertiesEditor.tsx` |
 | Tool Setup | `src/ToolSetupEditor.tsx`、`src/toolSetup/`、`src/LiveDeviceSetup.tsx` |
 | Runtime | `src/runLifecycle.ts`、`src/useLivePreflight.ts`、`src/WorkflowRunSummary.tsx` |
 | Output | `src/OutputCharts.tsx`、`src/BackgroundOutput.tsx`、`src/VirtualizedOutputTable.tsx` |
@@ -128,7 +128,7 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 | UI 範圍 | Frontend 責任 |
 | --- | --- |
 | Tool Setup | ToolSetupEditor／toolSetup：邏輯 Instance、角色、模式專屬 Setup 及 Capability；LiveDeviceSetup 對應 Resource／Backend／Identity。 |
-| Workflow Canvas | WorkflowCanvas、StepPropertiesEditor、stepEditing/templateDraft：依序巢狀 Step、Tool Action、Variable、Binding、控制／資料處理與本機 Draft 編輯。 |
+| Sequence Editor | SequenceEditor、StepPropertiesEditor、stepEditing/templateDraft：依序巢狀 Step、Tool Action、Variable、Binding、控制／資料處理與本機 Draft 編輯。 |
 | Runtime | runLifecycle/useLivePreflight：Run 起始、Stop、結果快照關聯。 |
 | Output／Chart | VirtualizedOutputTable、OutputCharts、chartData、chartPanels：有界查詢呈現已提交資料，不重作 Core。 |
 | Background | BackgroundSetup、InteractionEditor、BackgroundOutput、BackgroundChartPanel：Worker／Capture 設定、Interaction 與記錄資料。 |

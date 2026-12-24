@@ -7,7 +7,7 @@ use std::{
 use orchestrator_tool::{
     run_failure::RunFailure,
     template::Template,
-    workflow::{OutputPage, WorkflowRunEvent},
+    workflow::{OutputPage, WorkflowRunEvent, WorkflowRunSummary},
     workflow_csv::ResultRowsCsvWriter,
 };
 use serde::{Deserialize, Serialize};
@@ -170,39 +170,21 @@ fn prepare(
 }
 
 /// Opens and flushes the header before invoking any workflow execution.
-pub fn run_streaming_with_stream<T>(
+pub fn run_streaming_with_stream(
     template: &Template,
     options: Option<&StreamCsvOptions>,
     application_dir: &Path,
     on_status: impl FnMut(StreamCsvStatus),
     on_event: impl FnMut(WorkflowRunEvent),
-    run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<T, String>,
-    is_successful: impl FnOnce(&T) -> bool,
-) -> Result<T, String> {
-    run_with_stream_completion(
-        template,
-        options,
-        application_dir,
-        on_status,
-        on_event,
-        run,
-        is_successful,
-    )
-}
-
-fn run_with_stream_completion<T>(
-    template: &Template,
-    options: Option<&StreamCsvOptions>,
-    application_dir: &Path,
-    on_status: impl FnMut(StreamCsvStatus),
-    on_event: impl FnMut(WorkflowRunEvent),
-    run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<T, String>,
-    is_successful: impl FnOnce(&T) -> bool,
-) -> Result<T, String> {
+    run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<WorkflowRunSummary, String>,
+    is_successful: impl FnOnce(&WorkflowRunSummary) -> bool,
+) -> Result<WorkflowRunSummary, String> {
     let stream = options
         .map(|options| prepare(template, options, application_dir))
         .transpose()?;
-    run_prepared_stream(stream, on_status, on_event, run, is_successful)
+    run_prepared_stream(stream, on_status, on_event, run, is_successful, |summary| {
+        summary.failure().map(str::to_owned)
+    })
 }
 
 fn run_prepared_stream<T, W: io::Write>(
@@ -211,6 +193,7 @@ fn run_prepared_stream<T, W: io::Write>(
     mut on_event: impl FnMut(WorkflowRunEvent),
     run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<T, String>,
     is_successful: impl FnOnce(&T) -> bool,
+    summary_failure: impl FnOnce(&T) -> Option<String>,
 ) -> Result<T, String> {
     if let Some((_, status)) = &stream {
         on_status(status.clone());
@@ -237,10 +220,16 @@ fn run_prepared_stream<T, W: io::Write>(
         },
         failure.clone(),
     );
+    // Core marks evidence already incorporated into the completion result.
+    // Keep independent unreported evidence and new final flushes separate,
+    // without parsing or searching the error's display text.
+    let prior_failed = failure.check().is_err();
+    let unreported = failure.unreported_details();
+    let mut final_errors = Vec::new();
     if let Some((mut writers, mut status)) = stream {
         for writer in &mut writers {
             if let Err(error) = writer.writer.finish() {
-                failure.record_additional(format!(
+                final_errors.push(format!(
                     "Foreground CSV {} final flush: {error}",
                     writer.page
                 ));
@@ -253,21 +242,19 @@ fn run_prepared_stream<T, W: io::Write>(
         }
         status.finished = true;
         status.workflow_succeeded =
-            failure.check().is_ok() && result.as_ref().is_ok_and(is_successful);
+            !prior_failed && final_errors.is_empty() && result.as_ref().is_ok_and(is_successful);
         on_status(status);
     }
-    let details = failure.details();
-    if details.is_empty() {
-        result
-    } else {
-        let mut errors: Vec<String> = result.err().into_iter().collect();
-        for detail in details {
-            if !errors.iter().any(|error| error.contains(&detail)) {
-                errors.push(detail);
-            }
-        }
-        Err(errors.join("; "))
+    if !prior_failed && final_errors.is_empty() {
+        return result;
     }
+    let mut errors = match result {
+        Err(error) => vec![error],
+        Ok(ref summary) => summary_failure(summary).into_iter().collect(),
+    };
+    errors.extend(unreported);
+    errors.extend(final_errors);
+    Err(errors.join("; "))
 }
 
 #[cfg(test)]
@@ -307,14 +294,16 @@ mod tests {
         on_event: impl FnMut(WorkflowRunEvent),
         run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<bool, String>,
     ) -> Result<bool, String> {
-        run_streaming_with_stream(
-            template,
-            options,
-            application_dir,
+        let stream = options
+            .map(|options| prepare(template, options, application_dir))
+            .transpose()?;
+        run_prepared_stream(
+            stream,
             on_status,
             on_event,
             run,
             |succeeded| *succeeded,
+            |_| None,
         )
     }
 
@@ -348,59 +337,70 @@ mod tests {
                 self.file.flush()
             }
         }
-        let dir = crate::unique_test_dir("stream-multiple");
-        fs::create_dir_all(&dir).unwrap();
-        let armed = Arc::new(AtomicBool::new(false));
-        let paths = [dir.join("Results.csv"), dir.join("Other.csv")];
-        let writers = ["Results", "Other"]
-            .into_iter()
-            .zip(paths.iter())
-            .map(|(page, path)| PageWriter {
-                page: page.into(),
-                writer: ResultRowsCsvWriter::new(
-                    FaultFile {
-                        file: File::create(path).unwrap(),
-                        armed: armed.clone(),
-                        label: page,
-                    },
-                    vec!["value".into()],
-                )
-                .unwrap(),
-            })
-            .collect();
-        let mut statuses = Vec::new();
-        let status = StreamCsvStatus {
-            path: dir.display().to_string(),
-            rows: 0,
-            error: None,
-            finished: false,
-            workflow_succeeded: false,
-        };
-        let result = run_prepared_stream::<bool, _>(
-            Some((writers, status)),
-            |status| statuses.push(status),
-            |_| {},
-            |emit, _failure| {
-                emit(row("value"));
-                armed.store(true, Ordering::Relaxed);
-                Err("primary workflow error".into())
-            },
-            |value| *value,
-        );
-        let error = result.unwrap_err();
-        for part in [
-            "primary workflow error",
-            "Foreground CSV Results final flush",
-            "Foreground CSV Other final flush",
-        ] {
-            assert_eq!(error.matches(part).count(), 1, "{error}");
+        for failed_summary in [false, true] {
+            let dir = crate::unique_test_dir("stream-multiple");
+            fs::create_dir_all(&dir).unwrap();
+            let armed = Arc::new(AtomicBool::new(false));
+            let paths = [dir.join("Results.csv"), dir.join("Other.csv")];
+            let writers = ["Results", "Other"]
+                .into_iter()
+                .zip(paths.iter())
+                .map(|(page, path)| PageWriter {
+                    page: page.into(),
+                    writer: ResultRowsCsvWriter::new(
+                        FaultFile {
+                            file: File::create(path).unwrap(),
+                            armed: armed.clone(),
+                            label: page,
+                        },
+                        vec!["value".into()],
+                    )
+                    .unwrap(),
+                })
+                .collect();
+            let mut statuses = Vec::new();
+            let status = StreamCsvStatus {
+                path: dir.display().to_string(),
+                rows: 0,
+                error: None,
+                finished: false,
+                workflow_succeeded: false,
+            };
+            let result = run_prepared_stream::<WorkflowRunSummary, _>(
+                Some((writers, status)),
+                |status| statuses.push(status),
+                |_| {},
+                |emit, _failure| {
+                    emit(row("value"));
+                    emit(row("wrong"));
+                    armed.store(true, Ordering::Relaxed);
+                    if failed_summary {
+                        Ok(WorkflowRunSummary::new(Some(
+                            "primary workflow error".into(),
+                        )))
+                    } else {
+                        Err("primary workflow error".into())
+                    }
+                },
+                WorkflowRunSummary::succeeded,
+                |summary| summary.failure().map(str::to_owned),
+            );
+            let error = result.unwrap_err();
+            for part in [
+                "primary workflow error",
+                "Foreground CSV Results:",
+                "Foreground CSV Results final flush",
+                "Foreground CSV Other final flush",
+            ] {
+                assert_eq!(error.matches(part).count(), 1, "{error}");
+            }
+            let last = statuses.last().unwrap();
+            assert!(last.finished && !last.workflow_succeeded);
+            assert_eq!(last.rows, 1);
+            assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "value\n1\n");
+            assert_eq!(fs::read_to_string(&paths[1]).unwrap(), "value\n");
+            fs::remove_dir_all(dir).unwrap();
         }
-        let last = statuses.last().unwrap();
-        assert!(last.finished && !last.workflow_succeeded);
-        assert_eq!(last.rows, 1);
-        assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "value\n1\n");
-        assert_eq!(fs::read_to_string(&paths[1]).unwrap(), "value\n");
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

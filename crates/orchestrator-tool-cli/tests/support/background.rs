@@ -271,6 +271,14 @@ pub(super) fn software_background_timer_contract() {
                     "{error}"
                 );
                 assert_eq!(data.metadata()[0].status, "failed");
+                let detail = data.metadata()[0].error.clone().unwrap();
+                assert_eq!(
+                    detail
+                        .matches("ended before the configured sample count")
+                        .count(),
+                    1,
+                    "{detail}"
+                );
             } else {
                 assert!(
                     result.as_ref().is_ok_and(|r| r.succeeded()),

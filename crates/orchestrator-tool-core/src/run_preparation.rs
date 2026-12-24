@@ -118,6 +118,7 @@ pub fn validate_confirmed_live_resources(
 // Normalize only explicit USB INSTR addresses for ownership checks. Keep the
 // serial number and the actual configured resource unchanged.
 pub(crate) fn canonical_usb_resource(resource: &str) -> Option<String> {
+    let resource = resource.trim();
     fn index(value: &str) -> Option<&str> {
         if !value.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
@@ -179,6 +180,7 @@ pub(crate) fn canonical_usb_resource(resource: &str) -> Option<String> {
 // VISA TCPIP INSTR defaults to board 0 and LAN device inst0. Do not
 // resolve hostnames or treat other devices or SOCKET ports as aliases.
 pub(crate) fn canonical_tcpip_resource(resource: &str) -> Option<String> {
+    let resource = resource.trim();
     let mut fields = resource.split("::");
     let interface = fields.next()?.to_ascii_uppercase();
     let board = match interface.strip_prefix("TCPIP")? {

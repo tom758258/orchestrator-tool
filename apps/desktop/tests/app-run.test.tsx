@@ -3732,3 +3732,21 @@ test('Messages read error preserves existing content and retries without contami
   await screen.findByText('message-2 content')
   expect(screen.queryByText(/target unavailable/)).toBeNull()
 })
+
+test('collapsed Messages total should track latest metadata',async()=>{
+  await mount()
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(()=>expect(runCalls()).toHaveLength(1))
+  await act(async()=>progressChannel().onmessage({type:'progress-batch',run:metadata(50,'running'),completed_step_ids:[]}))
+  await screen.findByText('Message from run 50')
+  const collapse=screen.getByRole('button',{name:'Messages'})
+  const region=collapse.closest('section')!
+  const count=()=>vi.mocked(invoke).mock.calls.filter(([cmd])=>cmd==='get_last_run_messages').length
+  const before=count()
+  fireEvent.click(collapse)
+  const latest={...metadata(50,'running'),messages:[{target:'message-1' as const,total:5,revision:5}]}
+  await act(async()=>progressChannel().onmessage({type:'progress-batch',run:latest,completed_step_ids:[]}))
+  await act(async()=>state.run.resolve({...latest,status:'succeeded'}))
+  expect(count()).toBe(before)
+  expect(region.textContent).toMatch(/5 messages/i)
+})
