@@ -753,7 +753,7 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
                         json!({
                             "request": { "command": "measure", "arguments": { "channel": 2 } },
                             "execution":{"mode":"simulate","dry_run":false,"hardware_touched":false},
-                            "data": { "channel": 2, "measurements": { "voltage": 5.002, "current": 0.125 } },
+                            "data": { "resource": {"simulated":true,"reachable":true,"model_id":null}, "channel": 2, "measurements": { "voltage": 5.002, "current": 0.125 } },
                             "metadata": { "source": "fixture" }
                         })
                     } else if command == "protection-status" && !live {
