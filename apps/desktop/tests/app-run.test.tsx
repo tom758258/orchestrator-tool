@@ -4600,3 +4600,192 @@ test('B1 resource-free committed Quit also gates a new Example until old child c
   expect(actions).toEqual(['clear', 'open'])
   expect(mainClose.destroy).not.toHaveBeenCalled()
 })
+
+async function mountBlankStartupFailure(failure: 'snapshot' | 'listener' = 'snapshot') {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  state.currentDraft = { ...structuredClone(draft), name: 'Untitled', workflow: { ...draft.workflow, steps: [] } }
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const emptySnapshot: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+  let reply = async () => { throw Error('Snapshot unavailable'); return emptySnapshot }
+  vi.mocked(invoke).mockImplementation(async (command, args) => command === 'example_snapshot' ? reply() : original(command, args))
+  if (failure === 'listener') rejectListener.add('example-submit')
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await screen.findByText(failure === 'listener' ? /Registration failed/ : /Snapshot unavailable/)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  await waitFor(() => expect(screen.queryByText(/Creating template draft/i)).toBeNull())
+  await waitFor(() => expect(mainClose.handler).not.toBeNull())
+  return { emptySnapshot, setReply: (next: typeof reply) => { reply = next } }
+}
+
+test.each(['snapshot', 'listener'] as const)(
+  'B1 clean untouched startup can exit after persistent %s failure without releasing editing', async failure => {
+    const startup = await mountBlankStartupFailure(failure)
+    tab('Workflow')
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+    expect(runButton('Simulation').disabled).toBe(true)
+    const retry = deferred<Snapshot>()
+    startup.setReply(() => retry.promise)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+    await b1Action('Quit')
+    expect(mainClose.destroy).not.toHaveBeenCalled()
+    await act(async () => retry.reject(Error('Snapshot unavailable again')))
+    await screen.findByText(/Snapshot unavailable again/)
+    const closing = deferred<void>()
+    mainClose.destroy.mockImplementationOnce(() => closing.promise)
+    let first: Promise<void>
+    await act(async () => { first = requestMainClose() })
+    expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+    await b1Action('Quit')
+    expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+    await act(async () => { closing.reject(Error('Close refused')); await first! })
+    expect(screen.getByText(/Close refused/)).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+    await b1Action('Quit')
+    expect(mainClose.destroy).toHaveBeenCalledTimes(2)
+    expect(message).not.toHaveBeenCalled()
+    expect(b1Writes()).toHaveLength(0)
+  },
+)
+
+test('B1 failed startup retry success restores normal dirty close protection', async () => {
+  const startup = await mountBlankStartupFailure()
+  startup.setReply(async () => startup.emptySnapshot)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  tab('Workflow')
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(false))
+  state.currentDraft = structuredClone(draft)
+  await b1Action('New Template')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out$/ }))
+  fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'edited after retry' } })
+  expect(screen.getByText('Template *')).toBeTruthy()
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await b1Action('Quit')
+  expect(message).toHaveBeenCalledTimes(1)
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+})
+
+function toggleMetersBackground() {
+  tab('Setup')
+  const expandMeter = screen.queryByRole('button', { name: 'Expand meters-1' })
+  if (expandMeter) fireEvent.click(expandMeter)
+  const meter = within(screen.getByRole('button', { name: 'Collapse meters-1' }).closest('fieldset')!)
+  const expand = meter.queryByRole('button', { name: 'Expand Background Streaming' })
+  if (expand) fireEvent.click(expand)
+  return meter.getByLabelText('Enable Background Streaming') as HTMLInputElement
+}
+
+test.each(b1Actions)('B1 actual Background Streaming on/off restores clean Template before %s', async action => {
+  state.currentDraft = backgroundDraft(1)
+  delete state.currentDraft.backgrounds
+  state.currentDraft.workflow.steps.shift()
+  await mountDirtyTemplate()
+  fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'Voltage' } })
+  expect(screen.queryByText('Template *')).toBeNull()
+  const checkbox = toggleMetersBackground()
+  fireEvent.click(checkbox)
+  expect(screen.getByText('Template *')).toBeTruthy()
+  fireEvent.click(checkbox)
+  expect(screen.queryByText('Template *')).toBeNull()
+  tab('Workflow')
+  vi.mocked(open).mockResolvedValueOnce(null)
+  await b1Action(action)
+  expect(message).not.toHaveBeenCalled()
+  if (action === 'Quit') expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  if (action === 'Open Template') expect(open).toHaveBeenCalledTimes(1)
+})
+
+test.each([['string', 'missing.bin'], ['null', null], ['mixed array', ['missing.bin', 1]], ['thrown', new Error('File check refused')]] as const)(
+  'B1 Serial file check %s failure preserves dirty draft and Last Run before Open', async (_, badReply) => {
+    await mountDirtyTemplate()
+    fireEvent.click(runButton('Simulation'))
+    await finish(7)
+    await screen.findByText('Message from run 7')
+    tab('Output')
+    fireEvent.click(screen.getByLabelText('Save charts with template'))
+    const originalPanels = screen.getByTestId('chart-panels').textContent
+    tab('Workflow')
+    const candidate = structuredClone(draft)
+    candidate.tool_instances = [{ id: 'serial', tool: 'serial', setup: { transport: 'serial', baud: 115200, data_bits: 8, parity: 'none', stop_bits: 1, flow_control: 'none', timeout_ms: 1000 } }]
+    candidate.workflow.steps = [{ type: 'tool-action', id: 'send', target: 'serial', action: 'send-file', arguments: { path: 'missing.bin' } }]
+    const original = vi.mocked(invoke).getMockImplementation()!
+    let reply: unknown = badReply
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'load_workflow_template') return JSON.stringify(candidate)
+      if (command === 'check_serial_send_files') {
+        if (reply instanceof Error) throw reply
+        return reply
+      }
+      return original(command, args)
+    })
+    vi.mocked(message).mockResolvedValueOnce('Discard and Continue')
+    vi.mocked(open).mockResolvedValueOnce('candidate.json')
+    await b1Action('Open Template')
+    expect(invoke).not.toHaveBeenCalledWith('clear_last_run', expect.anything())
+    expect(screen.getByText('Template *')).toBeTruthy()
+    expect(screen.getByText('Message from run 7')).toBeTruthy()
+    tab('Output')
+    expect(screen.getByTestId('chart-panels').textContent).toBe(originalPanels)
+    expect(screen.getByLabelText<HTMLInputElement>('Save charts with template').checked).toBe(true)
+    tab('Workflow')
+    reply = ['missing.bin']
+    vi.mocked(message).mockResolvedValueOnce('Discard and Continue')
+    vi.mocked(open).mockResolvedValueOnce('candidate.json')
+    await b1Action('Open Template')
+    expect(invoke).toHaveBeenCalledWith('clear_last_run', { runId: 7 })
+    expect(screen.getByText(/Serial Send File warning/)).toBeTruthy()
+    expect(screen.queryByText('Template *')).toBeNull()
+  },
+)
+
+test('B1 clean startup failure allows immediate close, but an unusable snapshot is never treated as untouched startup', async () => {
+  const startup = await mountBlankStartupFailure()
+  mainClose.destroy.mockRejectedValueOnce(Error('Initial close refused'))
+  await b1Action('Quit')
+  expect(screen.getByText(/Initial close refused/)).toBeTruthy()
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  const partial: Snapshot = {
+    ...startup.emptySnapshot, version: { session: 1, revision: 1 }, template: '{}', saved: false,
+  }
+  startup.setReply(async () => partial)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await screen.findByText(/Invalid Template reply/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  // Same revision retry must validate, not skip the previous parse failure.
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await screen.findByText(/Invalid Template reply/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  startup.setReply(async () => { throw Error('Later snapshot unavailable') })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await screen.findByText(/Later snapshot unavailable/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+})
+
+test('B1 Example and Template baselines both ignore only reverted empty Background Streaming', async () => {
+  const app = await mountSerialExample()
+  await app.clickAction('Create Example')
+  await app.clickAction('Save Example')
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.queryByText('Examples *')).toBeNull()
+  tab('Setup')
+  const expandSerial = screen.queryByRole('button', { name: 'Expand serial' })
+  if (expandSerial) fireEvent.click(expandSerial)
+  const serial = within(screen.getByRole('button', { name: 'Collapse serial' }).closest('fieldset')!)
+  const expand = serial.queryByRole('button', { name: 'Expand Background Streaming' })
+  if (expand) fireEvent.click(expand)
+  const checkbox = serial.getByLabelText('Enable Background Streaming')
+  fireEvent.click(checkbox)
+  expect(screen.getByText('Template *')).toBeTruthy()
+  expect(screen.getByText('Examples *')).toBeTruthy()
+  fireEvent.click(checkbox)
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(screen.queryByText('Examples *')).toBeNull()
+  const applyCount = vi.mocked(invoke).mock.calls.filter(([cmd, args]) => cmd === 'example_change' &&
+    (args as { change: { action: string } }).change.action === 'apply').length
+  await app.clickAction('Save Example')
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd, args]) => cmd === 'example_change' &&
+    (args as { change: { action: string } }).change.action === 'apply')).toHaveLength(applyCount)
+})

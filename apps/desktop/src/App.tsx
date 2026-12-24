@@ -32,7 +32,7 @@ import FailureDetails from './FailureDetails'
 import WorkflowRunSummary from './WorkflowRunSummary'
 import { InteractionSettingsEditor, type InteractionCommandDrafts } from './InteractionEditor'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from './templateDraft'
-import { canonicalTemplateReply, equalTemplateReply, parseTemplateReply, validatedTemplateCandidate } from './templateReplies'
+import { canonicalTemplateReply, equalTemplateReply, parseTemplateReply, validatedTemplateCandidate, checkedSerialFileWarnings } from './templateReplies'
 import ToolSetupEditor from './ToolSetupEditor'
 import { loadReadbackPeers, type LoadReadbackRevision, type LoadSettingOperation } from './electronicload'
 import { type ErrorQueueResult, type ErrorQueueTool } from './ErrorQueueSetup'
@@ -1370,17 +1370,20 @@ function App() {
       }
       // Finish fallible checks before replacing the Workflow or clearing its Run.
       // A missing-file list is still a successful load with a warning.
-      const { loadedDraft, fileErrors, savedSignature } = await prepareLastRunReplacement(
+      const { loadedDraft, warning, savedSignature } = await prepareLastRunReplacement(
         async () => {
           const loadedDraft = await validatedTemplateCandidate(await invoke<string>('load_workflow_template', { path }))
           const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
             (step.type === 'tool-action' && step.action === 'send-file' &&
               loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
             (step.type === 'bg-interaction' && step.operation.kind === 'command' && step.operation.command === 'serial-send-file'))
-            ? await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(loadedDraft) }) ?? []
+            ? await checkedSerialFileWarnings(loadedDraft)
             : []
           const savedSignature = templateDraftJson(workflowOnlyDraft(loadedDraft), savedChartsToPanels(loadedDraft.output_views?.charts ?? []), !!loadedDraft.output_views)
-          return { loadedDraft, fileErrors, savedSignature }
+          const warning = fileErrors.length > 0
+            ? uiMessage("app.templateFileWarning", { value1: fileErrors.join('\n') })
+            : uiMessage("app.templateLoaded")
+          return { loadedDraft, warning, savedSignature }
         },
         runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
@@ -1388,9 +1391,7 @@ function App() {
       )
       installTemplate(loadedDraft)
       examples.markTemplate(savedSignature)
-      setTemplateIoMessage(fileErrors.length > 0
-        ? uiMessage("app.templateFileWarning", { value1: fileErrors.join('\n') })
-        : uiMessage("app.templateLoaded"))
+      setTemplateIoMessage(warning)
       setTemplateIoStatus('idle')
     } catch (message) {
       setTemplateIoError(String(message))
@@ -2066,9 +2067,10 @@ function App() {
 
   // Do not permit edits before the main-window close protection and
   // authoritative Example snapshot are ready.
-  const templateOperationBusy = !examples.ready || examples.busy ||
+  const operationBusy = examples.busy ||
     choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
-  templateOperationBusyRef.current = templateOperationBusy
+  templateOperationBusyRef.current = operationBusy
+  const templateOperationBusy = !examples.ready || operationBusy
   const workflowBusy = templateOperationBusy || examples.detachedTemplate
   stepEditingBusyRef.current = workflowBusy
 

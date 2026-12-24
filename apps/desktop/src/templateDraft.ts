@@ -31,3 +31,14 @@ export function templateDraftJson(draft: WorkflowDraft, panels: readonly ChartPa
     ? { ...draft, output_views: { charts: panels.map(chartPanelToSavedChart) } }
     : workflowOnlyDraft(draft))
 }
+
+// Core omits empty backgrounds on serialization. Toggling the last
+// Background off leaves [] in the editor, which means the same thing.
+// Normalize only the comparison signature, never the JSON sent to Core.
+export function comparableTemplateSignature(signature: string): string {
+  if (!signature || signature === 'invalid') return signature
+  const value = JSON.parse(signature) as WorkflowDraft
+  if (!Array.isArray(value.backgrounds) || value.backgrounds.length) return signature
+  delete value.backgrounds
+  return JSON.stringify(value)
+}

@@ -6,8 +6,8 @@ import { useI18n } from '../i18n/I18nProvider'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { chartPanelToSavedChart, savedChartsToPanels, type ChartPanel } from '../chartPanels'
-import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
-import { hasSerialFiles, verifiedExportTemplate } from '../templateReplies'
+import { templateDraftJson, workflowOnlyDraft, comparableTemplateSignature, type WorkflowDraft } from '../templateDraft'
+import { hasSerialFiles, parseTemplateReply, verifiedExportTemplate } from '../templateReplies'
 import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
 import { executionFingerprint, flatten, readingKey, unpack, type Identity, type ReferenceView, type Snapshot, type Wire, type Locate, type FollowRequest } from './model'
 import { reconcileIdentities } from './referenceModel'
@@ -55,6 +55,10 @@ export function useExamples(
   const [ready, setReady] = useState(!('__TAURI_INTERNALS__' in window))
   const [attempt, retry] = useState(0)
   const [connectionError, setConnectionError] = useState('')
+  const initialization = useRef<'initializing' | 'ready' | 'failed'>('initializing')
+  // A received but unusable snapshot can contain an Example. Never
+  // mistake a partially initialized session for untouched startup.
+  const startupSnapshotReceived = useRef(false)
   const [busy, setBusy] = useState(false)
   const [library, setLibrary] = useState(false)
   const [error, show] = useState('')
@@ -174,13 +178,17 @@ export function useExamples(
   useEffect(() => {
     if (state.draft && '__TAURI_INTERNALS__' in window) void emitTo(editor, 'example-running', running).catch(fail)
   }, [running, state.version.session])
-  const dirty = !!state.draft && (!state.saved || signature !== baseline || identityChanged)
-  const templateDirty = !!workflow && (signature === 'invalid' || (!!savedTemplate && signature !== savedTemplate))
+  const comparableSignature = useMemo(() => comparableTemplateSignature(signature), [signature])
+  const comparableExample = useMemo(() => comparableTemplateSignature(baseline), [baseline])
+  const comparableSaved = useMemo(() => comparableTemplateSignature(savedTemplate), [savedTemplate])
+  const exampleChanged = comparableSignature !== comparableExample
+  const templateDirty = !!workflow && (signature === 'invalid' || (!!savedTemplate && comparableSignature !== comparableSaved))
+  const dirty = !!state.draft && (!state.saved || exampleChanged || identityChanged)
   // Compare serialized content, not just the dirty flag. Fall back to
   // the actual draft identities if serialization failed; never retry
   // the failing serialization while rendering the protection itself.
-  const latestTemplate = useRef({ signature, workflow, charts, includeCharts })
-  latestTemplate.current = { signature, workflow, charts, includeCharts }
+  const latestTemplate = useRef({ signature: comparableSignature, workflow, charts, includeCharts })
+  latestTemplate.current = { signature: comparableSignature, workflow, charts, includeCharts }
   function matchesTemplate(before: typeof latestTemplate.current) {
     const now = latestTemplate.current
     return now.signature === before.signature && (now.signature !== 'invalid' ||
@@ -478,7 +486,7 @@ export function useExamples(
     const mapping = workflow ? reconcileIdentities(identityRef.current, workflow) : identityRef.current
     const newlyRetired = (applied?.document.identities ?? []).some(old => old.target && mapping.some(next => next.id === old.id && !next.target))
     if (newlyRetired && !(await confirm(t('identityWarning')))) throw cancelled
-    if (draft || signature !== baseline || identityChanged)
+    if (draft || exampleChanged || identityChanged)
       await change('apply', {
         template,
         draft: data,
@@ -890,11 +898,25 @@ export function useExamples(
         void transitionViewer(action === 'dock' ? 'dock' : 'hidden', epoch).catch(fail)
     },
     locate({ version, target }) { locate(target, version) },
-    close: () => templateOperation('quit'),
+    async close() {
+      if (!ready && initialization.current === 'failed' && !startupSnapshotReceived.current &&
+          snapshot.current === empty && !lock.current && !blocked() && !running &&
+          !detachedTemplate && !!workflow && !!savedTemplate && !templateDirty &&
+          workflow.name === 'Untitled' && !workflow.tool_instances.length &&
+          !workflow.workflow.steps.length && !workflow.backgrounds?.length && !charts.length && !includeCharts) {
+        // The untouched blank startup could not establish its Example
+        // connection. Editing stays locked, but normal exit is safe.
+        // onCloseRequested already prevents default and owns reentry.
+        await getCurrentWindow().destroy()
+        return
+      }
+      await templateOperation('quit')
+    },
   }
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return
     let done = false
+    initialization.current = 'initializing'
     setConnectionError('')
     const regs = [
       listen<Submission>(
@@ -928,21 +950,41 @@ export function useExamples(
     void Promise.all(regs)
       .then(getSnapshot)
       .then((s) => {
-        if (!done && s.version.revision > snapshot.current.version.revision) {
-          snapshot.current = s
-          recordIdentities(s.draft ? unpack(s.draft).document.identities : [])
-          set(s)
-          if (s.template) {
-            const value = JSON.parse(s.template)
+        if (done) return
+        startupSnapshotReceived.current = true
+        if (!s || !Number.isSafeInteger(s.version?.session) ||
+            !Number.isSafeInteger(s.version?.revision) || s.version.session < 0 ||
+            typeof s.saved !== 'boolean' || !Array.isArray(s.warnings) ||
+            (s.template !== null && typeof s.template !== 'string') ||
+            s.version.revision < snapshot.current.version.revision ||
+            (s.draft && !s.template) || (s.version.revision === 0 && (s.draft || s.template)))
+          throw Error(t('stale'))
+        if (s.version.revision > snapshot.current.version.revision) {
+          // Prepare the received draft before publishing its version. A
+          // malformed snapshot must fail again on retry, not be skipped
+          // because its version was already adopted before parsing.
+          const identities = s.draft ? unpack(s.draft).document.identities : []
+          const value = s.template ? parseTemplateReply(s.template) : null
+          const saved = value ? canonical(value) : ''
+          if (value) {
             install(value, true)
-            markExample(canonical(value))
-            markTemplate(canonical(value))
+            markExample(saved)
+            markTemplate(saved)
             display(s.draft ? 'dock' : 'hidden')
           }
+          snapshot.current = s
+          recordIdentities(identities)
+          set(s)
         }
-        if (!done) setReady(true)
+        initialization.current = 'ready'
+        setReady(true)
       })
-      .catch((e) => { if (!done) setConnectionError(String(e)) })
+      .catch((e) => {
+        if (!done) {
+          initialization.current = 'failed'
+          setConnectionError(String(e))
+        }
+      })
     return () => {
       done = true
       regs.forEach((p) => void p.then((off) => off()).catch(() => {}))
@@ -1013,7 +1055,11 @@ export function useExamples(
   )
   const feedback = <>
     {connectionError && <p role="alert">
-      <span>{connectionError}</span> <button onClick={() => retry(n => n + 1)}>{t('retry')}</button>
+      <span>{connectionError}</span> <button onClick={() => {
+        if (pending.current) return
+        initialization.current = 'initializing'
+        retry(n => n + 1)
+      }}>{t('retry')}</button>
     </p>}
     {recoveryError && <p role="alert">
       <span>{recoveryError}</span> <button onClick={() => {

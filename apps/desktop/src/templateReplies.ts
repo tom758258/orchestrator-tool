@@ -72,6 +72,15 @@ export function hasSerialFiles(draft: WorkflowDraft | null) {
   return !!draft && serialFileArguments(draft).length > 0
 }
 
+// The native command returns a list even when there are no missing files.
+// An invalid reply must not count as successful preflight.
+export async function checkedSerialFileWarnings(draft: WorkflowDraft): Promise<string[]> {
+  const warnings = await invoke<unknown>('check_serial_send_files', { templateJson: JSON.stringify(draft) })
+  if (!Array.isArray(warnings) || Array.from(warnings).some(warning => typeof warning !== 'string'))
+    throw Error('Invalid Serial Send File check reply')
+  return warnings
+}
+
 export async function verifiedExportTemplate(path: string, submitted: string): Promise<WorkflowDraft> {
   const expected = await canonicalTemplateReply(submitted)
   const exported = parseTemplateReply(await invoke<string>('load_workflow_template', { path }))
@@ -85,7 +94,7 @@ export async function verifiedExportTemplate(path: string, submitted: string): P
     newFiles[i].path = oldFiles[i].path
   }
   if (!equalTemplateReply(candidate, expected)) throw Error('Invalid exported Template reply')
-  const warnings = await invoke<string[]>('check_serial_send_files', { templateJson: JSON.stringify(exported) })
-  if (!Array.isArray(warnings) || warnings.length) throw Error('Exported Template resources could not be confirmed')
+  const warnings = await checkedSerialFileWarnings(exported)
+  if (warnings.length) throw Error('Exported Template resources could not be confirmed')
   return exported
 }
