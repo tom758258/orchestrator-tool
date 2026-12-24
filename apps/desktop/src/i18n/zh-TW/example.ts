@@ -268,6 +268,8 @@ export default {
   'example.templateBeforeOpen': '「{name}」有尚未儲存的變更。要先儲存再開啟範本嗎？',
   'example.templateBeforeQuit': '「{name}」有尚未儲存的變更。要先儲存再關閉程式嗎？',
   'example.templateDiscardWarning': '捨棄將失去尚未儲存的範本修改。',
+  'example.quitExportUnconfirmed': '範本已匯出，但無法確認永久執行資源。範例仍保持開啟，請核對已儲存的副本或另選位置儲存。',
+  'example.detachedTemplate': '範例已關閉，但程式仍開啟。原先的執行資源可能已不存在，因此暫停儲存、編輯及執行此範本。請開啟已儲存的範本或其他範本、新增範本，或再次關閉程式。',
   'example.quitCleanupFailed': '範例工作階段已關閉，但程式未能完成關閉。請再次關閉以完成清理。',
   'example.templateExportUnconfirmed': '無法確認範本已匯出。重試前請先檢查目的檔案。',
   'example.templateChanged': '等待操作期間範本已變更。請確認目前內容後重試。',

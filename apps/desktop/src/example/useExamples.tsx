@@ -7,6 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { chartPanelToSavedChart, savedChartsToPanels, type ChartPanel } from '../chartPanels'
 import { templateDraftJson, workflowOnlyDraft, type WorkflowDraft } from '../templateDraft'
+import { hasSerialFiles, verifiedExportTemplate } from '../templateReplies'
 import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
 import { executionFingerprint, flatten, readingKey, unpack, type Identity, type ReferenceView, type Snapshot, type Wire, type Locate, type FollowRequest } from './model'
 import { reconcileIdentities } from './referenceModel'
@@ -57,6 +58,10 @@ export function useExamples(
   const [busy, setBusy] = useState(false)
   const [library, setLibrary] = useState(false)
   const [error, show] = useState('')
+  // A failed native close must never leave a former Example's staged
+  // Serial file paths usable as an ordinary standalone Template.
+  const [detachedTemplate, setDetachedTemplate] = useState(false)
+  const lastExport = useRef<{ path: string; template: string; signature: string; version: Snapshot['version'] } | null>(null)
   const [recoveryError, setRecoveryError] = useState('')
   const recovery = useRef<(() => void) | null>(null)
   type ViewerMode = 'dock' | 'float' | 'hidden'
@@ -91,7 +96,7 @@ export function useExamples(
   const outcomes = useRef<Finish[]>([])
   function finish(result: Finish) {
     outcomes.current = [result, ...outcomes.current].slice(0, 8)
-    return emitTo(editor, 'example-finish', result).catch(fail)
+    return emitTo(editor, 'example-finish', result).catch(problem => appendFailure(problem, result.message))
   }
   const submissions = useRef({ revision: -1, ids: new Set<string>() })
   function claim(s: Submission) {
@@ -183,6 +188,15 @@ export function useExamples(
   }
   function fail(e: unknown) {
     if (e !== cancelled) show(String(e))
+  }
+  function appendFailure(problem: unknown, primary = '') {
+    show(previous => {
+      const messages = [previous]
+      for (const detail of [primary, String(problem)]) {
+        if (detail && !messages.some(message => message.includes(detail))) messages.push(detail)
+      }
+      return messages.filter(Boolean).join('\n')
+    })
   }
   const child = (label: string, action: string, epoch?: number) =>
     invoke<boolean | number>('example_window', { label, action, title: t(label), epoch })
@@ -356,15 +370,15 @@ export function useExamples(
   // replacement releases the editor with its exact pending draft intact.
   async function transaction(
     task: (draft: Wire | null, path: string) => Promise<void>,
-    { submission, choose, replacing, closingExample, finishClose }: {
+    { submission, choose, replacing, closingExample, finishClose, allowDetached }: {
       submission?: Submission; choose?: () => Promise<string | null>; replacing?: boolean; closingExample?: boolean
-      finishClose?: () => Promise<void>
+      finishClose?: () => Promise<void>; allowDetached?: boolean
     } = {},
   ) {
     const request = submission?.request ?? crypto.randomUUID()
     if (activeRequest.current === request) return
     if (submission && !claim(submission)) return
-    if (!ready || lock.current || blocked()) {
+    if (!ready || lock.current || blocked() || (detachedTemplate && !allowDetached)) {
       show(t('busy'))
       if (submission)
         await finish({ request, version: snapshot.current.version, message: t('busy'), completed: false, reset: false })
@@ -414,7 +428,7 @@ export function useExamples(
           /* Storage may be disabled. */
         }
         if (!snapshot.current.draft && !closingExample && !finishClose)
-          await child(editor, 'close').catch(fail)
+          await child(editor, 'close').catch(problem => appendFailure(problem, reason))
       }
       if (completed && finishClose) {
         try { await finishClose() }
@@ -429,7 +443,7 @@ export function useExamples(
       activeRequest.current = null
       lock.current = false
       flushSync(() => setBusy(false))
-      if (after.revision !== before.revision) void emitTo(viewer, 'example-update', after).catch(fail)
+      if (after.revision !== before.revision) void emitTo(viewer, 'example-update', after).catch(problem => appendFailure(problem, reason))
       if (before.session || submission)
         await finish({ request, version: after, message: reason, reset, completed })
     }
@@ -478,13 +492,21 @@ export function useExamples(
       }
     }
   }
+  async function finishQuitCleanup() {
+    if (!quitCleanupPending.current) return
+    const errors: string[] = []
+    await transitionViewer('hidden').catch(problem => errors.push(String(problem)))
+    await child(editor, 'close').catch(problem => errors.push(String(problem)))
+    if (errors.length) throw Error(t('quitCleanupFailed') + '\n' + errors.join('\n'))
+    quitCleanupPending.current = false
+  }
   // New/Open/Quit and ordinary Save share one main-window transaction.
   // The existing Example editor is frozen once (no nested transaction).
   async function templateOperation(
     operation: TemplateOperation,
     replace?: (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>,
   ) {
-    if (lock.current) return
+    if (lock.current || (detachedTemplate && operation === 'save')) return
     let expected = latestTemplate.current
     let version = snapshot.current.version
     const assertCurrent = () => {
@@ -506,6 +528,7 @@ export function useExamples(
         else if (choice !== buttons.no && choice !== 'No') throw cancelled
       }
       if (!saving) return ''
+      if (detachedTemplate) throw cancelled // no stale file can be written
       const path = await save({ filters: [{ name: appText('app.jsonTemplate'), extensions: ['json'] }] })
       return typeof path === 'string' && path ? path : null
     }
@@ -527,6 +550,7 @@ export function useExamples(
           await change('extract', { path, template, approved: approvedPaths })
           assertCurrent()
           flushSync(() => markTemplate(draft ? canonical(JSON.parse(template)) : template))
+          lastExport.current = { path, template, signature: latestTemplate.current.signature, version: snapshot.current.version }
           templateSaved()
         } else if (!(await writeStandaloneTemplate(path, assertCurrent))) throw cancelled
         expected = latestTemplate.current
@@ -540,29 +564,59 @@ export function useExamples(
       assertCurrent()
       if (operation === 'quit') {
         if (snapshot.current.draft) {
-          try { await change('clear') }
-          finally {
-            if (!snapshot.current.draft) quitCleanupPending.current = true
+          const resources = hasSerialFiles(latestTemplate.current.workflow)
+          const exported = lastExport.current
+          let recovered = false
+          let permanent: WorkflowDraft | null = null
+          if (resources && exported && exported.signature === latestTemplate.current.signature &&
+              same(exported.version, snapshot.current.version)) {
+            // The extraction receipt already confirms the write. Read
+            // back that exact copy and compare its canonical content,
+            // allowing only the documented Send File path relocation.
+            try { permanent = await verifiedExportTemplate(exported.path, exported.template) }
+            catch (problem) { throw Error(t('quitExportUnconfirmed') + '\n' + String(problem)) }
+            assertCurrent()
+          }
+          try {
+            if (permanent) {
+              // Core's existing close-example path independently proves
+              // no input still belongs to the retiring workspace. With
+              // destination=null it cannot publish files a second time.
+              await change('close-example', { template: JSON.stringify(permanent), destination: null, approved: [] })
+            } else await change('clear')
+            if (snapshot.current.draft) throw Error(t('stale'))
+            if (permanent) {
+              const saved = templateDraftJson(workflowOnlyDraft(permanent), charts, includeCharts)
+              flushSync(() => {
+                install(permanent, false)
+                markTemplate(saved)
+              })
+              recovered = true
+            }
+          } finally {
+            if (!snapshot.current.draft) {
+              quitCleanupPending.current = true
+              lastExport.current = null
+              // An explicit discard (or an unverified older export)
+              // can clear the only copy of staged resource files.
+              if (resources && !recovered) flushSync(() => setDetachedTemplate(true))
+            }
           }
         }
-      } else if (!(await replace?.(async (runId) => {
-        assertCurrent()
-        if (snapshot.current.draft) await change('replace-template', { run_id: runId })
-        else if (runId !== null) await invoke('clear_last_run', { runId })
-      }))) throw cancelled
-    }, { choose, finishClose: operation === 'quit' ? async () => {
-      // Keep the transaction locked until the explicit authorized destroy
-      // succeeds. Tauri's default close must not run in parallel.
-      if (quitCleanupPending.current) {
-        // A previous attempt may already have cleared the session but
-        // failed to close one of its windows. Retry cleanup, never clear
-        // the session a second time or pretend its staged files remain.
-        const errors: string[] = []
-        await transitionViewer('hidden').catch(problem => errors.push(String(problem)))
-        await child(editor, 'close').catch(problem => errors.push(String(problem)))
-        if (errors.length) throw Error(t('quitCleanupFailed') + '\n' + errors.join('\n'))
-        quitCleanupPending.current = false
+      } else {
+        if (detachedTemplate) await finishQuitCleanup()
+        if (!(await replace?.(async (runId) => {
+          assertCurrent()
+          if (snapshot.current.draft) await change('replace-template', { run_id: runId })
+          else if (runId !== null) await invoke('clear_last_run', { runId })
+        }))) throw cancelled
+        lastExport.current = null
+        if (detachedTemplate) flushSync(() => setDetachedTemplate(false))
       }
+    }, { choose, allowDetached: operation !== 'save', finishClose: operation === 'quit' ? async () => {
+      // Keep the transaction locked until the explicit authorized destroy
+      // succeeds. Retry child cleanup, never re-clear the Example.
+      await finishQuitCleanup()
       try {
         await getCurrentWindow().destroy()
       } catch (problem) {
@@ -906,7 +960,7 @@ export function useExamples(
     if (!pendingLibraryFocus.current || library || busy) return
     pendingLibraryFocus.current = !focusLibraryOrigin()
   }, [library, busy, mode, active])
-  const libraryDisabled = !ready || busy || !workflow
+  const libraryDisabled = !ready || busy || !workflow || detachedTemplate
   const docked = mode === 'dock' && !!applied
   const dock = docked ? (
     <aside ref={dockElement} className="ex-dock" style={{ width }}>
@@ -965,13 +1019,15 @@ export function useExamples(
       }}>{t('retry')}</button>
     </p>}
     {error && <p role="alert">{error}</p>}
+    {detachedTemplate && <p role="alert">{t('detachedTemplate')}</p>}
   </>
   return {
     header,
     dock,
     busy,
     ready,
-    isBusy: () => lock.current,
+    detachedTemplate,
+    isBusy: () => lock.current || detachedTemplate,
     active,
     runVersion: active ? state.version : null,
     trackSteps,

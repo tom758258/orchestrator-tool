@@ -269,6 +269,8 @@ export default {
   'example.templateBeforeOpen': 'Save changes to “{name}” before opening a template?',
   'example.templateBeforeQuit': 'Save changes to “{name}” before quitting?',
   'example.templateDiscardWarning': 'Discarding will lose the unsaved Template changes.',
+  'example.quitExportUnconfirmed': 'The Template was exported, but its permanent execution files could not be confirmed. The Example is still open; check the saved copy or save to a new location.',
+  'example.detachedTemplate': 'The Example was closed but the application is still open. Its former execution files may no longer exist. Saving, editing and running this Template are disabled. Open the saved Template or another Template, create a new one, or retry closing.',
   'example.quitCleanupFailed': 'The Example session has already closed, but the application could not finish closing. Retry the close to finish cleanup.',
   'example.templateExportUnconfirmed': 'The Template export could not be confirmed. Check the destination before trying again.',
   'example.templateChanged': 'The Template changed while this operation was pending. Review the current contents and retry.',
