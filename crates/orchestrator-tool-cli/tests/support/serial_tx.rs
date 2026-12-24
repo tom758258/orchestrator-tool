@@ -189,6 +189,16 @@ pub fn fixture(scenario: &str) {
                         json!({"event":"error","scope":"worker","fatal":true,"error":{"category":"worker","details":{},"code":"shutdown_failed","message":"separate shutdown failure"}}),
                     );
                 }
+                if scenario == "mismatch-before-ack-fatal-status" {
+                    // The Stop request follows the recorded ACK conflict.
+                    // Writing the ACK to TCP alone does not guarantee that
+                    // the dispatcher has consumed it before a fatal event.
+                    assert!(held.is_none() && pending.is_none() && last.is_null());
+                    let mut observation = status(&Value::Null, "active");
+                    observation["worker_state"] = json!("failed");
+                    observation["fatal_error"] = json!({"category":"worker","code":"status_failed","message":"separate status failure","details":{}});
+                    emit(observation);
+                }
                 emit(status(&last, "ended"));
                 emit(
                     json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"accepted":count,"succeeded":count,"failed":0}),
@@ -217,12 +227,7 @@ pub fn fixture(scenario: &str) {
                     last.is_null(),
                     "the follow-up status must not contain a new conflict"
                 );
-                let mut observation = status(&Value::Null, "active");
-                if scenario == "mismatch-before-ack-fatal-status" {
-                    observation["worker_state"] = json!("failed");
-                    observation["fatal_error"] = json!({"category":"worker","code":"status_failed","message":"separate status failure","details":{}});
-                }
-                emit(observation);
+                emit(status(&Value::Null, "active"));
             }
         }
         if pending
