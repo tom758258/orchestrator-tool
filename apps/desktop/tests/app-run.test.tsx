@@ -4789,3 +4789,79 @@ test('B1 Example and Template baselines both ignore only reverted empty Backgrou
   expect(vi.mocked(invoke).mock.calls.filter(([cmd, args]) => cmd === 'example_change' &&
     (args as { change: { action: string } }).change.action === 'apply')).toHaveLength(applyCount)
 })
+
+test.each([
+  ['missing draft', { draft: undefined }],
+  ['boolean draft', { draft: false }],
+  ['numeric draft', { draft: 0 }],
+  ['empty template', { template: '' }],
+  ['invalid version ordering', { version: { session: 2, revision: 1 } }],
+  ['non-string warning', { warnings: [3] }],
+] as const)('B1 startup malformed snapshot rejects %s and retains close/edit protection', async (_, invalid) => {
+  const startup = await mountBlankStartupFailure()
+  const valid = { ...startup.emptySnapshot, version: { session: 1, revision: 1 } }
+  startup.setReply(async () => ({ ...valid, ...invalid }) as unknown as Snapshot)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  tab('Workflow')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+  expect(runButton('Simulation').disabled).toBe(true)
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  startup.setReply(async () => valid)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(false))
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  expect(message).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['missing identities/components', {}],
+  ['null identity', { identities: [null], components: [] }],
+  ['bad identity kind', { identities: [{ id: 'id', kind: 'unexpected', target: 'out' }], components: [] }],
+  ['missing components', { identities: [] }],
+  ['null component', { identities: [], components: [null] }],
+  ['missing component props', { identities: [], components: [{ id: 'bad', content: { type: 'heading' } }] }],
+  ['malformed nested components', { identities: [], components: [{ id: 'panel', content: { type: 'panel', props: { children: [null] } } }] }],
+] as const)('B1 startup malformed Example document rejects %s before publishing the session', async (_, documentFields) => {
+  const startup = await mountBlankStartupFailure()
+  const template = JSON.stringify(draft)
+  const manifest = { id: 'training', title: 'Training', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' }
+  const valid: Snapshot = { ...startup.emptySnapshot, version: { session: 1, revision: 1 }, template,
+    draft: { manifest, files: {}, document: JSON.stringify({ version: 1, identities: exampleIdentities(draft), components: [] }) } }
+  const malformed: Snapshot = { ...valid, draft: { ...valid.draft!, document: JSON.stringify({ version: 1, ...documentFields }) } }
+  startup.setReply(async () => malformed)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  tab('Workflow')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  startup.setReply(async () => valid)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(false))
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['null manifest', { manifest: null }],
+  ['null file record', { files: { 'assets/bad': null } }],
+  ['invalid file token', { files: { 'assets/bad': { token: 'bad', size: 1, binding: null } } }],
+] as const)('B1 startup Example rejects malformed %s before enabling controls', async (_, fields) => {
+  const startup = await mountBlankStartupFailure()
+  const valid: Snapshot = { ...startup.emptySnapshot, version: { session: 1, revision: 1 }, template: JSON.stringify(draft),
+    draft: { manifest: { id: 'demo', title: 'Demo', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' },
+      files: {}, document: JSON.stringify({ version: 1, identities: exampleIdentities(draft), components: [] }) } }
+  startup.setReply(async () => ({ ...valid, draft: { ...valid.draft, ...fields } }) as unknown as Snapshot)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  tab('Workflow')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  startup.setReply(async () => valid)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(false))
+})

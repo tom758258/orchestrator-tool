@@ -9,7 +9,7 @@ import { chartPanelToSavedChart, savedChartsToPanels, type ChartPanel } from '..
 import { templateDraftJson, workflowOnlyDraft, comparableTemplateSignature, type WorkflowDraft } from '../templateDraft'
 import { hasSerialFiles, parseTemplateReply, verifiedExportTemplate } from '../templateReplies'
 import { getSnapshot, same, useText, type Finish, type Submission } from './bridge'
-import { executionFingerprint, flatten, readingKey, unpack, type Identity, type ReferenceView, type Snapshot, type Wire, type Locate, type FollowRequest } from './model'
+import { executionFingerprint, flatten, kinds, readingKey, unpack, type Identity, type ReferenceView, type Snapshot, type Wire, type Locate, type FollowRequest } from './model'
 import { reconcileIdentities } from './referenceModel'
 import type { WorkflowStep } from '../workflow'
 import type { ToolInstance } from '../toolSetup/types'
@@ -22,6 +22,45 @@ const editor = 'example-editor',
 const filter = { filters: [{ name: 'Example', extensions: ['example'] }] }
 const templateFilter = { filters: [{ name: 'Template', extensions: ['json'] }] }
 const empty: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+// Validate only the startup wire envelope and the common document
+// structure consumed by the main window. Core owns component semantics.
+const record = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+const uint = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const optionalString = (value: unknown) => value == null || typeof value === 'string'
+function validBlocks(value: unknown): boolean {
+  return Array.isArray(value) && value.every(block => {
+    if (!record(block) || typeof block.id !== 'string') return false
+    const content = block.content
+    return record(content) && typeof content.type === 'string' && kinds.some(kind => kind === content.type) &&
+      record(content.props) && (content.props.children === undefined || validBlocks(content.props.children))
+  })
+}
+function startupIdentities(s: Snapshot, stale: string): Identity[] {
+  if (!record(s) || !record(s.version) || !uint(s.version.session) || !uint(s.version.revision) ||
+      s.version.session > s.version.revision || typeof s.saved !== 'boolean' ||
+      !Array.isArray(s.warnings) || !s.warnings.every(warning => typeof warning === 'string') ||
+      !optionalString(s.reading_id) ||
+      (s.template !== null && (typeof s.template !== 'string' || !s.template.trim())) ||
+      (s.draft !== null && (!record(s.draft) || s.template === null)) ||
+      (s.version.revision === 0 && (s.draft !== null || s.template !== null)))
+    throw Error(stale)
+  if (s.draft === null) return []
+  const { manifest, files, document } = s.draft
+  if (!record(manifest) || typeof manifest.id !== 'string' || typeof manifest.title !== 'string' ||
+      !record(files) || !Object.values(files).every(file => record(file) && uint(file.token) &&
+        uint(file.size) && (file.binding === null || uint(file.binding))) || typeof document !== 'string')
+    throw Error(stale)
+  const decoded = unpack(s.draft).document
+  if (!record(decoded) || !uint(decoded.version) ||
+      !Array.isArray(decoded.identities) || !decoded.identities.every(identity =>
+        record(identity) && typeof identity.id === 'string' && (identity.kind === 'step' || identity.kind === 'tool') &&
+        optionalString(identity.target) && optionalString(identity.deleted_target)) ||
+      !validBlocks(decoded.components))
+    throw Error(stale)
+  return decoded.identities
+}
 const cancelled = Symbol('cancelled')
 type TemplateOperation = 'new' | 'open' | 'quit' | 'save'
 const canonical = (draft: WorkflowDraft) =>
@@ -952,18 +991,12 @@ export function useExamples(
       .then((s) => {
         if (done) return
         startupSnapshotReceived.current = true
-        if (!s || !Number.isSafeInteger(s.version?.session) ||
-            !Number.isSafeInteger(s.version?.revision) || s.version.session < 0 ||
-            typeof s.saved !== 'boolean' || !Array.isArray(s.warnings) ||
-            (s.template !== null && typeof s.template !== 'string') ||
-            s.version.revision < snapshot.current.version.revision ||
-            (s.draft && !s.template) || (s.version.revision === 0 && (s.draft || s.template)))
-          throw Error(t('stale'))
+        const identities = startupIdentities(s, t('stale'))
+        if (s.version.revision < snapshot.current.version.revision) throw Error(t('stale'))
         if (s.version.revision > snapshot.current.version.revision) {
           // Prepare the received draft before publishing its version. A
           // malformed snapshot must fail again on retry, not be skipped
           // because its version was already adopted before parsing.
-          const identities = s.draft ? unpack(s.draft).document.identities : []
           const value = s.template ? parseTemplateReply(s.template) : null
           const saved = value ? canonical(value) : ''
           if (value) {
