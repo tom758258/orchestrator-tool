@@ -103,3 +103,5 @@
 
 **外觀（Appearance）** 支援 **系統（System）**、**淺色（Light）** 與 **深色（Dark）**。Theme choice 是 Desktop
 preference，不屬於 Template contract。
+
+Refresh 會重新查詢能力（包括同一路徑替換執行檔），保留 Tool Setup 草稿並重讀已儲存的 Live Resource 與後端設定。範例庫資料夾偏好儲存失敗仍可於本次工作階段使用，提示持續至下次成功儲存。

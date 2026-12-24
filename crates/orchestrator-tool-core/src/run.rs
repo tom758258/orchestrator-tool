@@ -301,12 +301,7 @@ fn run_workflow_internal(
     let referenced_instances = template
         .referenced_tool_instances()
         .into_iter()
-        .filter(|instance| {
-            matches!(
-                instance.tool.as_str(),
-                "powers" | "meters" | "scopes" | "serial" | "electronicload" | "wavegen"
-            )
-        })
+        .filter(|instance| crate::run_preparation::supported_tool(&instance.tool))
         .filter(|instance| !template.is_background_instance(&instance.id))
         .map(|instance| instance.id.clone())
         .collect::<Vec<_>>();
@@ -596,6 +591,7 @@ fn run_workflow_internal(
         action_timeout,
         options.workflow_stop.clone(),
     );
+    let mut reported_failure = None;
     let mut execution = execute_workflow_internal(
         template,
         &session_refs,
@@ -612,6 +608,7 @@ fn run_workflow_internal(
         &mut waves,
     )
     .map(|result| {
+        reported_failure = result.reported_failure;
         if retain_results {
             RunCompletion::Full(WorkflowRunResult::new(
                 result.executions.unwrap(),
@@ -678,6 +675,7 @@ fn run_workflow_internal(
     }
     let background_cleanup = background.cleanup_after_workflow(
         stopped || execution_failure.is_some() || options.failure.check().is_err(),
+        stopped && execution_failure.is_none() && options.failure.check().is_ok(),
     );
     let (cleanup, mut shutdown) = cleanup_and_shutdown_workers(
         template,
@@ -689,11 +687,30 @@ fn run_workflow_internal(
     );
     shutdown.finish_waves(pending, &mut on_event);
     let shutdown_error = shutdown.other;
+    let mut prior = Vec::new();
+    for error in execution_failure
+        .clone()
+        .into_iter()
+        .chain(options.failure.details_for_final_report())
+        .chain(
+            background_cleanup
+                .as_ref()
+                .err()
+                .into_iter()
+                .flatten()
+                .cloned(),
+        )
+    {
+        // Dispatcher errors are also reported through RunFailure. Keep the
+        // first exact source-qualified message rather than reporting it twice.
+        if !(prior.contains(&error)
+            || execution_failure.is_some() && reported_failure.as_ref() == Some(&error))
+        {
+            prior.push(error);
+        }
+    }
     if !output_failures.is_empty() || !shutdown.outputs.is_empty() {
-        let mut failures = Vec::new();
-        failures.extend(execution_failure);
-        failures.extend(options.failure.check().err());
-        failures.extend(background_cleanup.err());
+        let mut failures = prior;
         failures.extend(output_failures);
         if let Some((instance, source)) = cleanup {
             failures.push(
@@ -709,12 +726,6 @@ fn run_workflow_internal(
         failures.extend(shutdown.outputs);
         return Err(output_cleanup_error(failures, shutdown.wavegen_failed));
     }
-    let mut prior: Vec<String> = execution_failure
-        .clone()
-        .into_iter()
-        .chain(options.failure.check().err())
-        .chain(background_cleanup.as_ref().err().cloned())
-        .collect();
     if let Some((instance, source)) = cleanup {
         prior.extend(shutdown_error.map(|e| e.to_string()));
         return Err(WorkflowRunError::SafetyCleanup {
@@ -729,21 +740,8 @@ fn run_workflow_internal(
         prior.push(error.to_string());
         return Err(WorkflowRunError::Multiple(prior));
     }
-    if let Err(error) = options.failure.check() {
-        let error = match execution_failure {
-            Some(prior) if !prior.contains(&error) => format!("{prior}; Run cleanup: {error}"),
-            _ => error,
-        };
-        return Err(WorkflowRunError::Background(match background_cleanup {
-            Ok(()) => error,
-            Err(cleanup) => format!("{error}; Background cleanup: {cleanup}"),
-        }));
-    }
-    if let Err(error) = background_cleanup {
-        return Err(WorkflowRunError::Background(match execution_failure {
-            Some(prior) => format!("{prior}; Background cleanup: {error}"),
-            None => error,
-        }));
+    if options.failure.check().is_err() || background_cleanup.is_err() {
+        return Err(WorkflowRunError::Background(prior.join("; ")));
     }
     match (execution, shutdown_error) {
         (Err(error), _) => Err(WorkflowRunError::WorkflowExecution(error)),
@@ -860,6 +858,7 @@ fn cleanup_and_shutdown_workers(
     on_event: &mut impl FnMut(WorkflowRunEvent),
 ) -> (Option<PowersCleanupFailure>, WorkerShutdownFailures) {
     let mut first_error = None;
+    let mut additional_errors = Vec::new();
     let mut events = Vec::new();
     for (id, session) in &sessions {
         if !template
@@ -882,6 +881,8 @@ fn cleanup_and_shutdown_workers(
                 };
                 if first_error.is_none() {
                     first_error = Some((id.clone(), error));
+                } else {
+                    additional_errors.push(format!("{id} Powers safety cleanup failed: {failure}"));
                 }
                 (result, Some(failure))
             }
@@ -892,7 +893,11 @@ fn cleanup_and_shutdown_workers(
             failure,
         });
     }
-    let shutdown_error = shutdown_workers(template, sessions, shutdown_timeout);
+    let mut shutdown_error = shutdown_workers(template, sessions, shutdown_timeout);
+    if !additional_errors.is_empty() {
+        additional_errors.extend(shutdown_error.other.take().map(|error| error.to_string()));
+        shutdown_error.other = Some(WorkflowRunError::Multiple(additional_errors));
+    }
     for event in events {
         notify_progress(on_event, event);
     }

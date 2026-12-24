@@ -1,35 +1,8 @@
 use std::{
     fs,
-    path::{Path, PathBuf},
-    process::{self, Command, Output},
-    sync::atomic::{AtomicU64, Ordering},
+    path::Path,
+    process::{Command, Output},
 };
-
-static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
-
-struct TestDir(PathBuf);
-
-impl TestDir {
-    fn new() -> Self {
-        let sequence = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "orchestrator-tool-cli-test-{}-{sequence}",
-            process::id()
-        ));
-        fs::create_dir(&path).unwrap();
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn run_cli(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
@@ -45,7 +18,14 @@ fn tools_list_succeeds_and_lists_built_in_tools() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("not-configured"), "output: {stdout}");
-    for tool_id in ["meters", "powers", "scopes", "wavegen"] {
+    for tool_id in [
+        "meters",
+        "powers",
+        "scopes",
+        "wavegen",
+        "serial",
+        "electronicload",
+    ] {
         assert!(
             stdout.contains(tool_id),
             "missing {tool_id} in output: {stdout}"
@@ -55,7 +35,10 @@ fn tools_list_succeeds_and_lists_built_in_tools() {
 
 #[test]
 fn tools_list_uses_configured_executable_path() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let config_path = test_dir.path().join("orchestrator.toml");
     let configured_path = test_dir.path().join("configured-meters.exe");
     fs::write(
@@ -77,7 +60,10 @@ fn tools_list_uses_configured_executable_path() {
 
 #[test]
 fn tools_list_fails_when_config_cannot_be_read() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let config_path = test_dir.path().join("missing.toml");
 
     let output = run_cli(&["--config", config_path.to_str().unwrap(), "tools", "list"]);
@@ -99,7 +85,14 @@ fn doctor_succeeds_and_reports_environment_sections() {
             "missing {section} in output: {stdout}"
         );
     }
-    for tool_id in ["meters", "powers", "scopes", "wavegen"] {
+    for tool_id in [
+        "meters",
+        "powers",
+        "scopes",
+        "wavegen",
+        "serial",
+        "electronicload",
+    ] {
         assert!(
             stdout.contains(tool_id),
             "missing {tool_id} in output: {stdout}"
@@ -109,7 +102,10 @@ fn doctor_succeeds_and_reports_environment_sections() {
 
 #[test]
 fn doctor_uses_valid_config() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let config_path = test_dir.path().join("orchestrator.toml");
     fs::write(
         &config_path,
@@ -131,7 +127,10 @@ fn doctor_uses_valid_config() {
 
 #[test]
 fn doctor_fails_when_config_cannot_be_read() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let config_path = test_dir.path().join("missing.toml");
 
     let output = run_cli(&["--config", config_path.to_str().unwrap(), "doctor"]);
@@ -143,7 +142,10 @@ fn doctor_fails_when_config_cannot_be_read() {
 
 #[test]
 fn tools_inspect_reports_missing_without_probe() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let missing_path = test_dir.path().join("missing-meters.exe");
     let config_path = test_dir.path().join("orchestrator.toml");
     let config_value = format!("{:?}", missing_path.to_string_lossy().to_string());
@@ -179,7 +181,10 @@ fn tools_inspect_rejects_unknown_tool_id() {
 
 #[test]
 fn tools_inspect_reports_non_zero_probe() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let config_path = test_dir.path().join("orchestrator.toml");
     let current_exe = env!("CARGO_BIN_EXE_orchestrator-tool");
     let config_value = format!("{:?}", current_exe);
@@ -211,7 +216,10 @@ fn tools_inspect_reports_non_zero_probe() {
 
 #[test]
 fn example_cli_round_trip_and_json_error_status() {
-    let test_dir = TestDir::new();
+    let test_dir = tempfile::Builder::new()
+        .prefix("orchestrator-tool-cli-test-")
+        .tempdir()
+        .unwrap();
     let source = test_dir.path().join("example");
     let archive = test_dir.path().join("test.example");
     let unpacked = test_dir.path().join("unpacked");
@@ -226,15 +234,10 @@ fn example_cli_round_trip_and_json_error_status() {
     assert!(output.status.success(), "{output:?}");
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["valid"], true);
-    // A positional Workflow accepted by the ordinary Template loader must
-    // not panic in Example commands, and its original bytes are preserved.
+    // Verify current named Workflow through the package round trip.
     let template_path = Path::new(source).join("template.json");
-    let mut template: serde_json::Value =
+    let template: serde_json::Value =
         serde_json::from_slice(&fs::read(&template_path).unwrap()).unwrap();
-    template["workflow"] = serde_json::json!([
-        template["workflow"]["interaction"],
-        template["workflow"]["steps"]
-    ]);
     let template_bytes = serde_json::to_vec(&template).unwrap();
     fs::write(&template_path, &template_bytes).unwrap();
     let output = run_cli(&["example", "validate", source, "--strict", "--json"]);

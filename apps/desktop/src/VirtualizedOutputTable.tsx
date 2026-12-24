@@ -43,6 +43,9 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
   const [window, setWindow] = useState<PageRowsResponse | null>(null)
+  const [reading, setReading] = useState<{ runId: number; page: string; error?: string } | null>(null)
+  const [retry, setRetry] = useState(0)
+  const readState = reading?.runId === runId && reading.page === page ? reading : null
 
   useLayoutEffect(() => {
     const container = scroll.current!
@@ -99,7 +102,8 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
   const currentWindow = outputWindowCovers(samePageWindow, requestedWindow) ? samePageWindow : null
 
   useEffect(() => {
-    if (currentWindow) return
+    if (currentWindow) { setReading(null); return }
+    setReading({ runId, page })
     const generation = ++requestGenerationRef.current
     const requested = {
       runId, page, revision, rowCount, start: range.start, end: range.end,
@@ -111,17 +115,26 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
       void invoke<PageRowsResponse>('get_last_run_page_rows', {
         runId, page, offset: requestedOffset, limit: requestedLimit,
       }).then(response => {
-        if (cancelled || !outputWindowResponseIsCurrent(
-          response, requested, generation, requestGenerationRef.current,
-        )) return
+        if (cancelled || generation !== requestGenerationRef.current) return
+        // Progress is batched; an otherwise valid snapshot can arrive ahead
+        // of the metadata. Keep the previous coherent window until the next
+        // progress notification requests that revision.
+        if (response.run_id === runId && response.page === page
+          && response.offset === requestedOffset
+          && response.revision > revision && response.total_rows >= rowCount
+          && response.rows.length === Math.min(requestedLimit, Math.max(0, response.total_rows - requestedOffset))) return
+        if (!outputWindowResponseIsCurrent(response, requested, generation, requestGenerationRef.current)) {
+          setReading({ runId, page, error: t('app.resultReadMismatch') }); return
+        }
         setWindow(response)
-      }).catch(() => {})
+        setReading(null)
+      }).catch(error => { if (!cancelled) setReading({ runId, page, error: String(error) }) })
     }, 30)
     return () => {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [runId, page, revision, rowCount, range.start, range.end, currentWindow])
+  }, [runId, page, revision, rowCount, range.start, range.end, currentWindow, retry])
   // While a newer top window is loading, keep rendering the previous window
   // with its own total/range so rows and Iteration numbers never mix revisions.
   const displayRowCount = samePageWindow?.total_rows ?? rowCount
@@ -142,7 +155,9 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
   const columnCount = outputs.length + (iterationRows ? 1 : 0)
   const pendingRows = Math.max(0, displayRange.end - displayRange.start - items.length)
 
-  return <div ref={scroll} className="output-table-scroll" role="region" aria-label={t("virtualizedOutputTable.lastRunOutputs")} tabIndex={0}
+  return <>{readState && <p role={readState.error ? 'alert' : 'status'}>{readState.error
+    ? <>{t('app.resultReadFailed')}{readState.error} <button type="button" onClick={() => setRetry(v => v + 1)}>{t('app.resultReadRetry')}</button></>
+    : t('app.resultReadLoading')}</p>}<div ref={scroll} className="output-table-scroll" role="region" aria-label={t("virtualizedOutputTable.lastRunOutputs")} tabIndex={0}
     onScroll={event => setScrollTop(event.currentTarget.scrollTop)}>
     <table className="output-table" aria-labelledby="output-data-title" aria-rowcount={displayRowCount + 1}
       style={{ '--output-row-height': `${OUTPUT_ROW_HEIGHT}px` } as CSSProperties}>
@@ -173,5 +188,5 @@ export default function VirtualizedOutputTable({ runId, page, rowCount, revision
         </tr>}
       </tbody>
     </table>
-  </div>
+  </div></>
 }

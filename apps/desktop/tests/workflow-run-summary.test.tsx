@@ -44,3 +44,24 @@ test('summary preserves raw diagnostics and displays a shared run failure only o
   expect(screen.getByText('Resource changed')).toBeTruthy()
   expect(screen.queryByText('Run failed')).toBeNull()
 })
+
+test('successful cleanup with nonempty diagnostics', () => {
+  const instance={instance:'ps1',mode:'live' as const,output_off_confirmed:true,outputs:[{channel:1,enabled:false}],instrument_errors:['-222,"Data out of range"'],failure:null}
+  const view=render(<WorkflowRunSummary {...defaults} displayedRun={{status:'succeeded',error:null,powers_cleanup:[instance]}} />)
+  expect(screen.getByText('-222,"Data out of range"')).toBeTruthy()
+  expect(screen.getByText('Diagnostics read')).toBeTruthy()
+  expect(screen.getByText(/Output OFF confirmed/)).toBeTruthy()
+  expect(view.container.textContent).not.toMatch(/operation .*failed|failed during|operation was not valid/i)
+  expect(screen.queryByText('Technical details')).toBeNull()
+})
+test('partial readback with unknown overall confirmation', () => {
+  const instance={instance:'ps2',mode:'live' as const,output_off_confirmed:null,outputs:[{channel:1,enabled:false}],instrument_errors:null,failure:'safe off unconfirmed'}
+  const view=render(<WorkflowRunSummary {...defaults} displayedRun={{status:'failed',error:'safe off unconfirmed',powers_cleanup:[instance]}} />)
+  expect(view.container.textContent).not.toMatch(/no output readback/i)
+  expect(screen.getByText(/Output OFF unconfirmed/)).toBeTruthy()
+  expect(screen.getByText('CH1 · OFF')).toBeTruthy()
+  expect(screen.getByText('Diagnostics unavailable')).toBeTruthy()
+  view.rerender(<WorkflowRunSummary {...defaults} displayedRun={{status:'failed',error:null,powers_cleanup:[{...instance,outputs:[]}]}} />)
+  expect(screen.getByText(/No output readback/)).toBeTruthy()
+  expect(screen.queryByText('CH1 · OFF')).toBeNull()
+})

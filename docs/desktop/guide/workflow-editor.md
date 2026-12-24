@@ -127,7 +127,7 @@ that step. Deleting a loop also deletes its body.
 | --- | --- |
 | Ctrl+C | Copy selected steps |
 | Ctrl+X | Cut into the application's internal clipboard |
-| Ctrl+V | Paste after the last selected step, or at the end of Root if none is selected |
+| Ctrl+V | Paste after the last selected step, or at the end of Root if none is selected. When an If is selected, paste at the end of its selected branch (Then by default, Else when selected). |
 | Delete | Delete selection; no selection means no action |
 | Ctrl+A | Select direct siblings of the active step, or Root steps; not nested bodies |
 

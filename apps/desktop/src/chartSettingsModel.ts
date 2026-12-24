@@ -43,8 +43,8 @@ export function createChartSettingsDraft(panel: ChartPanel): ChartSettingsDraft 
   return { title: panel.title, type: panel.type, scatterXOutput: panel.scatterXOutput,
     scatter: { display: panel.scatter.display, markerSize: String(panel.scatter.markerSize),
       lineWidth: String(panel.scatter.lineWidth) },
-    line: { series: { ...(panel.line?.series ?? {}) } },
-    markerStyles: Object.fromEntries(Object.entries(panel.markerStyles ?? {}).map(([name, style]) =>
+    line: { series: { ...(panel.line.series) } },
+    markerStyles: Object.fromEntries(Object.entries(panel.markerStyles).map(([name, style]) =>
       [name, { ...style, size: String(style.size) }])),
     seriesColors: { ...panel.seriesColors },
     showLegend: panel.showLegend, legendPosition: panel.legendPosition,

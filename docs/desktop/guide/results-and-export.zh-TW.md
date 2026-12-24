@@ -85,3 +85,5 @@
 - 迴圈 Stop 本身不是 failure。
 - Stop Workflow 在清理成功後會產生 Stopped 結果。
 - Execution 停止後，failure 或 incomplete termination 之前已 committed 的 rows 仍可 manual export；仍處於 staged 狀態、尚未通過 owning scope commit point 的 rows 不會被匯出。
+
+寫入或最後 flush 失敗與獨立的 Run、收尾故障一併回報。已提交的記憶體資料保留，未成功寫入的內容不宣稱已落盤。

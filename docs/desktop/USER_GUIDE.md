@@ -52,3 +52,5 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Output Data and Export](guide/results-and-export.md)
 - [Templates and Preferences](guide/templates-and-settings.md), including the three-pane Example Library (at the top right and in the docked reader), reading settings with three reading widths, search across sources, built-in Examples, Load Template Only, closing an Example (keeping the Workflow, or — when it uses package execution files — choosing to save and keep it, close and discard it, or cancel), HTML export, document languages, Workflow and Chart references with teaching titles and step summaries, and Auto Follow for available references (on by default when an Example opens)
 - [Troubleshooting and Safety](guide/troubleshooting.md)
+
+Result and cleanup feedback is described in [Results](guide/results.md), [Background Streaming](guide/background-streaming.md) and [Powers](steps/powers.md).

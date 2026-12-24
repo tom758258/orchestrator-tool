@@ -119,6 +119,22 @@ pub struct ElectronicLoadCleanupDto {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct PowersCleanupDto {
+    pub instance: String,
+    pub mode: orchestrator_tool::run::ExecutionMode,
+    pub output_off_confirmed: Option<bool>,
+    pub outputs: Vec<PowersCleanupOutputDto>,
+    pub instrument_errors: Option<Vec<String>>,
+    pub failure: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PowersCleanupOutputDto {
+    pub channel: u32,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct RunMetadataDto {
     pub run_id: u64,
     pub status: String,
@@ -131,6 +147,8 @@ pub struct RunMetadataDto {
     pub pages: Vec<PageMetadataDto>,
     pub step_summaries: Vec<StepSummaryDto>,
     pub messages: Vec<MessageCountDto>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub powers_cleanup: Vec<PowersCleanupDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub wavegen_cleanup: Vec<WavegenCleanupDto>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -219,9 +237,20 @@ pub struct StoredRuns {
 }
 
 impl StoredRuns {
+    #[cfg(test)]
     pub fn begin(&self, template: Template) -> Arc<RwLock<StoredRun>> {
+        self.begin_with_mode(template, orchestrator_tool::run::ExecutionMode::Simulate)
+    }
+
+    pub fn begin_with_mode(
+        &self,
+        template: Template,
+        mode: orchestrator_tool::run::ExecutionMode,
+    ) -> Arc<RwLock<StoredRun>> {
         let run_id = self.next_run_id.fetch_add(1, Ordering::Relaxed) + 1;
-        let run = Arc::new(RwLock::new(StoredRun::new(run_id, template)));
+        let mut stored = StoredRun::new(run_id, template);
+        stored.mode = mode;
+        let run = Arc::new(RwLock::new(stored));
         *self.current.lock().unwrap() = Some(run.clone());
         run
     }
@@ -296,6 +325,8 @@ pub struct StoredRun {
     step_summaries: BTreeMap<String, StepSummary>,
     pages: BTreeMap<String, StoredPage>,
     messages: [StoredMessages; 3],
+    mode: orchestrator_tool::run::ExecutionMode,
+    powers_cleanup: Vec<PowersCleanupDto>,
     wavegen_cleanup: Vec<WavegenCleanupDto>,
     electronicload_cleanup: Vec<ElectronicLoadCleanupDto>,
 }
@@ -417,6 +448,8 @@ impl StoredRun {
             step_summaries: BTreeMap::new(),
             pages,
             messages: std::array::from_fn(|_| StoredMessages::new()),
+            mode: orchestrator_tool::run::ExecutionMode::Simulate,
+            powers_cleanup: Vec::new(),
             wavegen_cleanup: Vec::new(),
             electronicload_cleanup: Vec::new(),
         }
@@ -435,7 +468,35 @@ impl StoredRun {
             orchestrator_tool::workflow::WorkflowRunEvent::MessageEmitted(record) => {
                 self.messages[record.target().index()].append(record.text().to_owned());
             }
-            orchestrator_tool::workflow::WorkflowRunEvent::PowersCleanup { .. } => {}
+            orchestrator_tool::workflow::WorkflowRunEvent::PowersCleanup {
+                instance,
+                result,
+                failure,
+            } => {
+                use orchestrator_tool::adapters::powers::PowersSafeOffResult;
+                let readback = match result {
+                    Some(PowersSafeOffResult::Live(readback)) => Some(readback),
+                    _ => None,
+                };
+                self.powers_cleanup.push(PowersCleanupDto {
+                    instance: instance.to_string(),
+                    mode: self.mode,
+                    output_off_confirmed: readback.and_then(|r| r.output_off_confirmed),
+                    outputs: readback
+                        .map(|r| {
+                            r.outputs
+                                .iter()
+                                .map(|output| PowersCleanupOutputDto {
+                                    channel: output.channel,
+                                    enabled: output.enabled,
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                    instrument_errors: readback.and_then(|r| r.instrument_errors.clone()),
+                    failure: failure.clone(),
+                });
+            }
             orchestrator_tool::workflow::WorkflowRunEvent::WavegenCleanup {
                 instance,
                 output,
@@ -569,6 +630,7 @@ impl StoredRun {
                 .iter()
                 .map(|(step_id, summary)| summary.dto(step_id))
                 .collect(),
+            powers_cleanup: self.powers_cleanup.clone(),
             wavegen_cleanup: self.wavegen_cleanup.clone(),
             electronicload_cleanup: self.electronicload_cleanup.clone(),
             messages: MessageTarget::ALL
@@ -1154,6 +1216,62 @@ mod tests {
     use orchestrator_tool::workflow::{
         MessageRecord, ResultRow, StepId, StepResult, WorkflowOutput, WorkflowRunEvent,
     };
+
+    #[test]
+    fn powers_cleanup_keeps_each_instance_and_execution_mode_without_leaking_runs() {
+        use orchestrator_tool::{
+            adapters::powers::{PowersSafeOffOutput, PowersSafeOffReadback, PowersSafeOffResult},
+            tool_instance::ToolInstanceId,
+        };
+        let template = message_template();
+        let runs = StoredRuns::default();
+        let first = runs.begin_with_mode(template.clone(), ExecutionMode::Live);
+        let mut run = first.write().unwrap();
+        run.append_event(&WorkflowRunEvent::PowersCleanup {
+            instance: ToolInstanceId::new("p1").unwrap(),
+            result: Some(PowersSafeOffResult::Live(PowersSafeOffReadback {
+                output_off_confirmed: Some(false),
+                outputs: vec![PowersSafeOffOutput {
+                    channel: 1,
+                    enabled: true,
+                }],
+                instrument_errors: Some(vec!["probe".into()]),
+            })),
+            failure: Some("safe-off failed".into()),
+        });
+        run.append_event(&WorkflowRunEvent::PowersCleanup {
+            instance: ToolInstanceId::new("p2").unwrap(),
+            result: Some(PowersSafeOffResult::Live(PowersSafeOffReadback {
+                output_off_confirmed: Some(true),
+                outputs: vec![PowersSafeOffOutput {
+                    channel: 2,
+                    enabled: false,
+                }],
+                instrument_errors: Some(vec![]),
+            })),
+            failure: None,
+        });
+        let wire = serde_json::to_value(run.metadata()).unwrap();
+        assert_eq!(wire["powers_cleanup"][0]["instance"], "p1");
+        assert_eq!(wire["powers_cleanup"][0]["mode"], "live");
+        assert_eq!(wire["powers_cleanup"][0]["outputs"][0]["enabled"], true);
+        assert_eq!(wire["powers_cleanup"][1]["output_off_confirmed"], true);
+        drop(run);
+        let second = runs.begin_with_mode(template, ExecutionMode::Simulate);
+        let mut run = second.write().unwrap();
+        assert!(run.metadata().powers_cleanup.is_empty());
+        run.append_event(&WorkflowRunEvent::PowersCleanup {
+            instance: ToolInstanceId::new("p1").unwrap(),
+            result: Some(PowersSafeOffResult::Simulated),
+            failure: None,
+        });
+        let wire = serde_json::to_value(run.metadata()).unwrap();
+        assert_eq!(wire["powers_cleanup"][0]["mode"], "simulate");
+        assert_eq!(
+            wire["powers_cleanup"][0]["output_off_confirmed"],
+            serde_json::Value::Null
+        );
+    }
 
     #[test]
     fn output_time_timestamp_chart_series_excludes_statistics_and_preserves_rows() {

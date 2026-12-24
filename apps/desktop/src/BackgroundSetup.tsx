@@ -1,11 +1,10 @@
 import { optionLabel } from './i18n/presentation'
 import { useI18n } from './i18n/I18nProvider'
 import { useEffect, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { useScopesCapabilities } from './toolSetup/scopesCapabilities'
 import { allWorkflowSteps, type BackgroundConfig, type ScopesMeasurement, type WorkflowStep } from './workflow'
 import type { ToolInstance } from './toolSetup/types'
 import type { ExecutionMode } from './executionMode'
-import type { ScopesCapabilities } from './scopesSetup'
 
 export default function BackgroundSetup({ instance, value, steps, onChange, executionMode = 'simulate', modelId, scopesExecutableKey = '', onWarningChange }: {
   instance: ToolInstance; value: BackgroundConfig[]; steps: WorkflowStep[]; onChange: (value: BackgroundConfig[]) => void
@@ -20,19 +19,8 @@ export default function BackgroundSetup({ instance, value, steps, onChange, exec
   const mode = instance.tool === 'meters' ? instance.setup.trigger_mode ?? 'software' : ''
   const custom = mode.endsWith('-custom')
   const software = instance.tool === 'meters' && (mode === 'software' || mode === 'software-custom')
-  const key = JSON.stringify([executionMode, modelId, scopesExecutableKey])
-  const [loaded, setCapabilities] = useState<{ key: string; value: ScopesCapabilities | null } | null>(null)
+  const { key, loaded } = useScopesCapabilities({ executionMode, modelId, scopesExecutableKey }, scopes && Boolean(config))
   const capabilities = loaded?.key === key ? loaded.value : null
-  useEffect(() => {
-    if (!scopes || (executionMode === 'live' && !modelId)) {
-      setCapabilities(null)
-      return
-    }
-    let cancelled = false
-    void invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId: modelId ?? null, executionMode })
-      .then(result => { if (!cancelled) setCapabilities({ key, value: result }) }, () => { if (!cancelled) setCapabilities({ key, value: null }) })
-    return () => { cancelled = true }
-  }, [scopes, executionMode, modelId, scopesExecutableKey, key])
   const items = capabilities?.direct_measurement_items ?? []
   const channels = capabilities?.analog_channels ?? 1
   const foregroundReferenced = allWorkflowSteps(steps).some(step => step.type === 'tool-action' && step.target === instance.id)
@@ -48,7 +36,10 @@ export default function BackgroundSetup({ instance, value, steps, onChange, exec
   function uniqueId(channel: number, item: string, except = -1) {
     const base = ('ch' + channel + '_' + item).replace(/[^a-zA-Z0-9_]/g, '_')
     let id = base; let suffix = 2
-    while (measurements.some((m, index) => index !== except && m.id === id)) id = base + '_' + suffix++
+    const columns = (name: string) => [name, name + '_unit', name + '_valid', name + '_reason']
+    const reserved = new Set(['timestamp_utc', 'elapsed_s', 'captured', 'value',
+      ...measurements.flatMap((m, index) => index === except ? [] : columns(m.id))])
+    while (columns(id).some(column => reserved.has(column))) id = base + '_' + suffix++
     return id
   }
   function changeMeasurement(index: number, change: Partial<ScopesMeasurement>) {

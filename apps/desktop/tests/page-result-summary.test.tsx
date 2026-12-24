@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import PageResultSummary from '../src/PageResultSummary'
@@ -80,4 +80,41 @@ test('virtualized output loads a bounded window and reformats it without fetchin
   }
   await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
   expect(rows).toEqual(before)
+})
+
+test('output read failure retains the same run rows, retries, and isolates a new run', async () => {
+  const outputs: OutputStep[] = [{type:'output',id:'v',name:'V',page:'Results',value:{source:'literal',value:1}}]
+  const props={runId:1,page:'Results',revision:1,rowCount:1,iterationRows:true,outputs,numericFormat:numericFormats[0]}
+  const row=(value:number)=>({page:'Results',for_iteration:null,while_iteration:null,outputs:[{name:'V',value}]})
+  vi.mocked(invoke).mockReset().mockResolvedValueOnce({run_id:1,page:'Results',revision:1,total_rows:1,offset:0,rows:[row(11)]})
+    .mockRejectedValueOnce(Error('row failure'))
+    .mockResolvedValueOnce({run_id:1,page:'Results',revision:2,total_rows:2,offset:0,rows:[row(22),row(11)]})
+    .mockRejectedValueOnce(Error('new run failure'))
+  const view=render(<VirtualizedOutputTable {...props}/>)
+  await screen.findByTitle('11')
+  view.rerender(<VirtualizedOutputTable {...props} revision={2} rowCount={2}/>)
+  await screen.findByText(/row failure/)
+  expect(screen.getByTitle('11')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'Retry'}))
+  await screen.findByTitle('22')
+  expect(screen.queryByText(/row failure/)).toBeNull()
+  view.rerender(<VirtualizedOutputTable {...props} runId={2}/>)
+  await screen.findByText(/new run failure/)
+  expect(screen.queryByTitle('11')).toBeNull()
+  expect(screen.queryByTitle('22')).toBeNull()
+})
+
+test('output window response ahead of batched metadata is not a read error', async () => {
+  const outputs: OutputStep[] = [{type:'output',id:'v',name:'V',page:'Results',value:{source:'literal',value:1}}]
+  const props={runId:1,page:'Results',revision:1,rowCount:1,iterationRows:true,outputs,numericFormat:DEFAULT_NUMERIC_DISPLAY_FORMAT}
+  const row=(value:number)=>({page:'Results',for_iteration:null,while_iteration:null,outputs:[{name:'V',value}]})
+  vi.mocked(invoke).mockReset().mockResolvedValueOnce({run_id:1,page:'Results',revision:2,total_rows:2,offset:0,rows:[row(22)]})
+    .mockResolvedValueOnce({run_id:1,page:'Results',revision:2,total_rows:2,offset:0,rows:[row(22),row(11)]})
+  const view = render(<VirtualizedOutputTable {...props}/>)
+  await waitFor(()=>expect(invoke).toHaveBeenCalledTimes(1))
+  await act(async()=>{})
+  const msg = screen.queryByRole('alert')?.textContent
+  view.rerender(<VirtualizedOutputTable {...props} revision={2} rowCount={2}/>)
+  await screen.findByTitle('22')
+  expect(msg).toBeFalsy()
 })

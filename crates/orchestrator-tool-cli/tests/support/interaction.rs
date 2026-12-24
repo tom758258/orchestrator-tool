@@ -21,7 +21,12 @@ pub fn fixture(scenario: &str) {
     // Hold only the command response, leaving the stop endpoint responsive.
     let delayed = matches!(
         scenario,
-        "stop-before-ack" | "failure-before-ack" | "timeout-before-ack" | "result-before-ack"
+        "stop-before-ack"
+            | "failure-before-ack"
+            | "failure-before-ack-tail"
+            | "failure-before-ack-repeated-event"
+            | "timeout-before-ack"
+            | "result-before-ack"
     );
     let mut held_response: Option<(Instant, TestRequest, String)> = None;
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -145,7 +150,13 @@ pub fn fixture(scenario: &str) {
             )
         {
             let (_, mut metadata) = pending.take().unwrap();
-            if matches!(scenario, "async-failure" | "failure-before-ack") {
+            if matches!(
+                scenario,
+                "async-failure"
+                    | "failure-before-ack"
+                    | "failure-before-ack-tail"
+                    | "failure-before-ack-repeated-event"
+            ) {
                 emit(
                     json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"measurement_failed","message":"measurement failed","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
                 );
@@ -165,12 +176,33 @@ pub fn fixture(scenario: &str) {
         );
         thread::sleep(Duration::from_millis(1));
     }
+    if scenario == "failure-before-ack-repeated-event" {
+        emit(
+            json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"measurement_failed","message":"measurement failed","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
+        );
+    }
+    if matches!(
+        scenario,
+        "failure-before-ack-tail" | "failure-before-ack-repeated-event"
+    ) {
+        // Independent failure during the bounded shutdown, not a second copy
+        // of the previously reported measurement failure.
+        emit(
+            json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"shutdown_failed","message":"shutdown fixture fault","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
+        );
+    }
     status("ended");
     emit(
         json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"captured":captured,"errors":0,
         "overflow_detected":null,"overflow_monitoring":"off","final_drain_complete":null,"data_integrity":"unknown",
         "trigger_count_infinite":false,"expected_readings":null,"stop_reason":if stopped {"stop_requested"} else {"max_samples_reached"}}),
     );
+    if matches!(
+        scenario,
+        "failure-before-ack-tail" | "failure-before-ack-repeated-event"
+    ) {
+        process::exit(7);
+    }
 }
 
 fn operation(id: &str, operation: Value) -> Value {
@@ -212,6 +244,8 @@ pub fn contract(real: bool) {
             "result-before-ack",
             "stop-before-ack",
             "failure-before-ack",
+            "failure-before-ack-tail",
+            "failure-before-ack-repeated-event",
             "timeout-before-ack",
             "quarantine",
             "quarantined-command",
@@ -219,7 +253,14 @@ pub fn contract(real: bool) {
             "quarantined-foreground",
         ]
     };
-    for &scenario in scenarios {
+    // Exercise both canonical VISA address families through actual fake
+    // subprocess admission. Other interaction cases need only run once.
+    for (tcp, scenario) in scenarios.iter().map(|&scenario| (false, scenario)).chain(
+        scenarios
+            .iter()
+            .filter(|scenario| scenario.starts_with("quarantin"))
+            .map(|&scenario| (true, scenario)),
+    ) {
         let mut steps = vec![
             json!({"type":"background","id":"on","background_id":"background-1","action":"worker-on","capture":false}),
         ];
@@ -275,7 +316,11 @@ pub fn contract(real: bool) {
         }
         if matches!(
             scenario,
-            "stop-before-ack" | "failure-before-ack" | "timeout-before-ack"
+            "stop-before-ack"
+                | "failure-before-ack"
+                | "failure-before-ack-tail"
+                | "failure-before-ack-repeated-event"
+                | "timeout-before-ack"
         ) {
             steps[1]["timeout_ms"] = json!(if scenario == "timeout-before-ack" {
                 100
@@ -288,8 +333,8 @@ pub fn contract(real: bool) {
             ..Default::default()
         };
         let mut wire = json!({"name":"Interaction contract","tool_instances":[{"id":"meters-bg","tool":"meters","setup":setup}],
-            "backgrounds":[{"id":"background-1","tool_instance_id":"meters-bg","limit_count":if matches!(scenario,"loop"|"skip-result") {3} else if scenario == "slot-busy" {2} else {1},"command_trigger":true}],
-            "workflow":{"interaction":{"enabled":true,"max_active_command_status":2,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":steps}});
+        "backgrounds":[{"id":"background-1","tool_instance_id":"meters-bg","limit_count":if matches!(scenario,"loop"|"skip-result") {3} else if scenario == "slot-busy" {2} else {1},"command_trigger":true}],
+        "workflow":{"interaction":{"enabled":true,"max_active_command_status":2,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":steps}});
         if scenario == "quarantined-timer" {
             wire["backgrounds"][0]["command_trigger"] = json!(false);
             wire["backgrounds"][0]["timer_interval_ms"] = json!(1000);
@@ -331,7 +376,12 @@ pub fn contract(real: bool) {
             if scenario.starts_with("quarantin") {
                 arguments.extend([
                     OsString::from("--resource"),
-                    OsString::from("interaction-quarantined-resource"),
+                    OsString::from(match (tcp, scenario == "quarantine") {
+                        (false, true) => "USB0::0x1234::0x5678::PROBE40::INSTR",
+                        (false, false) => " usb00::4660::22136::PROBE40::0::instr ",
+                        (true, true) => "TCPIP::Probe40.invalid::INSTR",
+                        (true, false) => " TCPIP0::probe40.invalid::inst0::INSTR ",
+                    }),
                 ]);
             }
             HashMap::from([(
@@ -407,7 +457,10 @@ pub fn contract(real: bool) {
         let error = match scenario {
             "missing-source" => Some("did not execute"),
             "slot-busy" => Some("Result Slot is busy"),
-            "async-failure" | "failure-before-ack" => Some("measurement failed"),
+            "async-failure"
+            | "failure-before-ack"
+            | "failure-before-ack-tail"
+            | "failure-before-ack-repeated-event" => Some("measurement failed"),
             "mismatch" => Some("Command ID mismatch"),
             "rejected" => Some("rejected"),
             "unknown" | "quarantine" | "timeout-before-ack" => Some("Dispatch Outcome Unknown"),
@@ -423,6 +476,18 @@ pub fn contract(real: bool) {
                 Ok(summary) => summary.failure().expect("Run must fail").to_owned(),
             };
             assert!(actual.contains(expected), "{scenario}: {actual}");
+            if matches!(
+                scenario,
+                "unknown" | "quarantine" | "mismatch" | "timeout-before-ack"
+            ) {
+                assert_eq!(actual.matches(expected).count(), 1, "{scenario}: {actual}");
+                if scenario != "mismatch" {
+                    assert!(
+                        actual.contains("ended before the configured sample count"),
+                        "{scenario}: {actual}"
+                    );
+                }
+            }
             if scenario == "async-failure" {
                 assert!(completed.iter().any(|s| s.step_id().as_str() == "send"
                     && matches!(s.outcome(), StepOutcome::Succeeded { .. })));
@@ -431,7 +496,52 @@ pub fn contract(real: bool) {
                     "failure must interrupt foreground wait"
                 );
             }
-            if scenario == "failure-before-ack" {
+            if matches!(
+                scenario,
+                "failure-before-ack"
+                    | "failure-before-ack-tail"
+                    | "failure-before-ack-repeated-event"
+                    | "async-failure"
+            ) {
+                assert_eq!(
+                    actual.matches("measurement failed").count(),
+                    if scenario == "failure-before-ack-repeated-event" {
+                        2
+                    } else {
+                        1
+                    },
+                    "{scenario}: {actual}"
+                );
+                assert!(
+                    actual.contains("background-1:") && actual.contains("Worker v3 shutdown"),
+                    "{scenario}: {actual}"
+                );
+                if matches!(
+                    scenario,
+                    "failure-before-ack-tail" | "failure-before-ack-repeated-event"
+                ) {
+                    assert_eq!(
+                        actual.matches("shutdown fixture fault").count(),
+                        1,
+                        "{scenario}: {actual}"
+                    );
+                    assert!(
+                        actual.contains("exit status: 7") || actual.contains("exit code: 7"),
+                        "{scenario}: {actual}"
+                    );
+                } else {
+                    assert!(
+                        actual.contains("exit status: 0") || actual.contains("exit code: 0"),
+                        "{scenario}: {actual}"
+                    );
+                }
+            }
+            if matches!(
+                scenario,
+                "failure-before-ack"
+                    | "failure-before-ack-tail"
+                    | "failure-before-ack-repeated-event"
+            ) {
                 assert!(
                     started.elapsed() < Duration::from_secs(3),
                     "failure must interrupt ACK admission"
@@ -484,12 +594,13 @@ pub fn contract(real: bool) {
         let _ = fs::remove_file(&launch_marker);
         let _ = fs::remove_file(&command_marker);
         println!(
-            "FG/BG {scenario} ({}): passed",
+            "FG/BG {scenario} ({}{}): passed",
             if real {
                 "actual Meters SIM"
             } else {
                 "fake Worker"
-            }
+            },
+            if tcp { ", TCPIP" } else { "" }
         );
     }
 }

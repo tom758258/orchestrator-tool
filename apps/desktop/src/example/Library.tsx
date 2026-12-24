@@ -106,6 +106,7 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
   const [scanning, setScanning] = useState(false)
   const [scan, setScan] = useState<ScanSummary | null>(null)
   const [error, setError] = useState('')
+  const [preferenceError, setPreferenceError] = useState('')
   const [query, setQuery] = useState('')
   const [tool, setTool] = useState('')
   const [category, setCategory] = useState('')
@@ -208,8 +209,9 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
     setFolders(next)
     try {
       localStorage.setItem(folderKey, JSON.stringify(next))
+      setPreferenceError('')
     } catch (problem) {
-      setError(String(problem))
+      setPreferenceError(String(problem))
     }
   }
 
@@ -323,6 +325,7 @@ export function Library({ close, busy, feedback, openFile, useSource, current, c
           {!!scan?.warning_count && <details><summary>{t('warnings')} ({scan.warning_count})</summary>
             <ul>{scan.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul>
           </details>}
+          {preferenceError && <p role="alert">{t('libraryPreferenceError')}: {preferenceError}</p>}
           {error && <p role="alert">{error}</p>}
         </div>
         <div className="ex-library-body" data-details={showDetails}>

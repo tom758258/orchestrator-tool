@@ -1,7 +1,7 @@
 import { optionLabel } from './i18n/presentation'
 import { useI18n } from './i18n/I18nProvider'
 import InputValueEditor from './InputValueEditor'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import type { ExecutionMode } from './executionMode'
 import type { ScopesCapabilities } from './scopesSetup'
@@ -17,24 +17,25 @@ export default function ScopesActionEditor({ step, instances, backgrounds, earli
 }) {
   const { t } = useI18n()
   const singleWaitHelpId = useId()
-  const [loaded, setLoaded] = useState<{ key: string; value: ScopesCapabilities | null; error?: string } | null>(null)
-  const capabilityModelId = modelId
+  const [loaded, setLoaded] = useState<{ request: object; value: ScopesCapabilities | null; error?: string } | null>(null)
+  const capabilityModelId = modelId ?? null
   const key = JSON.stringify([executionMode, capabilityModelId, scopesExecutableKey, step.target])
   const channelAction = ['channel-display', 'channel-scale', 'channel-offset', 'trigger-edge', 'measure', 'capture', 'autoscale'].includes(step.action)
+  const request = useMemo(() => ({}), [key, step.action, channelAction])
   useEffect(() => {
     if ((!channelAction && step.action !== 'screenshot') || (executionMode === 'live' && !capabilityModelId)) return
     let cancelled = false
     invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId: capabilityModelId, executionMode }).then(
-      value => { if (!cancelled) setLoaded({ key, value }) },
-      error => { if (!cancelled) setLoaded({ key, value: null, error: String(error) }) },
+      value => { if (!cancelled) setLoaded({ request, value }) },
+      error => { if (!cancelled) setLoaded({ request, value: null, error: String(error) }) },
     )
     return () => { cancelled = true }
-  }, [step.action, channelAction, executionMode, capabilityModelId, key])
-  const caps = loaded?.key === key ? loaded.value : null
+  }, [step.action, channelAction, executionMode, capabilityModelId, request])
+  const caps = loaded?.request === request ? loaded.value : null
   const channels = Array.from({ length: caps?.analog_channels ?? 0 }, (_, i) => i + 1)
   const capabilityHint = executionMode === 'live' && !capabilityModelId
     ? t("scopesActionEditor.capabilityUnavailableSelectOrRefreshASupportedLiveResource")
-    : loaded?.key !== key ? t("scopesActionEditor.loadingOfflineScopesCapabilities")
+    : loaded?.request !== request ? t("scopesActionEditor.loadingOfflineScopesCapabilities")
     : !caps ? t("scopesActionEditor.capabilityUnavailable", { value1: loaded.error ?? '' }) : null
   const formats = caps?.screenshot_formats ?? []
   const format = String(step.arguments.format ?? 'png')

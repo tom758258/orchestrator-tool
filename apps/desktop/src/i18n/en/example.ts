@@ -1,4 +1,5 @@
 export default {
+  "example.libraryPreferenceError": "Could not save folder preferences; changes apply until the library is reopened",
   'example.builtInLanguage': "Built-in Example language",
   'example.customLanguage': "Custom language",
   'example.languageCode': "Language code",

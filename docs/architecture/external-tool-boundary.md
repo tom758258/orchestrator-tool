@@ -6,8 +6,7 @@ not become the instrument-control implementation for those programs.
 
 ## Tool Type and Tool Instance
 
-**Tool Type** identifies an external program, such as meters, powers, scopes,
-or wavegen. A Tool Type owns the executable identity and the type-level
+**Tool Type** identifies an external program, meters, powers, scopes, wavegen, electronicload and serial. A Tool Type owns the executable identity and the type-level
 manifest/Worker compatibility check.
 
 **Tool Instance** is a logical member of a Template, identified by a unique
@@ -92,8 +91,11 @@ executable with its manifest command and:
 - validates manifest schema version 2;
 - validates the declared Tool Type ID;
 - reads the tool version and Worker protocol metadata; and
-- validates overlap between the declared Worker protocol schema versions and
-  the orchestrator's supported Worker schema version 2.
+- requires Worker protocol schema 3 only, declared as `v3-only` and `[3]`; see the [Common Worker v3 integration contract](../contracts/common-worker-v3-integration.md).
+
+The manifest execution model, context binding (startup or per-command) and
+required/advertised capabilities determine the accepted Worker behavior. The
+contract above is authoritative; no negotiation with earlier versions occurs.
 
 Worker startup then validates the Worker Ready information and exposes the
 status, command, and stop endpoints through the generic Worker session. Core
@@ -161,10 +163,6 @@ Software mode uses the existing finite measurement bound and reserves one
 extra max-samples slot until orchestrator shutdown. Measurement inside an
 Unlimited While omits max-samples in both Simulation and Live.
 
-Software Custom is planned differently: the orchestrator derives an exact
-maximum Trigger Count from the Workflow, passes trigger-count and sample-count
-to meters-tool, and rejects a reachable Unlimited While. Trigger Count may not
-exceed 1,000,000, and run preparation checked-multiplies Trigger Count by
-sample-count to detect arithmetic overflow. Buffer capacity, supported model
+Foreground Meters uses Single (Software) only. Background Custom trigger count is the configured limit_count; infinite mode requires the existing overflow-risk confirmation. Run preparation checks finite count × sample-count for arithmetic overflow. Buffer capacity, supported model
 memory, and the meaning of allow-buffer-overflow-risk remain owned and
 validated by meters-tool rather than duplicated in the orchestrator.

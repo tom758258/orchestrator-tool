@@ -184,6 +184,7 @@ export type RunMetadataDto = {
   pages: RunPageMetadata[]
   step_summaries: StepSummaryDto[]
   messages: { target: MessageTargetWire; total: number; revision: number }[]
+  powers_cleanup?: { instance: string; mode: "simulate" | "live"; output_off_confirmed: boolean | null; outputs: { channel: number; enabled: boolean }[]; instrument_errors: string[] | null; failure: string | null }[]
   wavegen_cleanup?: { instance: string; output: string; off_confirmed: boolean; failure: string | null }[]
   electronicload_cleanup?: { instance: string; off_confirmed: boolean; failure: string | null }[]
 }
@@ -234,11 +235,6 @@ export function enclosingLoop(steps: readonly WorkflowStep[], stepId: string | n
 
 export function enclosingForVariables(steps: readonly WorkflowStep[], stepId: string | null): string[] {
   return loopPath(steps, stepId).flatMap(step => step.type === 'for' ? [step.variable] : [])
-}
-
-export function insertionLoop(steps: readonly WorkflowStep[], stepId: string | null) {
-  const selected = allWorkflowSteps(steps).find(step => step.id === stepId)
-  return selected?.type === 'for' || selected?.type === 'while' ? selected : enclosingLoop(steps, stepId)
 }
 
 export function mapWorkflowSteps(steps: readonly WorkflowStep[], update: (step: WorkflowStep) => WorkflowStep | null): WorkflowStep[] {

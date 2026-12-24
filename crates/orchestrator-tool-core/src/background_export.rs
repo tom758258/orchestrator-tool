@@ -14,6 +14,20 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn export_cells(
+    sample: &serde_json::Value,
+    metadata: &crate::background::DatasetMetadata,
+    serial_mode: SerialDataFormat,
+    scopes_mode: ScopesExportMode,
+    decoder: &mut SerialTextDecoder,
+) -> Result<Vec<serde_json::Value>, String> {
+    if metadata.tool_kind == "serial" {
+        serial_cells(sample, serial_mode, decoder)
+    } else {
+        Ok(sample_cells(sample, &metadata.fields, scopes_mode))
+    }
+}
+
 pub const DEFAULT_XLSX_ROWS: usize = 300_000;
 pub const EXCEL_DATA_ROWS: usize = 1_048_575;
 
@@ -141,11 +155,13 @@ pub fn export_datasets_with_serial_format(
                             offset,
                             (end - offset).min(1_000),
                         )? {
-                            let cells = if metadata.tool_kind == "serial" {
-                                serial_cells(&sample, serial_mode, &mut serial_decoder)?
-                            } else {
-                                sample_cells(&sample, &metadata.fields, scopes_mode)
-                            };
+                            let cells = export_cells(
+                                &sample,
+                                &metadata,
+                                serial_mode,
+                                scopes_mode,
+                                &mut serial_decoder,
+                            )?;
                             let row = ResultRow::new(
                                 columns
                                     .iter()
@@ -176,24 +192,22 @@ pub fn export_datasets_with_serial_format(
                         )?;
                         for (index, sample) in samples.iter().enumerate() {
                             let row = (offset - start + index + 1) as u32;
-                            let cells = if metadata.tool_kind == "serial" {
-                                serial_cells(sample, serial_mode, &mut serial_decoder)?
-                            } else {
-                                sample_cells(sample, &metadata.fields, scopes_mode)
-                            };
+                            let cells = export_cells(
+                                sample,
+                                &metadata,
+                                serial_mode,
+                                scopes_mode,
+                                &mut serial_decoder,
+                            )?;
                             for (column, value) in cells.iter().enumerate() {
-                                match value {
-                                    serde_json::Value::Number(number)
-                                        if crate::workflow_export::excel_number(number)
-                                            .is_some() =>
-                                    {
-                                        sheet.write_number(
-                                            row,
-                                            column as u16,
-                                            crate::workflow_export::excel_number(number).unwrap(),
-                                        )
+                                match value
+                                    .as_number()
+                                    .and_then(crate::workflow_export::excel_number)
+                                {
+                                    Some(number) => sheet.write_number(row, column as u16, number),
+                                    None => {
+                                        sheet.write_string(row, column as u16, export_cell(value))
                                     }
-                                    _ => sheet.write_string(row, column as u16, export_cell(value)),
                                 }
                                 .map_err(|e| e.to_string())?;
                             }

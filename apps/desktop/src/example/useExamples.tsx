@@ -424,7 +424,6 @@ export function useExamples(
       await change('apply', {
         template,
         draft: data,
-        retired: [],
         identities: mapping,
         approved: await approved(template),
       })

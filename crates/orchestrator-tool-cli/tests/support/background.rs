@@ -271,6 +271,14 @@ pub(super) fn software_background_timer_contract() {
                     "{error}"
                 );
                 assert_eq!(data.metadata()[0].status, "failed");
+                let detail = data.metadata()[0].error.clone().unwrap();
+                assert_eq!(
+                    detail
+                        .matches("ended before the configured sample count")
+                        .count(),
+                    1,
+                    "{detail}"
+                );
             } else {
                 assert!(
                     result.as_ref().is_ok_and(|r| r.succeeded()),
@@ -293,7 +301,349 @@ pub(super) fn software_background_timer_contract() {
     }
 }
 
+fn scopes_background_fixture(scenario: &str) {
+    use serde_json::Value;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let emit = |mut event: Value| {
+        event["schema_version"] = json!(3);
+        event["timestamp_utc"] = json!(FIXTURE_UTC);
+        event["run_id"] = json!("scopes-bg");
+        println!("{event}");
+        io::stdout().flush().unwrap();
+    };
+    let state = |state| {
+        emit(
+            json!({"event":"status","worker_state":"running","fatal_error":null,"active_job":null,"last_job":null,
+        "stream":{"lifecycle":"deferred_start","state":state}}),
+        )
+    };
+    emit(
+        json!({"event":"ready","features":{"common.async_jobs":{"contract_version":1},"common.streaming":{"contract_version":1,"lifecycles":["deferred_start"]}},
+      "stream":{"lifecycle":"deferred_start"},"status_url":format!("{base}/status"),"command_url":format!("{base}/command"),"stop_url":format!("{base}/stop")}),
+    );
+    state("waiting");
+    let mut expected = Value::Null;
+    let sample = |index| {
+        emit(
+            json!({"event":"sample","index":index,"elapsed_seconds":index as f64,
+        "values":{"a":{"value":index,"unit":"V","valid":true,"reason":null}}}),
+        )
+    };
+    loop {
+        let request = accept_request(&listener);
+        let path = request.path.as_str();
+        let (code, body) = match path {
+            "/status" => (
+                200,
+                json!({"schema_version":3,"service":"scopes-tool","run_id":"scopes-bg","status":"ready","fatal_error":null,
+                "mode":"simulate","model":"keysight-dsox4024a","resource":null,
+                "timestamp_utc":FIXTURE_UTC,"worker_state":"running","active_job":null,"last_job":null,
+                "features":{"common.async_jobs":{"contract_version":1},"common.streaming":{"contract_version":1,"lifecycles":["deferred_start"]}},
+                "stream":{"lifecycle":"deferred_start","state":"waiting"},"status_url":format!("{base}/status"),
+                "command_url":format!("{base}/command"),"stop_url":format!("{base}/stop")}),
+            ),
+            "/command" => {
+                let command: Value = serde_json::from_slice(&request.body).unwrap();
+                assert_eq!(command["command"], "measure-stream-start");
+                expected = command["arguments"]["count"].clone();
+                (
+                    202,
+                    json!({"schema_version":3,"run_id":"scopes-bg","status":"accepted","command":"measure-stream-start",
+                    "kind":"control","job_id":null,"worker_job_id":null,"error":null}),
+                )
+            }
+            "/stop" => (
+                202,
+                json!({"schema_version":3,"run_id":"scopes-bg","status":"accepted","error":null}),
+            ),
+            _ => panic!("unexpected Scopes Background request: {path}"),
+        };
+        let body = body.to_string();
+        let mut stream = request.stream;
+        write!(stream,"HTTP/1.1 {code} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+        stream.flush().unwrap();
+        drop(stream);
+        if path == "/command" {
+            state("active");
+            sample(1);
+        }
+        if path == "/stop" {
+            break;
+        }
+    }
+    sample(2);
+    if scenario != "scopes-missing-ended" {
+        state("ended");
+    }
+    let mut summary = json!({"completed_cycles":2,"expected_cycles":expected,
+        "stop_reason":if scenario=="scopes-full" {"count_reached"} else {"stop_requested"},
+        "data_integrity":if expected.as_u64().is_some_and(|n| n>2) {"incomplete"} else {"no_loss_detected"}});
+    if scenario == "scopes-bad-count" {
+        summary["completed_cycles"] = json!(3);
+    }
+    if scenario == "scopes-bad-quality" {
+        summary["data_integrity"] = json!("incomplete");
+    }
+    emit(
+        json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"stream_summary":summary}),
+    );
+}
+
+pub(super) fn scopes_background_stop_contract() {
+    use orchestrator_tool::{
+        background::{BackgroundCsvOptions, BackgroundStore},
+        run::{RunOptions, WorkflowStop, run_workflow_streaming_controlled},
+    };
+    use std::sync::Arc;
+    for scenario in [
+        "scopes-full",
+        "scopes-short",
+        "scopes-infinite",
+        "scopes-explicit-off",
+        "scopes-missing-ended",
+        "scopes-bad-count",
+        "scopes-bad-quality",
+        "scopes-capture-windows",
+        "scopes-monitor-only",
+        "scopes-shared-failure",
+    ] {
+        let mut wire = json!({"name":"Scopes Stop fixture",
+            "tool_instances":[{"id":"scope","tool":"scopes","setup":{}}],
+            "backgrounds":[{"id":"bg","tool_instance_id":"scope","live_monitor":true,
+                "limit_count":if matches!(scenario,"scopes-infinite"|"scopes-bad-quality"){json!(null)}else if scenario=="scopes-full"{json!(2)}else{json!(10)},
+                "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"}],"scopes_interval_seconds":1}],
+            "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+              "steps":[{"type":"background","id":"on","background_id":"bg","action":"worker-on","capture":scenario!="scopes-monitor-only"},
+                {"type":"wait","id":"wait","duration_ms":100},
+                {"type":"background","id":"off","background_id":"bg","action":"worker-off","capture":scenario!="scopes-monitor-only"}]}});
+        if scenario == "scopes-capture-windows" {
+            wire["workflow"]["steps"].as_array_mut().unwrap().splice(2..2,[
+                json!({"type":"background","id":"close","background_id":"bg","action":"capture-off"}),
+                json!({"type":"background","id":"reopen","background_id":"bg","action":"capture-on"}),
+                json!({"type":"wait","id":"stop-wait","duration_ms":100})]);
+        }
+        let template = Template::from_json_str(&wire.to_string()).unwrap();
+        let mut manifest = fixture_manifest_json("scopes-bg");
+        manifest["features"]["common.streaming"] =
+            json!({"contract_version":1,"lifecycles":["deferred_start"]});
+        let specs = HashMap::from([(
+            ToolInstanceId::new("scope").unwrap(),
+            WorkerLaunchSpec::new(
+                env::current_exe().unwrap(),
+                ["--background-fixture", scenario, "--simulate"],
+            )
+            .with_manifest(parse_manifest(&manifest.to_string(), &ToolId::scopes()).unwrap()),
+        )]);
+        let store = Arc::new(Mutex::new(BackgroundStore::default()));
+        let stop = WorkflowStop::default();
+        let failure = orchestrator_tool::run_failure::RunFailure::default();
+        let folder = tempfile::Builder::new()
+            .prefix("scopes-stop")
+            .tempdir()
+            .unwrap();
+        let result = run_workflow_streaming_controlled(
+            &template,
+            ExecutionMode::Simulate,
+            &specs,
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+            None,
+            RunOptions {
+                backgrounds: store.clone(),
+                workflow_stop: stop.clone(),
+                failure: failure.clone(),
+                background_csv: Some(BackgroundCsvOptions {
+                    output_folder: folder.path().to_owned(),
+                    background_id: None,
+                    scopes_format: Default::default(),
+                    serial_format: Default::default(),
+                }),
+            },
+            |event| {
+                if scenario != "scopes-explicit-off"
+                    && matches!(event,WorkflowRunEvent::StepCompleted(ref s) if s.step_id().as_str()==if scenario=="scopes-capture-windows"{"stop-wait"}else{"wait"})
+                {
+                    if scenario == "scopes-shared-failure" {
+                        failure.fail("independent main fault");
+                    }
+                    stop.request();
+                }
+            },
+            |_| false,
+        );
+        let data = store.lock().unwrap();
+        if scenario == "scopes-monitor-only" {
+            assert!(
+                result.as_ref().is_ok_and(|r| r.stopped()),
+                "{scenario}: {result:?}"
+            );
+            assert!(data.metadata().is_empty());
+            assert_eq!(data.monitor("bg").len(), 2);
+        } else if scenario == "scopes-capture-windows" {
+            assert!(
+                result.as_ref().is_ok_and(|r| r.stopped()),
+                "{scenario}: {result:?}"
+            );
+            let captures = data.metadata();
+            assert_eq!(captures.len(), 2);
+            assert_eq!(
+                (
+                    captures[0].status.as_str(),
+                    captures[0].quality.as_str(),
+                    captures[0].row_count
+                ),
+                ("completed", "unknown", 1)
+            );
+            assert_eq!(
+                (captures[1].status.as_str(), captures[1].row_count),
+                ("incomplete", 1)
+            );
+            for capture in captures {
+                assert_eq!(
+                    fs::read_to_string(capture.csv_path.unwrap())
+                        .unwrap()
+                        .lines()
+                        .count(),
+                    2
+                );
+            }
+        } else {
+            assert_eq!(data.metadata()[0].row_count, 2, "{scenario}: {result:?}");
+            let expected = match scenario {
+                "scopes-full" => "completed",
+                "scopes-short" | "scopes-infinite" => "incomplete",
+                _ => "failed",
+            };
+            assert_eq!(
+                data.metadata()[0].status,
+                expected,
+                "{scenario}: {result:?}"
+            );
+            if matches!(scenario, "scopes-full" | "scopes-short" | "scopes-infinite") {
+                assert!(
+                    result.as_ref().is_ok_and(|r| r.stopped()),
+                    "{scenario}: {result:?}"
+                );
+            } else {
+                assert!(result.is_err(), "{scenario}: {result:?}");
+                if scenario == "scopes-explicit-off" {
+                    let report = result.as_ref().unwrap_err().to_string();
+                    assert!(
+                        report.contains("step off") && report.contains("bg:"),
+                        "{report}"
+                    );
+                    assert_eq!(
+                        report
+                            .matches("Scopes Background stream is incomplete")
+                            .count(),
+                        1,
+                        "{report}"
+                    );
+                }
+                if scenario == "scopes-shared-failure" {
+                    let report = result.as_ref().unwrap_err().to_string();
+                    assert!(
+                        report.contains("independent main fault") && report.contains("bg:"),
+                        "{report}"
+                    );
+                    assert_eq!(
+                        report
+                            .matches("Scopes Background stream is incomplete")
+                            .count(),
+                        1,
+                        "{report}"
+                    );
+                }
+            }
+            let path = data.metadata()[0].csv_path.clone().unwrap();
+            assert_eq!(fs::read_to_string(path).unwrap().lines().count(), 3);
+        }
+        println!("{scenario}: actual Worker and CSV readback passed");
+    }
+
+    // Two independent source failures with the same reason must remain
+    // distinguishable from the duplicate step/dispatcher report.
+    let template = Template::from_json_str(&json!({
+        "name":"Two Scopes sources",
+        "tool_instances":[{"id":"scope-a","tool":"scopes","setup":{}},{"id":"scope-b","tool":"scopes","setup":{}}],
+        "backgrounds":[{"id":"bg-a","tool_instance_id":"scope-a","limit_count":10,
+            "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"}],"scopes_interval_seconds":1},
+            {"id":"bg-b","tool_instance_id":"scope-b","limit_count":10,
+            "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"}],"scopes_interval_seconds":1}],
+        "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+        "steps":[{"type":"background","id":"on-a","background_id":"bg-a","action":"worker-on","capture":true},
+            {"type":"background","id":"on-b","background_id":"bg-b","action":"worker-on","capture":true},
+            {"type":"wait","id":"wait","duration_ms":100},
+            {"type":"background","id":"off-a","background_id":"bg-a","action":"worker-off","capture":true}]}}).to_string()).unwrap();
+    let mut manifest = fixture_manifest_json("scopes-bg");
+    manifest["features"]["common.streaming"] =
+        json!({"contract_version":1,"lifecycles":["deferred_start"]});
+    let specs = ["scope-a", "scope-b"]
+        .into_iter()
+        .map(|id| {
+            (
+                ToolInstanceId::new(id).unwrap(),
+                WorkerLaunchSpec::new(
+                    env::current_exe().unwrap(),
+                    ["--background-fixture", "scopes-explicit-off", "--simulate"],
+                )
+                .with_manifest(parse_manifest(&manifest.to_string(), &ToolId::scopes()).unwrap()),
+            )
+        })
+        .collect();
+    let store = Arc::new(Mutex::new(BackgroundStore::default()));
+    let report = run_workflow_streaming_controlled(
+        &template,
+        ExecutionMode::Simulate,
+        &specs,
+        Duration::from_secs(2),
+        Duration::from_secs(2),
+        Duration::from_secs(2),
+        None,
+        RunOptions {
+            backgrounds: store.clone(),
+            ..Default::default()
+        },
+        |_| {},
+        |_| false,
+    )
+    .unwrap_err()
+    .to_string();
+    for source in ["bg-a", "bg-b"] {
+        assert_eq!(
+            report
+                .matches(&format!("{source}: Scopes Background stream is incomplete"))
+                .count(),
+            1,
+            "{report}"
+        );
+    }
+    assert_eq!(
+        report
+            .matches("Scopes Background stream is incomplete")
+            .count(),
+        2,
+        "{report}"
+    );
+    assert!(report.contains("step off-a"), "{report}");
+    let data = store.lock().unwrap();
+    assert_eq!(data.metadata().len(), 2);
+    for capture in data.metadata() {
+        assert_eq!(capture.row_count, 2);
+        assert_eq!(capture.status, "failed");
+    }
+    println!(
+        "scopes-dual-failure: two equal errors from distinct sources preserved exactly once each"
+    );
+}
+
 pub(super) fn background_fixture(scenario: &str) {
+    if scenario.starts_with("scopes-") {
+        scopes_background_fixture(scenario);
+        return;
+    }
     if scenario.starts_with("serial-") {
         serial_background_fixture(scenario);
         return;

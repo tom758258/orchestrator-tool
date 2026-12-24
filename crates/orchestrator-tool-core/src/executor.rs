@@ -193,6 +193,7 @@ pub(crate) fn execute_workflow_internal(
         executions: retain_results.then(Vec::new),
         rows: retain_results.then(Vec::new),
         failure: None,
+        reported_failure: None,
         failure_signal,
         background,
         workflow_stop,
@@ -208,6 +209,7 @@ pub(crate) fn execute_workflow_internal(
         executions: execution.executions,
         rows: execution.rows,
         failure: execution.failure,
+        reported_failure: execution.reported_failure,
         stopped,
     })
 }
@@ -216,6 +218,7 @@ pub(crate) struct ExecutionResult {
     pub executions: Option<Vec<StepExecution>>,
     pub rows: Option<Vec<ResultRow>>,
     pub failure: Option<String>,
+    pub reported_failure: Option<String>,
     pub stopped: bool,
 }
 
@@ -238,6 +241,7 @@ struct Execution<'a> {
     executions: Option<Vec<StepExecution>>,
     rows: Option<Vec<ResultRow>>,
     failure: Option<String>,
+    reported_failure: Option<String>,
     failure_signal: crate::run_failure::RunFailure,
     background: Option<&'a mut crate::background::BackgroundManager>,
     workflow_stop: crate::run::WorkflowStop,
@@ -356,7 +360,9 @@ impl Execution<'_> {
             if self.failure_signal.check().is_ok() && self.workflow_stop.is_requested() {
                 return Ok(ControlFlow::WorkflowStopped);
             }
+            let mut observed_failure = None;
             let (outcome, unwind) = if let Err(message) = self.failure_signal.check() {
+                observed_failure = Some(message.clone());
                 (StepOutcome::Failed { message }, ControlFlow::Continue)
             } else {
                 match step.kind() {
@@ -471,6 +477,24 @@ impl Execution<'_> {
                                 (StepOutcome::Cancelled, ControlFlow::WorkflowStopped)
                             }
                             Err(message) => {
+                                // Interaction can surface the same fatal record returned by
+                                // the active dispatcher or shared failure signal.
+                                let admission_timeout =
+                                    matches!(operation, InteractionOperation::Command { .. })
+                                        && message
+                                            == format!(
+                                                "{background_id}: Dispatch Outcome Unknown: {}",
+                                                crate::background::COMMAND_ADMISSION_TIMEOUT
+                                            );
+                                let (message, evidence) = if admission_timeout
+                                    || self.failure_signal.check().as_ref().err() == Some(&message)
+                                {
+                                    (message.clone(), Some(message))
+                                } else {
+                                    self.failure_signal
+                                        .background_step_error(background_id, message)
+                                };
+                                observed_failure = evidence;
                                 (StepOutcome::Failed { message }, ControlFlow::Continue)
                             }
                         }
@@ -484,15 +508,23 @@ impl Execution<'_> {
                             .background
                             .as_mut()
                             .ok_or_else(|| {
-                                "Background actions require the Run controller".to_owned()
+                                (
+                                    "Background actions require the Run controller".to_owned(),
+                                    None,
+                                )
                             })
-                            .and_then(|manager| manager.action(background_id, *action, *capture));
+                            .and_then(|manager| {
+                                manager.action_with_evidence(background_id, *action, *capture)
+                            });
                         (
                             match result {
                                 Ok(()) => StepOutcome::Succeeded {
                                     output: Value::Null,
                                 },
-                                Err(message) => StepOutcome::Failed { message },
+                                Err((message, evidence)) => {
+                                    observed_failure = evidence;
+                                    StepOutcome::Failed { message }
+                                }
                             },
                             ControlFlow::Continue,
                         )
@@ -502,6 +534,7 @@ impl Execution<'_> {
                             std::time::Instant::now() + Duration::from_millis(*duration_ms);
                         loop {
                             if let Err(error) = self.failure_signal.check() {
+                                observed_failure = Some(error.clone());
                                 break (
                                     StepOutcome::Failed { message: error },
                                     ControlFlow::Continue,
@@ -618,6 +651,11 @@ impl Execution<'_> {
                 }
                 _ => None,
             };
+            // The raw message of a failed step, before adding its context,
+            // identifies the RunFailure evidence it already displays.
+            if self.failure.is_none() {
+                self.reported_failure = observed_failure;
+            }
             let result = StepResult::new(step.id().clone(), outcome);
             let completed = match iteration {
                 Some(Iteration::For(i)) => StepExecution::new(result, Some(i.clone())),

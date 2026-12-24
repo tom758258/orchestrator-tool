@@ -19,10 +19,6 @@ export function workflowOnlyDraft(draft: WorkflowDraft): WorkflowDraft {
   return workflowOnly
 }
 
-export function savedChartCount(panels: readonly ChartPanel[]): number {
-  return panels.length
-}
-
 export function templateDraftJson(draft: WorkflowDraft, panels: readonly ChartPanel[], includeCharts: boolean): string {
   if (includeCharts) {
     for (const [index, panel] of panels.entries()) {

@@ -67,3 +67,5 @@ Status. Select **Previous step result → Protection Tripped** on the left,
 not stop the Workflow, clear protection, or modify the power supply.
 
 For IF/ELSE, the three Protection Status result fields are Boolean: true means the corresponding protection has tripped, and false means it has not. Choose Boolean on the other side of the comparison; selecting a result does not change the other operand.
+
+Run Summary shows the received per-instance Powers cleanup evidence in the mode used for that run; OFF confirmation and diagnostic readback are separate, and Simulation is not hardware verification.

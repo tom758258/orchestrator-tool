@@ -1,4 +1,9 @@
 export default {
+  "app.resultReadLoading": "Loading results…",
+  "app.resultReadFailed": "Could not read results: ",
+  "app.resultReadRetry": "Retry",
+  "app.resultReadMismatch": "Result response does not match the requested source or range",
+
   "app.liveDevice": "{value1} Live Device",
   "app.liveDevice2": "Live Device",
   "app.errorQueueResource": "Resource",

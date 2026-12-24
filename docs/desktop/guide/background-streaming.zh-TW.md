@@ -276,3 +276,5 @@ Streaming behavior：
 - Workflow failure、Stop Workflow 或迴圈 Stop 後，已寫入的 committed CSV data 不會被刪除。
 - Streaming 不產生 XLSX。
 - Run 進行中會鎖定 streaming settings。
+
+有效的 Workflow Stop 須有正確終止證據才保留有意短少的當前未完成 Capture 與最後回報品質；先前已完成的 Scopes Capture 狀態與品質不變。Scopes Measurement ID 展開含品質字尾的欄名必須唯一。

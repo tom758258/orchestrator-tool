@@ -69,11 +69,15 @@ fn measure_count(steps: &[Step], target: &ToolInstanceId) -> Result<Option<usize
     })
 }
 
-fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
-    if !matches!(
-        instance.tool.as_str(),
+pub(crate) fn supported_tool(tool: &ToolId) -> bool {
+    matches!(
+        tool.as_str(),
         "powers" | "meters" | "scopes" | "serial" | "electronicload" | "wavegen"
-    ) {
+    )
+}
+
+fn validate_supported_tool(instance: &crate::tool_instance::ToolInstance) -> Result<(), String> {
+    if !supported_tool(&instance.tool) {
         return Err(format!(
             "unsupported tool {} for instance {}",
             instance.tool, instance.id
@@ -113,7 +117,8 @@ pub fn validate_confirmed_live_resources(
 
 // Normalize only explicit USB INSTR addresses for ownership checks. Keep the
 // serial number and the actual configured resource unchanged.
-fn canonical_usb_resource(resource: &str) -> Option<String> {
+pub(crate) fn canonical_usb_resource(resource: &str) -> Option<String> {
+    let resource = resource.trim();
     fn index(value: &str) -> Option<&str> {
         if !value.bytes().all(|byte| byte.is_ascii_digit()) {
             return None;
@@ -174,7 +179,8 @@ fn canonical_usb_resource(resource: &str) -> Option<String> {
 
 // VISA TCPIP INSTR defaults to board 0 and LAN device inst0. Do not
 // resolve hostnames or treat other devices or SOCKET ports as aliases.
-fn canonical_tcpip_resource(resource: &str) -> Option<String> {
+pub(crate) fn canonical_tcpip_resource(resource: &str) -> Option<String> {
+    let resource = resource.trim();
     let mut fields = resource.split("::");
     let interface = fields.next()?.to_ascii_uppercase();
     let board = match interface.strip_prefix("TCPIP")? {
@@ -322,11 +328,10 @@ pub fn prepare_worker_launch_specs(
             .backgrounds()
             .iter()
             .find(|b| b.tool_instance_id == instance.id);
-        let measured = measure_count(template.workflow().steps(), &instance.id)?;
         let meters_limit = if let Some(background) = background {
             background.limit_count
         } else if tool.as_str() == "meters" {
-            measured
+            measure_count(template.workflow().steps(), &instance.id)?
                 .map(|count| {
                     count
                         .checked_add(1)

@@ -38,6 +38,8 @@ pub fn fixture(scenario: &str) {
     emit(status(&Value::Null, "active"));
     let started = Instant::now();
     let mut last = Value::Null;
+    let mut conflicting_terminal = None;
+    let mismatch = scenario.starts_with("mismatch");
     let mut pending: Option<(Instant, Value)> = None;
     let mut held: Option<(Instant, TestRequest, String)> = None;
     let mut count = 0;
@@ -53,7 +55,17 @@ pub fn fixture(scenario: &str) {
             let mut code = "202 Accepted";
             let reply = if request.path == "/status" {
                 code = "200 OK";
-                status(&last, "active")
+                let mut reply = status(&last, "active");
+                if matches!(scenario, "mismatch-http" | "mismatch-http-fatal") && !last.is_null() {
+                    if scenario == "mismatch-http-fatal" {
+                        // One valid HTTP snapshot contains independent Worker
+                        // failure and conflicting terminal Job evidence.
+                        reply["worker_state"] = json!("failed");
+                        reply["fatal_error"] = json!({"category":"worker","code":"review_fatal","message":"independent HTTP fatal","details":{}});
+                    }
+                    last = Value::Null;
+                }
+                reply
             } else if stop {
                 json!({"schema_version":3,"run_id":"serial-tx-run","status":"accepted","error":null})
             } else {
@@ -86,10 +98,18 @@ pub fn fixture(scenario: &str) {
                 };
                 let worker_id = format!("serial-job-{count}");
                 let terminal = json!({"event":"job_finished","schema_version":3,"run_id":"serial-tx-run","timestamp_utc":FIXTURE_UTC,
-                    "command":command,"job_id":body["job_id"],"worker_job_id":if scenario == "mismatch" {"wrong-job".into()} else {worker_id.clone()},
+                    "command":command,"job_id":body["job_id"],"worker_job_id":if mismatch {"wrong-job".into()} else {worker_id.clone()},
                     "state":if failed {"failed"} else {"succeeded"},"ok":!failed,"result":result,"error":error});
                 if scenario != "rejected" && scenario != "timeout-ack" && scenario != "stop-ack" {
-                    pending = Some((Instant::now() + Duration::from_millis(30), terminal));
+                    pending = Some((
+                        Instant::now()
+                            + Duration::from_millis(if scenario == "mismatch-dual" {
+                                150
+                            } else {
+                                30
+                            }),
+                        terminal,
+                    ));
                 }
                 if scenario == "rejected" {
                     code = "429 Too Many Requests";
@@ -106,11 +126,25 @@ pub fn fixture(scenario: &str) {
                 text.len()
             );
             if request.path == "/command"
-                && matches!(scenario, "before-ack" | "timeout-ack" | "stop-ack")
+                && matches!(
+                    scenario,
+                    "before-ack"
+                        | "mismatch-before-ack"
+                        | "mismatch-before-ack-status"
+                        | "mismatch-before-ack-fatal-status"
+                        | "timeout-ack"
+                        | "stop-ack"
+                )
             {
                 held = Some((
                     Instant::now()
-                        + if scenario == "before-ack" {
+                        + if matches!(
+                            scenario,
+                            "before-ack"
+                                | "mismatch-before-ack"
+                                | "mismatch-before-ack-status"
+                                | "mismatch-before-ack-fatal-status"
+                        ) {
                             Duration::from_millis(150)
                         } else {
                             Duration::from_secs(5)
@@ -136,10 +170,42 @@ pub fn fixture(scenario: &str) {
                 if scenario == "off-unconfirmed" || scenario == "rx-off-unconfirmed" {
                     return;
                 }
+                if scenario == "mismatch-twice" {
+                    emit(conflicting_terminal.take().expect("first conflict emitted"));
+                }
+                if scenario == "mismatch-dual"
+                    && let Some((_, terminal)) = pending.take()
+                {
+                    // A second Worker can still emit its own conflicting
+                    // terminal during shutdown of the failed Workflow.
+                    emit(terminal);
+                }
+                if scenario == "mismatch-other-protocol" {
+                    println!("{{ not json }}");
+                    io::stdout().flush().unwrap();
+                }
+                if scenario == "mismatch-fatal-exit7" {
+                    emit(
+                        json!({"event":"error","scope":"worker","fatal":true,"error":{"category":"worker","details":{},"code":"shutdown_failed","message":"separate shutdown failure"}}),
+                    );
+                }
+                if scenario == "mismatch-before-ack-fatal-status" {
+                    // The Stop request follows the recorded ACK conflict.
+                    // Writing the ACK to TCP alone does not guarantee that
+                    // the dispatcher has consumed it before a fatal event.
+                    assert!(held.is_none() && pending.is_none() && last.is_null());
+                    let mut observation = status(&Value::Null, "active");
+                    observation["worker_state"] = json!("failed");
+                    observation["fatal_error"] = json!({"category":"worker","code":"status_failed","message":"separate status failure","details":{}});
+                    emit(observation);
+                }
                 emit(status(&last, "ended"));
                 emit(
                     json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"accepted":count,"succeeded":count,"failed":0}),
                 );
+                if matches!(scenario, "mismatch-exit7" | "mismatch-fatal-exit7") {
+                    process::exit(7);
+                }
                 return;
             }
         }
@@ -149,16 +215,46 @@ pub fn fixture(scenario: &str) {
         {
             let (_, mut request, response) = held.take().unwrap();
             let _ = request.stream.write_all(response.as_bytes());
+            if matches!(
+                scenario,
+                "mismatch-before-ack-status" | "mismatch-before-ack-fatal-status"
+            ) {
+                assert!(
+                    pending.is_none(),
+                    "the terminal must precede the delayed ACK"
+                );
+                assert!(
+                    last.is_null(),
+                    "the follow-up status must not contain a new conflict"
+                );
+                emit(status(&Value::Null, "active"));
+            }
         }
         if pending
             .as_ref()
             .is_some_and(|(at, _)| Instant::now() >= *at)
         {
             let (_, terminal) = pending.take().unwrap();
-            last = terminal.clone();
+            // The single-event regression deliberately omits the wrong
+            // worker_job_id from every later HTTP/JSONL status. Retain the
+            // old snapshot-conflict fixture as a separate control.
+            if !mismatch
+                || matches!(
+                    scenario,
+                    "mismatch-snapshot" | "mismatch-http" | "mismatch-http-fatal"
+                )
+            {
+                last = terminal.clone();
+            }
+            if scenario == "mismatch-twice" {
+                conflicting_terminal = Some(terminal.clone());
+            }
             if matches!(scenario, "snapshot-jsonl" | "snapshot-loop") {
                 emit(status(&last, "active"));
-            } else if scenario != "snapshot-http" {
+            } else if !matches!(
+                scenario,
+                "snapshot-http" | "mismatch-http" | "mismatch-http-fatal"
+            ) {
                 emit(terminal.clone());
                 if scenario == "duplicate-conflict" {
                     let mut duplicate = terminal;
@@ -232,6 +328,18 @@ pub fn contract(real: bool) {
             "timeout-ack",
             "stop-ack",
             "mismatch",
+            "mismatch-snapshot",
+            "mismatch-http",
+            "mismatch-http-fatal",
+            "mismatch-before-ack",
+            "mismatch-before-ack-status",
+            "mismatch-before-ack-fatal-status",
+            "mismatch-file",
+            "mismatch-twice",
+            "mismatch-other-protocol",
+            "mismatch-exit7",
+            "mismatch-fatal-exit7",
+            "mismatch-dual",
             "duplicate-conflict",
             "busy",
             "invalid-dynamic",
@@ -242,11 +350,15 @@ pub fn contract(real: bool) {
     for &scenario in scenarios {
         let marker = scratch.path().join(format!("{scenario}.log"));
         let on = json!({"type":"background","id":"on","background_id":"bg","action":"worker-on","capture":true});
-        let tx = send(
-            "send",
-            "serial-send",
-            json!({"tx_format":"text","tx_value":"你好"}),
-        );
+        let tx = if scenario == "mismatch-file" {
+            send("send", "serial-send-file", json!({"path":file}))
+        } else {
+            send(
+                "send",
+                "serial-send",
+                json!({"tx_format":"text","tx_value":"你好"}),
+            )
+        };
         let mut steps = vec![on.clone(), tx, get("get", "send")];
         if scenario == "success" {
             let mut dynamic = send("byte", "serial-send", json!({"tx_format":"hex-byte"}));
@@ -290,9 +402,41 @@ pub fn contract(real: bool) {
                 steps.push(json!({"type":"background","id":"off","background_id":"bg","action":"worker-off","capture":true}));
             }
         }
-        let template = Template::from_json_str(&wire(json!(steps)).to_string()).unwrap();
+        let mut input = wire(json!(steps));
+        let second_marker = scratch.path().join(format!("{scenario}-second.log"));
+        if scenario == "mismatch-dual" {
+            let mut second_instance = input["tool_instances"][0].clone();
+            second_instance["id"] = json!("serial2");
+            input["tool_instances"]
+                .as_array_mut()
+                .unwrap()
+                .push(second_instance);
+            let mut second_background = input["backgrounds"][0].clone();
+            second_background["id"] = json!("bg2");
+            second_background["tool_instance_id"] = json!("serial2");
+            input["backgrounds"]
+                .as_array_mut()
+                .unwrap()
+                .push(second_background);
+            let mut second_on = on.clone();
+            second_on["id"] = json!("on-second");
+            second_on["background_id"] = json!("bg2");
+            let mut first_send = input["workflow"]["steps"][1].clone();
+            first_send["operation"]["wait_for_completion"] = json!(false);
+            let mut second_send = first_send.clone();
+            second_send["id"] = json!("send-second");
+            second_send["background_id"] = json!("bg2");
+            input["workflow"]["steps"] = json!([
+                on.clone(),
+                second_on,
+                first_send,
+                second_send,
+                get("get", "send")
+            ]);
+        }
+        let template = Template::from_json_str(&input.to_string()).unwrap();
         let port = format!("COM-serial-tx-{}-{scenario}", process::id());
-        let specs = if real {
+        let mut specs = if real {
             let exe = env::var_os("ORCHESTRATOR_TEST_SERIAL_EXECUTABLE")
                 .expect("Supply the real Serial Tool CLI");
             let mut config = orchestrator_tool::config::Config::default();
@@ -321,6 +465,23 @@ pub fn contract(real: bool) {
                 .with_manifest(fixture_manifest("serial-smoke")),
             )])
         };
+        if scenario == "mismatch-dual" {
+            specs.insert(
+                ToolInstanceId::new("serial2").unwrap(),
+                WorkerLaunchSpec::new(
+                    env::current_exe().unwrap(),
+                    [
+                        OsString::from("--serial-tx-fixture"),
+                        scenario.into(),
+                        "--tx-marker".into(),
+                        second_marker.clone().into_os_string(),
+                        "--port".into(),
+                        format!("{port}-second").into(),
+                    ],
+                )
+                .with_manifest(fixture_manifest("serial-smoke")),
+            );
+        }
         let store = Arc::new(Mutex::new(BackgroundStore::default()));
         let stop = WorkflowStop::default();
         let mut stopper = None;
@@ -367,7 +528,7 @@ pub fn contract(real: bool) {
             "failed" => Some("TX failed"),
             "rejected" => Some("rejected"),
             "unknown" | "timeout-ack" => Some("Dispatch Outcome Unknown"),
-            "mismatch" => Some("conflict"),
+            scenario if scenario.starts_with("mismatch") => Some("conflict"),
             "duplicate-conflict" => Some("Contradictory"),
             "busy" => Some("Result Slot is busy"),
             "invalid-dynamic" => Some("must be numeric"),
@@ -383,6 +544,107 @@ pub fn contract(real: bool) {
                 actual.to_lowercase().contains(&expected.to_lowercase()),
                 "{scenario}: {actual}"
             );
+            if scenario == "mismatch-snapshot" {
+                // A wrong job_finished and an actually emitted contradictory
+                // last_job snapshot are two observations, unlike sticky state
+                // read by the dispatcher after a valid null last_job.
+                assert_eq!(
+                    actual.matches("conflicting async Job evidence").count(),
+                    2,
+                    "{actual}"
+                );
+                assert!(
+                    !actual.contains("Conflicting Serial Job terminal identity"),
+                    "{actual}"
+                );
+            }
+            if scenario.starts_with("mismatch") && scenario != "mismatch-snapshot" {
+                let count = if matches!(scenario, "mismatch-twice" | "mismatch-dual") {
+                    2
+                } else {
+                    1
+                };
+                let reason = match scenario {
+                    "mismatch-http" | "mismatch-http-fatal" => "conflicting async Job snapshot",
+                    "mismatch-before-ack"
+                    | "mismatch-before-ack-status"
+                    | "mismatch-before-ack-fatal-status" => {
+                        "Serial Async Job ACK identity conflict"
+                    }
+                    _ => "conflicting async Job evidence",
+                };
+                assert_eq!(
+                    actual.matches(reason).count(),
+                    count,
+                    "{scenario}: {actual}"
+                );
+                assert!(
+                    !actual.contains("async Job terminal conflict survived until shutdown"),
+                    "{scenario}: {actual}"
+                );
+                assert!(
+                    !actual.contains("Conflicting Serial Job terminal identity"),
+                    "{scenario}: {actual}"
+                );
+                assert!(actual.contains("bg:"), "{scenario}: {actual}");
+                if scenario == "mismatch-dual" {
+                    for source in ["bg", "bg2"] {
+                        assert!(
+                            actual.contains(&format!("{source}: Worker event protocol error: conflicting async Job evidence"))
+                                || actual.contains(&format!("{source}: Worker v3 shutdown: Worker protocol errors: conflicting async Job evidence")),
+                            "{scenario}: missing conflict from {source}: {actual}"
+                        );
+                    }
+                    assert_eq!(
+                        fs::read_to_string(&second_marker).unwrap().lines().count(),
+                        1
+                    );
+                } else {
+                    assert!(actual.contains("step send failed"), "{scenario}: {actual}");
+                }
+                if scenario == "mismatch-other-protocol" {
+                    assert_eq!(
+                        actual
+                            .matches("Worker event contained invalid JSON")
+                            .count(),
+                        1,
+                        "{actual}"
+                    );
+                }
+                if matches!(scenario, "mismatch-exit7" | "mismatch-fatal-exit7") {
+                    assert!(
+                        actual.contains("exit status: 7") || actual.contains("exit code: 7"),
+                        "{actual}"
+                    );
+                    assert!(actual.contains("Summary intended exit 0"), "{actual}");
+                } else {
+                    assert!(
+                        actual.contains("exit status: 0") || actual.contains("exit code: 0"),
+                        "{actual}"
+                    );
+                }
+                if scenario == "mismatch-http-fatal" {
+                    assert_eq!(
+                        actual.matches("independent HTTP fatal").count(),
+                        1,
+                        "{actual}"
+                    );
+                }
+                if scenario == "mismatch-before-ack-fatal-status" {
+                    assert_eq!(
+                        actual.matches("separate status failure").count(),
+                        1,
+                        "{actual}"
+                    );
+                }
+                if scenario == "mismatch-fatal-exit7" {
+                    assert_eq!(
+                        actual.matches("separate shutdown failure").count(),
+                        1,
+                        "{actual}"
+                    );
+                }
+            }
         } else if scenario == "stop-ack" {
             assert!(
                 result.as_ref().is_ok_and(|r| r.stopped()),
@@ -435,7 +697,7 @@ pub fn contract(real: bool) {
         }
         if matches!(
             scenario,
-            "off-unconfirmed" | "rx-off-unconfirmed" | "unknown" | "failed"
+            "off-unconfirmed" | "rx-off-unconfirmed" | "unknown" | "failed" | "mismatch"
         ) {
             // Same resource and different launch shape: BG and FG must share the guard.
             let retry_template = Template::from_json_str(
@@ -461,7 +723,7 @@ pub fn contract(real: bool) {
                 Duration::from_secs(2),
                 Duration::from_secs(2),
             );
-            if scenario == "off-unconfirmed" {
+            if matches!(scenario, "off-unconfirmed" | "mismatch") {
                 assert!(failure(retry).unwrap().contains("reuse blocked"));
                 let fg = json!({"name":"FG","tool_instances":[{"id":"serial","tool":"serial","setup":{"transport":"serial","baud":115200}}],
                     "workflow":{"interaction":{"enabled":false,"max_active_command_status":2,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[{"type":"tool-action","id":"tx","target":"serial","action":"send","arguments":{"tx_format":"text","tx_value":"你好"}}]}});

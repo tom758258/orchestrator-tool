@@ -11,6 +11,7 @@ import ElectronicLoadSetupFields from './toolSetup/ElectronicLoadSetupFields'
 import type { LoadReadbackRevision, LoadSettingOperation } from './electronicload'
 import MetersSetupFields from './toolSetup/MetersSetupFields'
 import PowersSetupFields from './toolSetup/PowersSetupFields'
+import { ScopesCapabilityProvider } from './toolSetup/scopesCapabilities'
 import ScopesSetupFields from './toolSetup/ScopesSetupFields'
 import SerialSetupFields from './toolSetup/SerialSetupFields'
 import type { ToolInstance } from './toolSetup/types'
@@ -188,7 +189,7 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
       const collapsed = collapsedIds.includes(instance.id)
       const background = backgrounds.find(item => item.tool_instance_id === instance.id)
       const referenced = steps.some(step => step.type === 'tool-action' && step.target === instance.id)
-      return <fieldset key={instance.id} data-example-tool={instance.id} className="tool-instance-card" disabled={disabled}>
+      const card = <fieldset key={instance.id} data-example-tool={instance.id} className="tool-instance-card" disabled={disabled}>
         <legend>
           <button type="button" className="action-button tool-setup-toggle"
             data-scopes-count-disclosure={instance.tool === 'scopes' ? '' : undefined}
@@ -306,6 +307,10 @@ export default function ToolSetupEditor({ value, configuredToolTypes, steps, onC
           {referenced && <p className="tool-setup-hint">{t("toolSetupEditor.referencedByWorkflowStepsRemoveThoseStepsBeforeRemoving")}</p>}
         </div>
       </fieldset>
+      return instance.tool === 'scopes' ? <ScopesCapabilityProvider key={instance.id} input={{
+        modelId: executionMode === 'live' ? resourceIdentities[instance.id]?.model_id : instance.simulation_model_id,
+        executionMode, scopesExecutableKey,
+      }}>{card}</ScopesCapabilityProvider> : card
     })}
   </section>
 }

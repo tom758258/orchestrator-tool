@@ -83,7 +83,7 @@ Cargo.lock
 | csv、rust_xlsxwriter | CSV 與 XLSX 匯出 |
 | Tauri 2.13 | 直接使用 Core 的 Windows Desktop 外殼 |
 | React、TypeScript、Vite | Desktop 介面及前端建置 |
-| React Flow（@xyflow/react）、Apache ECharts | Workflow 編輯器與圖表 |
+| React SequenceEditor、Apache ECharts | Workflow 編輯器與圖表 |
 | Microsoft Edge WebView2 Runtime | 須已安裝於 Windows 系統；不隨附，也不自動安裝 |
 | Node.js、npm | 前端開發與建置 |
 | Python | Help 維護及正式發布驗收 |

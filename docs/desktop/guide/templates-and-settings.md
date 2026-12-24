@@ -106,3 +106,5 @@ The guide retains its chapter navigation and has no separate language selector.
 The **Appearance** control supports **System**, **Light**, and **Dark**. The
 theme choice is a Desktop preference. It is not part of the Template
 contract.
+
+Refresh re-queries capabilities, including when an executable is replaced at the same path. It retains Tool Setup drafts and reloads saved Live Resource and backend settings. An unsaved Example Library folder preference remains usable for this session; a save failure is shown until a later successful preference write.

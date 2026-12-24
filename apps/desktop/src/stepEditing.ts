@@ -105,6 +105,18 @@ export function canRelocateSteps(steps: readonly WorkflowStep[], ids: readonly s
       (parentId !== null && (!parent || descendants.some(step => step.id === parentId) ||
         (parent.type === 'if' ? branch === null :
           (parent.type !== 'for' && parent.type !== 'while') || branch !== null)))) return false
+  return canPlaceSteps(steps, moving, parentId)
+
+}
+
+export function canPlaceControl(steps: readonly WorkflowStep[], parentId: string | null): boolean {
+  return parentId === null || containerPath(steps, parentId).length + 1 < 8
+}
+
+export function canPlaceSteps(steps: readonly WorkflowStep[], moving: readonly WorkflowStep[], parentId: string | null): boolean {
+  const parent = parentId === null ? null : allWorkflowSteps(steps).find(step => step.id === parentId)
+  if (parentId !== null && !parent) return false
+  const descendants = allWorkflowSteps(moving)
   const ancestors = parentId === null ? [] : [...containerPath(steps, parentId).map(node => node.step), parent!]
   const depth = ancestors.length
   return descendants.every(step => {
@@ -158,15 +170,19 @@ export function deleteSteps(steps: WorkflowStep[], ids: readonly string[]): Work
   return mapWorkflowSteps(steps, step => ids.includes(step.id) ? null : step)
 }
 
-function renameStepReferenceInOperand(value: ExpressionOperandWire, oldId: string, newId: string): ExpressionOperandWire {
-  return value.source === 'step-output' && value.step_id === oldId ? { ...value, step_id: newId } : value
+function remapOperand(value: ExpressionOperandWire, ids: ReadonlyMap<string, string>): ExpressionOperandWire {
+  return value.source === 'step-output' && ids.has(value.step_id) ? { ...value, step_id: ids.get(value.step_id)! } : value
 }
 
-export function renameStepReferenceInInput(value: InputValueWire, oldId: string, newId: string): InputValueWire {
-  const operand = (item: ExpressionOperandWire) => renameStepReferenceInOperand(item, oldId, newId)
+function remapInput(value: InputValueWire, ids: ReadonlyMap<string, string>): InputValueWire {
+  const operand = (item: ExpressionOperandWire) => remapOperand(item, ids)
   return value.source === 'expression'
     ? { ...value, left: operand(value.left), ...(value.right ? { right: operand(value.right) } : {}) }
     : value.source === 'step-output' ? operand(value) : value
+}
+
+export function renameStepReferenceInInput(value: InputValueWire, oldId: string, newId: string): InputValueWire {
+  return remapInput(value, new Map([[oldId, newId]]))
 }
 
 export type RenameStepIdError = 'not-found' | 'invalid' | 'duplicate'
@@ -180,23 +196,24 @@ export function renameStepId(steps: WorkflowStep[], oldId: string, newId: string
   if (newId === oldId) return { steps, error: null }
   if (existing.some(step => step.id === newId)) return { steps, error: 'duplicate' }
 
-  const operand = (value: ExpressionOperandWire) => renameStepReferenceInOperand(value, oldId, newId)
-  const input = (value: InputValueWire) => renameStepReferenceInInput(value, oldId, newId)
-  const renamed = mapWorkflowSteps(steps, step => {
-    const next = step.id === oldId ? { ...step, id: newId } : step
+  const renamed = remapSteps(steps, new Map([[oldId, newId]]))
+  return { steps: renamed, error: null }
+}
+
+function remapSteps(steps: readonly WorkflowStep[], idMap: ReadonlyMap<string, string>): WorkflowStep[] {
+  const operand = (value: ExpressionOperandWire) => remapOperand(value, idMap)
+  const input = (value: InputValueWire) => remapInput(value, idMap)
+  return mapWorkflowSteps(steps, step => {
+    const next = { ...step, id: idMap.get(step.id) ?? step.id }
     switch (next.type) {
       case 'bg-interaction': {
         const operation = next.operation
         if (operation.kind === 'get-buffer-data' && operation.selection.kind === 'count') {
           return { ...next, operation: { ...operation, selection: { kind: 'count', count: operand(operation.selection.count) } } }
         }
-        if (operation.kind === 'get-command-result' && operation.source_step === oldId) {
-          return { ...next, operation: { ...operation, source_step: newId } }
-        }
+        if (operation.kind === 'get-command-result') return { ...next, operation: { ...operation, source_step: idMap.get(operation.source_step) ?? operation.source_step } }
         if (operation.kind === 'command' && operation.command !== 'software-trigger' && operation.bindings) {
-          return { ...next, operation: { ...operation, bindings: Object.fromEntries(
-            Object.entries(operation.bindings).map(([key, value]) => [key, input(value)]),
-          ) } }
+          return { ...next, operation: { ...operation, bindings: Object.fromEntries(Object.entries(operation.bindings).map(([key, value]) => [key, input(value)])) } }
         }
         return next
       }
@@ -205,26 +222,18 @@ export function renameStepId(steps: WorkflowStep[], oldId: string, newId: string
       case 'array-process':
         return { ...next, arguments: Object.fromEntries(Object.entries(next.arguments).map(([key, value]) => [key, operand(value)])) }
       case 'set-variable':
-      case 'output':
-        return { ...next, value: input(next.value) }
+      case 'output': return { ...next, value: input(next.value) }
       case 'assert':
       case 'while':
-      case 'if':
-        return { ...next, left: operand(next.left), right: operand(next.right) }
-      case 'show-message':
-        return { ...next, fields: next.fields.map(field =>
-          field.kind === 'output' && field.step_id === oldId
-            ? { ...field, step_id: newId } : field) }
-      case 'tool-action':
-        return next.bindings
-          ? { ...next, bindings: Object.fromEntries(
-            Object.entries(next.bindings).map(([key, value]) => [key, input(value)]),
-          ) } : next
-      default:
-        return next
+      case 'if': return { ...next, left: operand(next.left), right: operand(next.right) }
+      case 'show-message': return { ...next, fields: next.fields.map(field =>
+        field.kind === 'output' ? { ...field, step_id: idMap.get(field.step_id) ?? field.step_id } : field) }
+      case 'tool-action': return next.bindings
+        ? { ...next, bindings: Object.fromEntries(Object.entries(next.bindings).map(([key, value]) => [key, input(value)])) }
+        : next
+      default: return next
     }
   })
-  return { steps: renamed, error: null }
 }
 
 export function copySteps(steps: readonly WorkflowStep[], selection: StepSelection): WorkflowStep[] {
@@ -260,42 +269,7 @@ export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowSt
     const base = `${step.id}-copy`
     idMap.set(step.id, keepIds ? step.id : uniqueName(base, usedIds, index => `${base}-${index + 1}`))
   }
-  const operand = (value: ExpressionOperandWire): ExpressionOperandWire => value.source === 'step-output'
-    ? { ...value, step_id: idMap.get(value.step_id) ?? value.step_id } : value
-  const input = (value: InputValueWire): InputValueWire => value.source === 'expression'
-    ? { ...value, left: operand(value.left), ...(value.right ? { right: operand(value.right) } : {}) }
-    : value.source === 'step-output' ? operand(value) : value
-  const pasted = mapWorkflowSteps(structuredClone([...clipboard]), step => {
-    const next = { ...step, id: idMap.get(step.id)! }
-    switch (next.type) {
-      case 'bg-interaction': {
-        const operation = next.operation
-        if (operation.kind === 'get-buffer-data' && operation.selection.kind === 'count') {
-          return { ...next, operation: { ...operation, selection: { kind: 'count', count: operand(operation.selection.count) } } }
-        }
-        if (operation.kind === 'get-command-result') return { ...next, operation: { ...operation, source_step: idMap.get(operation.source_step) ?? operation.source_step } }
-        if (operation.kind === 'command' && operation.command !== 'software-trigger' && operation.bindings) {
-          return { ...next, operation: { ...operation, bindings: Object.fromEntries(Object.entries(operation.bindings).map(([key, value]) => [key, input(value)])) } }
-        }
-        return next
-      }
-      case 'string-process':
-      case 'byte-process':
-      case 'array-process':
-        return { ...next, arguments: Object.fromEntries(Object.entries(next.arguments).map(([key, value]) => [key, operand(value)])) }
-      case 'set-variable':
-      case 'output': return { ...next, value: input(next.value) }
-      case 'assert':
-      case 'while':
-      case 'if': return { ...next, left: operand(next.left), right: operand(next.right) }
-      case 'show-message': return { ...next, fields: next.fields.map(field =>
-        field.kind === 'output' ? { ...field, step_id: idMap.get(field.step_id) ?? field.step_id } : field) }
-      case 'tool-action': return next.bindings
-        ? { ...next, bindings: Object.fromEntries(Object.entries(next.bindings).map(([key, value]) => [key, input(value)])) }
-        : next
-      default: return next
-    }
-  })
+  const pasted = remapSteps(structuredClone([...clipboard]), idMap)
   const usedNames = new Set(outputDefinitions(steps).map(step => step.name))
   const pages = outputPages(steps)
   const usedPages = new Set(pages.map(page => page.name.toLowerCase()))
@@ -332,16 +306,7 @@ export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowSt
     ? container.siblings.findIndex(step => step.id === last) + 1 : container.siblings.length
   const next = [...container.siblings.slice(0, index), ...pasted, ...container.siblings.slice(index)]
   const ids = pasted.map(step => step.id)
-  const ancestors = container.parentId
-    ? [...containerPath(steps, container.parentId).map(node => node.step), parent!] : []
-  const validDepth = allWorkflowSteps(pasted).every(step => {
-    if (step.type !== 'if' && step.type !== 'for' && step.type !== 'while') return true
-    const inside = containerPath(pasted, step.id).map(node => node.step)
-    return ancestors.length + inside.length + 1 <= 8 &&
-      !(step.type === 'while' && step.max_iterations === null &&
-        [...ancestors, ...inside].some(node => node.type === 'for' || node.type === 'while'))
-  })
-  if (!validDepth) return { steps, selection: current }
+  if (!canPlaceSteps(steps, pasted, container.parentId)) return { steps, selection: current }
   return { steps: replaceSiblings(steps, container.parentId, next, container.branch),
     selection: { ids, active: ids.at(-1)!, anchor: ids[0] }, idMap }
 }

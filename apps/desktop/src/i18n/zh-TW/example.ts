@@ -1,4 +1,5 @@
 export default {
+  "example.libraryPreferenceError": "無法儲存資料夾偏好；本次變更僅在重新開啟範例庫前有效",
   'example.builtInLanguage': "內建範例語言",
   'example.customLanguage': "自訂語言",
   'example.languageCode': "語言代碼",

@@ -562,6 +562,42 @@ pub(crate) fn unique_file(
     unreachable!()
 }
 
+/// Classifies Scopes source evidence separately from Worker termination.
+fn scopes_completion(
+    summary: &Value,
+    received: usize,
+    expected: Option<usize>,
+    exit_ok: bool,
+    stop_accepted: bool,
+) -> Result<bool, String> {
+    if summary["completed_cycles"].as_u64() != Some(received as u64)
+        || summary.get("expected_cycles") != Some(&json!(expected))
+        || !matches!(
+            summary["data_integrity"].as_str(),
+            Some("incomplete" | "no_loss_detected" | "unknown")
+        )
+    {
+        return Err("Scopes stream summary does not match received cycles".into());
+    }
+    let reason = summary["stop_reason"].as_str();
+    let full = expected == Some(received);
+    let controlled = stop_accepted && reason == Some("stop_requested");
+    if !exit_ok || !(reason == Some("stop_requested") || (reason == Some("count_reached") && full))
+    {
+        return Err("Scopes Background termination evidence is invalid".into());
+    }
+    if expected.is_some_and(|count| received > count) {
+        return Err("Scopes Background exceeded finite count".into());
+    }
+    let finite_shortfall = expected.is_some_and(|count| received < count);
+    if (finite_shortfall && !controlled)
+        || (summary["data_integrity"] == "incomplete" && !(controlled && finite_shortfall))
+    {
+        return Err("Scopes Background stream is incomplete".into());
+    }
+    Ok(controlled && !full)
+}
+
 enum Command {
     Interaction(
         u64,
@@ -576,7 +612,7 @@ enum Command {
         Instant,
         mpsc::SyncSender<Result<(), String>>,
     ),
-    Cleanup(bool, mpsc::SyncSender<Result<(), String>>),
+    Cleanup(bool, bool, mpsc::SyncSender<Result<(), String>>),
 }
 fn quarantined_runtimes() -> &'static Mutex<std::collections::HashSet<String>> {
     static KEYS: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> =
@@ -631,7 +667,19 @@ fn runtime_safety_key(spec: &WorkerLaunchSpec) -> String {
     spec.arguments()
         .windows(2)
         .find(|args| args[0] == "--resource")
-        .map(|args| format!("resource:{:?}", args[1]))
+        .map(|args| {
+            // SIM keeps the original resource identity; only known Live VISA
+            // address forms share the existing preparation normalization.
+            if !spec.arguments().iter().any(|arg| arg == "--simulate")
+                && option("--mode").as_deref() != Some("simulate")
+                && let Some(resource) = args[1].to_str()
+                && let Some(key) = crate::run_preparation::canonical_usb_resource(resource)
+                    .or_else(|| crate::run_preparation::canonical_tcpip_resource(resource))
+            {
+                return format!("resource:{key:?}");
+            }
+            format!("resource:{:?}", args[1])
+        })
         .unwrap_or_else(|| format!("simulate:{:?}:{:?}", spec.executable(), spec.arguments()))
 }
 
@@ -645,6 +693,8 @@ pub(crate) fn check_runtime_reuse(spec: &WorkerLaunchSpec) -> Result<(), String>
     }
     Ok(())
 }
+
+pub(crate) const COMMAND_ADMISSION_TIMEOUT: &str = "Command admission deadline expired";
 
 struct Runtime {
     sender: mpsc::SyncSender<Command>,
@@ -678,8 +728,11 @@ impl BackgroundManager {
     fn check_interaction_failure(&self) -> Result<(), String> {
         self.failure.check()?;
         if let Some(error) = self.interaction.snapshot().failure {
-            self.failure.fail(error.clone());
-            return Err(error);
+            self.failure.fail(error);
+            // The dispatcher can publish the shared evidence between our
+            // first check and the interaction notification. Return the
+            // latched cause rather than a second presentation of it.
+            return self.failure.check();
         }
         Ok(())
     }
@@ -765,11 +818,13 @@ impl BackgroundManager {
                                 id,
                                 generation,
                                 CommandState::DispatchOutcomeUnknown,
-                                Some("Dispatch Outcome Unknown: admission deadline expired".into()),
+                                Some(format!(
+                                    "Dispatch Outcome Unknown: {COMMAND_ADMISSION_TIMEOUT}"
+                                )),
                             );
-                            return Err(
-                                "Dispatch Outcome Unknown: admission deadline expired".into()
-                            );
+                            return Err(format!(
+                                "{background}: Dispatch Outcome Unknown: {COMMAND_ADMISSION_TIMEOUT}"
+                            ));
                         }
                         self.check_interaction()?;
                     }
@@ -951,7 +1006,32 @@ impl BackgroundManager {
         action: BackgroundAction,
         capture: bool,
     ) -> Result<(), String> {
-        self.failure.check()?;
+        self.action_with_evidence(id, action, capture)
+            .map_err(|(message, _)| message)
+    }
+
+    // Preserve the identity of an error already recorded by the named
+    // dispatcher. Callers rendering a failed step can report that evidence
+    // once, without collapsing a different error that has similar text.
+    pub(crate) fn action_with_evidence(
+        &mut self,
+        id: &str,
+        action: BackgroundAction,
+        capture: bool,
+    ) -> Result<(), (String, Option<String>)> {
+        self.failure
+            .check()
+            .map_err(|error| (error.clone(), Some(error)))?;
+        self.action_inner(id, action, capture)
+            .map_err(|error| self.failure.background_step_error(id, error))
+    }
+
+    fn action_inner(
+        &mut self,
+        id: &str,
+        action: BackgroundAction,
+        capture: bool,
+    ) -> Result<(), String> {
         if action == BackgroundAction::WorkerOn {
             if self.runtimes.contains_key(id) {
                 return Err(format!(
@@ -1147,7 +1227,7 @@ impl BackgroundManager {
                         }
                         Err(error) => {
                             dispatcher.fail(&error);
-                            dispatcher.finish("failed", "incomplete", Some(error.clone()));
+                            dispatcher.finish("failed", "incomplete");
                             let _ = ready_tx.send(Err(error));
                         }
                     }
@@ -1192,14 +1272,23 @@ impl BackgroundManager {
 
     /// Internal cleanup is idempotent, and attempts every background after failure.
     pub fn cleanup(&mut self) -> Result<(), String> {
-        self.cleanup_after_workflow(false)
+        self.cleanup_after_workflow(false, false)
+            .map_err(|errors| errors.join("; "))
     }
 
-    pub(crate) fn cleanup_after_workflow(&mut self, stopped: bool) -> Result<(), String> {
+    pub(crate) fn cleanup_after_workflow(
+        &mut self,
+        stopping: bool,
+        stopped: bool,
+    ) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
         for (id, runtime) in self.runtimes.drain() {
             let (tx, rx) = mpsc::sync_channel(1);
-            if runtime.sender.send(Command::Cleanup(stopped, tx)).is_ok() {
+            if runtime
+                .sender
+                .send(Command::Cleanup(stopping, stopped, tx))
+                .is_ok()
+            {
                 match rx.recv_timeout(self.action_timeout + self.shutdown + Duration::from_secs(1))
                 {
                     Ok(Ok(())) => {}
@@ -1214,7 +1303,7 @@ impl BackgroundManager {
         if errors.is_empty() {
             Ok(())
         } else {
-            Err(errors.join("; "))
+            Err(errors)
         }
     }
 }
@@ -1292,6 +1381,16 @@ impl SoftwareTimer {
                 .ok_or("Timer Interval is too large")?;
         }
         Ok(())
+    }
+}
+
+fn append_error(target: &mut Option<String>, error: &str) {
+    match target {
+        Some(prior) => {
+            prior.push_str("; ");
+            prior.push_str(error);
+        }
+        None => *target = Some(error.to_owned()),
     }
 }
 
@@ -1420,20 +1519,33 @@ impl Dispatcher {
                 return Err("Workflow stopping before command acceptance".into());
             }
             match rx.recv_timeout(Duration::from_millis(5)) {
-                Ok(response) => break response.map_err(|e| e.to_string()),
+                Ok(response) => {
+                    break response.map_err(|error| match error {
+                        // The HTTP task has exactly this command's admission
+                        // deadline. Its typed timeout and the caller deadline
+                        // are two observations of the same failed admission.
+                        crate::worker_http::WorkerHttpError::Request(ureq::Error::Timeout(_)) => {
+                            COMMAND_ADMISSION_TIMEOUT.into()
+                        }
+                        other => other.to_string(),
+                    });
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    break Err("Command admission transport ended".into());
+                    break Err(if Instant::now() >= deadline {
+                        COMMAND_ADMISSION_TIMEOUT.into()
+                    } else {
+                        "Command admission transport ended".into()
+                    });
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
             if Instant::now() >= deadline {
-                break Err("Command admission deadline expired".into());
+                break Err(COMMAND_ADMISSION_TIMEOUT.into());
             }
-            match session.recv_event(Duration::from_millis(1)) {
+            match session.recv_background_event(Duration::from_millis(1)) {
                 Ok(event) => {
-                    if let Err(error) = self.event(event) {
-                        self.fail(&error);
-                    }
+                    let result = self.event(event);
+                    self.active_event_failed(result);
                 }
                 Err(WorkerEventError::Timeout(_)) => {}
                 Err(error) => break Err(error.to_string()),
@@ -1488,6 +1600,9 @@ impl Dispatcher {
                         .accepted(&client_id, native_command, &worker_id)?
                         == crate::common_job::JobObservation::Conflict
                     {
+                        session.retain_background_protocol_error(
+                            "Serial Async Job ACK identity conflict",
+                        );
                         return Err("Serial Async Job ACK identity conflict".into());
                     }
                 }
@@ -1503,20 +1618,21 @@ impl Dispatcher {
             }
             Err(error) => {
                 let error = format!("Dispatch Outcome Unknown: {error}");
-                self.interaction.observe(
-                    id,
-                    self.generation,
-                    CommandState::DispatchOutcomeUnknown,
-                    Some(error.clone()),
-                );
                 if let Some(key) = &self.safety_key {
                     quarantined_runtimes()
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
                         .insert(key.clone());
                 }
-                self.failure.fail(error.clone());
-                Err(error)
+                let evidence = format!("{}: {error}", self.config.id);
+                self.failure.record_additional(evidence.clone());
+                self.interaction.observe(
+                    id,
+                    self.generation,
+                    CommandState::DispatchOutcomeUnknown,
+                    Some(error),
+                );
+                Err(evidence)
             }
         }
     }
@@ -1536,6 +1652,12 @@ impl Dispatcher {
         worker.error = error;
     }
     fn fail(&mut self, error: &str) {
+        self.failure
+            .record_additional(format!("{}: {error}", self.config.id));
+        self.finish_recorded_failure(error);
+    }
+
+    fn finish_recorded_failure(&mut self, error: &str) {
         if let Some(id) = self.pending_command.take() {
             self.interaction.observe(
                 id,
@@ -1544,20 +1666,32 @@ impl Dispatcher {
                 Some(error.into()),
             );
         }
-        self.failure.fail(format!("{}: {error}", self.config.id));
         // Keep accepting valid tail samples until bounded shutdown completes.
         if let Some(index) = self.current {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
             let metadata = &mut data.datasets[index].metadata;
             metadata.status = "failed".into();
             metadata.quality = "incomplete".into();
-            metadata.error = Some(error.into());
+            append_error(&mut metadata.error, error);
         }
-        if let Some(writer) = &mut self.writer {
-            let _ = writer.finish();
+        let flush_error = self
+            .writer
+            .as_mut()
+            .and_then(|writer| writer.finish().err())
+            .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
+        if let Some(flush_error) = &flush_error {
+            self.failure.record_additional(flush_error.clone());
+            if let Some(index) = self.current {
+                let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
+                let metadata = &mut data.datasets[index].metadata;
+                append_error(&mut metadata.error, flush_error);
+            }
         }
         self.writer = None;
-        self.state("failed", Some(error.into()));
+        self.state(
+            "failed",
+            Some(flush_error.map_or_else(|| error.into(), |flush| format!("{error}; {flush}"))),
+        );
     }
     fn capture_on(&mut self, worker_run_id: &str) -> Result<(), String> {
         self.serial_decoder = Default::default();
@@ -1631,7 +1765,7 @@ impl Dispatcher {
         });
         Ok(())
     }
-    fn finish(&mut self, status: &str, quality: &str, error: Option<String>) {
+    fn finish(&mut self, status: &str, quality: &str) {
         let quality = if quality == "no_loss_detected" {
             self.summary
                 .as_ref()
@@ -1650,9 +1784,9 @@ impl Dispatcher {
             .writer
             .as_mut()
             .and_then(|writer| writer.finish().err())
-            .map(|e| format!("Background CSV final flush: {e}"));
+            .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
         if let Some(error) = &flush_error {
-            self.failure.fail(error.clone());
+            self.failure.record_additional(error.clone());
         }
         if let Some(index) = self.current.take() {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1666,8 +1800,10 @@ impl Dispatcher {
                 .into();
                 metadata.quality = quality.into();
             }
-            if let Some(error) = error.or(flush_error) {
-                metadata.error.get_or_insert(error);
+            if let Some(error) = flush_error {
+                append_error(&mut metadata.error, &error);
+                metadata.status = "failed".into();
+                metadata.quality = "incomplete".into();
             }
             metadata.finished_ms = Some(now_ms());
         }
@@ -1681,12 +1817,34 @@ impl Dispatcher {
             }
             return Err("Capture already OFF".into());
         }
-        self.finish("completed", "unknown", None);
+        self.finish("completed", "unknown");
         self.failure.check()
     }
-    fn event(&mut self, event: Value) -> Result<(), String> {
-        if self.serial {
-            self.serial_job_event(&event)?;
+    // False is a sticky Serial identity conflict already recorded at its
+    // original Worker/ACK receipt, not another failure occurrence.
+    // Preserve the existing active-event fail/cleanup path without adding
+    // a second RunFailure entry or publishing an ambiguous terminal.
+    fn active_event_failed(&mut self, result: Result<bool, String>) -> bool {
+        match result {
+            Ok(true) => false,
+            Ok(false) => {
+                self.finish_recorded_failure("Conflicting Serial Job terminal identity");
+                true
+            }
+            Err(error) => {
+                self.fail(&error);
+                true
+            }
+        }
+    }
+
+    fn event(&mut self, event: Value) -> Result<bool, String> {
+        self.event_inner(event, false)
+    }
+
+    fn event_inner(&mut self, event: Value, draining: bool) -> Result<bool, String> {
+        if self.serial && !self.serial_job_event(&event)? {
+            return Ok(false);
         }
         let native = event.clone();
         let is_data = native["event"] == "sample" || native["event"] == "rx";
@@ -1706,6 +1864,12 @@ impl Dispatcher {
                         }
                     }
                 };
+            }
+            // Active interaction observers may read the error immediately.
+            // During shutdown, stop_inner owns first-tail-error collection.
+            if !draining && let Err(error) = &result {
+                self.failure
+                    .record_additional(format!("{}: {error}", self.config.id));
             }
             let quality = result.clone().and_then(|()| {
                 if self.scopes
@@ -1741,23 +1905,30 @@ impl Dispatcher {
                 self.pending_command = None;
             }
         }
-        result
+        result.map(|()| true)
     }
 
-    fn serial_job_event(&mut self, event: &Value) -> Result<(), String> {
+    fn serial_job_event(&mut self, event: &Value) -> Result<bool, String> {
         if !matches!(event["event"].as_str(), Some("status" | "job_finished")) {
-            return Ok(());
+            return Ok(true);
         }
         let Some(jobs) = &self.jobs else {
-            return Ok(());
+            return Ok(true);
         };
         let terminals: Vec<_> = {
             let mut jobs = jobs.lock().unwrap_or_else(|e| e.into_inner());
-            if event["event"] == "status" {
-                jobs.snapshot(event)?;
+            if event["event"] == "status"
+                && jobs.snapshot(event)? == crate::common_job::JobObservation::Conflict
+            {
+                return Err("Conflicting Serial Job terminal identity".into());
             }
             if jobs.has_conflicts() {
-                return Err("Conflicting Serial Job terminal identity".into());
+                // The sticky tracker conflict has already been observed by
+                // Worker receipt/command handling. Never publish an
+                // ambiguous terminal; shutdown independently checks tracker
+                // conflicts and retained protocol evidence. A later valid
+                // Status cannot manufacture another copy of that error.
+                return Ok(false);
             }
             jobs.jobs()
                 .filter_map(|(client, job)| {
@@ -1793,6 +1964,10 @@ impl Dispatcher {
                     .interaction
                     .command(id)
                     .is_ok_and(|status| status.state != crate::interaction::CommandState::Failed);
+                if first_failure {
+                    self.failure
+                        .record_additional(format!("{}: {error}", self.config.id));
+                }
                 self.interaction.observe(
                     id,
                     self.generation,
@@ -1805,7 +1980,7 @@ impl Dispatcher {
                 // A valid failed Job fails the Run, but is not evidence that a
                 // subsequent, fully verified Worker OFF was unconfirmed.
                 if first_failure {
-                    self.fail(&error);
+                    self.finish_recorded_failure(&error);
                 }
                 continue;
             }
@@ -1825,7 +2000,7 @@ impl Dispatcher {
                 self.pending_command = None;
             }
         }
-        Ok(())
+        Ok(true)
     }
 
     fn retire_serial_jobs(&self, keep_latest: bool) {
@@ -2078,14 +2253,22 @@ impl Dispatcher {
         &mut self,
         session: WorkerSession,
         shutdown: Duration,
+        stopping: bool,
         stopped: bool,
     ) -> Result<bool, String> {
-        let result = self.stop_inner(session, shutdown, stopped);
+        let mut shutdown_confirmed = false;
+        let result = self.stop_inner(
+            session,
+            shutdown,
+            stopping,
+            stopped,
+            &mut shutdown_confirmed,
+        );
         if let Some(key) = &self.safety_key {
             let mut keys = quarantined_runtimes()
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            if result.is_ok() {
+            if result.is_ok() || shutdown_confirmed {
                 keys.remove(key);
             } else {
                 keys.insert(key.clone());
@@ -2102,34 +2285,69 @@ impl Dispatcher {
         &mut self,
         session: WorkerSession,
         shutdown: Duration,
+        stopping: bool,
         stopped: bool,
+        shutdown_confirmed: &mut bool,
     ) -> Result<bool, String> {
-        self.stopping = stopped;
+        self.stopping = stopping;
         if let Some(timer) = &mut self.timer {
             timer.stopping = true;
         }
         let worker_run_id = session.ready().run_id().to_owned();
         let mut event_error = None;
-        let result = session
-            .shutdown_background_with_events(shutdown, |event| {
-                if let Err(error) = self.event(event) {
-                    // Shutdown still drains tail events. Latch the first error before
-                    // a later valid event can overflow the Buffer and mask it.
-                    if self.buffer_fail_run {
-                        self.failure.fail(format!("{}: {error}", self.config.id));
-                    }
-                    event_error.get_or_insert(error);
+        let result = session.shutdown_background_with_events(shutdown, |event| {
+            if let Err(error) = self.event_inner(event, true) {
+                // Shutdown still drains tail events. Latch the first error before
+                // a later valid event can overflow the Buffer and mask it.
+                if self.buffer_fail_run {
+                    self.failure.fail(format!("{}: {error}", self.config.id));
                 }
-            })
-            .map_err(|e| e.to_string());
-        if let Some(error) = event_error {
-            return Err(error);
-        }
-        let (status, stop_accepted) = result?;
+                event_error.get_or_insert(error);
+            }
+        });
+        let (status, stop_accepted) = match result {
+            Ok(evidence) => evidence,
+            Err(error) => {
+                // If the drain itself observed the first fatal event, retain
+                // its exact source-qualified record before comparing the
+                // Worker shutdown's separate copy of that JSONL event.
+                if let Some(event_error) = &event_error {
+                    self.failure
+                        .record_additional(format!("{}: {event_error}", self.config.id));
+                }
+                let mut recorded = self.failure.details();
+                let error = error.background_report(|event| {
+                    let context = match event["event"].as_str() {
+                        Some("status") => "Worker failed",
+                        Some("error") => "Worker fatal error",
+                        _ => return false,
+                    };
+                    let report = format!("{}: {context}: {event}", self.config.id);
+                    // Consume one exact report per actual event occurrence.
+                    // Another identical event in the stream remains visible.
+                    if let Some(index) = recorded.iter().position(|detail| detail == &report) {
+                        recorded.swap_remove(index);
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if let Some(event_error) = event_error {
+                    self.failure
+                        .record_additional(format!("{}: {error}", self.config.id));
+                    return Err(event_error);
+                }
+                return Err(error);
+            }
+        };
         if self.stream_state.as_deref() != Some("ended") {
             return Err("Background ended evidence missing".into());
         }
         let summary = self.summary.as_ref().ok_or("Background summary missing")?;
+        if (self.scopes || stopped) && summary["exit_code"].as_i64() != status.code().map(i64::from)
+        {
+            return Err("Background summary exit code does not match the process".into());
+        }
         let source_summary = if self.scopes {
             &summary["stream_summary"]
         } else {
@@ -2138,35 +2356,37 @@ impl Dispatcher {
         if stopped && !stop_accepted && source_summary["stop_reason"] == "stop_requested" {
             return Err("Background stopped without accepting this workflow's stop request".into());
         }
+        // Command Trigger isolation protects against unconfirmed shutdown,
+        // not against ordinary sample quality failures. Require the same
+        // terminal protocol / EOF / actual process evidence first.
+        if self.config.command_trigger
+            && !self.serial
+            && !self.scopes
+            && summary["fatal_error"].is_null()
+            && summary["exit_code"].as_i64() == status.code().map(i64::from)
+            && matches!(status.code(), Some(0 | 3))
+            && matches!(source_summary["stop_reason"].as_str(),
+                Some("completed" | "max_samples_reached") |
+                Some("stop_requested") if stop_accepted ||
+                    source_summary["stop_reason"] != "stop_requested")
+        {
+            *shutdown_confirmed = true;
+        }
+        if let Some(error) = event_error {
+            return Err(error);
+        }
         let incomplete = if self.serial {
             crate::adapters::serial::validate_stop_summary(summary, status.success())?;
             false
         } else if self.scopes {
-            let completed = source_summary["completed_cycles"].as_u64();
-            if completed != Some(self.total as u64)
-                || source_summary["expected_cycles"] != json!(self.expected_readings)
-                || !matches!(
-                    source_summary["data_integrity"].as_str(),
-                    Some("incomplete" | "no_loss_detected" | "unknown")
-                )
-            {
-                return Err("Scopes stream summary does not match received cycles".into());
-            }
-            let shortfall = self
-                .expected_readings
-                .is_some_and(|count| self.total != count);
-            let failed = !status.success() || source_summary["stop_reason"] == "error";
-            if failed && !(stopped && stop_accepted) {
-                return Err(format!("Scopes Background failed or exited {status}"));
-            }
-            if shortfall && !stopped {
-                return Err("Scopes Background ended before finite count".into());
-            }
-            if source_summary["data_integrity"] == "incomplete" && !stopped {
-                return Err("Scopes Background stream is incomplete".into());
-            }
-            shortfall
-        } else if stopped && stop_accepted {
+            scopes_completion(
+                source_summary,
+                self.total,
+                self.expected_readings,
+                status.success(),
+                stopped && stop_accepted && self.failure.check().is_ok(),
+            )?
+        } else if stopped && stop_accepted && self.failure.check().is_ok() {
             crate::adapters::meters::validate_stopped_background_summary(
                 summary,
                 self.total,
@@ -2204,14 +2424,14 @@ impl Dispatcher {
             if dataset.metadata.worker_run_id == worker_run_id
                 && dataset.metadata.background_id == self.config.id
                 && dataset.metadata.status != "failed"
-                && !(incomplete && dataset.metadata.status == "completed")
+                && !((self.scopes || incomplete) && dataset.metadata.status == "completed")
             {
                 dataset.metadata.quality = quality.into();
             }
         }
         Ok(incomplete)
     }
-    fn tick(&mut self, session: &WorkerSession, allow_trigger: bool) -> Result<(), String> {
+    fn tick(&mut self, session: &WorkerSession, allow_trigger: bool) -> Result<bool, String> {
         if self.serial {
             self.retire_serial_jobs(true);
             if self.pending_command.is_some()
@@ -2220,17 +2440,22 @@ impl Dispatcher {
                 && self.failure.check().is_ok()
             {
                 self.next_job_poll = Instant::now() + Duration::from_millis(100);
-                if let Some(mut status) = session.job_status(Duration::from_millis(100))? {
+                if let Some(mut status) =
+                    session.background_job_status(Duration::from_millis(100))?
+                {
                     status["event"] = json!("status");
-                    self.serial_job_event(&status)?;
+                    let apply = self.serial_job_event(&status)?;
                     if status["worker_state"] == "failed" || !status["fatal_error"].is_null() {
                         return Err(format!("Serial Worker failed: {status}"));
+                    }
+                    if !apply {
+                        return Ok(false);
                     }
                 }
             }
         }
         let Some(timer) = &mut self.timer else {
-            return Ok(());
+            return Ok(true);
         };
         if timer.stopping
             || self.workflow_stop.is_requested()
@@ -2239,21 +2464,21 @@ impl Dispatcher {
             || self.stream_state.as_deref() == Some("ended")
             || self.summary.is_some()
         {
-            return Ok(());
+            return Ok(true);
         }
         let now = Instant::now();
         if self.stream_state.as_deref() != Some("active") {
             return if now >= timer.ready_deadline {
                 Err("Software Background timed out waiting to become active".into())
             } else {
-                Ok(())
+                Ok(true)
             };
         }
         if let Some((_, deadline)) = timer.pending {
             return if now >= deadline {
                 Err("Software Background timed out waiting for the complete measurement".into())
             } else {
-                Ok(())
+                Ok(true)
             };
         }
         if self.expected_readings == Some(self.total) {
@@ -2263,14 +2488,14 @@ impl Dispatcher {
             return if now >= *deadline {
                 Err("Software Background timed out waiting for source completion".into())
             } else {
-                Ok(())
+                Ok(true)
             };
         }
         if allow_trigger && now >= timer.next_at {
             crate::adapters::meters::trigger_background(session, timer.control_timeout)?;
             timer.pending = Some((timer.batch_size, Instant::now() + timer.batch_timeout));
         }
-        Ok(())
+        Ok(true)
     }
 
     fn run(
@@ -2305,10 +2530,11 @@ impl Dispatcher {
                                             deadline.saturating_duration_since(Instant::now()),
                                         ),
                                         false,
+                                        false,
                                     )
                                 {
                                     self.fail(&e);
-                                    self.finish("failed", "incomplete", Some(e.clone()));
+                                    self.finish("failed", "incomplete");
                                     let _ = reply.send(Err(e));
                                     return;
                                 }
@@ -2318,7 +2544,7 @@ impl Dispatcher {
                                 } else {
                                     "no_loss_detected"
                                 };
-                                self.finish("completed", quality, None);
+                                self.finish("completed", quality);
                                 self.interaction
                                     .worker_off(&self.config.id, self.generation, true);
                                 self.state("off", None);
@@ -2333,14 +2559,14 @@ impl Dispatcher {
                         return;
                     }
                 }
-                Ok(Command::Cleanup(stopped, reply)) => {
+                Ok(Command::Cleanup(stopping, stopped, reply)) => {
                     let result = session
                         .take()
-                        .map(|s| self.stop(s, shutdown, stopped))
+                        .map(|s| self.stop(s, shutdown, stopping, stopped))
                         .unwrap_or(Ok(false));
                     if let Err(e) = &result {
                         self.fail(e);
-                        self.finish("failed", "incomplete", Some(e.clone()));
+                        self.finish("failed", "incomplete");
                     } else {
                         let quality = if self.serial {
                             "unknown"
@@ -2354,7 +2580,6 @@ impl Dispatcher {
                                 "completed"
                             },
                             quality,
-                            None,
                         );
                         self.state("off", None);
                     }
@@ -2365,9 +2590,9 @@ impl Dispatcher {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     if let Some(session) = session.take() {
-                        let _ = self.stop(session, shutdown, false);
+                        let _ = self.stop(session, shutdown, false, false);
                     }
-                    self.finish("incomplete", "unknown", None);
+                    self.finish("incomplete", "unknown");
                     return;
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
@@ -2379,16 +2604,25 @@ impl Dispatcher {
                 let Some(active) = &session else {
                     break;
                 };
-                match active.recv_event(Duration::from_millis(1)) {
+                match active.recv_background_event(Duration::from_millis(1)) {
                     Ok(event) => {
-                        if let Err(error) =
-                            self.event(event).and_then(|()| self.tick(active, false))
-                        {
-                            self.fail(&error);
-                            if let Some(s) = session.take() {
-                                let _ = self.stop(s, shutdown, false);
+                        let result = self.event(event).and_then(|processed| {
+                            if processed {
+                                self.tick(active, false)
+                            } else {
+                                Ok(false)
                             }
-                            self.finish("failed", "incomplete", Some(error));
+                        });
+                        if self.active_event_failed(result) {
+                            if let Some(s) = session.take()
+                                && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                            {
+                                self.failure.record_additional(format!(
+                                    "{}: {shutdown_error}",
+                                    self.config.id
+                                ));
+                            }
+                            self.finish("failed", "incomplete");
                         }
                     }
                     Err(WorkerEventError::Timeout(_)) => {
@@ -2396,7 +2630,7 @@ impl Dispatcher {
                         break;
                     }
                     Err(WorkerEventError::Disconnected) => {
-                        let result = self.stop(session.take().unwrap(), shutdown, false);
+                        let result = self.stop(session.take().unwrap(), shutdown, false, false);
                         self.ended = true;
                         match result {
                             Ok(_) => {
@@ -2406,32 +2640,38 @@ impl Dispatcher {
                                 } else {
                                     "no_loss_detected"
                                 };
-                                self.finish("completed", quality, None);
+                                self.finish("completed", quality);
                                 self.state("pending-release", None);
                             }
                             Err(e) => {
                                 self.fail(&e);
-                                self.finish("failed", "incomplete", Some(e));
+                                self.finish("failed", "incomplete");
                             }
                         }
                     }
                     Err(error) => {
                         self.fail(&error.to_string());
-                        if let Some(s) = session.take() {
-                            let _ = self.stop(s, shutdown, false);
+                        if let Some(s) = session.take()
+                            && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                        {
+                            self.failure
+                                .record_additional(format!("{}: {shutdown_error}", self.config.id));
                         }
-                        self.finish("failed", "incomplete", Some(error.to_string()));
+                        self.finish("failed", "incomplete");
                     }
                 }
             }
-            if let Some(active) = &session
-                && let Err(error) = self.tick(active, true)
-            {
-                self.fail(&error);
-                if let Some(s) = session.take() {
-                    let _ = self.stop(s, shutdown, false);
+            if let Some(active) = &session {
+                let result = self.tick(active, true);
+                if self.active_event_failed(result) {
+                    if let Some(s) = session.take()
+                        && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
+                    {
+                        self.failure
+                            .record_additional(format!("{}: {shutdown_error}", self.config.id));
+                    }
+                    self.finish("failed", "incomplete");
                 }
-                self.finish("failed", "incomplete", Some(error));
             }
             if idle || session.is_none() {
                 thread::sleep(Duration::from_millis(5));
@@ -2443,6 +2683,203 @@ impl Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reported_serial_ack_conflict_does_not_become_a_new_active_or_draining_error() {
+        use crate::common_job::{JobObservation, JobTracker};
+        let config = BackgroundConfig {
+            id: "bg".into(),
+            tool_instance_id: ToolInstanceId::new("serial").unwrap(),
+            command_trigger: false,
+            live_monitor: false,
+            limit_count: None,
+            timer_interval_ms: None,
+            scopes_measurements: Vec::new(),
+            scopes_interval_seconds: None,
+        };
+        let store = SharedBackgroundStore::default();
+        store.lock().unwrap().workers.push(BackgroundStatus {
+            id: config.id.clone(),
+            state: "on".into(),
+            stream_state: Some("active".into()),
+            live_monitor: false,
+            error: None,
+            monitor: VecDeque::new(),
+        });
+        let interaction = crate::interaction::InteractionCore::new(2).unwrap();
+        let generation = interaction.worker_on(&config.id).unwrap();
+        let mut tracker = JobTracker::new("run").unwrap();
+        tracker.require_matching_job_evidence();
+        tracker.register("interaction-1", "send").unwrap();
+        let terminal = json!({"event":"job_finished","schema_version":3,
+            "run_id":"run","timestamp_utc":"2026-10-23T10:00:00Z",
+            "worker_job_id":"early","job_id":"interaction-1","command":"send",
+            "state":"succeeded","ok":true,"result":{"tx_hex":"01","tx_bytes":1},"error":null});
+        assert_eq!(tracker.event(&terminal).unwrap(), JobObservation::Confirmed);
+        let jobs = Arc::new(Mutex::new(tracker));
+        let failure = RunFailure::default();
+        let mut dispatcher = Dispatcher {
+            buffer_fail_run: false,
+            stopping: false,
+            interaction,
+            generation,
+            pending_command: None,
+            command_source_active: true,
+            safety_key: None,
+            runtime_key: String::new(),
+            jobs: Some(jobs.clone()),
+            next_job_poll: Instant::now(),
+            config,
+            expected_readings: None,
+            custom: false,
+            scopes: false,
+            serial: true,
+            timer: None,
+            workflow_stop: crate::run::WorkflowStop::default(),
+            store: store.clone(),
+            failure: failure.clone(),
+            csv: None,
+            current: None,
+            writer: None,
+            serial_decoder: Default::default(),
+            auto_closed: false,
+            stream_state: Some("active".into()),
+            total: 0,
+            summary: None,
+            ended: false,
+            first_sample_ms: None,
+        };
+        let valid = json!({"event":"status","schema_version":3,"run_id":"run",
+            "timestamp_utc":"2026-10-23T10:00:00Z","worker_state":"running",
+            "stream":{"state":"active"},"active_job":null,"last_job":null,"fatal_error":null});
+        assert!(dispatcher.event(valid.clone()).unwrap());
+        assert_eq!(
+            jobs.lock()
+                .unwrap()
+                .accepted("interaction-1", "send", "late")
+                .unwrap(),
+            JobObservation::Conflict
+        );
+        // The original ACK handler owns this failure record. Advance
+        // events in exact order, independently of subprocess scheduling.
+        let original = "bg: Dispatch Outcome Unknown: Serial Async Job ACK identity conflict";
+        failure.record_additional(original);
+        dispatcher.capture_on("run").unwrap();
+        let received = dispatcher.event(valid.clone());
+        assert!(matches!(received, Ok(false)));
+        assert!(
+            dispatcher.active_event_failed(received),
+            "active path still initiates cleanup"
+        );
+        assert_eq!(failure.details(), [original]);
+        assert_eq!(store.lock().unwrap().workers[0].state, "failed");
+        assert_eq!(store.lock().unwrap().datasets[0].metadata.status, "failed");
+        assert!(!dispatcher.event_inner(valid.clone(), true).unwrap());
+        assert!(!dispatcher.event_inner(terminal.clone(), true).unwrap());
+        assert_eq!(failure.details(), [original]);
+        let mut new_conflict = valid;
+        new_conflict["last_job"] = terminal;
+        new_conflict["last_job"]["worker_job_id"] = json!("different");
+        assert!(
+            dispatcher.event_inner(new_conflict, true).is_err(),
+            "a new conflicting snapshot must not be treated as sticky"
+        );
+        let tracked = jobs.lock().unwrap();
+        assert!(tracked.has_conflicts());
+        assert_eq!(
+            tracked.job("interaction-1").unwrap().worker_job_id(),
+            Some("early")
+        );
+    }
+
+    #[test]
+    fn scopes_completion_requires_explicit_count_reason_and_accepted_stop() {
+        for (expected, reason, stop, quality, outcome) in [
+            (
+                Some(2),
+                "count_reached",
+                false,
+                "no_loss_detected",
+                Some(false),
+            ),
+            (
+                Some(2),
+                "stop_requested",
+                true,
+                "no_loss_detected",
+                Some(false),
+            ),
+            (
+                Some(30000),
+                "stop_requested",
+                true,
+                "incomplete",
+                Some(true),
+            ),
+            (None, "stop_requested", true, "no_loss_detected", Some(true)),
+            (Some(30000), "stop_requested", false, "incomplete", None),
+            (Some(30000), "count_reached", true, "incomplete", None),
+            (Some(1), "stop_requested", true, "incomplete", None),
+            (None, "error", true, "incomplete", None),
+        ] {
+            let mut summary = json!({"completed_cycles":2, "expected_cycles":expected,
+                "stop_reason":reason, "data_integrity":quality});
+            assert_eq!(
+                scopes_completion(&summary, 2, expected, true, stop).ok(),
+                outcome
+            );
+            assert!(scopes_completion(&summary, 2, expected, false, stop).is_err());
+            summary.as_object_mut().unwrap().remove("expected_cycles");
+            assert!(scopes_completion(&summary, 2, expected, true, stop).is_err());
+        }
+    }
+    #[test]
+    fn visa_resource_guard_uses_same_known_identity_for_equivalent_addresses() {
+        for (left, right, other) in [
+            (
+                "USB0::0x1234::0x5678::PROBE40::INSTR",
+                "usb00::4660::22136::PROBE40::0::instr",
+                "USB0::0x1234::0x5678::PROBE41::INSTR",
+            ),
+            (
+                "TCPIP::Probe40.invalid::INSTR",
+                "TCPIP0::probe40.invalid::inst0::INSTR",
+                "TCPIP0::probe40.invalid::inst1::INSTR",
+            ),
+        ] {
+            let make = |resource: &str| WorkerLaunchSpec::new("fake", ["--resource", resource]);
+            let sim = |resource: &str| {
+                WorkerLaunchSpec::new("fake", ["--resource", resource, "--simulate"])
+            };
+            assert_ne!(
+                runtime_safety_key(&sim(left)),
+                runtime_safety_key(&sim(right))
+            );
+            let key = runtime_safety_key(&make(left));
+            assert_eq!(key, runtime_safety_key(&make(right)));
+            quarantined_runtimes().lock().unwrap().insert(key.clone());
+            for equivalent in [
+                right.to_owned(),
+                format!(" {right}"),
+                format!("{right} "),
+                format!(" {right} "),
+            ] {
+                assert!(check_runtime_reuse(&make(&equivalent)).is_err());
+                assert_eq!(
+                    runtime_safety_key(&sim(&equivalent)),
+                    format!("resource:{equivalent:?}")
+                );
+            }
+            assert!(check_runtime_reuse(&make(other)).is_ok());
+            for distinct in [
+                "USB0::0x1234::0x5678::PROBE40::1::INSTR",
+                "TCPIP0::probe40.invalid::5025::SOCKET",
+            ] {
+                assert!(check_runtime_reuse(&make(distinct)).is_ok());
+            }
+            quarantined_runtimes().lock().unwrap().remove(&key);
+            assert!(check_runtime_reuse(&make(right)).is_ok());
+        }
+    }
     #[test]
     fn serial_resource_guard_uses_same_endpoint_for_fg_and_bg() {
         use crate::{
@@ -2767,7 +3204,7 @@ mod tests {
                             dispatcher.fail(&error);
                             // The normal dispatcher retains valid tail data during shutdown.
                             dispatcher.event(sample(3)).unwrap();
-                            dispatcher.finish("failed", "incomplete", Some(error));
+                            dispatcher.finish("failed", "incomplete");
                         }
                     }
                 },

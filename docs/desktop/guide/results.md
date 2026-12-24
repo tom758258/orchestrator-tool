@@ -90,3 +90,5 @@ or is stopped keeps the messages it already produced. Starting a new run clears
 the previous run's messages. **Clear Last Run**, a new Template, and opening a
 Template all clear them with the rest of the Last Run. Messages are not saved to
 disk.
+
+When reading an execution page or result data fails, the current successful data remains associated with its actual run, source and range. Retry reads the same data and does not rerun the workflow.

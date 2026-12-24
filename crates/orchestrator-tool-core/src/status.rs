@@ -109,45 +109,17 @@ pub fn inspect_built_in_tool_statuses(
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        process,
-        sync::atomic::{AtomicU64, Ordering},
-    };
+    use std::fs;
 
     use super::{ManifestStatus, inspect_built_in_tool_statuses};
     use crate::{config::Config, discovery::ExecutableStatus};
 
-    static NEXT_TEST_DIR: AtomicU64 = AtomicU64::new(0);
-
-    struct TestDir(PathBuf);
-
-    impl TestDir {
-        fn new() -> Self {
-            let sequence = NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed);
-            let path = std::env::temp_dir().join(format!(
-                "orchestrator-tool-status-test-{}-{sequence}",
-                process::id()
-            ));
-            fs::create_dir(&path).unwrap();
-            Self(path)
-        }
-
-        fn path(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for TestDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
     #[test]
     fn aggregate_keeps_all_tools_and_isolates_probe_error() {
-        let test_dir = TestDir::new();
+        let test_dir = tempfile::Builder::new()
+            .prefix("orchestrator-tool-status-test-")
+            .tempdir()
+            .unwrap();
         let app_dir = test_dir.path().join("app");
         fs::create_dir(&app_dir).unwrap();
         let config_path = test_dir.path().join("orchestrator.toml");

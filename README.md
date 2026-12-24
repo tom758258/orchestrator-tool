@@ -85,7 +85,7 @@ See [Repository architecture](docs/architecture/overview.md) for ownership, lock
 | csv, rust_xlsxwriter | CSV and XLSX export |
 | Tauri 2.13 | Windows Desktop shell backed directly by Core |
 | React, TypeScript, Vite | Desktop interface and frontend build |
-| React Flow (@xyflow/react), Apache ECharts | Workflow editor and charts |
+| React SequenceEditor, Apache ECharts | Workflow editor and charts |
 | Microsoft Edge WebView2 Runtime | Must already be installed on Windows; not bundled and not installed automatically |
 | Node.js, npm | Frontend development and build |
 | Python | Help maintenance and formal release acceptance |

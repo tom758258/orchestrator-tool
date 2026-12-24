@@ -289,7 +289,7 @@ Monitor choose one configured Measurement field at a time.
 Scopes streaming CSV selects `scopes_format` before Run:
 `values-only` (default) writes timestamp, elapsed time, Cycle index and
 Measurement values with units; `values-quality` additionally writes
-per-Measurement validity and invalid reason. Manual CSV/XLSX can choose either
+per-Measurement validity and invalid reason. Within one Scopes Background configuration, expanded column names (including fixed timestamp, elapsed time and Cycle columns and all unit/valid/reason suffixes) must be unique in both modes. Manual CSV/XLSX can choose either
 mode on each export from the same complete memory Dataset. Empty invalid values
 remain empty instead of becoming zero. Capture OFF does not stop the source.
 

@@ -1,9 +1,9 @@
 import { optionLabel } from '../i18n/presentation'
 import { useI18n } from '../i18n/I18nProvider'
 import { scopesChannelNumbers, updateScopesAcquisition, updateScopesChannel } from '../scopesSetup'
-import type { ScopesCapabilities, ScopesSetup, ScopesChannel } from '../scopesSetup'
+import type { ScopesSetup, ScopesChannel } from '../scopesSetup'
 import { useEffect, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
+import { useScopesCapabilities } from './scopesCapabilities'
 import type { ExecutionMode } from '../executionMode'
 import type { SetupWarningProps } from './types'
 
@@ -12,17 +12,7 @@ export default function ScopesSetupFields({ value, onChange, modelId, executionM
   modelId: string | null | undefined; executionMode: ExecutionMode; scopesExecutableKey: string
 } & SetupWarningProps) {
   const { t } = useI18n()
-  const [loaded, setLoaded] = useState<{ key: string; value: ScopesCapabilities | null; error?: string } | null>(null)
-  const key = JSON.stringify([executionMode, modelId, scopesExecutableKey])
-  useEffect(() => {
-    if (executionMode === 'live' && !modelId) return
-    let cancelled = false
-    invoke<ScopesCapabilities>('get_scopes_capabilities', { modelId, executionMode }).then(
-      value => { if (!cancelled) setLoaded({ key, value }) },
-      error => { if (!cancelled) setLoaded({ key, value: null, error: String(error) }) },
-    )
-    return () => { cancelled = true }
-  }, [executionMode, modelId, scopesExecutableKey, key])
+  const { key, loaded } = useScopesCapabilities({ executionMode, modelId, scopesExecutableKey })
   const caps = loaded?.key === key ? loaded.value : null
   const acquisition = value.acquisition ?? {}
   const modes = caps?.acquisition_modes ?? []

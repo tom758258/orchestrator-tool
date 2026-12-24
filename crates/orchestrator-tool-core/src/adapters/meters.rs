@@ -409,8 +409,15 @@ pub(crate) fn validate_stopped_background_summary(
     }
     if summary["stop_reason"] != "stop_requested" {
         validate_background_summary(summary, received)?;
-        if exit_code != Some(0) {
-            return Err("Meters completed with an unsuccessful process exit".into());
+        if exit_code != Some(0)
+            || summary["exit_code"] != 0
+            || summary["stop_reason"] != "completed"
+            || expected_readings != Some(received)
+            || summary.get("expected_readings") != Some(&json!(expected_readings))
+            || summary["trigger_count_infinite"] != false
+            || summary.get("fatal_error") != Some(&Value::Null)
+        {
+            return Err("Meters completion evidence is unconfirmed".into());
         }
         return Ok(false);
     }

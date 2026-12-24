@@ -28,7 +28,7 @@ The Windows-first Desktop uses Tauri 2, React, TypeScript and Vite for Tool Inst
 
 | Layer | Responsibility |
 | --- | --- |
-| React / TypeScript | Draft, Workflow canvas, Tool Setup, Runtime interaction and result presentation. |
+| React / TypeScript | Draft, Sequence editor, Tool Setup, Runtime interaction and result presentation. |
 | Tauri | Native commands, local files/config, active operation lock, IPC conversions and stored results. |
 | Core | Template validation, tool registry/adapters, execution, scheduling, Worker communication and cleanup. |
 | External Tools | Device/protocol-specific behavior and actual hardware I/O. |
@@ -80,7 +80,7 @@ Paths relative to `apps/desktop/`:
 | Area | Entry points |
 | --- | --- |
 | Application shell | `src/main.tsx`, `src/App.tsx` |
-| Template and Workflow | `src/templateDraft.ts`, `src/workflow.ts`, `src/WorkflowCanvas.tsx`, `src/StepPropertiesEditor.tsx` |
+| Template and Workflow | `src/templateDraft.ts`, `src/workflow.ts`, `src/SequenceEditor.tsx`, `src/StepPropertiesEditor.tsx` |
 | Tool Setup | `src/ToolSetupEditor.tsx`, `src/toolSetup/`, `src/LiveDeviceSetup.tsx` |
 | Runtime | `src/runLifecycle.ts`, `src/useLivePreflight.ts`, `src/WorkflowRunSummary.tsx` |
 | Output | `src/OutputCharts.tsx`, `src/BackgroundOutput.tsx`, `src/VirtualizedOutputTable.tsx` |
@@ -93,7 +93,7 @@ Paths relative to `apps/desktop/`:
 
 ## Frontend module ownership
 
-- **Frontend:** Frontend owns the draft editor, controls, UI state, locale/theme, progress presentation and result views. React Flow renders the Workflow, Apache ECharts displays charts, and the Example editor uses the existing document/graphic components. Native operations cross the Tauri boundary; UI validation and presentation must not become a second Core engine.
+- **Frontend:** Frontend owns the draft editor, controls, UI state, locale/theme, progress presentation and result views. SequenceEditor renders the Workflow, Apache ECharts displays charts, and the Example editor uses the existing document/graphic components. Native operations cross the Tauri boundary; UI validation and presentation must not become a second Core engine.
 - **Adapter:** Native commands in `src-tauri/src/` handle local files and configuration, dialogs, Example library, run sessions, IPC conversion, and retained result access. They delegate shared Template semantics, scheduling, external process and Worker lifecycle to `orchestrator-tool-core`. External executables are still independently installed Tool distributions. The diagnostic CLI is not a Desktop execution dependency.
 - **Workflow and runtime:** Desktop loads/edits/saves a portable draft Template. Validation delegates to Core; execution combines the draft with local configuration and the selected mode, with explicit Live preflight and confirmation. Core emits progress and committed rows; Tauri batches compact metadata and exposes bounded data queries. The current Rust StoredRun owns the Template snapshot, committed foreground rows, execution records and Background store. Frontend derives views, charts and export controls from that run; subsequent draft edits do not reinterpret its snapshot. The active run guards conflicting operations and manual exports. Stop follows Core's graceful stop and cleanup contract, not a hard cancel. A failed or incomplete terminal run can retain committed partial results.
 
@@ -126,7 +126,7 @@ Chart definitions are only persisted with a Template when the opt-in is enabled;
 | UI area | Frontend responsibility |
 | --- | --- |
 | Tool Setup | ToolSetupEditor / toolSetup: logical instances, roles, mode-specific setup and capabilities; LiveDeviceSetup maps resource/backend/identity. |
-| Workflow canvas | WorkflowCanvas, StepPropertiesEditor, stepEditing/templateDraft: ordered nested Steps, tool actions, variables, Binding, control/data processing and local draft editing. |
+| Sequence editor | SequenceEditor, StepPropertiesEditor, stepEditing/templateDraft: ordered nested Steps, tool actions, variables, Binding, control/data processing and local draft editing. |
 | Runtime | runLifecycle/useLivePreflight: run initiation, Stop and result snapshot correlation. |
 | Output / charts | VirtualizedOutputTable, OutputCharts, chartData, chartPanels: render committed data using bounded queries rather than duplicating Core. |
 | Background | BackgroundSetup, InteractionEditor, BackgroundOutput, BackgroundChartPanel: Worker/Capture settings, interaction and recorded data. |
