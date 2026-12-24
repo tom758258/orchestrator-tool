@@ -76,6 +76,7 @@ export function useExamples(
   includeCharts: boolean,
   running: boolean,
   blocked: () => boolean,
+  failedInitialBlank: () => boolean,
   install: (draft: WorkflowDraft, replace: boolean) => void,
   navigate: (target: Locate) => boolean,
   // The main window's New Template reset. Discarding a Workflow on close
@@ -940,11 +941,14 @@ export function useExamples(
     async close() {
       if (!ready && initialization.current === 'failed' && !startupSnapshotReceived.current &&
           snapshot.current === empty && !lock.current && !blocked() && !running &&
-          !detachedTemplate && !!workflow && !!savedTemplate && !templateDirty &&
-          workflow.name === 'Untitled' && !workflow.tool_instances.length &&
-          !workflow.workflow.steps.length && !workflow.backgrounds?.length && !charts.length && !includeCharts) {
-        // The untouched blank startup could not establish its Example
-        // connection. Editing stays locked, but normal exit is safe.
+          !detachedTemplate && !templateDirty && !charts.length && !includeCharts &&
+          (workflow
+            ? !!savedTemplate && workflow.name === 'Untitled' && !workflow.tool_instances.length &&
+              !workflow.workflow.steps.length && !workflow.backgrounds?.length
+            : failedInitialBlank() && !savedTemplate)) {
+        // Startup could not establish its Example connection. An untouched
+        // blank, or an explicitly failed blank request with no editable
+        // work, can exit; a still-pending request cannot.
         // onCloseRequested already prevents default and owns reentry.
         await getCurrentWindow().destroy()
         return

@@ -439,6 +439,11 @@ function App() {
       }))].sort()
   const powersCapabilityKey = JSON.stringify([executionMode, powersExecutableKey, powersModels])
   const [draftLoading, setDraftLoading] = useState(true)
+  // The initial blank request is only a fallback. A verified snapshot
+  // may supply the real working Template before that request settles.
+  const startupDraft = useRef<{ requested: boolean; outcome: 'pending' | 'created' | 'failed' | 'snapshot' }>({
+    requested: false, outcome: 'pending',
+  })
   const [draftCreationError, setDraftCreationError] = useState<string | null>(null)
   const [validationStatus, setValidationStatus] = useState<ValidationStatus>('idle')
   const [validationError, setValidationError] = useMessage()
@@ -892,8 +897,14 @@ function App() {
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
     () => templateOperationBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null ||
       chartDialogRef.current !== null || chartSaveCountRef.current > 0,
+    () => startupDraft.current.outcome === 'failed',
     (draft, replace) => {
       if (replace) {
+        startupDraft.current.outcome = 'snapshot'
+        // A successful authoritative snapshot makes a still-pending
+        // blank request (or its earlier failure) irrelevant.
+        setDraftLoading(false)
+        setDraftCreationError(null)
         installTemplate(draft, true)
         return
       }
@@ -929,8 +940,16 @@ function App() {
   }, [examples.active, chartPanels])
 
   const createDraft = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
-    validationGenerationRef.current++
-    setDraftLoading(true)
+    const startup = commitReplacement === undefined
+    if (startup) {
+      if (startupDraft.current.requested) return true
+      startupDraft.current.requested = true
+    }
+    const supersededStartup = () => startup && startupDraft.current.outcome === 'snapshot'
+    if (!supersededStartup()) {
+      validationGenerationRef.current++
+      setDraftLoading(true)
+    }
     try {
       const { draft, savedSignature } = await prepareLastRunReplacement(
         async () => {
@@ -940,10 +959,14 @@ function App() {
           const draft = commitReplacement ? await validatedTemplateCandidate(reply) : parseTemplateReply(reply)
           return { draft, savedSignature: templateDraftJson(draft, [], false) }
         },
-        runIdRef.current,
+        startup ? null : runIdRef.current,
         async runId => { await invoke('clear_last_run', { runId }) },
         commitReplacement,
       )
+      // An Example/template reply can have arrived while the fallback
+      // request was pending; never overwrite it or any subsequent edits.
+      if (supersededStartup()) return true
+      if (startup) startupDraft.current.outcome = 'created'
       runGenerationRef.current += 1
       runIdRef.current = null
       setExampleLocation(null)
@@ -973,10 +996,14 @@ function App() {
       setCsvStreamStatus(null)
       clearRunFeedback()
     } catch (message) {
+      if (supersededStartup()) return true
+      if (startup) startupDraft.current.outcome = 'failed'
       setDraftCreationError(String(message))
       return false
     } finally {
-      setDraftLoading(false)
+      // Do not unlock an unrelated New operation started after the
+      // authoritative Template was installed.
+      if (!supersededStartup()) setDraftLoading(false)
     }
     return true
   }, [clearRunFeedback, clearValidation, clearRunWindows, examples.markTemplate])
@@ -2067,7 +2094,7 @@ function App() {
 
   // Do not permit edits before the main-window close protection and
   // authoritative Example snapshot are ready.
-  const operationBusy = examples.busy ||
+  const operationBusy = examples.busy || draftLoading ||
     choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
   templateOperationBusyRef.current = operationBusy
   const templateOperationBusy = !examples.ready || operationBusy

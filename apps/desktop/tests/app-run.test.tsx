@@ -4865,3 +4865,232 @@ test.each([
   expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
   await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' }).disabled).toBe(false))
 })
+
+test('B1 untouched startup can exit when both blank Template and Example snapshot initialization fail', async () => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft') throw Error('Blank creation unavailable')
+    if (command === 'example_snapshot') throw Error('Snapshot unavailable')
+    return original(command, args)
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await screen.findByText(/Blank creation unavailable/)
+  await screen.findByText(/Snapshot unavailable/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  expect(message).not.toHaveBeenCalled()
+  expect(b1Writes()).toHaveLength(0)
+})
+
+function startupExampleSnapshot(active: boolean): Snapshot {
+  const loaded = structuredClone(draft)
+  const output = allWorkflowSteps(loaded.workflow.steps).find(step => step.type === 'output')!
+  if (output.type !== 'output') throw Error('invalid startup fixture')
+  output.name = 'Authoritative output'
+  loaded.output_views = { charts: [{ ...chartPanelToSavedChart(addChartPanel([], 'Results', ['Authoritative output'])[0]), id: 'chart-a', title: 'Authoritative chart' }] }
+  return { version: { session: 1, revision: 1 }, template: JSON.stringify(loaded), saved: true, warnings: [],
+    draft: active ? { manifest: { id: 'demo', title: 'Restored Example', category: '', description: '', language: 'en', tags: [], difficulty: 'beginner' },
+      files: {}, document: JSON.stringify({ version: 1, identities: exampleIdentities(loaded),
+        components: [{ id: 'heading', content: { type: 'heading', props: { level: 1, text: 'Authoritative teaching', alignment: 'left' } } }] }) } : null }
+}
+test.each([
+  [true, 'snapshot-first', 'success'],
+  [true, 'snapshot-first', 'failure'],
+  [true, 'blank-first', 'success'],
+  [true, 'blank-first', 'failure'],
+  [false, 'snapshot-first', 'success'],
+  [false, 'blank-first', 'failure'],
+] as const)('B1 startup authoritative Template wins (Example=%s, %s, blank %s)', async (active, order, blankOutcome) => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const blankReply = deferred<string>(), exampleReply = deferred<Snapshot>()
+  const blank = { ...structuredClone(draft), name: 'Untitled', workflow: { ...draft.workflow, steps: [] } }
+  vi.mocked(invoke).mockImplementation(async (command, args) => command === 'create_workflow_draft' ? blankReply.promise
+    : command === 'example_snapshot' ? exampleReply.promise : command === 'example_window' || command === 'example_references' ? false : original(command, args))
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  const newButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' })
+  const settleBlank = () => blankOutcome === 'success' ? blankReply.resolve(JSON.stringify(blank)) : blankReply.reject(Error('Blank creation unavailable'))
+  const settleSnapshot = () => exampleReply.resolve(startupExampleSnapshot(active))
+  tab('Workflow')
+  expect(newButton().disabled).toBe(true)
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  if (order === 'snapshot-first') {
+    await act(async () => settleSnapshot())
+    await waitFor(() => expect(newButton().disabled).toBe(false))
+    expect(screen.queryByText(/Creating template draft/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Step .*?, out$/ }))
+    expect(screen.getByLabelText<HTMLInputElement>('Output name').value).toBe('Authoritative output')
+    // A late blank completion must not even overwrite newer user edits.
+    fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'User edit after snapshot' } })
+    await act(async () => settleBlank())
+    expect(screen.getByLabelText<HTMLInputElement>('Output name').value).toBe('User edit after snapshot')
+    expect(screen.getByText('Template *')).toBeTruthy()
+    if (active) expect(screen.getByText('Examples *')).toBeTruthy()
+  } else {
+    await act(async () => settleBlank())
+    expect(newButton().disabled).toBe(true)
+    await b1Action('Quit')
+    expect(mainClose.destroy).not.toHaveBeenCalled()
+    await act(async () => settleSnapshot())
+    await waitFor(() => expect(newButton().disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: /Step .*?, out$/ }))
+    expect(screen.getByLabelText<HTMLInputElement>('Output name').value).toBe('Authoritative output')
+    expect(screen.queryByText('Template *')).toBeNull()
+    expect(screen.queryByText('Examples *')).toBeNull()
+  }
+  expect(screen.queryByText(/Blank creation unavailable/)).toBeNull()
+  expect(screen.queryByText(/Creating template draft/)).toBeNull()
+  if (active) expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  else expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  expect(screen.getByLabelText<HTMLInputElement>('Output name').value).not.toBe('')
+  // Before a Last Run, chart controls are hidden. Validate sends the
+  // current actual Template, including its selected saved chart.
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Validate' })))
+  const validations = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'validate_workflow_draft')
+  const validated = JSON.parse((validations.at(-1)![1] as { templateJson: string }).templateJson)
+  expect(validated.output_views.charts[0]).toMatchObject({ id: 'chart-a', title: 'Authoritative chart' })
+  expect(invoke).not.toHaveBeenCalledWith('clear_last_run', expect.anything())
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_workflow_draft')).toHaveLength(1)
+  expect(b1Writes()).toHaveLength(0)
+})
+
+test('B1 pending blank failure blocks Quit until settled, then clean dual failure permits retryable close', async () => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const blank = deferred<string>(), retry = deferred<Snapshot>()
+  let snapshotCalls = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft') return blank.promise
+    if (command === 'example_snapshot') {
+      if (++snapshotCalls === 1) throw Error('Snapshot unavailable')
+      return retry.promise
+    }
+    return original(command, args)
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await screen.findByText(/Snapshot unavailable/)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  await act(async () => blank.reject(Error('Blank creation unavailable')))
+  await screen.findByText(/Blank creation unavailable/)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  await act(async () => retry.reject(Error('Snapshot still unavailable')))
+  await screen.findByText(/Snapshot still unavailable/)
+  const closing = deferred<void>()
+  mainClose.destroy.mockImplementationOnce(() => closing.promise)
+  let close: Promise<void>
+  await act(async () => { close = requestMainClose() })
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(1)
+  await act(async () => { closing.reject(Error('Native close refused')); await close! })
+  await screen.findByText(/Native close refused/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(2)
+  expect(message).not.toHaveBeenCalled()
+  expect(b1Writes()).toHaveLength(0)
+})
+
+test.each(['empty', 'malformed'] as const)('B1 failed blank plus %s snapshot retains the appropriate close protection', async snapshotResult => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const initial = deferred<Snapshot>()
+  const empty: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft') throw Error('Blank creation unavailable')
+    if (command === 'example_snapshot') return initial.promise
+    return original(command, args)
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await screen.findByText(/Blank creation unavailable/)
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  await act(async () => initial.resolve(snapshotResult === 'empty' ? empty : { ...empty, draft: false } as unknown as Snapshot))
+  await b1Action('Quit')
+  expect(mainClose.destroy).toHaveBeenCalledTimes(snapshotResult === 'empty' ? 1 : 0)
+  expect(message).not.toHaveBeenCalled()
+})
+
+test('B1 obsolete startup blank settling during a user New cannot unlock or replace that transaction', async () => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const fallback = deferred<string>(), next = deferred<string>(), example = deferred<Snapshot>()
+  const blank = { ...structuredClone(draft), name: 'Untitled', workflow: { ...draft.workflow, steps: [] } }
+  let creates = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft') return ++creates === 1 ? fallback.promise : next.promise
+    if (command === 'example_snapshot') return example.promise
+    if (command === 'example_window' || command === 'example_references') return false
+    if (command === 'example_change' && (args as { change: { action: string } }).change.action === 'replace-template')
+      return { version: { session: 2, revision: 2 }, draft: null, template: null, saved: true, warnings: [] }
+    return original(command, args)
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await waitFor(() => expect(creates).toBe(1))
+  await act(async () => example.resolve(startupExampleSnapshot(true)))
+  const newButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'New Template' })
+  await waitFor(() => expect(newButton().disabled).toBe(false))
+  await act(async () => fireEvent.click(newButton()))
+  await waitFor(() => expect(creates).toBe(2))
+  await act(async () => fallback.resolve(JSON.stringify(blank)))
+  expect(newButton().disabled).toBe(true)
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(invoke).not.toHaveBeenCalledWith('example_change', expect.objectContaining({ change: expect.objectContaining({ action: 'replace-template' }) }))
+  await act(async () => next.resolve(JSON.stringify(blank)))
+  await waitFor(() => expect(newButton().disabled).toBe(false))
+  expect(screen.queryByRole('button', { name: 'Undock' })).toBeNull()
+  expect(screen.queryByText('Template *')).toBeNull()
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd, args]) => cmd === 'example_change' &&
+    (args as { change: { action: string } }).change.action === 'replace-template')).toHaveLength(1)
+})
+
+test('B1 dual startup failure can retry and recover an authoritative active Example without a new blank', async () => {
+  mainClose.destroy.mockReset().mockResolvedValue(undefined)
+  vi.stubGlobal('__TAURI_INTERNALS__', {})
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const recovered = deferred<Snapshot>()
+  let snapshotCalls = 0
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === 'create_workflow_draft') throw Error('Blank creation unavailable')
+    if (command === 'example_snapshot') {
+      if (++snapshotCalls === 1) throw Error('Snapshot unavailable')
+      return recovered.promise
+    }
+    if (command === 'example_window' || command === 'example_references') return false
+    return original(command, args)
+  })
+  render(<I18nProvider initialLanguage="en" windowLabel="main"><App /></I18nProvider>)
+  await screen.findByText(/Blank creation unavailable/)
+  await screen.findByText(/Snapshot unavailable/)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })))
+  await b1Action('Quit')
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  await act(async () => recovered.resolve(startupExampleSnapshot(true)))
+  expect(await screen.findByRole('button', { name: 'Undock' })).toBeTruthy()
+  expect(screen.queryByText(/Blank creation unavailable/)).toBeNull()
+  expect(screen.queryByText(/Snapshot unavailable/)).toBeNull()
+  tab('Workflow')
+  fireEvent.click(screen.getByRole('button', { name: /Step .*?, out$/ }))
+  expect(screen.getByLabelText<HTMLInputElement>('Output name').value).toBe('Authoritative output')
+  expect(screen.queryByText('Template *')).toBeNull()
+  fireEvent.change(screen.getByLabelText('Output name'), { target: { value: 'Recovered edit' } })
+  vi.mocked(message).mockResolvedValueOnce('Cancel')
+  await b1Action('Quit')
+  expect(message).toHaveBeenCalledTimes(1)
+  expect(mainClose.destroy).not.toHaveBeenCalled()
+  expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_workflow_draft')).toHaveLength(1)
+  expect(invoke).not.toHaveBeenCalledWith('clear_last_run', expect.anything())
+})
