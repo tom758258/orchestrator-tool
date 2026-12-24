@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { flushSync } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo, listen } from '@tauri-apps/api/event'
+import { useI18n } from '../i18n/I18nProvider'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { chartPanelToSavedChart, savedChartsToPanels, type ChartPanel } from '../chartPanels'
@@ -21,6 +22,7 @@ const filter = { filters: [{ name: 'Example', extensions: ['example'] }] }
 const templateFilter = { filters: [{ name: 'Template', extensions: ['json'] }] }
 const empty: Snapshot = { version: { session: 0, revision: 0 }, draft: null, template: null, saved: true, warnings: [] }
 const cancelled = Symbol('cancelled')
+type TemplateOperation = 'new' | 'open' | 'quit' | 'save'
 const canonical = (draft: WorkflowDraft) =>
   templateDraftJson(
     workflowOnlyDraft(draft),
@@ -43,8 +45,11 @@ export function useExamples(
   createBlankTemplate: (
     commitReplacement: (runId: number | null) => Promise<void>,
   ) => Promise<boolean>,
+  writeStandaloneTemplate: (path: string, assertCurrent: () => void) => Promise<boolean>,
+  templateSaved: () => void,
 ) {
   const t = useText()
+  const { t: appText } = useI18n()
   const [state, set] = useState(empty)
   const [ready, setReady] = useState(!('__TAURI_INTERNALS__' in window))
   const [attempt, retry] = useState(0)
@@ -100,6 +105,7 @@ export function useExamples(
   const waiting = useRef<{ id: string; resolve: (s: Submission) => void } | null>(null)
   const snapshot = useRef(empty)
   const pending = useRef(false)
+  const quitCleanupPending = useRef(false)
   const current = () => {
     if (!workflow) throw Error(t('noTemplate'))
     return templateDraftJson(workflow, charts, includeCharts)
@@ -164,7 +170,17 @@ export function useExamples(
     if (state.draft && '__TAURI_INTERNALS__' in window) void emitTo(editor, 'example-running', running).catch(fail)
   }, [running, state.version.session])
   const dirty = !!state.draft && (!state.saved || signature !== baseline || identityChanged)
-  const templateDirty = !!savedTemplate && signature !== savedTemplate
+  const templateDirty = !!workflow && (signature === 'invalid' || (!!savedTemplate && signature !== savedTemplate))
+  // Compare serialized content, not just the dirty flag. Fall back to
+  // the actual draft identities if serialization failed; never retry
+  // the failing serialization while rendering the protection itself.
+  const latestTemplate = useRef({ signature, workflow, charts, includeCharts })
+  latestTemplate.current = { signature, workflow, charts, includeCharts }
+  function matchesTemplate(before: typeof latestTemplate.current) {
+    const now = latestTemplate.current
+    return now.signature === before.signature && (now.signature !== 'invalid' ||
+      (now.workflow === before.workflow && now.charts === before.charts && now.includeCharts === before.includeCharts))
+  }
   function fail(e: unknown) {
     if (e !== cancelled) show(String(e))
   }
@@ -267,38 +283,51 @@ export function useExamples(
     const previous = snapshot.current
     const request = crypto.randomUUID()
     let next: Snapshot
+    // Extract does not advance the Example revision. Its receipt, not
+    // merely a settled IPC Promise or an unchanged version, proves the
+    // particular standalone Template save completed.
+    const confirmsExtract = (value: Snapshot) => {
+      const receipt = value?.last_change
+      return receipt?.request === request && receipt.action === 'extract' &&
+        same(receipt.before, previous.version) && same(receipt.after, previous.version) &&
+        same(value.version, previous.version)
+    }
     try {
       next = await invoke<Snapshot>('example_change', {
         version: previous.version,
         change: { action, ...fields },
         request,
       })
+      if (action === 'extract' && !confirmsExtract(next)) throw Error(t('templateExportUnconfirmed'))
     } catch (e) {
       next = await recoverChange(request, action, previous, e)
     }
+    if (action === 'extract' && !confirmsExtract(next)) throw Error(t('templateExportUnconfirmed'))
     if (action === 'extract' || action === 'export-html') return
     const openExample = action === 'open' || action === 'open-library'
     const loadTemplate = action === 'load-template'
-    if (next.version.session !== previous.version.session) setFollow(null)
-    recordIdentities(next.draft ? unpack(next.draft).document.identities : [])
-    snapshot.current = next
-    set(next)
-    if (next.template && action !== 'save') {
-      const value = JSON.parse(next.template) as WorkflowDraft
-      install(value, openExample || loadTemplate)
-      const updated = canonical(value)
-      markExample(updated)
-      const executionChanged =
-        action === 'apply' &&
-        previous.draft &&
-        next.draft &&
-        executionFingerprint(previous.draft) !== executionFingerprint(next.draft)
-      // Rebase a clean Template only for internal workspace path changes.
-      // Applying new execution bytes/keys is not a standalone Template save.
-      if (openExample || loadTemplate || action === 'close-example' || (!templateDirty && !executionChanged)) markTemplate(updated)
-    }
+    flushSync(() => {
+      if (next.version.session !== previous.version.session) setFollow(null)
+      recordIdentities(next.draft ? unpack(next.draft).document.identities : [])
+      snapshot.current = next
+      set(next)
+      if (next.template && action !== 'save') {
+        const value = JSON.parse(next.template) as WorkflowDraft
+        install(value, openExample || loadTemplate)
+        const updated = canonical(value)
+        markExample(updated)
+        const executionChanged =
+          action === 'apply' &&
+          previous.draft &&
+          next.draft &&
+          executionFingerprint(previous.draft) !== executionFingerprint(next.draft)
+        // Rebase a clean Template only for internal workspace path changes.
+        // Applying new execution bytes/keys is not a standalone Template save.
+        if (openExample || loadTemplate || action === 'close-example' || (!templateDirty && !executionChanged)) markTemplate(updated)
+      }
+    })
     if (openExample) await transitionViewer('dock').catch(fail)
-    if (loadTemplate || action === 'clear' || action === 'replace-template')
+    if (loadTemplate || action === 'replace-template')
       await transitionViewer('hidden').catch(fail)
   }
   async function flush(id: string) {
@@ -327,8 +356,9 @@ export function useExamples(
   // replacement releases the editor with its exact pending draft intact.
   async function transaction(
     task: (draft: Wire | null, path: string) => Promise<void>,
-    { submission, choose, replacing, closingExample }: {
+    { submission, choose, replacing, closingExample, finishClose }: {
       submission?: Submission; choose?: () => Promise<string | null>; replacing?: boolean; closingExample?: boolean
+      finishClose?: () => Promise<void>
     } = {},
   ) {
     const request = submission?.request ?? crypto.randomUUID()
@@ -342,7 +372,7 @@ export function useExamples(
     }
     lock.current = true
     activeRequest.current = request
-    setBusy(true)
+    flushSync(() => setBusy(true))
     show('')
     let reason = '',
       reset = false,
@@ -383,7 +413,16 @@ export function useExamples(
         } catch {
           /* Storage may be disabled. */
         }
-        if (!snapshot.current.draft && !closingExample) await child(editor, 'close').catch(fail)
+        if (!snapshot.current.draft && !closingExample && !finishClose)
+          await child(editor, 'close').catch(fail)
+      }
+      if (completed && finishClose) {
+        try { await finishClose() }
+        catch (e) {
+          completed = false
+          reason = String(e)
+          show(reason)
+        }
       }
       // A completion enables immediate retry. Publish the new render
       // (including App's workflow busy flag) before notifying the editor.
@@ -439,32 +478,99 @@ export function useExamples(
       }
     }
   }
-  async function discard(draft: Wire | null) {
-    if (draft) await commit(draft, false)
-    if ((dirty || draft || templateDirty) && !(await confirm(t('discardAll')))) throw cancelled
-  }
-  async function replaceTemplate(replace: (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>) {
-    if (!state.draft) {
-      await replace()
-      return
+  // New/Open/Quit and ordinary Save share one main-window transaction.
+  // The existing Example editor is frozen once (no nested transaction).
+  async function templateOperation(
+    operation: TemplateOperation,
+    replace?: (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>,
+  ) {
+    if (lock.current) return
+    let expected = latestTemplate.current
+    let version = snapshot.current.version
+    const assertCurrent = () => {
+      if (!matchesTemplate(expected) || !same(version, snapshot.current.version))
+        throw Error(t('templateChanged'))
     }
-    await transaction(async (draft) => {
-      await discard(draft)
-      if (!(await replace((runId) => change('replace-template', { run_id: runId })))) throw cancelled
-    })
-  }
-  async function exportTemplate(choose: () => Promise<string | null>) {
-    let exported = false
+    let saving = operation === 'save'
+    const choose = async () => {
+      if (operation !== 'save' && templateDirty) {
+        const buttons = { yes: t('templateSaveContinue'), no: t('templateDiscardContinue'), cancel: t('cancel') }
+        const name = workflow?.name.trim() || 'Untitled'
+        const choice = await message(
+          t(operation === 'new' ? 'templateBeforeNew' : operation === 'open' ? 'templateBeforeOpen' : 'templateBeforeQuit')
+            .replace('{name}', () => name) + '\n\n' + t('templateDiscardWarning'),
+          { title: t('templateUnsaved'), kind: 'warning', buttons },
+        )
+        assertCurrent()
+        if (choice === buttons.yes || choice === 'Yes') saving = true
+        else if (choice !== buttons.no && choice !== 'No') throw cancelled
+      }
+      if (!saving) return ''
+      const path = await save({ filters: [{ name: appText('app.jsonTemplate'), extensions: ['json'] }] })
+      return typeof path === 'string' && path ? path : null
+    }
     await transaction(async (draft, path) => {
-      // Honor the pending-draft decision before exporting execution files.
-      // A standalone save alone does not publish teaching content.
-      if (draft) await commit(draft, false)
-      const template = draft ? snapshot.current.template! : current()
-      await change('extract', { path, template, approved: await approved(template) })
-      markTemplate(draft ? canonical(JSON.parse(template)) : template)
-      exported = true
-    }, { choose })
-    return exported
+      assertCurrent()
+      if (draft) {
+        // Applying a pending editor draft is its own confirmed decision.
+        // Do not use an old Template decision if that changes the content.
+        await commit(draft, false)
+        version = snapshot.current.version
+        if (!saving && !matchesTemplate(expected)) throw Error(t('templateChanged'))
+        expected = latestTemplate.current
+      }
+      if (saving) {
+        if (snapshot.current.draft) {
+          const template = draft ? snapshot.current.template! : current()
+          const approvedPaths = await approved(template)
+          assertCurrent()
+          await change('extract', { path, template, approved: approvedPaths })
+          assertCurrent()
+          flushSync(() => markTemplate(draft ? canonical(JSON.parse(template)) : template))
+          templateSaved()
+        } else if (!(await writeStandaloneTemplate(path, assertCurrent))) throw cancelled
+        expected = latestTemplate.current
+        version = snapshot.current.version
+      }
+      if (operation === 'save') return
+      // Template JSON and Example teaching/packaging have independent
+      // save baselines. A Template decision never discards an Example.
+      if (snapshot.current.draft && (dirty || draft || !snapshot.current.saved) &&
+          !(await confirm(t('discardExampleContinue')))) throw cancelled
+      assertCurrent()
+      if (operation === 'quit') {
+        if (snapshot.current.draft) {
+          try { await change('clear') }
+          finally {
+            if (!snapshot.current.draft) quitCleanupPending.current = true
+          }
+        }
+      } else if (!(await replace?.(async (runId) => {
+        assertCurrent()
+        if (snapshot.current.draft) await change('replace-template', { run_id: runId })
+        else if (runId !== null) await invoke('clear_last_run', { runId })
+      }))) throw cancelled
+    }, { choose, finishClose: operation === 'quit' ? async () => {
+      // Keep the transaction locked until the explicit authorized destroy
+      // succeeds. Tauri's default close must not run in parallel.
+      if (quitCleanupPending.current) {
+        // A previous attempt may already have cleared the session but
+        // failed to close one of its windows. Retry cleanup, never clear
+        // the session a second time or pretend its staged files remain.
+        const errors: string[] = []
+        await transitionViewer('hidden').catch(problem => errors.push(String(problem)))
+        await child(editor, 'close').catch(problem => errors.push(String(problem)))
+        if (errors.length) throw Error(t('quitCleanupFailed') + '\n' + errors.join('\n'))
+        quitCleanupPending.current = false
+      }
+      try {
+        await getCurrentWindow().destroy()
+      } catch (problem) {
+        if (state.draft && !snapshot.current.draft)
+          throw Error(t('quitCleanupFailed') + '\n' + String(problem))
+        throw problem
+      }
+    } : undefined })
   }
   async function create() {
     if (state.draft) {
@@ -690,7 +796,7 @@ export function useExamples(
   const events = useRef({
     submit: (s: Submission) => {},
     viewer: (action: { action: string; epoch: number }) => {},
-    close: async () => false,
+    close: async () => {},
     locate: (_: { version: Snapshot['version']; target: Locate }) => {},
   })
   events.current = {
@@ -725,17 +831,7 @@ export function useExamples(
         void transitionViewer(action === 'dock' ? 'dock' : 'hidden', epoch).catch(fail)
     },
     locate({ version, target }) { locate(target, version) },
-    async close() {
-      if (lock.current) return false
-      if (!state.draft) return true
-      let ok = false
-      await transaction(async (draft) => {
-        await discard(draft)
-        await change('clear')
-        ok = true
-      })
-      return ok
-    },
+    close: () => templateOperation('quit'),
   }
   useEffect(() => {
     if (!('__TAURI_INTERNALS__' in window)) return
@@ -758,13 +854,13 @@ export function useExamples(
       ),
       listen<{ version: Snapshot['version']; target: Locate }>('example-locate', e => { if (!done) events.current.locate(e.payload) }, { target: 'main' }),
       getCurrentWindow().onCloseRequested(async (e) => {
-        if (done || pending.current) {
-          e.preventDefault()
-          return
-        }
+        e.preventDefault()
+        if (done || pending.current) return
         pending.current = true
         try {
-          if (!(await events.current.close())) e.preventDefault()
+          await events.current.close()
+        } catch (problem) {
+          fail(problem)
         } finally {
           pending.current = false
         }
@@ -874,6 +970,7 @@ export function useExamples(
     header,
     dock,
     busy,
+    ready,
     isBusy: () => lock.current,
     active,
     runVersion: active ? state.version : null,
@@ -882,8 +979,9 @@ export function useExamples(
     collapseIfObscuring,
     identityForStep,
     followTarget,
-    exportTemplate,
-    replaceTemplate,
+    saveTemplate: () => templateOperation('save'),
+    replaceTemplate: (operation: 'new' | 'open', replace: NonNullable<Parameters<typeof templateOperation>[1]>) =>
+      templateOperation(operation, replace),
     markTemplate,
     templateDirty,
     // `disabled` is the main window's workflow-busy state. Each library

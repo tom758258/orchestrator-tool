@@ -349,6 +349,7 @@ export default {
   "app.clear": "清除",
   "app.cancel": "取消",
   "app.templateLoaded": "已載入範本。",
+  "app.templateSaveUnconfirmed": "無法確認範本已儲存。重試前請先檢查目的檔案。",
   "app.templateSaved": "已儲存範本。",
   "app.clearProtection2": "清除保護",
   "app.thisWorkflowWillRunExternalToolsInLiveMode": "此工作流程將以真實硬體模式執行外部工具，並可能變更電源輸出。",

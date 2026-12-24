@@ -8,6 +8,7 @@ import StepPropertiesEditor from './StepPropertiesEditor'
 import { STEP_CATEGORIES, STEP_CATEGORY_KEYS, getStepPresets, createPresetStep, nextStepId, stepLabel as getStepLabel, type StepPreset, type StepPresetOption } from './stepPresets'
 import { useLivePreflight } from './useLivePreflight'
 import { tcpEndpointParts, formatTcpEndpoint, formatLiveResourceConfirmation, type ResourceIdentity, type LiveResourceCandidate, type VisaBackend } from './resourceFormatting'
+import { flushSync } from 'react-dom'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { Channel, invoke } from '@tauri-apps/api/core'
@@ -65,6 +66,19 @@ type ValidationStatus = 'idle' | 'validating' | 'valid'
 type TemplateIoStatus = 'idle' | 'loading' | 'saving'
 type RunStatus = 'idle' | 'running'
 type WorkflowStopRequest = { generation: number; sent: boolean; error?: string }
+
+function parseTemplateReply(json: string): WorkflowDraft {
+  const value = JSON.parse(json) as WorkflowDraft
+  if (!value || typeof value.name !== 'string' || !Array.isArray(value.tool_instances) ||
+      !value.workflow?.interaction?.buffer || !Array.isArray(value.workflow.steps) ||
+      (value.backgrounds !== undefined && !Array.isArray(value.backgrounds)) ||
+      (value.output_views !== undefined && !Array.isArray(value.output_views?.charts)) ||
+      allWorkflowSteps(value.workflow.steps).some(step => !step || typeof step.id !== 'string' || typeof step.type !== 'string') ||
+      value.tool_instances.some(instance => !instance || typeof instance.id !== 'string' || typeof instance.tool !== 'string'))
+    throw Error('Invalid Template reply')
+  if (value.output_views) savedChartsToPanels(value.output_views.charts)
+  return value
+}
 
 function formatWorkerSchemas(versions: number[]): string {
   if (versions.length === 0) {
@@ -885,6 +899,7 @@ function App() {
   const createDraftRef = useRef<
     (commitReplacement?: (runId: number | null) => Promise<void>) => Promise<boolean>
   >(async () => false)
+  const saveTemplateRef = useRef<(path: string, assertCurrent: () => void) => Promise<boolean>>(async () => false)
   const examples = useExamples(workflowDraft, chartPanels, saveChartsWithTemplate, runStatus === 'running',
     () => stepEditingBusyRef.current || runInFlightRef.current || draftLoading || toolConfigBusy !== null ||
       chartDialogRef.current !== null || chartSaveCountRef.current > 0,
@@ -895,7 +910,9 @@ function App() {
       }
       setWorkflowDraft(workflowOnlyDraft(draft))
       clearValidation()
-    }, navigateExample, (commitReplacement) => createDraftRef.current(commitReplacement))
+    }, navigateExample, (commitReplacement) => createDraftRef.current(commitReplacement),
+    (path, assertCurrent) => saveTemplateRef.current(path, assertCurrent),
+    () => setTemplateIoMessage(uiMessage("app.templateSaved")))
   const exampleChartDraft = examples.active ? workflowDraft : null
   const chartDraft = examples.active || chartPanels.some(panel => panel.usesDraftPage) ? workflowDraft : null
   collapseObscuredReader.current = examples.collapseIfObscuring
@@ -928,7 +945,7 @@ function App() {
     try {
       const { draft, savedSignature } = await prepareLastRunReplacement(
         async () => {
-          const draft = JSON.parse(await invoke<string>('create_workflow_draft')) as WorkflowDraft
+          const draft = parseTemplateReply(await invoke<string>('create_workflow_draft'))
           return { draft, savedSignature: templateDraftJson(draft, [], false) }
         },
         runIdRef.current,
@@ -1363,7 +1380,7 @@ function App() {
       // A missing-file list is still a successful load with a warning.
       const { loadedDraft, fileErrors, savedSignature } = await prepareLastRunReplacement(
         async () => {
-          const loadedDraft = JSON.parse(await invoke<string>('load_workflow_template', { path })) as WorkflowDraft
+          const loadedDraft = parseTemplateReply(await invoke<string>('load_workflow_template', { path }))
           const fileErrors = allWorkflowSteps(loadedDraft.workflow.steps).some(step =>
             (step.type === 'tool-action' && step.action === 'send-file' &&
               loadedDraft.tool_instances.some(instance => instance.id === step.target && instance.tool === 'serial')) ||
@@ -1391,51 +1408,45 @@ function App() {
     return true
   }, [installTemplate, examples.markTemplate, t])
 
-  const handleSaveTemplate = useCallback(async () => {
-    if (!workflowDraft) {
-      return
-    }
-
-    // An active Example owns its own flush/commit lock. Do not mark
-    // this window busy before asking that transaction to start.
-    if (!examples.active) setTemplateIoStatus('saving')
+  // The caller already owns the Template/Example transaction, including
+  // the path picker and any overwrite confirmation provided by it.
+  saveTemplateRef.current = async (path, assertCurrent) => {
+    if (!workflowDraft) return false
+    setTemplateIoStatus('saving')
     setTemplateIoError(null)
     setTemplateIoMessage(null)
     try {
-      const choose = () => save({
-        filters: [{ name: t('app.jsonTemplate'), extensions: ['json'] }],
-      })
-      if (examples.active) {
-        // The Example transaction installs any applied resource changes.
-        if (await examples.exportTemplate(choose)) setTemplateIoMessage(uiMessage("app.templateSaved"))
-        return
-      }
-      const path = await choose()
-      if (!path) {
-        setTemplateIoStatus('idle')
-        return
-      }
       const canonicalJson = await invoke<string>('save_workflow_template', {
         path,
         templateJson: templateDraftJson(workflowDraft, chartPanels, saveChartsWithTemplate),
       })
-      if (canonicalJson == null) {
-        setTemplateIoStatus('idle')
-        return
-      }
-      const canonicalDraft = workflowOnlyDraft(JSON.parse(canonicalJson) as WorkflowDraft)
-      setWorkflowDraft(canonicalDraft)
-      setStepSelection(current => reconcileSelection(canonicalDraft.workflow.steps, current))
-      clearValidation()
-      setValidationStatus('valid')
-      examples.markTemplate(templateDraftJson(canonicalDraft, chartPanels, saveChartsWithTemplate))
-      setTemplateIoMessage(uiMessage("app.templateSaved"))
-      setTemplateIoStatus('idle')
-    } catch (message) {
-      setTemplateIoError(String(message))
+      if (typeof canonicalJson !== 'string' || !canonicalJson.trim())
+        throw Error(t('app.templateSaveUnconfirmed'))
+      const value = parseTemplateReply(canonicalJson)
+      const canonicalDraft = workflowOnlyDraft(value)
+      const savedSignature = templateDraftJson(canonicalDraft, chartPanels, saveChartsWithTemplate)
+      assertCurrent()
+      flushSync(() => {
+        setWorkflowDraft(canonicalDraft)
+        setStepSelection(current => reconcileSelection(canonicalDraft.workflow.steps, current))
+        clearValidation()
+        setValidationStatus('valid')
+        examples.markTemplate(savedSignature)
+        setTemplateIoMessage(uiMessage("app.templateSaved"))
+      })
+      return true
+    } catch (problem) {
+      setTemplateIoError(t('app.templateSaveUnconfirmed') + ' ' + String(problem))
+      return false
+    } finally {
       setTemplateIoStatus('idle')
     }
-  }, [workflowDraft, chartPanels, saveChartsWithTemplate, clearValidation, examples, t])
+  }
+  const handleSaveTemplate = () => {
+    setTemplateIoError(null)
+    setTemplateIoMessage(null)
+    return examples.saveTemplate()
+  }
 
   const handleBrowseToolExecutable = useCallback(
     async (toolId: string) => {
@@ -2058,7 +2069,9 @@ function App() {
   const chartThresholdInvalid = chartSamplingOptions.enabled &&
     Number.isNaN(parseChartThresholdPercent(chartSamplingOptions.threshold))
 
-  const workflowBusy = examples.busy ||
+  // Do not permit edits before the main-window close protection and
+  // authoritative Example snapshot are ready.
+  const workflowBusy = !examples.ready || examples.busy ||
     choosingStreamOutputFolder || chartSaving || liveConfirmationPending || validationStatus === 'validating' || templateIoStatus !== 'idle' || runStatus === 'running' || powersOperationBusy !== null || errorQueueBusy || exporting
   stepEditingBusyRef.current = workflowBusy
 
@@ -2328,14 +2341,14 @@ function App() {
             <button
               className="action-button"
               type="button"
-              onClick={() => void examples.replaceTemplate(createDraft)}
+              onClick={() => void examples.replaceTemplate('new', createDraft)}
               disabled={workflowBusy}
             >
               {t("app.newTemplate")}</button>
             <button
               className="action-button"
               type="button"
-              onClick={() => void examples.replaceTemplate(handleLoadTemplate)}
+              onClick={() => void examples.replaceTemplate('open', handleLoadTemplate)}
               disabled={workflowBusy}
             >
               {t("app.openTemplate")}</button>
