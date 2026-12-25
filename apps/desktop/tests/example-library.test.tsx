@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { confirm, open, save } from '@tauri-apps/plugin-dialog'
+import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import type { ComponentProps } from 'react'
 import type ResultChart from '../src/ResultChart'
 import { createAppRunFixture } from './support/appRunFixture'
@@ -42,6 +42,48 @@ vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { ty
   <div role="img" aria-label={`${panel.type} chart`} onDoubleClick={() => bounded?.onRangeChange?.({ min: 1, max: 2 })}>{bounded?.values.length ?? 0} displayed samples</div> }))
 
 const { state, deferred, runCalls, mount } = createAppRunFixture()
+
+// Product callbacks awaiting native I/O can outlive the test body, even
+// though React has unmounted. Keep the response controls owned by each case;
+// cancel the outward replies before the next case installs its own mocks.
+function caseReplies() {
+  const cancelled = deferred<never>()
+  const reason = Error('Example Library test finished')
+  let closed = false
+  // A case may end before issuing any native request.
+  void cancelled.promise.catch(() => {})
+  async function owned<T>(reply: () => T | Promise<T>) {
+    if (closed) throw reason
+    // Both success and rejection from the original reply remain observed,
+    // but neither can resume an old product callback after cancellation.
+    return Promise.race([reply(), cancelled.promise])
+  }
+  const replies = {
+    invoke: vi.fn(vi.mocked(invoke).getMockImplementation()),
+    open: vi.fn<typeof open>(vi.mocked(open).getMockImplementation()),
+    save: vi.fn<typeof save>(vi.mocked(save).getMockImplementation()),
+    message: vi.fn<typeof message>(vi.mocked(message).getMockImplementation()),
+    confirm: vi.fn<typeof confirm>(vi.mocked(confirm).getMockImplementation()),
+  }
+  vi.mocked(invoke).mockImplementation((...args) => owned(() => replies.invoke(...args)))
+  vi.mocked(open).mockImplementation((...args) => owned(() => replies.open(...args)))
+  vi.mocked(save).mockImplementation((...args) => owned(() => replies.save(...args)))
+  vi.mocked(message).mockImplementation((...args) => owned(() => replies.message(...args)))
+  vi.mocked(confirm).mockImplementation((...args) => owned(() => replies.confirm(...args)))
+  return { ...replies, close: () => {
+    if (closed) return
+    closed = true
+    cancelled.reject(reason)
+  } }
+}
+let replies: ReturnType<typeof caseReplies>
+beforeEach(() => { replies = caseReplies() })
+afterEach(async () => {
+  // Drain cancellation continuations while the old React tree and its
+  // mocks still belong to this case. Do not await an unresolved raw reply.
+  await act(async () => replies.close())
+})
+
 
 const folderKey = 'orchestrator.example-library.folders'
 beforeEach(() => {
@@ -87,7 +129,8 @@ async function clickLibraryButton(dialog: HTMLElement, name: string, signal: Abo
 
 
 test('Example Library searches overlapping sources and loads the selected standalone Template', async ({ signal }) => {
-  const original = vi.mocked(invoke).getMockImplementation()!
+  const { invoke: invokeReply, open: openReply, save: saveReply } = replies
+  const original = invokeReply.getMockImplementation()!
   const folder = '/examples'
   const nested = folder + '/nested'
   const entryPath = nested + '/serial.example'
@@ -95,7 +138,7 @@ test('Example Library searches overlapping sources and loads the selected standa
     category: 'Communication', difficulty: 'beginner', language: 'en', tags: ['transfer'], required_tools: ['serial'] }
   const source = { kind: 'file', path: entryPath }
   let installed: unknown
-  vi.mocked(invoke).mockImplementation(async (command, args) => {
+  invokeReply.mockImplementation(async (command, args) => {
     if (command === 'example_built_ins') return [{
       ...manifest, title: 'Built-in exercise', tags: ['transfer'], required_tools: ['meters'],
     }]
@@ -124,7 +167,7 @@ test('Example Library searches overlapping sources and loads the selected standa
   const click = (name: string) => clickLibraryButton(element, name, signal)
   expect(await dialog.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
   signal.throwIfAborted()
-  vi.mocked(open).mockResolvedValueOnce(folder)
+  openReply.mockResolvedValueOnce(folder)
   await click('Add Folder…')
   await dialog.findByRole('button', { name: /Serial exercise/ })
   signal.throwIfAborted()
@@ -146,7 +189,7 @@ test('Example Library searches overlapping sources and loads the selected standa
     expect(dialog.getByRole('button', { name: /Serial exercise/ })).toBeTruthy()
     expect(dialog.queryByRole('button', { name: /Another exercise/ })).toBeNull()
   }
-  vi.mocked(open).mockResolvedValueOnce(nested)
+  openReply.mockResolvedValueOnce(nested)
   await click('Add Folder…')
   await dialog.findByRole('button', { name: /Serial exercise/ })
   signal.throwIfAborted()
@@ -154,7 +197,7 @@ test('Example Library searches overlapping sources and loads the selected standa
   expect(invoke).toHaveBeenCalledWith('example_library_open_folder', { path: nested })
   await click('Remove Folder')
   expect(JSON.parse(localStorage.getItem(folderKey)!)).toEqual([{ path: folder, name: 'Training' }])
-  vi.mocked(open).mockResolvedValueOnce(nested)
+  openReply.mockResolvedValueOnce(nested)
   await click('Add Folder…')
   await click('All Sources')
   expect(await dialog.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
@@ -190,18 +233,18 @@ test('Example Library searches overlapping sources and loads the selected standa
     expect(element.querySelector('details')?.open).toBe(true)
     expect(fromNested()!.getAttribute('aria-pressed')).toBe('true')
   }
-  vi.mocked(open).mockResolvedValueOnce(null)
+  openReply.mockResolvedValueOnce(null)
   await click('Add Folder…')
   assertSelection()
   const picker = deferred<null>()
-  vi.mocked(open).mockReturnValueOnce(picker.promise)
+  openReply.mockReturnValueOnce(picker.promise)
   await click('Open Example File…')
   expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Close' }).disabled).toBe(true)
   fireEvent(element, new Event('cancel', { cancelable: true }))
   await act(async () => picker.resolve(null))
   signal.throwIfAborted()
   assertSelection()
-  vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce('permanent.json')
+  saveReply.mockResolvedValueOnce(null).mockResolvedValueOnce('permanent.json')
   await click('Load Template Only')
   assertSelection()
   expect(installed).toBeUndefined()
@@ -216,7 +259,8 @@ test('Example Library searches overlapping sources and loads the selected standa
 })
 
 test('Example Library cancels an aggregate scan and ignores a superseded folder result', async ({ signal }) => {
-  const original = vi.mocked(invoke).getMockImplementation()!
+  const { invoke: invokeReply } = replies
+  const original = invokeReply.getMockImplementation()!
   const response = deferred<unknown>()
   const stale = deferred<unknown>()
   const manifest = { id: 'late', title: 'Late exercise', description: '', category: '', difficulty: 'beginner',
@@ -225,7 +269,7 @@ test('Example Library cancels an aggregate scan and ignores a superseded folder 
   const requests: string[] = []
   const scanned: string[] = []
   const cancelled: string[] = []
-  vi.mocked(invoke).mockImplementation(async (command, args) => {
+  invokeReply.mockImplementation(async (command, args) => {
     if (command === 'example_built_ins') return [{ ...manifest, title: 'Built-in exercise' }]
     if (command === 'example_library_scan') {
       const { path, request } = args as { path: string; request: string }
@@ -286,8 +330,9 @@ async function mountExampleLibraryFilters(signal: AbortSignal) {
   let folderEntries = [entry(serial), entry(voltage)]
   let scanMode: 'ok' | 'fail' | 'pending' = 'ok'
   let pendingScan = deferred<unknown>()
-  const original = vi.mocked(invoke).getMockImplementation()!
-  vi.mocked(invoke).mockImplementation(async (command, args) => {
+  const { invoke: invokeReply } = replies
+  const original = invokeReply.getMockImplementation()!
+  invokeReply.mockImplementation(async (command, args) => {
     if (command === 'example_built_ins') return [serial, voltage, voltageZh]
     if (command === 'example_library_scan') {
       if (scanMode === 'fail') throw Error('Scan failed')
@@ -423,8 +468,9 @@ test('Example Library syncs filters across language, source, cancelled and faile
 
 
 test('folder persistence failure survives successful scanning and clears only on successful save', async ({ signal }) => {
-  const original = vi.mocked(invoke).getMockImplementation()!
-  vi.mocked(invoke).mockImplementation(async (command,args) => {
+  const { invoke: invokeReply, open: openReply } = replies
+  const original = invokeReply.getMockImplementation()!
+  invokeReply.mockImplementation(async (command,args) => {
     if(command === 'example_library_folder') return (args as {path:string}).path
     if(command === 'example_library_scan') return { entries:[],warnings:[],warning_count:0,skipped_links:0,cancelled:false,limited:false }
     if(command === 'example_window') return false
@@ -440,7 +486,7 @@ test('folder persistence failure survives successful scanning and clears only on
   const element = await openExampleLibrary(signal)
   const dialog = within(element)
   const click = (name: string) => clickLibraryButton(element, name, signal)
-  vi.mocked(open).mockResolvedValueOnce('/probe-folder')
+  openReply.mockResolvedValueOnce('/probe-folder')
   await click('Add Folder…')
   await dialog.findByText(/Could not save folder preferences.*write blocked/)
   await waitFor(()=>expect(invoke).toHaveBeenCalledWith('example_library_scan',expect.objectContaining({path:'/probe-folder'})))
