@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "ref-record",
+      "kind": "step",
+      "target": "record"
+    },
+    {
+      "id": "ref-end-capture",
+      "kind": "step",
+      "target": "end-capture"
+    },
+    {
+      "id": "ref-observe-source",
+      "kind": "step",
+      "target": "observe-source"
+    },
+    {
+      "id": "ref-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Scenario and goals"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "See the difference between starting a continuous data source, recording a window, and releasing its Worker."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tool"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "External Tools: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "choose the Meters executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "select before running; leave Live Resource empty. Use the 34461A model. Results are software-generated, not verified hardware."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the built-in language and this lesson in Example Library, then select Open Example to read it. Load Template Only loads the same workflow without opening the teaching reader."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "Configure Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Set DC Voltage, Auto range, NPLC 1, Auto Zero On and Software trigger (initial values). Add Background Streaming for this instance: Software Simple, Infinite, Timer Interval 250 ms. Select the same binding in each background Step. Do not add foreground Measure on it."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Interaction and Buffer disabled. Monitor may be opened; Capture is separate."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the workflow"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the sequence and nesting",
+          "note": "With Auto Follow enabled, select a Step in the main workflow to jump to its explanation. Each Output is a separate step on the stated page; keep it within the indicated loop scope."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-start",
+          "teaching_title": "1 · Start the background source and recording",
+          "step_summary": "Start the background source and recording.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "Select background-1 (the binding for this meter). Check Capture: recording begins before the source starts."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-record",
+          "teaching_title": "2 · Keep the source running while recording",
+          "step_summary": "Keep the source running while recording.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "This duration bounds the foreground wait, not the number of samples. Worker state and Capture state are separate."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-end-capture",
+          "teaching_title": "3 · Close only the recording window",
+          "step_summary": "Close only the recording window.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "Select Capture OFF for the same background. The recorded dataset is finalized, while the Worker keeps receiving samples."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-observe-source",
+          "teaching_title": "4 · Keep the source running after recording stops",
+          "step_summary": "Keep the source running after recording stops.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "This duration bounds the foreground wait, not the number of samples. Worker state and Capture state are separate."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-stop",
+          "teaching_title": "5 · Release the background Worker",
+          "step_summary": "Release the background Worker.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "Select Worker OFF for the same binding with Capture unchecked. Capture was already explicitly OFF. Verify the termination and ensure the source is OFF."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and judge the result"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Validate, then Run Simulation. If preparation fails, check the executable path, model capability, Setup and compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect Step Result and execution history; compare each Output pointer with the corresponding producing step. An accepted command is not yet a successful terminal result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Background Output, expect one completed, nonempty dataset. Check its readings, unit, quality and ended Worker. The dataset stops growing after Capture OFF; the source continues until Worker OFF. The initial 2500 ms window does not imply exactly ten samples."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your own copy"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Before the second Wait, insert Capture ON, change that Wait to 1500 ms, and insert Capture OFF after it."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Two independent datasets appear. If one is empty, inspect source startup and elapsed time rather than counting it as success."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Delete the extra Capture ON/OFF, restore the second Wait to 500 ms and leave Worker OFF without Capture checked."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from blank"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start a blank Template. Add one Meters instance, choose 34461A and match the preparation above in Simulation. Keep Live Resource empty."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in the workflow overview order. Use each reference's actual action, arguments, target and binding fields, and place indented steps inside their For or If branch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For each Output, choose the page/name and exact source described in that step. If a source ID was automatically assigned in your copy, choose its corresponding step or background from the selector rather than typing the example's ID."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, run in Simulation, and compare the result and cleanup with the previous section."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

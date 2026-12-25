@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "scopes-06-background-cycles",
+  "title": "Scopes 06 · Inspect background measurement cycles",
+  "description": "Read multi-item Background Cycles, per-item validity and data quality. This is continuous numeric measurement, not waveform Capture.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "Background",
+    "Cycle",
+    "validity",
+    "data quality",
+    "Measurement"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

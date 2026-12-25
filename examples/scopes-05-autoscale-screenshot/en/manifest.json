@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "scopes-05-autoscale-screenshot",
+  "title": "Scopes 05 · Run AutoScale and save a screenshot",
+  "description": "Use asynchronous AutoScale completion as the prerequisite for a screenshot; no guessed waiting duration.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "AutoScale",
+    "Screenshot",
+    "PNG",
+    "Measurement"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

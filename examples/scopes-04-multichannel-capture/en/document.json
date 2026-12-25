@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-display-ch2",
+      "kind": "step",
+      "target": "display-ch2"
+    },
+    {
+      "id": "step-capture",
+      "kind": "step",
+      "target": "capture"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Save multi-channel waveform data outside the Template. Distinguish waveform samples from an Output row or Background Cycle."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Prepare Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools, select your Scopes Tool executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the built-in Example in the preferred language to read this lesson. Load Template Only gets the same Workflow without the reading pane."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Simulation, which models operations in software. Keep Live Resource empty. Use the initial DSOX4024A simulation model; these settings and results do not verify physical instruments."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "One simulated oscilloscope",
+          "note": "The Scopes instance uses empty additional instrument Setup; the steps configure the foreground settings."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Before running, choose a writable separate folder in Workflow → Scopes File Output → Select Folder. Remember the previous folder."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Follow the Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Step order and purpose",
+          "note": "Select a Step; Auto Follow jumps to the relevant detail."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · Enable CH1",
+          "step_summary": "Enable CH1 and verify display.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Enable CH1 and verify display. The capture selects its own channels."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch2",
+          "teaching_title": "2 · Enable CH2",
+          "step_summary": "Enable CH2 on the same Scopes instance; this is not a second instrument.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Enable CH2 on the same Scopes instance; this is not a second instrument."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-capture",
+          "teaching_title": "3 · Save waveform files",
+          "step_summary": "Select both channels and the supported point count.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Select both channels and the supported point count. This foreground job writes waveform CSV and metadata JSON, not Background numeric data. Runtime file paths are allocated by Orchestrator."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and inspect the data",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate; if it fails, inspect the selected model, settings and capability choices. Then Run Simulation and inspect all executed Step terminal states."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the completed Capture Result for the newly allocated CSV and metadata JSON paths. Open both; use metadata and actual CSV channel records to check CH1 and CH2, the requested points and actual per-channel point counts. Do not equate total CSV line count with one channel’s sample count."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run again. Both new paths must differ and all earlier files must remain. No workflow Output columns or charts are required; a default empty Results row may still exist."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice in your own copy",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Operation: In a copy, uncheck CH2 in Capture Channels, leaving CH1 checked."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expected observation: Run Simulation; check the resulting CSV channel records and metadata show only CH1. Earlier files must remain."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore: Check CH2 again, rerun, then restore the previously selected local Scopes File Output folder (or Use Default)."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create a blank Template; add one Scopes instance, DSOX4024A in Simulation, empty additional Setup and Live Resource. The official Template ID is scope; use the actual ID assigned in your copy as Step target. Keep FG/BG Interaction and Buffer disabled."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set a writable local Scopes File Output folder in Workflow; it is not part of Template."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Scope Channel Display: CH1 On; add another Scope Channel Display: CH2 On."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add one Scope Capture: Channels CH1 and CH2, Points 1000. No Background binding or Output Steps."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation and compare the same expected observations above."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

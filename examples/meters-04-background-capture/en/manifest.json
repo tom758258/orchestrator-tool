@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-04-background-capture",
+  "title": "Meters 04 · Record a background measurement window",
+  "description": "See the difference between starting a continuous data source, recording a window, and releasing its Worker.",
+  "category": "Single Instrument",
+  "tags": [
+    "Meters",
+    "Simulation",
+    "Background Streaming",
+    "背景量測",
+    "Capture",
+    "Worker"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

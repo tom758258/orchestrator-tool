@@ -1,0 +1,57 @@
+{
+  "name": "Capture waveforms from two channels",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "display-ch2",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 2,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "capture",
+        "target": "scope",
+        "action": "capture",
+        "arguments": {
+          "channel": [
+            1,
+            2
+          ],
+          "points": 1000
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,614 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-set-cc",
+      "kind": "step",
+      "target": "set-cc"
+    },
+    {
+      "id": "ref-read-cc",
+      "kind": "step",
+      "target": "read-cc"
+    },
+    {
+      "id": "ref-set-cv",
+      "kind": "step",
+      "target": "set-cv"
+    },
+    {
+      "id": "ref-read-cv",
+      "kind": "step",
+      "target": "read-cv"
+    },
+    {
+      "id": "ref-set-cr",
+      "kind": "step",
+      "target": "set-cr"
+    },
+    {
+      "id": "ref-read-cr",
+      "kind": "step",
+      "target": "read-cr"
+    },
+    {
+      "id": "ref-set-cw",
+      "kind": "step",
+      "target": "set-cw"
+    },
+    {
+      "id": "ref-read-cw",
+      "kind": "step",
+      "target": "read-cw"
+    },
+    {
+      "id": "ref-mode-cc",
+      "kind": "step",
+      "target": "mode-cc"
+    },
+    {
+      "id": "ref-mode-cv",
+      "kind": "step",
+      "target": "mode-cv"
+    },
+    {
+      "id": "ref-mode-cr",
+      "kind": "step",
+      "target": "mode-cr"
+    },
+    {
+      "id": "ref-mode-cw",
+      "kind": "step",
+      "target": "mode-cw"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "情境與目標"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "用獨立回讀比較四種固定負載功能的單位與量程，不啟用負載。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "外部工具：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "指定 Electronic Load 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "執行前選取，Live Resource 留空。選 IT8812C 型號。結果來自軟體模擬，不代表實機驗證。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範例庫選內建範例語言及本例，按開啟範例閱讀教材；只載入範本會取得同一流程，不開啟教學閱讀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "設定 Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Setup 留空，不設定保護、平均或 VON；各動作自行設定負載功能或讀取狀態。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依循流程"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依序查看步驟與巢狀層次",
+          "note": "啟用自動跟隨後，點主流程步驟會定位到此說明。每個 Output 是指定頁面的獨立步驟，保留其迴圈層次。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cc",
+          "teaching_title": "1 · 先設定 CC 再繼續",
+          "step_summary": "先設定 CC 再繼續。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CC 為定電流（A）。選 Auto 量程，依下方對應值欄設定。設定模式不啟用輸入。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cc",
+          "teaching_title": "2 · 獨立回讀 CC",
+          "step_summary": "獨立回讀 CC。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "比對 /function 是否為 CC、/configuration/current_a 是否符合設定。/active_mode 為 fixed；確認 /input_state 仍 OFF。適用時 configuration 顯示實際量程。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cv",
+          "teaching_title": "3 · 先設定 CV 再繼續",
+          "step_summary": "先設定 CV 再繼續。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CV 為定電壓（V）。選 Auto 量程，依下方對應值欄設定。設定模式不啟用輸入。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cv",
+          "teaching_title": "4 · 獨立回讀 CV",
+          "step_summary": "獨立回讀 CV。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "比對 /function 是否為 CV、/configuration/voltage_v 是否符合設定。/active_mode 為 fixed；確認 /input_state 仍 OFF。適用時 configuration 顯示實際量程。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cr",
+          "teaching_title": "5 · 先設定 CR 再繼續",
+          "step_summary": "先設定 CR 再繼續。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CR 為定電阻（Ω）。選 Auto 量程，依下方對應值欄設定。設定模式不啟用輸入。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cr",
+          "teaching_title": "6 · 獨立回讀 CR",
+          "step_summary": "獨立回讀 CR。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "比對 /function 是否為 CR、/configuration/resistance_ohm 是否符合設定。/active_mode 為 fixed；確認 /input_state 仍 OFF。適用時 configuration 顯示實際量程。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cw",
+          "teaching_title": "7 · 先設定 CW 再繼續",
+          "step_summary": "先設定 CW 再繼續。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CW 為定功率（W）。填寫 Power，不帶量程（不適用）。本步不啟用輸入。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cw",
+          "teaching_title": "8 · 獨立回讀 CW",
+          "step_summary": "獨立回讀 CW。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "比對 /function 是否為 CW、/configuration/power_w 是否符合設定。/active_mode 為 fixed；確認 /input_state 仍 OFF。適用時 configuration 顯示實際量程。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cc",
+          "teaching_title": "9 · 在 Modes 保存 CC Function 欄位",
+          "step_summary": "在 Modes 保存 CC Function 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Modes 建立一個名為 CC Function 的 Output，來源選 步驟輸出 read-cc → /function。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cv",
+          "teaching_title": "10 · 在 Modes 保存 CV Function 欄位",
+          "step_summary": "在 Modes 保存 CV Function 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Modes 建立一個名為 CV Function 的 Output，來源選 步驟輸出 read-cv → /function。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cr",
+          "teaching_title": "11 · 在 Modes 保存 CR Function 欄位",
+          "step_summary": "在 Modes 保存 CR Function 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Modes 建立一個名為 CR Function 的 Output，來源選 步驟輸出 read-cr → /function。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cw",
+          "teaching_title": "12 · 在 Modes 保存 CW Function 欄位",
+          "step_summary": "在 Modes 保存 CW Function 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Modes 建立一個名為 CW Function 的 Output，來源選 步驟輸出 read-cw → /function。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行與判讀"
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先選 Validate，再 Run Simulation。若準備失敗，核對執行檔路徑、型號能力、Setup 與相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看步驟結果與執行紀錄，逐欄比對 Output 指標與產生來源。受理命令不代表成功終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Modes 對應的具名欄位為 CC、CV、CR、CW。各 Readback 查看 /active_mode（fixed）、/function、/configuration 及 /input_state（OFF）。current_a、voltage_v、resistance_ohm、power_w 須符合各自初始設定。Auto 選合適量程，CW 無適用量程。查詢成功不等於設定正確。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "僅將 CR 電阻由 5 Ω 改為 8 Ω，重跑。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "確認 read-cr 的 /configuration/resistance_ohm 為 8，其他模式值不變。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "恢復 5 Ω；不要用啟用輸入或清除保護來規避模式切換拒絕。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-25",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白範本，新增一個 Electronic Load 實例，選 IT8812C；依上方準備設定 Simulation，Live Resource 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依流程總覽新增步驟，根據各詳細引用的實際動作、參數、目標及 Binding 設定；縮排步驟放入其 For 或 If 分支。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個 Output 依該步選頁面、欄名與確切來源。若副本自動配發不同 ID，在選單選取對應步驟或背景，不需輸入範例 ID。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate 後使用 Simulation 執行，比對前述結果、收尾與練習復原。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

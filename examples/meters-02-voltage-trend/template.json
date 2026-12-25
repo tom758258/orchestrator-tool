@@ -1,0 +1,160 @@
+{
+  "name": "Plot repeated voltage readings",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "for",
+        "id": "repeat",
+        "variable": "i",
+        "range": {
+          "start": "1",
+          "stop": "5",
+          "step": "1"
+        },
+        "steps": [
+          {
+            "type": "wait",
+            "id": "interval",
+            "duration_ms": 200
+          },
+          {
+            "type": "tool-action",
+            "id": "measure",
+            "target": "tool",
+            "action": "measure",
+            "arguments": {}
+          },
+          {
+            "type": "output",
+            "id": "index",
+            "name": "i",
+            "page": "Trend",
+            "value": {
+              "source": "variable",
+              "variable": "i"
+            }
+          },
+          {
+            "type": "output",
+            "id": "elapsed",
+            "name": "Elapsed (s)",
+            "page": "Trend",
+            "value": {
+              "source": "elapsed-time"
+            },
+            "time_format": {
+              "kind": "elapsed-time",
+              "format": "seconds"
+            }
+          },
+          {
+            "type": "output",
+            "id": "voltage",
+            "name": "Voltage (V)",
+            "page": "Trend",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/value"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "output_views": {
+    "charts": [
+      {
+        "id": "voltage-trend",
+        "page": "Trend",
+        "title": "Trend",
+        "outputs": [
+          "Voltage (V)"
+        ],
+        "type": "scatter",
+        "scatter_x_output": "Elapsed (s)",
+        "scatter": {
+          "display": "markers",
+          "marker_size": 4.0,
+          "line_width": 2.0
+        },
+        "line": {
+          "series": {}
+        },
+        "marker_styles": {},
+        "series_colors": {},
+        "show_legend": true,
+        "legend_position": "top",
+        "image_background": "light",
+        "show_all_raw_data": false,
+        "zoom": {
+          "enabled": false,
+          "show_slider": true
+        },
+        "x_axis": {
+          "title": "Elapsed (s)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "y_axis": {
+          "title": "Voltage (V)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "combo": {
+          "series": {},
+          "right_axis": {
+            "title": "",
+            "min": null,
+            "max": null,
+            "interval": null,
+            "show_labels": true,
+            "show_ticks": true,
+            "show_major_grid": false
+          }
+        },
+        "histogram": {
+          "mode": "auto",
+          "value": null,
+          "show_normal_curve": false,
+          "mean": null,
+          "std_dev": null
+        },
+        "box_plot": {
+          "show_outliers": true
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,497 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-check",
+      "kind": "step",
+      "target": "check"
+    },
+    {
+      "id": "ref-tripped",
+      "kind": "step",
+      "target": "tripped"
+    },
+    {
+      "id": "ref-warning",
+      "kind": "step",
+      "target": "warning"
+    },
+    {
+      "id": "ref-not-tripped",
+      "kind": "step",
+      "target": "not-tripped"
+    },
+    {
+      "id": "ref-overall",
+      "kind": "step",
+      "target": "overall"
+    },
+    {
+      "id": "ref-ovp",
+      "kind": "step",
+      "target": "ovp"
+    },
+    {
+      "id": "ref-ocp",
+      "kind": "step",
+      "target": "ocp"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "情境與目標"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "唯讀查詢保護旗標，分清查詢成功與保護未跳脫。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "外部工具：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "指定 Powers 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "執行前選取，Live Resource 留空。選 E36312A 型號。結果來自軟體模擬，不代表實機驗證。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範例庫選內建範例語言及本例，按開啟範例閱讀教材；只載入範本會取得同一流程，不開啟教學閱讀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "設定 Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Setup 留空；電源各通道在流程中設定，不在 Setup 設定。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依循流程"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依序查看步驟與巢狀層次",
+          "note": "啟用自動跟隨後，點主流程步驟會定位到此說明。每個 Output 是指定頁面的獨立步驟，保留其迴圈層次。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-check",
+          "teaching_title": "1 · 查詢 CH1 保護旗標，不清除",
+          "step_summary": "查詢 CH1 保護旗標，不清除。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "初始選 Specific CH1。/protection_tripped 是 /over_voltage_tripped、/over_current_tripped 的邏輯或，皆為布林。查詢成功仍可能回報跳脫。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-tripped",
+          "teaching_title": "2 · 檢查總跳脫旗標",
+          "step_summary": "檢查總跳脫旗標。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "If 比較選 步驟輸出 check → /protection_tripped = 固定值 true。將下方縮排步驟放入 Then；未列 Else 時留空。不成立則保留已宣告值（或略過提醒）。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-warning",
+          "teaching_title": "3 · 顯示跳脫條件",
+          "step_summary": "顯示跳脫條件。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "在 Then 內加入 Show Message 到 Messages 1，文字依下方固定值。提示不是結果欄，也不清除保護。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-not-tripped",
+          "teaching_title": "4 · 檢查保護未跳脫",
+          "step_summary": "檢查保護未跳脫。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert 比較選 步驟輸出 check → /protection_tripped = 固定值 false。不成立時以設定訊息結束流程；不同於成功完成且 Verdict 為 FAIL 的資料列。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-overall",
+          "teaching_title": "5 · 在 Protection 保存 Protection Tripped 欄位",
+          "step_summary": "在 Protection 保存 Protection Tripped 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Protection 建立一個名為 Protection Tripped 的 Output，來源選 步驟輸出 check → /protection_tripped。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-ovp",
+          "teaching_title": "6 · 在 Protection 保存 OVP Tripped 欄位",
+          "step_summary": "在 Protection 保存 OVP Tripped 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Protection 建立一個名為 OVP Tripped 的 Output，來源選 步驟輸出 check → /over_voltage_tripped。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-ocp",
+          "teaching_title": "7 · 在 Protection 保存 OCP Tripped 欄位",
+          "step_summary": "在 Protection 保存 OCP Tripped 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Protection 建立一個名為 OCP Tripped 的 Output，來源選 步驟輸出 check → /over_current_tripped。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行與判讀"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先選 Validate，再 Run Simulation。若準備失敗，核對執行檔路徑、型號能力、Setup 與相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看步驟結果與執行紀錄，逐欄比對 Output 指標與產生來源。受理命令不代表成功終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "乾淨模擬的 Protection 一列包含三個布林值，總旗標是另兩個跳脫旗標的邏輯或。跳脫會提示並使 Assert 失敗，不提交根列。本例不啟用輸出、不清除保護；既有模擬安全關閉屬收尾，不是保護重置。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "將 check 由 Specific CH1 改為 All，再執行。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "查看彙整後的旗標；查詢成功仍不代表沒有保護跳脫。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "恢復 Specific CH1，不在實機製造過壓或過流練習。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白範本，新增一個 Powers 實例，選 E36312A；依上方準備設定 Simulation，Live Resource 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依流程總覽新增步驟，根據各詳細引用的實際動作、參數、目標及 Binding 設定；縮排步驟放入其 For 或 If 分支。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個 Output 依該步選頁面、欄名與確切來源。若副本自動配發不同 ID，在選單選取對應步驟或背景，不需輸入範例 ID。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate 後使用 Simulation 執行，比對前述結果、收尾與練習復原。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

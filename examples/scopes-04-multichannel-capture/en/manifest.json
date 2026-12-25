@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "scopes-04-multichannel-capture",
+  "title": "Scopes 04 · Capture waveforms from two channels",
+  "description": "Save multi-channel waveform data outside the Template. Distinguish waveform samples from an Output row or Background Cycle.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "waveform",
+    "Capture",
+    "CSV",
+    "metadata",
+    "Measurement"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

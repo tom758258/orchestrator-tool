@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-low",
+      "kind": "step",
+      "target": "low"
+    },
+    {
+      "id": "ref-high",
+      "kind": "step",
+      "target": "high"
+    },
+    {
+      "id": "ref-ordered-limits",
+      "kind": "step",
+      "target": "ordered-limits"
+    },
+    {
+      "id": "ref-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "ref-reading",
+      "kind": "step",
+      "target": "reading"
+    },
+    {
+      "id": "ref-default-verdict",
+      "kind": "step",
+      "target": "default-verdict"
+    },
+    {
+      "id": "ref-above-low",
+      "kind": "step",
+      "target": "above-low"
+    },
+    {
+      "id": "ref-below-high",
+      "kind": "step",
+      "target": "below-high"
+    },
+    {
+      "id": "ref-pass",
+      "kind": "step",
+      "target": "pass"
+    },
+    {
+      "id": "ref-voltage",
+      "kind": "step",
+      "target": "voltage"
+    },
+    {
+      "id": "ref-lower",
+      "kind": "step",
+      "target": "lower"
+    },
+    {
+      "id": "ref-upper",
+      "kind": "step",
+      "target": "upper"
+    },
+    {
+      "id": "ref-verdict",
+      "kind": "step",
+      "target": "verdict"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "情境與目標"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "用同一筆讀值判斷含等號的上下限，不把規格不合格和流程錯誤混為一談。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "外部工具：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "指定 Meters 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "執行前選取，Live Resource 留空。選 34461A 型號。結果來自軟體模擬，不代表實機驗證。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範例庫選內建範例語言及本例，按開啟範例閱讀教材；只載入範本會取得同一流程，不開啟教學閱讀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "設定 Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "前景用 Single。初始 Setup 是 DC Voltage、Auto Range、NPLC 1、Auto Zero On、Software Trigger。NPLC 表示以電源週期為單位的積分時間，不等於固定流程週期。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依循流程"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依序查看步驟與巢狀層次",
+          "note": "啟用自動跟隨後，點主流程步驟會定位到此說明。每個 Output 是指定頁面的獨立步驟，保留其迴圈層次。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-low",
+          "teaching_title": "1 · 宣告 low",
+          "step_summary": "宣告 low。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Set Variable，low = 固定值 0。在分支之外宣告，供後續 Output 使用。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-high",
+          "teaching_title": "2 · 宣告 high",
+          "step_summary": "宣告 high。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Set Variable，high = 固定值 10。在分支之外宣告，供後續 Output 使用。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-ordered-limits",
+          "teaching_title": "3 · 檢查上下限順序",
+          "step_summary": "檢查上下限順序。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert 比較選 變數 low ≤ 變數 high。不成立時以設定訊息結束流程；不同於成功完成且 Verdict 為 FAIL 的資料列。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-measure",
+          "teaching_title": "4 · 從前景電表取得一筆直流電壓",
+          "step_summary": "從前景電表取得一筆直流電壓。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Measure 使用工具 Setup，不另設定。步驟結果有 /value、/unit，後續取值不再次量測。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-reading",
+          "teaching_title": "5 · 宣告 v",
+          "step_summary": "宣告 v。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Set Variable，v = 步驟輸出 measure → /value。在分支之外宣告，供後續 Output 使用。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-default-verdict",
+          "teaching_title": "6 · 宣告 verdict",
+          "step_summary": "宣告 verdict。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Set Variable，verdict = 固定值 \"FAIL\"。在分支之外宣告，供後續 Output 使用。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-above-low",
+          "teaching_title": "7 · 檢查含等號下限",
+          "step_summary": "檢查含等號下限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "If 比較選 變數 v ≥ 變數 low。將下方縮排步驟放入 Then；未列 Else 時留空。不成立則保留已宣告值（或略過提醒）。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-below-high",
+          "teaching_title": "8 · 檢查含等號上限",
+          "step_summary": "檢查含等號上限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "If 比較選 變數 v ≤ 變數 high。將下方縮排步驟放入 Then；未列 Else 時留空。不成立則保留已宣告值（或略過提醒）。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-pass",
+          "teaching_title": "9 · 更新 verdict",
+          "step_summary": "更新 verdict。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Set Variable，verdict = 固定值 \"PASS\"。兩個條件皆成立才更新既有變數。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-voltage",
+          "teaching_title": "10 · 在 Limits 保存 Voltage (V) 欄位",
+          "step_summary": "在 Limits 保存 Voltage (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Limits 建立一個名為 Voltage (V) 的 Output，來源選 變數 v。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-lower",
+          "teaching_title": "11 · 在 Limits 保存 Low (V) 欄位",
+          "step_summary": "在 Limits 保存 Low (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Limits 建立一個名為 Low (V) 的 Output，來源選 變數 low。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-upper",
+          "teaching_title": "12 · 在 Limits 保存 High (V) 欄位",
+          "step_summary": "在 Limits 保存 High (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Limits 建立一個名為 High (V) 的 Output，來源選 變數 high。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-verdict",
+          "teaching_title": "13 · 在 Limits 保存 Verdict 欄位",
+          "step_summary": "在 Limits 保存 Verdict 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Limits 建立一個名為 Verdict 的 Output，來源選 變數 verdict。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行與判讀"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先選 Validate，再 Run Simulation。若準備失敗，核對執行檔路徑、型號能力、Setup 與相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看步驟結果與執行紀錄，逐欄比對 Output 指標與產生來源。受理命令不代表成功終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Limits 有一列。用 Voltage (V) 與 Low/High 重算 Verdict，兩端均為 PASS。超出範圍仍保存 FAIL 列，不是執行失敗；上下限顛倒會使首個 Assert 失敗，根層不提交成功列。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "將 low、high 分別改成 1000 與 1001，重跑。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "若本次量測值低於 1000 V，結果列為 FAIL；流程仍可能成功。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "恢復 low=0、high=10。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-25",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-26",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白範本，新增一個 Meters 實例，選 34461A；依上方準備設定 Simulation，Live Resource 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依流程總覽新增步驟，根據各詳細引用的實際動作、參數、目標及 Binding 設定；縮排步驟放入其 For 或 If 分支。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個 Output 依該步選頁面、欄名與確切來源。若副本自動配發不同 ID，在選單選取對應步驟或背景，不需輸入範例 ID。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate 後使用 Simulation 執行，比對前述結果、收尾與練習復原。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

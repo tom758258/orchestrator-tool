@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-autoscale",
+      "kind": "step",
+      "target": "autoscale"
+    },
+    {
+      "id": "step-screenshot",
+      "kind": "step",
+      "target": "screenshot"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以非同步 AutoScale 成功完成做為截圖前提，不猜測等待秒數。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；前景設定由以下步驟控制。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行前於 Workflow → Scopes File Output 選可寫隔離資料夾，記住原設定。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · 開啟 CH1",
+          "step_summary": "自動調整前先開啟顯示通道。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "自動調整前先開啟顯示通道。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-autoscale",
+          "teaching_title": "2 · 等待 AutoScale 完成",
+          "step_summary": "保留選用參數未指定。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "保留選用參數未指定。等待同一工作成功終態，不只是 HTTP 202 受理。AutoScale 可能改變顯示、時基與觸發設定。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-screenshot",
+          "teaching_title": "3 · 保存 PNG",
+          "step_summary": "AutoScale 成功完成後才要求 PNG。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "AutoScale 成功完成後才要求 PNG。截圖保存影像，不是原始波形點。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "核對實際步驟終態順序：顯示、AutoScale 成功，才 Screenshot 成功。終態失敗或 Stop 不得啟動後續截圖。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Screenshot Result 找新 PNG，確認路徑存在、檔案非空且可解碼為 PNG。Simulation 只證明命令與檔案流程，不證明實體縮放；無需圖表或報表欄。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：選另一個本機可寫輸出資料夾，重跑同一流程。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：核對新資料夾的 PNG，確認原檔仍存在。重開內建範例時 Template 不指定資料夾。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：還原之前的本機輸出選擇（或 Use Default）。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選取本機可寫的 Scopes File Output 資料夾；不保存至 Template。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Scope Channel Display：CH1 On。新增 Scope AutoScale，Source Channels、Acquire Mode、Channels Mode 均未指定。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "緊接 AutoScale 新增 Scope Screenshot，Image Format 選 PNG；不加入固定 Wait。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

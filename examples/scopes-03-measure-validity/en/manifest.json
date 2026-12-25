@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "scopes-03-measure-validity",
+  "title": "Scopes 03 · Check validity across multiple measurements",
+  "description": "Check two readings of the same channel with different units. Separate Step success from measurement validity.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "frequency",
+    "Vpp",
+    "Valid",
+    "If",
+    "Measurement"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

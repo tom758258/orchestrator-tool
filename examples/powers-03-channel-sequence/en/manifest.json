@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-03-channel-sequence",
+  "title": "Powers 03 · Sequence two supply channels",
+  "description": "Sequence two outputs on one supply, and record two independent channel readings before reversing the startup order.",
+  "category": "Single Instrument",
+  "tags": [
+    "Powers",
+    "Simulation",
+    "Two channels",
+    "多通道",
+    "啟動順序",
+    "反向關閉"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

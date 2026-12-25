@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-repeat",
+      "kind": "step",
+      "target": "repeat"
+    },
+    {
+      "id": "ref-interval",
+      "kind": "step",
+      "target": "interval"
+    },
+    {
+      "id": "ref-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "ref-index",
+      "kind": "step",
+      "target": "index"
+    },
+    {
+      "id": "ref-elapsed",
+      "kind": "step",
+      "target": "elapsed"
+    },
+    {
+      "id": "ref-voltage",
+      "kind": "step",
+      "target": "voltage"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Scenario and goals"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Repeat a DC measurement and plot the readings against actual elapsed time."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tool"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "External Tools: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "choose the Meters executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "select before running; leave Live Resource empty. Use the 34461A model. Results are software-generated, not verified hardware."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the built-in language and this lesson in Example Library, then select Open Example to read it. Load Template Only loads the same workflow without opening the teaching reader."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "Configure Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Use the foreground meter in Single mode. Initial Setup is DC Voltage, Auto range, NPLC 1, Auto Zero On, Software Trigger. NPLC is the measurement integration time in power-line cycles; it is not a fixed workflow interval."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the workflow"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the sequence and nesting",
+          "note": "With Auto Follow enabled, select a Step in the main workflow to jump to its explanation. Each Output is a separate step on the stated page; keep it within the indicated loop scope."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-repeat",
+          "teaching_title": "1 · Repeat with numeric variable i",
+          "step_summary": "Repeat with numeric variable i.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "In For, enter the variable, start, reachable end and step shown below. Add the following indented steps inside this For (not after it). Each successful iteration commits one complete output row; endpoint is included only if reachable."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-interval",
+          "teaching_title": "2 · Separate the adjacent operations by a wait",
+          "step_summary": "Separate the adjacent operations by a wait.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "Wait the configured duration before the next step. It is a workflow delay, not proof of physical settling or a precise acquisition period."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-measure",
+          "teaching_title": "3 · Obtain one DC voltage from the foreground meter",
+          "step_summary": "Obtain one DC voltage from the foreground meter.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Measure uses the Tool Setup, not a second configuration. Its result contains /value and /unit; subsequent steps use those fields without measuring again."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-index",
+          "teaching_title": "4 · Save i on Trend",
+          "step_summary": "Save i on Trend.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Trend named i; select Variable i. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-elapsed",
+          "teaching_title": "5 · Save Elapsed (s) on Trend",
+          "step_summary": "Save Elapsed (s) on Trend.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Select Elapsed Time and Seconds format; the monotonic time is sampled here, after Measure, not from the initial wait duration."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-voltage",
+          "teaching_title": "6 · Save Voltage (V) on Trend",
+          "step_summary": "Save Voltage (V) on Trend.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Trend named Voltage (V); select Step Output measure → /value. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and judge the result"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Validate, then Run Simulation. If preparation fails, check the executable path, model capability, Setup and compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect Step Result and execution history; compare each Output pointer with the corresponding producing step. An accepted command is not yet a successful terminal result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Trend has five complete rows (i = 1–5 initially) and five scatter points. X increases in measurement order; each Y is the matching Measure /value. The initial 200 ms wait is before each measurement, not a guaranteed sampling interval."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "voltage-trend",
+          "teaching_title": "Pair X and Y from the same row",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "On Trend, choose Scatter, X = Elapsed (s) and Y = Voltage (V). Enable Save charts with template. Confirm a point for each successful row; identical Y observations may overlap."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your own copy"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Set the For end to 3 and rerun."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "There are three rows and three chart points; the X and Y sources are unchanged."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Restore the end to 5. Verify the chart still uses Trend, Elapsed (s) and Voltage (V)."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from blank"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start a blank Template. Add one Meters instance, choose 34461A and match the preparation above in Simulation. Keep Live Resource empty."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in the workflow overview order. Use each reference's actual action, arguments, target and binding fields, and place indented steps inside their For or If branch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For each Output, choose the page/name and exact source described in that step. If a source ID was automatically assigned in your copy, choose its corresponding step or background from the selector rather than typing the example's ID."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create the scatter chart using the chart reference and save it with the Template."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, run in Simulation, and compare the result and cleanup with the previous section."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

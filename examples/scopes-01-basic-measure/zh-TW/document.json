@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-vertical-scale",
+      "kind": "step",
+      "target": "vertical-scale"
+    },
+    {
+      "id": "step-horizontal-scale",
+      "kind": "step",
+      "target": "horizontal-scale"
+    },
+    {
+      "id": "step-read-vpp",
+      "kind": "step",
+      "target": "read-vpp"
+    },
+    {
+      "id": "step-read-vpp-valid",
+      "kind": "step",
+      "target": "read-vpp-valid"
+    },
+    {
+      "id": "step-read-vpp-value",
+      "kind": "step",
+      "target": "read-vpp-value"
+    },
+    {
+      "id": "step-read-vpp-unit",
+      "kind": "step",
+      "target": "read-vpp-unit"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "學會開啟 CH1、區分顯示刻度並量測一次 Vpp。Output 保存回傳欄位，不是顯示刻度。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；前景設定由以下步驟控制。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · 開啟 CH1",
+          "step_summary": "先開啟 CH1 再調整。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "先開啟 CH1 再調整。此步驟會回讀顯示設定；不符時失敗。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vertical-scale",
+          "teaching_title": "2 · 驗證垂直刻度",
+          "step_summary": "調整垂直顯示刻度。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "調整垂直顯示刻度。V/div 為每格伏特數，不是指定波形振幅；確認回讀驗證成功。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-horizontal-scale",
+          "teaching_title": "3 · 驗證水平刻度",
+          "step_summary": "設定水平時間刻度，單位為每格秒數。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "設定水平時間刻度，單位為每格秒數。此步驟驗證套用值，與量測值互相獨立。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp",
+          "teaching_title": "4 · 量測峰對峰電壓",
+          "step_summary": "量測 CH1 峰對峰電壓，也就是最高與最低電位之差。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "量測 CH1 峰對峰電壓，也就是最高與最低電位之差。Valid 決定能否使用讀值。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-valid",
+          "teaching_title": "5 · Valid",
+          "step_summary": "保存既有結果的 Valid。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 read-vpp → /valid 複製至 Scope / Valid。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-value",
+          "teaching_title": "6 · Value",
+          "step_summary": "保存既有結果的 Value。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 read-vpp → /value 複製至 Scope / Value。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-unit",
+          "teaching_title": "7 · Unit",
+          "step_summary": "保存既有結果的 Unit。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 read-vpp → /unit 複製至 Scope / Unit。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "檢查三個設定步驟回讀驗證成功。於 Output 開啟 Scope，預期一列 Valid、Value、Unit。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "逐欄比對 read-vpp Step Result 的 /valid、/value、/unit。Valid 為 true 才使用電壓；已確認無效保留 false/null，不是零。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "回讀、儀器通訊或 Worker 執行錯誤屬於步驟失敗，不是正常完成但無效的讀值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：在副本將 Channel Scale 由初始 1 改為 0.5 V/div。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：Validate 後 Run Simulation，核對新刻度回讀驗證成功；Vpp 不一定改變。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：還原 1 V/div 並重跑。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Scope Channel Display：CH1 On；新增 Channel Scale：CH1，1 V/div。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Horizontal Scale：0.001 s/div；新增 Scope Measure：CH1、Vp-p（vpp）。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增三個 Output 步驟至 Scope 頁：Valid ← Measure Valid、Value ← Value、Unit ← Unit。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

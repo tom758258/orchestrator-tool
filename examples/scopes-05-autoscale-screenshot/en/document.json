@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-autoscale",
+      "kind": "step",
+      "target": "autoscale"
+    },
+    {
+      "id": "step-screenshot",
+      "kind": "step",
+      "target": "screenshot"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use asynchronous AutoScale completion as the prerequisite for a screenshot; no guessed waiting duration."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Prepare Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools, select your Scopes Tool executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the built-in Example in the preferred language to read this lesson. Load Template Only gets the same Workflow without the reading pane."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Simulation, which models operations in software. Keep Live Resource empty. Use the initial DSOX4024A simulation model; these settings and results do not verify physical instruments."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "One simulated oscilloscope",
+          "note": "The Scopes instance uses empty additional instrument Setup; the steps configure the foreground settings."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Before running, choose a writable isolated folder in Workflow → Scopes File Output. Remember the old selection."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Follow the Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Step order and purpose",
+          "note": "Select a Step; Auto Follow jumps to the relevant detail."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · Enable CH1",
+          "step_summary": "Enable the displayed channel before automatic adjustment.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Enable the displayed channel before automatic adjustment."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-autoscale",
+          "teaching_title": "2 · Wait for AutoScale completion",
+          "step_summary": "Leave optional parameters unspecified.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Leave optional parameters unspecified. Wait for the same job to reach successful terminal completion, not merely HTTP 202 admission. AutoScale may alter display, timebase and trigger."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-screenshot",
+          "teaching_title": "3 · Save PNG",
+          "step_summary": "Request PNG only after AutoScale completes.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Request PNG only after AutoScale completes. Screenshot saves a rendered image, not raw waveform points."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and inspect the data",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate; if it fails, inspect the selected model, settings and capability choices. Then Run Simulation and inspect all executed Step terminal states."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check the actual Step terminal order: display, AutoScale success, then Screenshot success. A terminal failure or Stop must not start the subsequent screenshot."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Find the new PNG in Screenshot Result. Check the path exists, file is nonempty and opens as PNG. Simulation verifies command and file flow only; it does not prove physical scaling. No chart or workflow report column is required."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice in your own copy",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Operation: Choose a second writable local output folder and rerun the same Workflow."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expected observation: Inspect the new PNG there and confirm the original image still exists. Reopen the built-in Example; the Template does not set a folder."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore: Restore the former local output selection (or Use Default)."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create a blank Template; add one Scopes instance, DSOX4024A in Simulation, empty additional Setup and Live Resource. The official Template ID is scope; use the actual ID assigned in your copy as Step target. Keep FG/BG Interaction and Buffer disabled."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select a writable local Scopes File Output folder; do not save it to the Template."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Scope Channel Display: CH1 On. Add Scope AutoScale with Source Channels, Acquire Mode and Channels Mode all unspecified."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Immediately after AutoScale add Scope Screenshot, Image Format PNG. Do not add a fixed Wait."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation and compare the same expected observations above."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

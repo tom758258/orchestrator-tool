@@ -1,0 +1,193 @@
+{
+  "name": "Measure a series of load current steps",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "for",
+        "id": "sweep",
+        "variable": "amps",
+        "range": {
+          "start": "0.10",
+          "stop": "0.30",
+          "step": "0.10"
+        },
+        "steps": [
+          {
+            "type": "tool-action",
+            "id": "set",
+            "target": "tool",
+            "action": "set-load",
+            "arguments": {
+              "mode": "CC",
+              "range": "auto"
+            },
+            "bindings": {
+              "current": {
+                "source": "variable",
+                "variable": "amps"
+              }
+            }
+          },
+          {
+            "type": "tool-action",
+            "id": "enable",
+            "target": "tool",
+            "action": "input-on",
+            "arguments": {}
+          },
+          {
+            "type": "wait",
+            "id": "settle",
+            "duration_ms": 200
+          },
+          {
+            "type": "tool-action",
+            "id": "measure",
+            "target": "tool",
+            "action": "measure",
+            "arguments": {}
+          },
+          {
+            "type": "tool-action",
+            "id": "disable",
+            "target": "tool",
+            "action": "input-off",
+            "arguments": {}
+          },
+          {
+            "type": "output",
+            "id": "requested",
+            "name": "Requested (A)",
+            "page": "LoadSteps",
+            "value": {
+              "source": "variable",
+              "variable": "amps"
+            }
+          },
+          {
+            "type": "output",
+            "id": "volts",
+            "name": "Voltage (V)",
+            "page": "LoadSteps",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/voltage_v"
+            }
+          },
+          {
+            "type": "output",
+            "id": "amps",
+            "name": "Current (A)",
+            "page": "LoadSteps",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/current_a"
+            }
+          },
+          {
+            "type": "output",
+            "id": "watts",
+            "name": "Power (W)",
+            "page": "LoadSteps",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/power_w"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "output_views": {
+    "charts": [
+      {
+        "id": "current-steps",
+        "page": "LoadSteps",
+        "title": "LoadSteps",
+        "outputs": [
+          "Current (A)"
+        ],
+        "type": "scatter",
+        "scatter_x_output": "Requested (A)",
+        "scatter": {
+          "display": "markers",
+          "marker_size": 4.0,
+          "line_width": 2.0
+        },
+        "line": {
+          "series": {}
+        },
+        "marker_styles": {},
+        "series_colors": {},
+        "show_legend": true,
+        "legend_position": "top",
+        "image_background": "light",
+        "show_all_raw_data": false,
+        "zoom": {
+          "enabled": false,
+          "show_slider": true
+        },
+        "x_axis": {
+          "title": "Requested (A)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "y_axis": {
+          "title": "Current (A)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "combo": {
+          "series": {},
+          "right_axis": {
+            "title": "",
+            "min": null,
+            "max": null,
+            "interval": null,
+            "show_labels": true,
+            "show_ticks": true,
+            "show_major_grid": false
+          }
+        },
+        "histogram": {
+          "mode": "auto",
+          "value": null,
+          "show_normal_curve": false,
+          "mean": null,
+          "std_dev": null
+        },
+        "box_plot": {
+          "show_outliers": true
+        }
+      }
+    ]
+  }
+}

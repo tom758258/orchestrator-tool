@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-04-background-capture",
+  "title": "Meters 04 · 背景連續量測與分段擷取",
+  "description": "看懂啟動連續資料來源、記錄擷取區間和釋放 Worker 的差異。",
+  "category": "單一儀器",
+  "tags": [
+    "Meters",
+    "模擬",
+    "Background Streaming",
+    "背景量測",
+    "Capture",
+    "Worker"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

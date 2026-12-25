@@ -1,0 +1,122 @@
+{
+  "name": "Send while receiving and inspect buffered events",
+  "tool_instances": [
+    {
+      "id": "serial",
+      "tool": "serial",
+      "setup": {
+        "transport": "serial",
+        "baud": 115200,
+        "data_bits": 8,
+        "parity": "none",
+        "stop_bits": 1,
+        "flow_control": "none",
+        "timeout_ms": 1000
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": true,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": true,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "background",
+        "id": "start",
+        "background_id": "serial-rx",
+        "action": "worker-on",
+        "capture": true
+      },
+      {
+        "type": "bg-interaction",
+        "id": "next",
+        "background_id": "serial-rx",
+        "operation": {
+          "kind": "wait-next"
+        },
+        "timeout_ms": 5000
+      },
+      {
+        "type": "bg-interaction",
+        "id": "send",
+        "background_id": "serial-rx",
+        "operation": {
+          "kind": "command",
+          "command": "serial-send",
+          "wait_for_completion": true,
+          "arguments": {
+            "tx_format": "text",
+            "tx_value": "PING"
+          }
+        }
+      },
+      {
+        "type": "bg-interaction",
+        "id": "get-result",
+        "background_id": "serial-rx",
+        "operation": {
+          "kind": "get-command-result",
+          "source_step": "send"
+        }
+      },
+      {
+        "type": "bg-interaction",
+        "id": "pop",
+        "background_id": "serial-rx",
+        "operation": {
+          "kind": "get-buffer-data",
+          "read_mode": "pop",
+          "selection": {
+            "kind": "count",
+            "count": {
+              "source": "literal",
+              "value": 1
+            }
+          }
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-tx",
+        "page": "Traffic",
+        "name": "TX Bytes",
+        "value": {
+          "source": "step-output",
+          "step_id": "get-result",
+          "pointer": "/result/tx_bytes"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-count",
+        "page": "Traffic",
+        "name": "Popped events",
+        "value": {
+          "source": "step-output",
+          "step_id": "pop",
+          "pointer": "/count"
+        }
+      },
+      {
+        "type": "background",
+        "id": "stop",
+        "background_id": "serial-rx",
+        "action": "worker-off",
+        "capture": true
+      }
+    ]
+  },
+  "backgrounds": [
+    {
+      "id": "serial-rx",
+      "tool_instance_id": "serial",
+      "limit_count": null
+    }
+  ]
+}

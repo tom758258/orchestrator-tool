@@ -1,0 +1,565 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "ref-next-a",
+      "kind": "step",
+      "target": "next-a"
+    },
+    {
+      "id": "ref-latest-b",
+      "kind": "step",
+      "target": "latest-b"
+    },
+    {
+      "id": "ref-next-c",
+      "kind": "step",
+      "target": "next-c"
+    },
+    {
+      "id": "ref-a",
+      "kind": "step",
+      "target": "a"
+    },
+    {
+      "id": "ref-b",
+      "kind": "step",
+      "target": "b"
+    },
+    {
+      "id": "ref-c",
+      "kind": "step",
+      "target": "c"
+    },
+    {
+      "id": "ref-difference",
+      "kind": "step",
+      "target": "difference"
+    },
+    {
+      "id": "ref-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "情境與目標"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "前景利用背景量測事件進行計算，而不另外啟動萬用電表工作階段。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "外部工具：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "指定 Meters 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "執行前選取，Live Resource 留空。選 34461A 型號。結果來自軟體模擬，不代表實機驗證。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範例庫選內建範例語言及本例，按開啟範例閱讀教材；只載入範本會取得同一流程，不開啟教學閱讀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "設定 Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "初始設定 DC Voltage、Auto Range、NPLC 1、Auto Zero On、Software Trigger。為實例開啟 Background Streaming：Software Simple、Infinite、Timer Interval 250 ms。背景步驟皆選同一綁定，不對同一實例另加前景 Measure。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "啟用 FG/BG Interaction，Buffer 停用，全程不勾 Capture。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依循流程"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依序查看步驟與巢狀層次",
+          "note": "啟用自動跟隨後，點主流程步驟會定位到此說明。每個 Output 是指定頁面的獨立步驟，保留其迴圈層次。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-start",
+          "teaching_title": "1 · 啟動背景來源",
+          "step_summary": "啟動背景來源。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "選此電表的 background-1。不要勾選 Capture，本例取用事件而不建立 Dataset。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-next-a",
+          "teaching_title": "2 · 訂閱下一筆事件（A）",
+          "step_summary": "訂閱下一筆事件（A）。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "選 background-1 的 Wait Next，初始逾時 5000 ms。等待訂閱後事件，不沿用舊事件；無效事件或逾時會失敗。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-latest-b",
+          "teaching_title": "3 · 取得當下最新事件（B）",
+          "step_summary": "取得當下最新事件（B）。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "在同一綁定選 Get Latest，不等待新樣本；先執行 Wait Next 可確保已有事件。B 可能等於 A 或更新。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-next-c",
+          "teaching_title": "4 · 訂閱下一筆事件（C）",
+          "step_summary": "訂閱下一筆事件（C）。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "選 background-1 的 Wait Next，初始逾時 5000 ms。等待訂閱後事件，不沿用舊事件；無效事件或逾時會失敗。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-a",
+          "teaching_title": "5 · 在 Samples 保存 A (V) 欄位",
+          "step_summary": "在 Samples 保存 A (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Samples 建立一個名為 A (V) 的 Output，來源選 步驟輸出 next-a → /value。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-b",
+          "teaching_title": "6 · 在 Samples 保存 B (V) 欄位",
+          "step_summary": "在 Samples 保存 B (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Samples 建立一個名為 B (V) 的 Output，來源選 步驟輸出 latest-b → /value。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-c",
+          "teaching_title": "7 · 在 Samples 保存 C (V) 欄位",
+          "step_summary": "在 Samples 保存 C (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Samples 建立一個名為 C (V) 的 Output，來源選 步驟輸出 next-c → /value。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-difference",
+          "teaching_title": "8 · 在 Samples 保存 C-A (V) 欄位",
+          "step_summary": "在 Samples 保存 C-A (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選 Calculation → Subtract，左值 next-c /value，右值 next-a /value。兩者來自同次執行。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-stop",
+          "teaching_title": "9 · 釋放背景 Worker",
+          "step_summary": "釋放背景 Worker。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "同一綁定選 Worker OFF，不勾選 Capture。Capture 從未啟用。 確認終止，來源已 OFF。"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行與判讀"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先選 Validate，再 Run Simulation。若準備失敗，核對執行檔路徑、型號能力、Setup 與相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看步驟結果與執行紀錄，逐欄比對 Output 指標與產生來源。受理命令不代表成功終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Samples 有一列。A、B、C 對照各自事件輸出；C-A 由同列 C 與 A 計算。C 是第二次 Wait Next 開始後的新事件。B 可能等於 A 或更新；不要求電壓不同或固定差值。沒有 Capture Dataset，Worker 已 OFF。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "在 next-a、latest-b 之間插入 Wait 750 ms，再執行。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "B 可能更新；C 仍等待自己訂閱後的事件。比對事件時間與 captured 索引，不只比電壓。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "移除該 Wait，保持 Capture、Buffer 停用。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白範本，新增一個 Meters 實例，選 34461A；依上方準備設定 Simulation，Live Resource 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依流程總覽新增步驟，根據各詳細引用的實際動作、參數、目標及 Binding 設定；縮排步驟放入其 For 或 If 分支。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個 Output 依該步選頁面、欄名與確切來源。若副本自動配發不同 ID，在選單選取對應步驟或背景，不需輸入範例 ID。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate 後使用 Simulation 執行，比對前述結果、收尾與練習復原。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

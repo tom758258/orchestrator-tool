@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-repeat",
+      "kind": "step",
+      "target": "repeat"
+    },
+    {
+      "id": "ref-interval",
+      "kind": "step",
+      "target": "interval"
+    },
+    {
+      "id": "ref-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "ref-index",
+      "kind": "step",
+      "target": "index"
+    },
+    {
+      "id": "ref-elapsed",
+      "kind": "step",
+      "target": "elapsed"
+    },
+    {
+      "id": "ref-voltage",
+      "kind": "step",
+      "target": "voltage"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "情境與目標"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "重複量測直流電壓，並以實際經過時間呈現讀值趨勢。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "準備工具"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "外部工具：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "指定 Meters 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation：",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "執行前選取，Live Resource 留空。選 34461A 型號。結果來自軟體模擬，不代表實機驗證。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範例庫選內建範例語言及本例，按開啟範例閱讀教材；只載入範本會取得同一流程，不開啟教學閱讀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "設定 Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "前景用 Single。初始 Setup 是 DC Voltage、Auto Range、NPLC 1、Auto Zero On、Software Trigger。NPLC 表示以電源週期為單位的積分時間，不等於固定流程週期。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "依循流程"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "依序查看步驟與巢狀層次",
+          "note": "啟用自動跟隨後，點主流程步驟會定位到此說明。每個 Output 是指定頁面的獨立步驟，保留其迴圈層次。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-repeat",
+          "teaching_title": "1 · 用數值變數 i 重複執行",
+          "step_summary": "用數值變數 i 重複執行。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "For 輸入下方變數、起點、終點及步長；後續縮排步驟放在 For 內，不放在迴圈之後。成功每輪提交一列完整資料，可達終點才包含。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-interval",
+          "teaching_title": "2 · 以等待分隔相鄰操作",
+          "step_summary": "以等待分隔相鄰操作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "等待設定時間再進入下一步；這是流程延遲，不證明實機穩定或精確取樣週期。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-measure",
+          "teaching_title": "3 · 從前景電表取得一筆直流電壓",
+          "step_summary": "從前景電表取得一筆直流電壓。",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Measure 使用工具 Setup，不另設定。步驟結果有 /value、/unit，後續取值不再次量測。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-index",
+          "teaching_title": "4 · 在 Trend 保存 i 欄位",
+          "step_summary": "在 Trend 保存 i 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Trend 建立一個名為 i 的 Output，來源選 變數 i。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-elapsed",
+          "teaching_title": "5 · 在 Trend 保存 Elapsed (s) 欄位",
+          "step_summary": "在 Trend 保存 Elapsed (s) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "來源選 Elapsed Time，格式 Seconds；在 Measure 後執行此步時取單調經過時間，不是初始 Wait 長度。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-voltage",
+          "teaching_title": "6 · 在 Trend 保存 Voltage (V) 欄位",
+          "step_summary": "在 Trend 保存 Voltage (V) 欄位。",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Trend 建立一個名為 Voltage (V) 的 Output，來源選 步驟輸出 measure → /value。只儲存該值，不重複儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "執行與判讀"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先選 Validate，再 Run Simulation。若準備失敗，核對執行檔路徑、型號能力、Setup 與相容性。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "看步驟結果與執行紀錄，逐欄比對 Output 指標與產生來源。受理命令不代表成功終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Trend 有五筆完整列（初始 i=1～5）及五個散佈點。X 依量測順序增加；Y 為同一輪 Measure 的 /value。初始 200 ms 是每輪量測前等待，不保證固定取樣週期。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "voltage-trend",
+          "teaching_title": "用同一列資料配對 X 與 Y",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "在 Trend 選 Scatter，X = Elapsed (s)，Y = Voltage (V)。啟用 Save charts with template；每列成功資料對應一點，Y 相同時可能重疊。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "在自己的副本練習"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "將 For 的終點改為 3，重新執行。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "資料列及圖表點數各剩三筆，X、Y 來源不變。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原：",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "終點改回 5。確認圖表仍指向 Trend、Elapsed (s) 與 Voltage (V)。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "從空白流程重建"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白範本，新增一個 Meters 實例，選 34461A；依上方準備設定 Simulation，Live Resource 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依流程總覽新增步驟，根據各詳細引用的實際動作、參數、目標及 Binding 設定；縮排步驟放入其 For 或 If 分支。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個 Output 依該步選頁面、欄名與確切來源。若副本自動配發不同 ID，在選單選取對應步驟或背景，不需輸入範例 ID。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "依圖表引用建立散佈圖，勾選與範本一起儲存。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate 後使用 Simulation 執行，比對前述結果、收尾與練習復原。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-01-text-loopback",
+  "title": "Serial 01 · Send text and receive a fixed-length reply",
+  "description": "Send text separately from reception; compare raw bytes and UTF-8.",
+  "category": "Single Instrument",
+  "tags": [
+    "Serial",
+    "Simulation",
+    "Communications",
+    "UART",
+    "Text",
+    "Send",
+    "Receive",
+    "Loopback"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

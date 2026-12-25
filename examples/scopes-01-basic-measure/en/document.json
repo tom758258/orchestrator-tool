@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-vertical-scale",
+      "kind": "step",
+      "target": "vertical-scale"
+    },
+    {
+      "id": "step-horizontal-scale",
+      "kind": "step",
+      "target": "horizontal-scale"
+    },
+    {
+      "id": "step-read-vpp",
+      "kind": "step",
+      "target": "read-vpp"
+    },
+    {
+      "id": "step-read-vpp-valid",
+      "kind": "step",
+      "target": "read-vpp-valid"
+    },
+    {
+      "id": "step-read-vpp-value",
+      "kind": "step",
+      "target": "read-vpp-value"
+    },
+    {
+      "id": "step-read-vpp-unit",
+      "kind": "step",
+      "target": "read-vpp-unit"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Learn to enable CH1, distinguish the display scales and measure Vpp once. Output saves the returned fields, not the display scale."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Prepare Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools, select your Scopes Tool executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the built-in Example in the preferred language to read this lesson. Load Template Only gets the same Workflow without the reading pane."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Simulation, which models operations in software. Keep Live Resource empty. Use the initial DSOX4024A simulation model; these settings and results do not verify physical instruments."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "One simulated oscilloscope",
+          "note": "The Scopes instance uses empty additional instrument Setup; the steps configure the foreground settings."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Follow the Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Step order and purpose",
+          "note": "Select a Step; Auto Follow jumps to the relevant detail."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · Enable CH1",
+          "step_summary": "Enable CH1 before configuring it.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Enable CH1 before configuring it. The Step reads the display setting back; a mismatch fails."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vertical-scale",
+          "teaching_title": "2 · Verify vertical scale",
+          "step_summary": "Set the vertical display scale.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set the vertical display scale. V/div is volts per division, not a requested waveform amplitude. Check successful readback."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-horizontal-scale",
+          "teaching_title": "3 · Verify horizontal scale",
+          "step_summary": "Set the horizontal time scale in seconds per division.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set the horizontal time scale in seconds per division. The Step verifies the applied setting, independently of the measurement."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp",
+          "teaching_title": "4 · Read peak-to-peak voltage",
+          "step_summary": "Measure CH1 peak-to-peak voltage: the difference between the highest and lowest levels.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Measure CH1 peak-to-peak voltage: the difference between the highest and lowest levels. Valid determines whether the value can be used."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-valid",
+          "teaching_title": "5 · Valid",
+          "step_summary": "Save Valid from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy read-vpp → /valid into Scope / Valid. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-value",
+          "teaching_title": "6 · Value",
+          "step_summary": "Save Value from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy read-vpp → /value into Scope / Value. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-read-vpp-unit",
+          "teaching_title": "7 · Unit",
+          "step_summary": "Save Unit from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy read-vpp → /unit into Scope / Unit. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and inspect the data",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate; if it fails, inspect the selected model, settings and capability choices. Then Run Simulation and inspect all executed Step terminal states."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check the three verified setting Steps. Open Scope in Output; expect one row: Valid, Value, Unit."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Compare each column with the read-vpp Step Result (/valid, /value, /unit). Use the voltage only when Valid is true. A confirmed invalid measurement is false/null, not zero."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A failure in readback, instrument communication or Worker execution is a failed Step, not an invalid-but-completed reading."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice in your own copy",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Operation: In your copy, change Channel Scale from the initial 1 to 0.5 V/div."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expected observation: Validate and Run Simulation. Confirm the new setting Step succeeds with verified readback; Vpp need not change."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore: Restore 1 V/div and rerun."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create a blank Template; add one Scopes instance, DSOX4024A in Simulation, empty additional Setup and Live Resource. The official Template ID is scope; use the actual ID assigned in your copy as Step target. Keep FG/BG Interaction and Buffer disabled."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Scope Channel Display: CH1 On; add Channel Scale: CH1, 1 V/div."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Horizontal Scale: 0.001 s/div; add Scope Measure: CH1, Vp-p (vpp)."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add three Output Steps on page Scope: Valid ← Measure Valid, Value ← Value, Unit ← Unit."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation and compare the same expected observations above."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

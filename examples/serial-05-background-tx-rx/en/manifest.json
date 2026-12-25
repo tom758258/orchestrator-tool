@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "serial-05-background-tx-rx",
+  "title": "Serial 05 · Send while receiving and inspect buffered events",
+  "description": "Transmit a foreground-dispatched command while independent RX is streamed and buffered.",
+  "category": "Single Instrument",
+  "tags": [
+    "Serial",
+    "Simulation",
+    "Communications",
+    "UART",
+    "Background RX",
+    "BG Command",
+    "FIFO",
+    "Get Command Result",
+    "Buffer"
+  ],
+  "difficulty": "advanced",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-05-latest-next",
+  "title": "Meters 05 · 前景讀取背景最新值與下一筆",
+  "description": "前景利用背景量測事件進行計算，而不另外啟動萬用電表工作階段。",
+  "category": "單一儀器",
+  "tags": [
+    "Meters",
+    "模擬",
+    "BG Interaction",
+    "Get Latest",
+    "Wait Next",
+    "前背景互動"
+  ],
+  "difficulty": "advanced",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

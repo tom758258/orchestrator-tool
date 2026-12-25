@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "meters-01-dc-voltage",
+  "title": "Meters 01 · 單次直流電壓量測",
+  "description": "取得單筆直流電壓讀值，取代人工抄錄。",
+  "category": "單一儀器",
+  "tags": [
+    "Meters",
+    "模擬",
+    "DC Voltage",
+    "直流電壓",
+    "Output"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-02-voltage-steps",
+  "title": "Powers 02 · 電壓階梯掃描與讀值配對",
+  "description": "在模擬輸出啟用期間，將數值 For 變數連結至電壓設定，每階要求值與實際讀值配成一列。",
+  "category": "單一儀器",
+  "tags": [
+    "Powers",
+    "模擬",
+    "For",
+    "Binding",
+    "電壓掃描",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

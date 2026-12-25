@@ -1,0 +1,96 @@
+{
+  "name": "Set up a channel and measure peak-to-peak voltage",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "vertical-scale",
+        "target": "scope",
+        "action": "channel-scale",
+        "arguments": {
+          "channel": 1,
+          "volts_per_division": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "horizontal-scale",
+        "target": "scope",
+        "action": "timebase-scale",
+        "arguments": {
+          "seconds_per_division": 0.001
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-vpp",
+        "target": "scope",
+        "action": "measure",
+        "arguments": {
+          "channel": 1,
+          "item": "vpp"
+        }
+      },
+      {
+        "type": "output",
+        "id": "read-vpp-valid",
+        "page": "Scope",
+        "name": "Valid",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-vpp",
+          "pointer": "/valid"
+        }
+      },
+      {
+        "type": "output",
+        "id": "read-vpp-value",
+        "page": "Scope",
+        "name": "Value",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-vpp",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "read-vpp-unit",
+        "page": "Scope",
+        "name": "Unit",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-vpp",
+          "pointer": "/unit"
+        }
+      }
+    ]
+  }
+}

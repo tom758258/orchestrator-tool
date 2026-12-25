@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "electronicload-04-input-protection",
+  "title": "Electronic Load 04 · Inspect load input and protection without writing",
+  "description": "Use two read-only snapshots to compare input state and inspect protection without consuming or clearing events.",
+  "category": "Single Instrument",
+  "tags": [
+    "Electronic Load",
+    "Simulation",
+    "Input State",
+    "Protection Status",
+    "唯讀",
+    "Assert"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "electronicload"
+  ]
+}

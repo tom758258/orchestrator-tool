@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "step-window",
+      "kind": "step",
+      "target": "window"
+    },
+    {
+      "id": "step-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Read multi-item Background Cycles, per-item validity and data quality. This is continuous numeric measurement, not waveform Capture."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Prepare Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools, select your Scopes Tool executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the built-in Example in the preferred language to read this lesson. Load Template Only gets the same Workflow without the reading pane."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Simulation, which models operations in software. Keep Live Resource empty. Use the initial DSOX4024A simulation model; these settings and results do not verify physical instruments."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "One simulated oscilloscope",
+          "note": "The Scopes instance has empty additional instrument Setup. Configure the separate Background binding before Worker ON."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Follow the Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Step order and purpose",
+          "note": "Select a Step; Auto Follow jumps to the relevant detail."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-start",
+          "teaching_title": "1 · Start source and recording",
+          "step_summary": "Worker ON starts the continuous source; Capture ON starts a recording window.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker ON starts the continuous source; Capture ON starts a recording window. Monitor is independent of Capture."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-window",
+          "teaching_title": "2 · Allow the bounded recording window",
+          "step_summary": "Keep the capture window open for the selected time.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Keep the capture window open for the selected time. A Cycle reads both configured items sequentially; interval starts after a cycle completes, so no fixed row count is guaranteed."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-stop",
+          "teaching_title": "3 · Close recording and source",
+          "step_summary": "Worker OFF with Capture OFF explicitly ends the continuous source and its capture.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker OFF with Capture OFF explicitly ends the continuous source and its capture. Check final Worker status and Dataset completeness."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and inspect the data",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate; if it fails, inspect the selected model, settings and capability choices. Then Run Simulation and inspect all executed Step terminal states."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Background Output. Select scope-bg (or the Background ID assigned in your rebuilt copy) and its Capture Dataset; expect one completed nonempty dataset. Inspect Summary, Output Data and quality, including per-item valid/invalid counts compared with total rows."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Each row is one complete Cycle: CH1 Vpp (ch1_vpp) and CH1 Frequency (ch1_freq in the official Template; ch1_frequency when generated by the editor) read sequentially. Compare units, values, valid flags and reasons; confirmed invalid value is null, not zero."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "The initial capture window is 3000 ms and interval 0.5 s after each completed Cycle. Do not expect exactly six rows. If empty, inspect startup, timing and termination diagnostics rather than claiming success. Verify Worker OFF; no foreground Scope action, waveform Capture or Screenshot."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice in your own copy",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Operation: After the same completed run, choose the selected Dataset and CSV export, Values + units. Export to a writable local folder."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expected observation: Change Scopes export columns to Values + units + validity + reason and export to another folder. Compare the same rows, values and units and the added validity/reason fields. A partial failed dataset is not a completed one."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore: Restore the previous export option. No new capture or Workflow change is needed."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create a blank Template; add one Scopes instance, DSOX4024A in Simulation, empty additional Setup and Live Resource. The official Template ID is scope; use the actual ID assigned in your copy as Step target. Keep FG/BG Interaction and Buffer disabled."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Setup enable Background Streaming for the Scopes instance. Select Infinite, Measure interval (seconds) 0.5. Change the initial Measurement to CH1 Vp-p (vpp); add CH1 Frequency. The new background ID and Measurement IDs are automatically assigned by Desktop (typically background-1, ch1_vpp, ch1_frequency); this official Template uses scope-bg, ch1_vpp, ch1_freq. Follow the actual generated IDs; no manual ID editing is required. Enable Live Monitor only to observe; disable FG/BG Interaction and Buffer."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Worker ON targeting the actual Background ID, with Capture ON checked. Add Wait 3000 ms. Add Worker OFF for that same Background, with Capture OFF checked."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "No foreground tool actions, extra Capture steps or output columns. Validate and Run Simulation; inspect dataset and export options."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation and compare the same expected observations above."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "name": "Inspect load input and protection without writing",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "input",
+        "target": "tool",
+        "action": "input-state",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "protection",
+        "target": "tool",
+        "action": "protection-status",
+        "arguments": {}
+      },
+      {
+        "type": "assert",
+        "id": "same-state",
+        "left": {
+          "source": "step-output",
+          "step_id": "input",
+          "pointer": "/input_state"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "step-output",
+          "step_id": "protection",
+          "pointer": "/input_state"
+        },
+        "message": "Input state changed between observations"
+      },
+      {
+        "type": "output",
+        "id": "first-state",
+        "name": "Input State",
+        "page": "LoadStatus",
+        "value": {
+          "source": "step-output",
+          "step_id": "input",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "second-state",
+        "name": "Protection Input State",
+        "page": "LoadStatus",
+        "value": {
+          "source": "step-output",
+          "step_id": "protection",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "raw",
+        "name": "Condition Raw",
+        "page": "LoadStatus",
+        "value": {
+          "source": "step-output",
+          "step_id": "protection",
+          "pointer": "/condition/raw"
+        }
+      }
+    ]
+  }
+}

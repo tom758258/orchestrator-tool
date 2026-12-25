@@ -1,0 +1,178 @@
+{
+  "name": "Check validity across multiple measurements",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "vpp",
+        "target": "scope",
+        "action": "measure",
+        "arguments": {
+          "channel": 1,
+          "item": "vpp"
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "frequency",
+        "target": "scope",
+        "action": "measure",
+        "arguments": {
+          "channel": 1,
+          "item": "frequency"
+        }
+      },
+      {
+        "type": "if",
+        "id": "check-vpp",
+        "left": {
+          "source": "step-output",
+          "step_id": "vpp",
+          "pointer": "/valid"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": false
+        },
+        "then_steps": [
+          {
+            "type": "show-message",
+            "id": "warn-vpp",
+            "target": "message-1",
+            "fields": [
+              {
+                "kind": "text",
+                "text": "Vpp is invalid; do not use its value.",
+                "newline": false
+              }
+            ]
+          }
+        ],
+        "else_steps": []
+      },
+      {
+        "type": "if",
+        "id": "check-frequency",
+        "left": {
+          "source": "step-output",
+          "step_id": "frequency",
+          "pointer": "/valid"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": false
+        },
+        "then_steps": [
+          {
+            "type": "show-message",
+            "id": "warn-frequency",
+            "target": "message-1",
+            "fields": [
+              {
+                "kind": "text",
+                "text": "Frequency is invalid; do not use its value.",
+                "newline": false
+              }
+            ]
+          }
+        ],
+        "else_steps": []
+      },
+      {
+        "type": "output",
+        "id": "vpp-valid",
+        "page": "Measures",
+        "name": "Vpp Valid",
+        "value": {
+          "source": "step-output",
+          "step_id": "vpp",
+          "pointer": "/valid"
+        }
+      },
+      {
+        "type": "output",
+        "id": "vpp-value",
+        "page": "Measures",
+        "name": "Vpp Value",
+        "value": {
+          "source": "step-output",
+          "step_id": "vpp",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "vpp-unit",
+        "page": "Measures",
+        "name": "Vpp Unit",
+        "value": {
+          "source": "step-output",
+          "step_id": "vpp",
+          "pointer": "/unit"
+        }
+      },
+      {
+        "type": "output",
+        "id": "frequency-valid",
+        "page": "Measures",
+        "name": "Frequency Valid",
+        "value": {
+          "source": "step-output",
+          "step_id": "frequency",
+          "pointer": "/valid"
+        }
+      },
+      {
+        "type": "output",
+        "id": "frequency-value",
+        "page": "Measures",
+        "name": "Frequency Value",
+        "value": {
+          "source": "step-output",
+          "step_id": "frequency",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "frequency-unit",
+        "page": "Measures",
+        "name": "Frequency Unit",
+        "value": {
+          "source": "step-output",
+          "step_id": "frequency",
+          "pointer": "/unit"
+        }
+      }
+    ]
+  }
+}

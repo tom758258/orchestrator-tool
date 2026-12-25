@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-query",
+      "kind": "step",
+      "target": "query"
+    },
+    {
+      "id": "step-slice",
+      "kind": "step",
+      "target": "slice"
+    },
+    {
+      "id": "step-number",
+      "kind": "step",
+      "target": "number"
+    },
+    {
+      "id": "step-out-raw",
+      "kind": "step",
+      "target": "out-raw"
+    },
+    {
+      "id": "step-out-slice",
+      "kind": "step",
+      "target": "out-slice"
+    },
+    {
+      "id": "step-out-number",
+      "kind": "step",
+      "target": "out-number"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Query 合併傳送與接收。Delimiter 是結束標記；解析是另一個操作，即使傳輸成功仍可能解析失敗。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與角色",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先在 Tools 設定 Serial Tool 執行檔；選 Simulation（模擬），Live Resource 留空，不連接實機。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從範例庫選語言與本範例，按開啟範例閱讀；只載入範本則只取得同一流程。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial 通訊設定",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。Background Streaming、FG/BG Interaction、Buffer 皆停用；前景 Simulation 自動使用 loopback-v1。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "流程及資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟總覽",
+          "note": "選擇步驟以追蹤設定及說明。"
+        }
+      }
+    },
+    {
+      "id": "teach-query",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-query",
+          "teaching_title": "步驟 1：Query",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Query 文字初始為 V=3.30#。使用直到結束標記、文字 #、Max RX Bytes 32，啟用 RX Text 與讀取逾時失敗。返回資料保留 #；Query 不可使用單次讀取。",
+          "step_summary": "Query 文字初始為 V=3.30#。"
+        }
+      }
+    },
+    {
+      "id": "teach-slice",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-slice",
+          "teaching_title": "步驟 2：Substring",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "String Process → 截取字串；來源為 Query /rx_text。起始索引 2（從零計）、長度 4，初始截取 3.30。這是固定寬度解析。",
+          "step_summary": "String Process → 截取字串；來源為 Query /rx_text。"
+        }
+      }
+    },
+    {
+      "id": "teach-number",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-number",
+          "teaching_title": "步驟 3：To Number",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "String Process → 轉數值；選前一步截取的 /value。輸出為數值（初始 3.3），而非文字或實際 MCU 的讀值。",
+          "step_summary": "String Process → 轉數值；選前一步截取的 /value。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-raw",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-raw",
+          "teaching_title": "步驟 4：Output: Reply",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Query、欄名 Reply，來源選先前第 1 步的 /rx_text。此欄只在整列完成後提交。",
+          "step_summary": "保存第 1 步結果至 Reply。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-slice",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-slice",
+          "teaching_title": "步驟 5：Output: Number text",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Query、欄名 Number text，來源選先前第 2 步的 /value。此欄只在整列完成後提交。",
+          "step_summary": "保存第 2 步結果至 Number text。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-number",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-number",
+          "teaching_title": "步驟 6：Output: Parsed value",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Query、欄名 Parsed value，來源選先前第 3 步的 /value。此欄只在整列完成後提交。",
+          "step_summary": "保存第 3 步結果至 Parsed value。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行與判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "按 Validate 確認流程，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "查看每個步驟終態及 Step Result。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Step Result 中 Query RX 為七個位元組且包含 #；Substring 得到 3.30；轉數值得到 3.3。Output Data → Query 一列含三欄。若缺少結束標記或達上限，查 Query 診斷；若非數字，查 String Process。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "模擬只證明流程與資料，不代表實體裝置已收到、執行或回覆命令。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原（個人副本）",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "將 Query TX 文字改為 V=2.75#，保留結束標記與固定寬度索引。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行；核對 # 與解析值 2.75。欄寬若變動，先調整解析規則。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原 V=3.30# 並重新執行。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白流程重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。Background Streaming、FG/BG Interaction、Buffer 皆停用；前景 Simulation 自動使用 loopback-v1。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Query：Query 文字初始為 V=3.30#。使用直到結束標記、文字 #、Max RX Bytes 32，啟用 RX Text 與讀取逾時失敗。返回資料保留 #；Query 不可使用單次讀取。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Substring：String Process → 截取字串；來源為 Query /rx_text。起始索引 2（從零計）、長度 4，初始截取 3.30。這是固定寬度解析。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "To Number：String Process → 轉數值；選前一步截取的 /value。輸出為數值（初始 3.3），而非文字或實際 MCU 的讀值。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Reply：新增一個 Output，Page 選 Query、欄名 Reply，來源選先前第 1 步的 /rx_text。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Number text：新增一個 Output，Page 選 Query、欄名 Number text，來源選先前第 2 步的 /value。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Parsed value：新增一個 Output，Page 選 Query、欄名 Parsed value，來源選先前第 3 步的 /value。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，依執行與判讀核對結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

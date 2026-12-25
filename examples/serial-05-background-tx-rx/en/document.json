@@ -1,0 +1,535 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "step-next",
+      "kind": "step",
+      "target": "next"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-get-result",
+      "kind": "step",
+      "target": "get-result"
+    },
+    {
+      "id": "step-pop",
+      "kind": "step",
+      "target": "pop"
+    },
+    {
+      "id": "step-out-tx",
+      "kind": "step",
+      "target": "out-tx"
+    },
+    {
+      "id": "step-out-count",
+      "kind": "step",
+      "target": "out-count"
+    },
+    {
+      "id": "step-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "RX events can arrive independently of TX completion within the same background session. Capture keeps a Dataset, FIFO Buffer retains complete RX events, and Get Command Result retrieves the native TX result. None of these treats RX as an acknowledgment."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Register the Serial Tool executable in Tools; select Simulation, leaving Live Resource empty. Do not connect real devices."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the Example and language in the library and Open Example to read. Load Template Only loads the same workflow without opening teaching."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial communication setup",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Enable Background Streaming (infinite source), FG/BG Interaction and FIFO Buffer; set Overflow Policy to Fail Run, with initial Max Active Command Status 4096."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Workflow and data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Workflow overview",
+          "note": "Select a Step to follow its settings and teaching."
+        }
+      }
+    },
+    {
+      "id": "teach-start",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-start",
+          "teaching_title": "Step 1: Worker ON + Capture ON",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker ON with Capture ON. The infinite background source uses periodic-rx-v1 in Simulation; it generates RX without TX. Capture and Buffer are independent.",
+          "step_summary": "Worker ON with Capture ON."
+        }
+      }
+    },
+    {
+      "id": "teach-next",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-next",
+          "teaching_title": "Step 2: Wait Next",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Wait Next from this Serial background, initial timeout 5000 ms. It waits for a subsequent valid RX event; it is not a response to a command.",
+          "step_summary": "Wait Next from this Serial background, initial timeout 5000 ms."
+        }
+      }
+    },
+    {
+      "id": "teach-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "Step 3: BG Command Send",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "BG Command → Send Text; initial PING. Check Wait for Completion. It dispatches TX on the same background session without a foreground Serial Send. BG Command has no output.",
+          "step_summary": "BG Command → Send Text; initial PING."
+        }
+      }
+    },
+    {
+      "id": "teach-get-result",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-get-result",
+          "teaching_title": "Step 4: Get Command Result",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Get Command Result selects the preceding BG Command. It resolves that specific invocation and returns the native job_finished event; /result/tx_bytes is the sent count.",
+          "step_summary": "Get Command Result selects the preceding BG Command."
+        }
+      }
+    },
+    {
+      "id": "teach-pop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-pop",
+          "teaching_title": "Step 5: Get Buffer Data",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Get Buffer Data → Pop, Count, initial 1. FIFO reads oldest first; /count and /data describe complete RX events, not raw-byte packets. Peek instead retains entries. No read waits for data.",
+          "step_summary": "Get Buffer Data → Pop, Count, initial 1."
+        }
+      }
+    },
+    {
+      "id": "teach-out-tx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-tx",
+          "teaching_title": "Step 6: Output: TX Bytes",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Traffic, field TX Bytes, Previous step result from step 4 at /result/tx_bytes. The row is committed only when complete.",
+          "step_summary": "Save step 4's result as TX Bytes."
+        }
+      }
+    },
+    {
+      "id": "teach-out-count",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-count",
+          "teaching_title": "Step 7: Output: Popped events",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Traffic, field Popped events, Previous step result from step 5 at /count. The row is committed only when complete.",
+          "step_summary": "Save step 5's result as Popped events."
+        }
+      }
+    },
+    {
+      "id": "teach-stop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-stop",
+          "teaching_title": "Step 8: Worker OFF + Capture OFF",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Worker OFF with Capture OFF ends the source and completes the Dataset. Check terminal state; do not add infinite loops or foreground sends.",
+          "step_summary": "Stop the source and finalize Capture."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate the Workflow, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect terminal Step states and Step Result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Output Data → Traffic, initial one row shows TX Bytes=4 and Popped events=1; inspect Pop /data for one native RX event. Background Output has a separate nonempty Dataset and quality unknown, not proof of no loss. Check Worker OFF final state; if unexpected, inspect startup, Wait Next, Get Command Result or Buffer diagnostics. Never retry uncertain dispatch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation proves this software workflow and data, not that a physical device received, executed or answered the command."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore (your own copy)",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Change BG Command text PING to GO."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run; TX Bytes becomes 2, while periodic RX continues independently. Event counts need not match across runs."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore PING, rerun. Do not add foreground Send/Query on the same instance or automatically resend."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Enable Background Streaming (infinite source), FG/BG Interaction and FIFO Buffer; set Overflow Policy to Fail Run, with initial Max Active Command Status 4096."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Worker ON + Capture ON: Worker ON with Capture ON. The infinite background source uses periodic-rx-v1 in Simulation; it generates RX without TX. Capture and Buffer are independent."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Wait Next: Wait Next from this Serial background, initial timeout 5000 ms. It waits for a subsequent valid RX event; it is not a response to a command."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "BG Command Send: BG Command → Send Text; initial PING. Check Wait for Completion. It dispatches TX on the same background session without a foreground Serial Send. BG Command has no output."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Get Command Result: Get Command Result selects the preceding BG Command. It resolves that specific invocation and returns the native job_finished event; /result/tx_bytes is the sent count."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Get Buffer Data: Get Buffer Data → Pop, Count, initial 1. FIFO reads oldest first; /count and /data describe complete RX events, not raw-byte packets. Peek instead retains entries. No read waits for data."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: TX Bytes: Add one Output, Page Traffic, field TX Bytes, Previous step result from step 4 at /result/tx_bytes. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Popped events: Add one Output, Page Traffic, field Popped events, Previous step result from step 5 at /count. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Worker OFF + Capture OFF: Worker OFF with Capture OFF ends the source and completes the Dataset. Check terminal state; do not add infinite loops or foreground sends."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation, and compare the Run and judge results."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

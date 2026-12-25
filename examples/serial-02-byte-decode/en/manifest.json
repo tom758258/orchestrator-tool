@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-02-byte-decode",
+  "title": "Serial 02 · Send one byte and decode the returned hex",
+  "description": "Transmit one numeric byte and decode its raw hex as an unsigned number.",
+  "category": "Single Instrument",
+  "tags": [
+    "Serial",
+    "Simulation",
+    "Communications",
+    "UART",
+    "HEX",
+    "Single Byte",
+    "Byte Process",
+    "Loopback"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

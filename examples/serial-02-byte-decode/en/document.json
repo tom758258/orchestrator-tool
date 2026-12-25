@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-receive",
+      "kind": "step",
+      "target": "receive"
+    },
+    {
+      "id": "step-decode",
+      "kind": "step",
+      "target": "decode"
+    },
+    {
+      "id": "step-out-hex",
+      "kind": "step",
+      "target": "out-hex"
+    },
+    {
+      "id": "step-out-rx",
+      "kind": "step",
+      "target": "out-rx"
+    },
+    {
+      "id": "step-out-decoded",
+      "kind": "step",
+      "target": "out-decoded"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Distinguish integer input from hexadecimal representation and ASCII text. One byte is eight bits. Typing A5 as Text would send two ASCII bytes, not one numeric byte."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Register the Serial Tool executable in Tools; select Simulation, leaving Live Resource empty. Do not connect real devices."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the Example and language in the library and Open Example to read. Load Template Only loads the same workflow without opening teaching."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial communication setup",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Disable Background Streaming, FG/BG Interaction and Buffer; foreground Simulation automatically uses loopback-v1."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Workflow and data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Workflow overview",
+          "note": "Select a Step to follow its settings and teaching."
+        }
+      }
+    },
+    {
+      "id": "teach-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "Step 1: Send",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Choose Single Byte (Integer Input); initial decimal 165 is hexadecimal A5. Only the least significant eight bits are transmitted.",
+          "step_summary": "Choose Single Byte (Integer Input); initial decimal 165 is hexadecimal A5."
+        }
+      }
+    },
+    {
+      "id": "teach-receive",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-receive",
+          "teaching_title": "Step 2: Receive",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Fixed Length, initially 1 byte. RX Text stays off and Fail on Read Timeout is on. Decode the raw hex, not a rendered text character.",
+          "step_summary": "Use Fixed Length, initially 1 byte."
+        }
+      }
+    },
+    {
+      "id": "teach-decode",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-decode",
+          "teaching_title": "Step 3: Hex to Number",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Byte Process → Hex to Number. Select the Receive Step result /rx_hex, start index 0, byte count 1, MSB First and Unsigned. A single byte does not demonstrate byte ordering.",
+          "step_summary": "Byte Process → Hex to Number."
+        }
+      }
+    },
+    {
+      "id": "teach-out-hex",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-hex",
+          "teaching_title": "Step 4: Output: RX Hex",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Byte, field RX Hex, Previous step result from step 2 at /rx_hex. The row is committed only when complete.",
+          "step_summary": "Save step 2's result as RX Hex."
+        }
+      }
+    },
+    {
+      "id": "teach-out-rx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-rx",
+          "teaching_title": "Step 5: Output: RX Bytes",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Byte, field RX Bytes, Previous step result from step 2 at /rx_bytes. The row is committed only when complete.",
+          "step_summary": "Save step 2's result as RX Bytes."
+        }
+      }
+    },
+    {
+      "id": "teach-out-decoded",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-decoded",
+          "teaching_title": "Step 6: Output: Decoded value",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Byte, field Decoded value, Previous step result from step 3 at /value. The row is committed only when complete.",
+          "step_summary": "Save step 3's result as Decoded value."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate the Workflow, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect terminal Step states and Step Result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Output Data → Byte, initial one row shows hex A5 (letter case may differ), one byte and decoded value 165. If different, check Send format and Receive raw hex, then the Byte Process source. Invalid fixed inputs are rejected rather than sent."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation proves this software workflow and data, not that a physical device received, executed or answered the command."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore (your own copy)",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Change Send integer to decimal 4660 (0x1234); do not change the receive length."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run; verify raw 34 and decoded 52. Only the low eight bits are sent."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore decimal 165; rerun. For multi-byte files see Serial 03, not Text A5."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Disable Background Streaming, FG/BG Interaction and Buffer; foreground Simulation automatically uses loopback-v1."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Send: Choose Single Byte (Integer Input); initial decimal 165 is hexadecimal A5. Only the least significant eight bits are transmitted."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Receive: Use Fixed Length, initially 1 byte. RX Text stays off and Fail on Read Timeout is on. Decode the raw hex, not a rendered text character."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Hex to Number: Byte Process → Hex to Number. Select the Receive Step result /rx_hex, start index 0, byte count 1, MSB First and Unsigned. A single byte does not demonstrate byte ordering."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: RX Hex: Add one Output, Page Byte, field RX Hex, Previous step result from step 2 at /rx_hex. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: RX Bytes: Add one Output, Page Byte, field RX Bytes, Previous step result from step 2 at /rx_bytes. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Decoded value: Add one Output, Page Byte, field Decoded value, Previous step result from step 3 at /value. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation, and compare the Run and judge results."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

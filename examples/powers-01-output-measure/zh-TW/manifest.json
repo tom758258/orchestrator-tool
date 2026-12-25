@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-01-output-measure",
+  "title": "Powers 01 · 基本電源設定與輸出控制",
+  "description": "依順序設定電壓與電流上限、開啟輸出、量測並關閉。",
+  "category": "單一儀器",
+  "tags": [
+    "Powers",
+    "模擬",
+    "Output",
+    "電源供應",
+    "Current Limit",
+    "限流"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

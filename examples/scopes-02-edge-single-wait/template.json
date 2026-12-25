@@ -1,0 +1,130 @@
+{
+  "name": "Wait for an edge trigger and handle a timeout",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "edge",
+        "target": "scope",
+        "action": "trigger-edge",
+        "arguments": {
+          "source_channel": 1,
+          "slope": "positive",
+          "level": 0
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "single",
+        "target": "scope",
+        "action": "single-wait",
+        "arguments": {
+          "trigger_timeout_ms": 5000,
+          "trigger_poll_interval_ms": 100
+        }
+      },
+      {
+        "type": "if",
+        "id": "timed-out",
+        "left": {
+          "source": "step-output",
+          "step_id": "single",
+          "pointer": "/timed_out"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": true
+        },
+        "then_steps": [
+          {
+            "type": "show-message",
+            "id": "timeout-message",
+            "target": "message-1",
+            "fields": [
+              {
+                "kind": "text",
+                "text": "Trigger timed out; capture not allowed.",
+                "newline": false
+              }
+            ]
+          }
+        ],
+        "else_steps": [
+          {
+            "type": "show-message",
+            "id": "complete-message",
+            "target": "message-1",
+            "fields": [
+              {
+                "kind": "text",
+                "text": "Trigger completed; inspect Capture Allowed.",
+                "newline": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "type": "output",
+        "id": "outcome",
+        "page": "Trigger",
+        "name": "Outcome",
+        "value": {
+          "source": "step-output",
+          "step_id": "single",
+          "pointer": "/outcome"
+        }
+      },
+      {
+        "type": "output",
+        "id": "timeout",
+        "page": "Trigger",
+        "name": "Timed Out",
+        "value": {
+          "source": "step-output",
+          "step_id": "single",
+          "pointer": "/timed_out"
+        }
+      },
+      {
+        "type": "output",
+        "id": "allowed",
+        "page": "Trigger",
+        "name": "Capture Allowed",
+        "value": {
+          "source": "step-output",
+          "step_id": "single",
+          "pointer": "/capture_allowed"
+        }
+      }
+    ]
+  }
+}

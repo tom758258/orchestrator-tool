@@ -1,0 +1,111 @@
+{
+  "name": "Set a constant-current load and measure",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "set",
+        "target": "tool",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CC",
+          "range": "auto",
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "enable",
+        "target": "tool",
+        "action": "input-on",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "measure",
+        "target": "tool",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "disable",
+        "target": "tool",
+        "action": "input-off",
+        "arguments": {}
+      },
+      {
+        "type": "output",
+        "id": "during",
+        "name": "During",
+        "page": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "enable",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "after",
+        "name": "After",
+        "page": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "disable",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "volts",
+        "name": "Voltage (V)",
+        "page": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure",
+          "pointer": "/voltage_v"
+        }
+      },
+      {
+        "type": "output",
+        "id": "amps",
+        "name": "Current (A)",
+        "page": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure",
+          "pointer": "/current_a"
+        }
+      },
+      {
+        "type": "output",
+        "id": "watts",
+        "name": "Power (W)",
+        "page": "Load",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure",
+          "pointer": "/power_w"
+        }
+      }
+    ]
+  }
+}

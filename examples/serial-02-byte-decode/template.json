@@ -1,0 +1,110 @@
+{
+  "name": "Send one byte and decode the returned hex",
+  "tool_instances": [
+    {
+      "id": "serial",
+      "tool": "serial",
+      "setup": {
+        "transport": "serial",
+        "baud": 115200,
+        "data_bits": 8,
+        "parity": "none",
+        "stop_bits": 1,
+        "flow_control": "none",
+        "timeout_ms": 1000
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "send",
+        "target": "serial",
+        "action": "send",
+        "arguments": {
+          "tx_format": "hex-byte",
+          "tx_value": 165
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "receive",
+        "target": "serial",
+        "action": "receive",
+        "arguments": {
+          "receive_mode": "fixed",
+          "expected_bytes": 1,
+          "enable_rx_text": false,
+          "fail_on_read_timeout": true
+        }
+      },
+      {
+        "type": "byte-process",
+        "id": "decode",
+        "operation": {
+          "kind": "hex-to-number",
+          "byte_order": "msb-first",
+          "number_format": "unsigned"
+        },
+        "arguments": {
+          "input": {
+            "source": "step-output",
+            "step_id": "receive",
+            "pointer": "/rx_hex"
+          },
+          "start_index": {
+            "source": "literal",
+            "value": 0
+          },
+          "byte_count": {
+            "source": "literal",
+            "value": 1
+          }
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-hex",
+        "page": "Byte",
+        "name": "RX Hex",
+        "value": {
+          "source": "step-output",
+          "step_id": "receive",
+          "pointer": "/rx_hex"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-rx",
+        "page": "Byte",
+        "name": "RX Bytes",
+        "value": {
+          "source": "step-output",
+          "step_id": "receive",
+          "pointer": "/rx_bytes"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-decoded",
+        "page": "Byte",
+        "name": "Decoded value",
+        "value": {
+          "source": "step-output",
+          "step_id": "decode",
+          "pointer": "/value"
+        }
+      }
+    ]
+  }
+}

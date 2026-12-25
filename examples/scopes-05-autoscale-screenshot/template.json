@@ -1,0 +1,50 @@
+{
+  "name": "Run AutoScale and save a screenshot",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "autoscale",
+        "target": "scope",
+        "action": "autoscale",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "screenshot",
+        "target": "scope",
+        "action": "screenshot",
+        "arguments": {
+          "format": "png"
+        }
+      }
+    ]
+  }
+}

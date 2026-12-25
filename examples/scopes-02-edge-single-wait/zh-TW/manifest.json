@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "scopes-02-edge-single-wait",
+  "title": "Scopes 02 · 邊緣觸發與單次觸發等待",
+  "description": "區分正常觸發、已確認逾時與真正的執行錯誤。Single Wait 完成不會自行保存波形。",
+  "category": "單一儀器",
+  "tags": [
+    "Scopes",
+    "模擬",
+    "邊緣觸發",
+    "Single Wait",
+    "逾時",
+    "量測"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

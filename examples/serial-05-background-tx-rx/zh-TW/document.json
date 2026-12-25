@@ -1,0 +1,535 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "step-next",
+      "kind": "step",
+      "target": "next"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-get-result",
+      "kind": "step",
+      "target": "get-result"
+    },
+    {
+      "id": "step-pop",
+      "kind": "step",
+      "target": "pop"
+    },
+    {
+      "id": "step-out-tx",
+      "kind": "step",
+      "target": "out-tx"
+    },
+    {
+      "id": "step-out-count",
+      "kind": "step",
+      "target": "out-count"
+    },
+    {
+      "id": "step-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "同一背景工作階段中 RX 事件與 TX 完成彼此獨立。Capture 保存資料集，FIFO 緩衝區保留完整 RX 事件，而 Get Command Result 取得原生 TX 結果。三者都不把 RX 當成確認回覆。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與角色",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先在 Tools 設定 Serial Tool 執行檔；選 Simulation（模擬），Live Resource 留空，不連接實機。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從範例庫選語言與本範例，按開啟範例閱讀；只載入範本則只取得同一流程。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial 通訊設定",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。啟用 Background Streaming（無限來源）、FG/BG Interaction 及 FIFO Buffer；Overflow Policy 選 Fail Run，保留 Max Active Command Status 初始 4096。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "流程及資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟總覽",
+          "note": "選擇步驟以追蹤設定及說明。"
+        }
+      }
+    },
+    {
+      "id": "teach-start",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-start",
+          "teaching_title": "步驟 1：Worker ON + Capture ON",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker ON 同時 Capture ON。Simulation 中無限背景來源採用 periodic-rx-v1，不需 TX 即可產生 RX。Capture 與 Buffer 各自獨立。",
+          "step_summary": "Worker ON 同時 Capture ON。"
+        }
+      }
+    },
+    {
+      "id": "teach-next",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-next",
+          "teaching_title": "步驟 2：Wait Next",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "從本 Serial 背景來源 Wait Next，初始逾時 5000 ms。等待下一個有效 RX 事件，不是命令回覆。",
+          "step_summary": "從本 Serial 背景來源 Wait Next，初始逾時 5000 ms。"
+        }
+      }
+    },
+    {
+      "id": "teach-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "步驟 3：BG Command Send",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "BG Command → Send Text，初始 PING，勾選等待完成。它在同一背景工作階段派送 TX，不使用前景 Serial Send。BG Command 不輸出資料。",
+          "step_summary": "BG Command → Send Text，初始 PING，勾選等待完成。"
+        }
+      }
+    },
+    {
+      "id": "teach-get-result",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-get-result",
+          "teaching_title": "步驟 4：Get Command Result",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Get Command Result 選先前 BG Command，取得該次呼叫的原生 job_finished 事件；/result/tx_bytes 為已傳數量。",
+          "step_summary": "Get Command Result 選先前 BG Command，取得該次呼叫的原生 job_finished 事件；/result/tx_bytes 為已傳數量。"
+        }
+      }
+    },
+    {
+      "id": "teach-pop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-pop",
+          "teaching_title": "步驟 5：Get Buffer Data",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Get Buffer Data → Pop、Count 初始 1。FIFO 由最舊開始讀取；/count 與 /data 代表完整 RX 事件，不是原始位元組封包。Peek 則保留項目，讀取不等待資料。",
+          "step_summary": "Get Buffer Data → Pop、Count 初始 1。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-tx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-tx",
+          "teaching_title": "步驟 6：Output: TX Bytes",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Traffic、欄名 TX Bytes，來源選先前第 4 步的 /result/tx_bytes。此欄只在整列完成後提交。",
+          "step_summary": "保存第 4 步結果至 TX Bytes。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-count",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-count",
+          "teaching_title": "步驟 7：Output: Popped events",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Traffic、欄名 Popped events，來源選先前第 5 步的 /count。此欄只在整列完成後提交。",
+          "step_summary": "保存第 5 步結果至 Popped events。"
+        }
+      }
+    },
+    {
+      "id": "teach-stop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-stop",
+          "teaching_title": "步驟 8：Worker OFF + Capture OFF",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Worker OFF 同時 Capture OFF。核對 Worker 結束和已完成資料集，禁止無限迴圈或額外前景傳送。",
+          "step_summary": "停止來源及擷取並完成資料集。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行與判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "按 Validate 確認流程，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "查看每個步驟終態及 Step Result。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Output Data → Traffic，初始一列 TX Bytes=4、Popped events=1；檢視 Pop /data 有一筆原生 RX 事件。Background Output 另有非空資料集，品質 unknown 不代表無遺失。核對 Worker OFF 終態；若不符，檢查啟動、Wait Next、命令結果或 Buffer 診斷。不得重送不確定派送。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "模擬只證明流程與資料，不代表實體裝置已收到、執行或回覆命令。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原（個人副本）",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "將 BG Command 文字 PING 改為 GO。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行；TX Bytes 變為 2，週期 RX 仍獨立持續。不同執行的事件數不需相同。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原 PING、重跑。不新增同實例前景 Send/Query 或自動重送。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白流程重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。啟用 Background Streaming（無限來源）、FG/BG Interaction 及 FIFO Buffer；Overflow Policy 選 Fail Run，保留 Max Active Command Status 初始 4096。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Worker ON + Capture ON：Worker ON 同時 Capture ON。Simulation 中無限背景來源採用 periodic-rx-v1，不需 TX 即可產生 RX。Capture 與 Buffer 各自獨立。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Wait Next：從本 Serial 背景來源 Wait Next，初始逾時 5000 ms。等待下一個有效 RX 事件，不是命令回覆。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "BG Command Send：BG Command → Send Text，初始 PING，勾選等待完成。它在同一背景工作階段派送 TX，不使用前景 Serial Send。BG Command 不輸出資料。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Get Command Result：Get Command Result 選先前 BG Command，取得該次呼叫的原生 job_finished 事件；/result/tx_bytes 為已傳數量。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Get Buffer Data：Get Buffer Data → Pop、Count 初始 1。FIFO 由最舊開始讀取；/count 與 /data 代表完整 RX 事件，不是原始位元組封包。Peek 則保留項目，讀取不等待資料。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: TX Bytes：新增一個 Output，Page 選 Traffic、欄名 TX Bytes，來源選先前第 4 步的 /result/tx_bytes。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Popped events：新增一個 Output，Page 選 Traffic、欄名 Popped events，來源選先前第 5 步的 /count。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Worker OFF + Capture OFF：Worker OFF 同時 Capture OFF。核對 Worker 結束和已完成資料集，禁止無限迴圈或額外前景傳送。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，依執行與判讀核對結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

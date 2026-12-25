@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-04-query-parse",
+  "title": "Serial 04 · 查詢、結束標記與數值解析",
+  "description": "接收含結束標記的文字，解析固定寬度數值。",
+  "category": "單一儀器",
+  "tags": [
+    "Serial",
+    "模擬",
+    "通訊",
+    "UART",
+    "查詢",
+    "結束標記",
+    "字串處理",
+    "迴送"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}
