@@ -276,7 +276,7 @@ that step. Deleting a loop also deletes its body.</p>
 </tr>
 <tr>
 <td>Ctrl+V</td>
-<td>Paste after the last selected step, or at the end of Root if none is selected. When an If is selected, paste at the end of its selected branch (Then by default, Else when selected).</td>
+<td>Paste at the designated blue insertion line. Without a line, paste after the last selected step, or at the end of Root if none is selected. Without a line, when an If is selected, paste at the end of its selected branch (Then by default, Else when selected).</td>
 </tr>
 <tr>
 <td>Delete</td>
@@ -288,6 +288,15 @@ that step. Deleting a loop also deletes its body.</p>
 </tr>
 </tbody>
 </table>
+<p>To choose a destination, Copy or Cut steps, then hold the left mouse button
+for half a second on the upper/lower half of a Sequence card (before/after
+the entire step), a gap, or an expanded body/branch's empty or end area.
+Release to keep the blue insertion line, then press <strong>Ctrl+V</strong>. This preserves
+the current selection until paste succeeds. Press <strong>Esc</strong> to cancel or hold at
+another position to change the destination. Selection, copying/cutting again,
+dragging, editing, switching Templates/tabs, or starting a busy operation
+clears the line. A hidden destination is cleared when its container collapses.
+An invalid destination is not silently replaced with another one.</p>
 <p>The first paste after Cut preserves IDs and internal references if there are no conflicts. Later or conflicting pastes use ID remapping and unique Output names; Output name and Page conflicts follow the existing paste rules. Pasted steps become the selection.</p>
 <p>The internal clipboard lasts for this application session. Inputs, text areas,
 selects and editable text keep their native shortcuts. While the Workflow is

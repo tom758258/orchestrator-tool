@@ -16,8 +16,8 @@ import { emitTo } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { effectiveTheme, nextThemePreference, readThemePreference, writeThemePreference } from './theme'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
-import SequenceEditor, { type SequenceEditorHandle, type SequenceDropTarget, type StepDensity } from './SequenceEditor'
-import { canPlaceControl, canPlaceSteps, canMoveSteps, copySteps, deleteSteps, isEditableTarget, moveSteps, pasteSteps, reconcileSelection, renameStepId, renameStepReferenceInInput, relocateSteps, replaceSiblings, selectAllSteps, selectStep, singleSelection, stepClipboardShortcut, stepContainer } from './stepEditing'
+import SequenceEditor, { type SequenceEditorHandle, type StepDensity } from './SequenceEditor'
+import { canPlaceControl, canPlaceSteps, canMoveSteps, copySteps, deleteSteps, isEditableTarget, moveSteps, pasteSteps, reconcileSelection, renameStepId, renameStepReferenceInInput, relocateSteps, replaceSiblings, selectAllSteps, selectStep, singleSelection, stepClipboardShortcut, stepContainer, explicitPasteContainer, type SequenceDropTarget } from './stepEditing'
 import type { StepSelection } from './stepEditing'
 import OutputCharts, { LiveMonitors } from './OutputCharts'
 import Collapsible from './Collapsible'
@@ -1300,6 +1300,7 @@ function App() {
     const shortcut = stepClipboardShortcut(event, activeTab === 'workflow', isEditableTarget(event.target))
     if (!shortcut || event.defaultPrevented || !workflowDraft) return
     if (shortcut === 'select-all') {
+      sequenceEditorRef.current?.clearPasteLocation()
       event.preventDefault()
       setStepSelection(selectAllSteps(workflowDraft.workflow.steps, selection))
       return
@@ -1307,6 +1308,7 @@ function App() {
     if (shortcut === 'copy' || shortcut === 'cut') {
       if (!selection.ids.length || (shortcut === 'cut' && (stepEditingBusyRef.current || runInFlightRef.current))) return
       event.preventDefault()
+      sequenceEditorRef.current?.clearPasteLocation()
       stepClipboardRef.current = copySteps(workflowDraft.workflow.steps, selection)
       stepClipboardCutRef.current = shortcut === 'cut'
       stepClipboardIdentityRef.current = null
@@ -1328,9 +1330,14 @@ function App() {
     } else {
       if (stepEditingBusyRef.current || runInFlightRef.current || !stepClipboardRef.current.length) return
       event.preventDefault()
+      const location = sequenceEditorRef.current?.getPasteLocation()
+      if (location && !explicitPasteContainer(workflowDraft.workflow.steps, location)) {
+        sequenceEditorRef.current?.clearPasteLocation()
+        return
+      }
       const pasted = pasteSteps(workflowDraft.workflow.steps, stepClipboardRef.current, selection,
         pastedStepIdsRef.current, stepClipboardCutRef.current,
-        preferredIfBranch.id === selection.active ? preferredIfBranch.branch : 'then')
+        preferredIfBranch.id === selection.active ? preferredIfBranch.branch : 'then', location ?? undefined)
       if (pasted.steps === workflowDraft.workflow.steps) return
       const cut = stepClipboardIdentityRef.current
       const continuity = new Map<string, string>()
@@ -1340,6 +1347,7 @@ function App() {
           if (identity) continuity.set(identity, newId)
         }
       }
+      sequenceEditorRef.current?.clearPasteLocation()
       stepClipboardCutRef.current = false
       stepClipboardIdentityRef.current = null
       for (const step of allWorkflowSteps(pasted.steps)) pastedStepIdsRef.current.add(step.id)
@@ -2958,6 +2966,8 @@ function App() {
 
                 <SequenceEditor
                   paletteDropRef={sequenceEditorRef}
+                  workflowRevision={workflowDraft}
+                  canLocatePaste={() => !stepEditingBusyRef.current && !runInFlightRef.current && stepClipboardRef.current.length > 0}
                   steps={workflowDraft.workflow.steps}
                   selectedStepIds={selectedStepIds}
                   onSelectStep={(id, modifiers, options) => {

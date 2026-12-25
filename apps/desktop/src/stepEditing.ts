@@ -8,6 +8,8 @@ export function singleSelection(id: string | null): StepSelection {
   return { ids: id ? [id] : [], active: id, anchor: id }
 }
 
+export type SequenceDropTarget = { parentId: string | null; branch: StepBranch | null; index: number }
+
 export type StepContainer = { siblings: readonly WorkflowStep[]; parentId: string | null; branch: StepBranch | null }
 
 export function stepContainer(steps: readonly WorkflowStep[], id: string): StepContainer | undefined {
@@ -250,18 +252,33 @@ function uniqueName(base: string, used: Set<string>, suffix: (index: number) => 
   return name
 }
 
+/** Resolve only an existing, correctly typed container and an exact insertion boundary. */
+export function explicitPasteContainer(steps: readonly WorkflowStep[], target: SequenceDropTarget): StepContainer | undefined {
+  const { parentId, branch, index } = target
+  const parent = parentId === null ? null : allWorkflowSteps(steps).find(step => step.id === parentId)
+  if (parentId === null ? branch !== null : !parent || (parent.type === 'if'
+    ? branch !== 'then' && branch !== 'else'
+    : (parent.type !== 'for' && parent.type !== 'while') || branch !== null)) return
+  const siblings = parent?.type === 'if' ? branch === 'then' ? parent.then_steps : parent.else_steps
+    : parent?.type === 'for' || parent?.type === 'while' ? parent.steps : steps
+  if (!Number.isInteger(index) || index < 0 || index > siblings.length) return
+  return { siblings, parentId, branch }
+}
+
 export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowStep[], selection: StepSelection,
-  reservedIds: ReadonlySet<string> = new Set(), preserveIds = false, preferredBranch: StepBranch = 'then'): {
+  reservedIds: ReadonlySet<string> = new Set(), preserveIds = false, preferredBranch: StepBranch = 'then',
+  explicitTarget?: SequenceDropTarget): {
   steps: WorkflowStep[]; selection: StepSelection; idMap?: Map<string, string>
 } {
   const current = reconcileSelection(steps, selection)
   if (!clipboard.length) return { steps, selection: current }
   const selected = current.active ? allWorkflowSteps(steps).find(step => step.id === current.active) : null
-  const container: StepContainer = selected?.type === 'if'
+  const container: StepContainer | undefined = explicitTarget ? explicitPasteContainer(steps, explicitTarget) : selected?.type === 'if'
     ? { siblings: preferredBranch === 'then' ? selected.then_steps : selected.else_steps,
         parentId: selected.id, branch: preferredBranch }
     : current.active ? stepContainer(steps, current.active)!
       : { siblings: steps, parentId: null, branch: null }
+  if (!container) return { steps, selection: current }
   const usedIds = new Set([...reservedIds, ...allWorkflowSteps(steps).map(step => step.id)])
   const keepIds = preserveIds && allWorkflowSteps(clipboard).every(step => !allWorkflowSteps(steps).some(existing => existing.id === step.id))
   const idMap = new Map<string, string>()
@@ -302,7 +319,7 @@ export function pasteSteps(steps: WorkflowStep[], clipboard: readonly WorkflowSt
     output.page = page
   }
   const last = current.ids.at(-1)
-  const index = last && container.siblings.some(step => step.id === last)
+  const index = explicitTarget ? explicitTarget.index : last && container.siblings.some(step => step.id === last)
     ? container.siblings.findIndex(step => step.id === last) + 1 : container.siblings.length
   const next = [...container.siblings.slice(0, index), ...pasted, ...container.siblings.slice(index)]
   const ids = pasted.map(step => step.id)

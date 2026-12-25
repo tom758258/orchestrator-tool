@@ -5,7 +5,7 @@ export default {
   "sequenceEditor.tHENELSE": "成立 {value1} · 否則 {value2}",
   "sequenceEditor.nestedSteps": "{value1} 個巢狀步驟",
   "sequenceEditor.previewOmitted": "已省略預覽",
-  "sequenceEditor.start": "起始值",
+  "sequenceEditor.start": "起點",
   "sequenceEditor.before": "在 {value1} 之前（{value2}）",
   "sequenceEditor.dragToReorder": "拖曳 {value1} 以重新排序",
   "sequenceEditor.dragToReorderStepsOrMoveThemBetweenWorkflow": "拖曳以重新排序步驟，或移至其他工作流程層級",

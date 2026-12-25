@@ -185,6 +185,76 @@ test('Copied loop Outputs share a new compatible Page; names obey length and cas
   assert.equal(otherScope.steps.at(-1).page, newPage)
 })
 
+test('Explicit paste overrides selection at exact Root and nested boundaries and uses destination Output scope', () => {
+  const choose = { type: 'if', id: 'choose', left: literal, operator: 'equal', right: literal,
+    then_steps: [wait('yes')], else_steps: [] }
+  const steps = [output('reading'), loop('for', [whileLoop('while', []), choose]), wait('tail')]
+  const copied = [steps[0], wait('extra')]
+  const cases = [
+    [{ parentId: null, branch: null, index: 0 }, result => result.steps, ['reading-copy', 'extra-copy', 'reading', 'for', 'tail']],
+    [{ parentId: null, branch: null, index: 3 }, result => result.steps, ['reading', 'for', 'tail', 'reading-copy', 'extra-copy']],
+    [{ parentId: 'for', branch: null, index: 1 }, result => result.steps[1].steps, ['while', 'reading-copy', 'extra-copy', 'choose']],
+    [{ parentId: 'while', branch: null, index: 0 }, result => result.steps[1].steps[0].steps, ['reading-copy', 'extra-copy']],
+    [{ parentId: 'choose', branch: 'then', index: 0 }, result => result.steps[1].steps[1].then_steps, ['reading-copy', 'extra-copy', 'yes']],
+    [{ parentId: 'choose', branch: 'else', index: 0 }, result => result.steps[1].steps[1].else_steps, ['reading-copy', 'extra-copy']],
+  ]
+  for (const [target, list, expected] of cases) {
+    const result = pasteSteps(steps, copied, singleSelection('choose'), new Set(), false, 'then', target)
+    assert.deepEqual(ids(list(result)), expected)
+    assert.deepEqual(result.selection, selection('reading-copy', 'extra-copy'))
+    assert.equal(allWorkflowSteps(result.steps).find(step => step.id === 'reading-copy').page,
+      target.parentId ? 'Results Copy' : 'Results')
+  }
+  assert.deepEqual(ids(pasteSteps([], copied, singleSelection(null), new Set(), false, 'then',
+    { parentId: null, branch: null, index: 0 }).steps), ['reading-copy', 'extra-copy'])
+})
+
+test('Invalid explicit destinations fail closed without mutating clipboard or falling back to selection', () => {
+  const choose = { type: 'if', id: 'choose', left: literal, operator: 'equal', right: literal,
+    then_steps: [wait('yes')], else_steps: [] }
+  const steps = [wait('a'), loop('for', [choose])]
+  const clipboard = [wait('cut')]
+  const before = structuredClone({ steps, clipboard })
+  const selected = singleSelection('a')
+  const candidates = [
+    { parentId: 'missing', branch: null, index: 0 },
+    { parentId: 'a', branch: null, index: 0 },
+    { parentId: null, branch: 'then', index: 0 },
+    { parentId: 'for', branch: 'else', index: 0 },
+    { parentId: 'choose', branch: null, index: 0 },
+    { parentId: 'choose', branch: 'bad', index: 0 },
+    ...[-1, 3, 0.5, NaN, Infinity].map(index => ({ parentId: null, branch: null, index })),
+  ]
+  for (const target of candidates) {
+    const result = pasteSteps(steps, clipboard, selected, new Set(), true, 'then', target)
+    assert.equal(result.steps, steps)
+    assert.deepEqual(result.selection, selected)
+    assert.equal(result.idMap, undefined)
+  }
+  assert.deepEqual({ steps, clipboard }, before)
+  const successful = pasteSteps(steps, clipboard, selected, new Set(['cut']), true, 'then',
+    { parentId: 'choose', branch: 'else', index: 0 })
+  assert.deepEqual(ids(successful.steps[1].steps[0].else_steps), ['cut'])
+})
+
+test('Explicit paste preserves control placement limits and cut identity on a rejected destination', () => {
+  let steps = [loop('l7', [])]
+  for (let depth = 6; depth >= 1; depth--) steps = [loop('l' + depth, steps)]
+  const selected = singleSelection('l1')
+  const clipboard = [loop('cut', [])]
+  const inside = { parentId: 'l7', branch: null, index: 0 }
+  const allowed = pasteSteps(steps, clipboard, selected, new Set(), true, 'then', inside)
+  assert.ok(allWorkflowSteps(allowed.steps).some(step => step.id === 'cut'))
+  const rejected = pasteSteps(allowed.steps, [loop('ninth', [])], selected, new Set(), true, 'then',
+    { parentId: 'cut', branch: null, index: 0 })
+  assert.equal(rejected.steps, allowed.steps)
+  const infinite = [{ ...whileLoop('unlimited', []), max_iterations: null }]
+  assert.equal(pasteSteps(steps, infinite, selected, new Set(), true, 'then', inside).steps, steps)
+  const recovered = pasteSteps(steps, infinite, selected, new Set(['unlimited']), true, 'then',
+    { parentId: null, branch: null, index: 0 })
+  assert.equal(recovered.steps[0].id, 'unlimited')
+})
+
 test('Delete, Clear and replacement reconcile IDs, primary step and Shift anchor', () => {
   const steps = [wait('a'), loop('for', [wait('b'), wait('c')]), wait('d')]
   const remaining = deleteSteps(steps, ['for'])
