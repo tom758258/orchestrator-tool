@@ -49,6 +49,12 @@ Official catalogue (English / Traditional Chinese):
 | [integration-01-dc-voltage](integration-01-dc-voltage/) | Integration 01 · DC voltage measurement with Powers and Meters | 整合 01 · Powers 與 Meters 直流電壓量測 | Multi-Instrument Integration | Beginner |
 | [integration-02-wavegen-scopes](integration-02-wavegen-scopes/) | Integration 02 · Frequency sweep with Wavegen and Scopes | 整合 02 · Wavegen 與 Scopes 掃頻量測 | Multi-Instrument Integration | Intermediate |
 | [integration-03-wavegen-meters](integration-03-wavegen-meters/) | Integration 03 · Meter readings by frequency with Wavegen and Meters | 整合 03 · Wavegen 與 Meters 按頻率記錄讀值 | Multi-Instrument Integration | Intermediate |
+| [integration-04-powers-load-sequence](integration-04-powers-load-sequence/) | Integration 04 · Start, measure and shut down a supply and load | 整合 04 · 電源與負載的啟動、量測及關閉 | Multi-Instrument Integration | Beginner |
+| [integration-05-powers-meters-steps](integration-05-powers-meters-steps/) | Integration 05 · Pair voltage steps with meter readings | 整合 05 · 電壓階梯與電表讀值配對 | Multi-Instrument Integration | Intermediate |
+| [integration-06-powers-scopes-capture](integration-06-powers-scopes-capture/) | Integration 06 · Capture a waveform after enabling the supply | 整合 06 · 電源輸出開啟後擷取波形 | Multi-Instrument Integration | Intermediate |
+| [integration-07-load-meters-steps](integration-07-load-meters-steps/) | Integration 07 · Measure voltage at different load settings | 整合 07 · 負載變化與外部電壓量測 | Multi-Instrument Integration | Intermediate |
+| [integration-08-serial-meters-check](integration-08-serial-meters-check/) | Integration 08 · Send a command and check the measured voltage | 整合 08 · 傳送指令後量測並判定電壓 | Multi-Instrument Integration | Intermediate |
+| [integration-09-powers-load-meters](integration-09-powers-load-meters/) | Integration 09 · Measure voltage before, during and after loading | 整合 09 · 電源、負載與電表的三階段量測 | Multi-Instrument Integration | Advanced |
 
 Single-instrument Examples have their own tool numbering (at most ten per tool);
 multi-instrument Integration Examples are numbered separately. Empty series do
@@ -81,3 +87,14 @@ not need placeholders. Both editions use the same Template and resources.
   CH1 Vpp and Meters DC voltage readings respectively. The scatter charts
   illustrate data flow without deriving electrical gain. The independent
   simulations do not model an electrical connection.
+
+- Integration 04 sequences supply and load ON, measurement and OFF. Integration
+  05 pairs supply voltage requests and two independent measurements; 07 pairs
+  load current steps with meter voltage. Integration 06 captures a waveform
+  after supply output enable and inspects the newly generated CSV/metadata
+  pair; it does not synchronize to the power-on edge. Integration 08 separates
+  text transmission byte count from measurement and inclusive threshold
+  judgement; sending is not receiver acknowledgement. Integration 09 compares
+  three distinct meter readings before, during and after loading, with signed
+  differences. Each Tool runs an independent Simulation: none models shared
+  circuitry or proves physical safety.

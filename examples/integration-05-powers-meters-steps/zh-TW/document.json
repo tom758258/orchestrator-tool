@@ -1,0 +1,844 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-sweep",
+      "kind": "step",
+      "target": "sweep"
+    },
+    {
+      "id": "step-set",
+      "kind": "step",
+      "target": "set"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-ps-read",
+      "kind": "step",
+      "target": "ps-read"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-requested",
+      "kind": "step",
+      "target": "requested"
+    },
+    {
+      "id": "step-supply-v",
+      "kind": "step",
+      "target": "supply-v"
+    },
+    {
+      "id": "step-meter-v",
+      "kind": "step",
+      "target": "meter-v"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將每個電壓設定點與不同來源配對：請求值、電源量測和外部電表讀值。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "用 For 變數只改變設定電壓。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "三個來源放在完整的同一輪，繪製請求值對外部電表的散佈圖。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅使用模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "各工具維持獨立模擬狀態；不驗證電路、DUT、實體安全、穩定時間或儀器耦合。Live Resource 留空，請勿切換 Live 排除錯誤。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Tools 指定本機執行檔，確認版本、型號及能力。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation。Tool Setup 描述實例；Step 參數決定動作次序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟範例庫、內建來源、語言與多儀器整合。開啟範例會顯示閱讀器；只載入範本則取得相同流程但不開教材。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "工具",
+            "分工"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+            ],
+            [
+              "Meters 34461A",
+              "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "步驟與設定",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "追蹤步驟次序",
+          "note": "啟用 Auto Follow 後在編輯器選步驟。依 For 及 Then 縮排放置；每個 Output 都有自己的步驟與頁面。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "1 · 開啟電源輸出前先設定。",
+          "step_summary": "開啟電源輸出前先設定。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage 為請求設定值；Current Limit 限制最大供電電流，不是強制電流。此步驟不切換輸出。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "2 · 開啟已設定的電源輸出。",
+          "step_summary": "開啟已設定的電源輸出。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "開始後續操作前確認 CH1 的 /data/output_enabled=true。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-sweep",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sweep",
+          "teaching_title": "3 · 每個設定重複一輪完整量測。",
+          "step_summary": "每個設定重複一輪完整量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "依顯示的十進位起訖和步距設定變數 vset；下列縮排步驟放在 For 內，只有落在格點的終點才包含。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set",
+          "teaching_title": "4 · 套用本輪繫結設定值。",
+          "step_summary": "套用本輪繫結設定值。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target",
+            "bindings"
+          ],
+          "note": "數值 Binding 選 For 變數，不填另一個固定值。保留初始化的限流。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "5 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-read",
+          "teaching_title": "6 · 獨立量測電源通道。",
+          "step_summary": "獨立量測電源通道。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "取 CH1 量測完成的 /data/measurements/voltage。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "7 · 由外部電表量測直流電壓。",
+          "step_summary": "由外部電表量測直流電壓。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "讀取此實例回覆的 /value 與 /unit，不取電源或負載數值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-requested",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-requested",
+          "teaching_title": "8 · 在 VoltageSteps 記錄 Requested (V)。",
+          "step_summary": "在 VoltageSteps 記錄 Requested (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 VoltageSteps 建立獨立的 Output，名稱 Requested (V)；來源選 Variable vset。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-supply-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-supply-v",
+          "teaching_title": "9 · 在 VoltageSteps 記錄 Supply (V)。",
+          "step_summary": "在 VoltageSteps 記錄 Supply (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 VoltageSteps 建立獨立的 Output，名稱 Supply (V)；來源選 Step Output ps-read → /data/measurements/voltage。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-v",
+          "teaching_title": "10 · 在 VoltageSteps 記錄 Meter (V)。",
+          "step_summary": "在 VoltageSteps 記錄 Meter (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 VoltageSteps 建立獨立的 Output，名稱 Meter (V)；來源選 Step Output meter-read → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "11 · 後續工作完成後關閉電源。",
+          "step_summary": "後續工作完成後關閉電源。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "確認 CH1 的 /data/output_enabled=false；另核對 Safe-Off 與 Worker 退出。"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "輸出欄位",
+            "來源"
+          ],
+          "rows": [
+            [
+              "Requested (V)",
+              "Variable vset"
+            ],
+            [
+              "Supply (V)",
+              "Step Output ps-read → /data/measurements/voltage"
+            ],
+            [
+              "Meter (V)",
+              "Step Output meter-read → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "chart-voltage-steps",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "voltage-steps",
+          "teaching_title": "配對同一列的請求與電表值",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "在 VoltageSteps 選 Scatter，X = Requested (V)、Y = Meter (V)。勾選 Save charts with template，逐點對照 Output 列。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每個實例與 target。選 Simulation、Validate，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先從執行紀錄確認終態成功，才判讀資料。分別核對各實例最終狀態與清理。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "VoltageSteps：初始 X 為 1.0、1.5、2.0 V，共三列及三個點。Supply 與 Meter 源自不同步驟。停止或失敗的輪次不得沿用舊值；最後電源 OFF 需另查。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "若驗證或執行失敗，檢查執行檔、型號、參數和結果引用；不可替代為設定值或之前結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只修改個人副本，不變更內建來源。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將 For 初始步距 \"0.5\" 改成 \"0.25\"。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期五列、五個點：1.00、1.25、1.50、1.75、2.00 V。即使 Y 重疊，也核對各 X 與同列實際電表結果。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "恢復 \"0.5\" 與三列。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "依準備章節加入工具實例。依下列初始設定與次序重建；引用使用編輯器實際生成的 ID。縮排代表巢狀。保持 interaction 停用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟電源輸出前先設定。 supply / set-output {\"channel\":1,\"voltage\":1,\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟已設定的電源輸出。 supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個設定重複一輪完整量測。 For vset {'start': '1.0', 'stop': '2.0', 'step': '0.5'}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 套用本輪繫結設定值。 supply / set-output {\"channel\":1}; Binding voltage = Variable vset"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 獨立量測電源通道。 supply / measure {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 由外部電表量測直流電壓。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 VoltageSteps 記錄 Requested (V)。 Output Requested (V) → VoltageSteps = Variable vset"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 VoltageSteps 記錄 Supply (V)。 Output Supply (V) → VoltageSteps = Step Output ps-read → /data/measurements/voltage"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 VoltageSteps 記錄 Meter (V)。 Output Meter (V) → VoltageSteps = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "後續工作完成後關閉電源。 supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 VoltageSteps 建立 Scatter，X = Requested (V)、Y = Meter (V)；勾選 Save charts with template。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate、Run Simulation，依執行判讀比對資料列、來源與清理。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-07-load-meters-steps",
+  "title": "整合 07 · 負載變化與外部電壓量測",
+  "description": "逐階改變負載電流，配對獨立電表電壓，每輪先關閉輸入再提交列。",
+  "category": "多儀器整合",
+  "tags": [
+    "Electronic Load",
+    "Meters",
+    "模擬",
+    "負載階梯",
+    "散佈圖"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "meters"
+  ]
+}

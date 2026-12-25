@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-load",
+      "kind": "tool",
+      "target": "load"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-sweep",
+      "kind": "step",
+      "target": "sweep"
+    },
+    {
+      "id": "step-set",
+      "kind": "step",
+      "target": "set"
+    },
+    {
+      "id": "step-load-on",
+      "kind": "step",
+      "target": "load-on"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-load-read",
+      "kind": "step",
+      "target": "load-read"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-load-off",
+      "kind": "step",
+      "target": "load-off"
+    },
+    {
+      "id": "step-requested",
+      "kind": "step",
+      "target": "requested"
+    },
+    {
+      "id": "step-load-i",
+      "kind": "step",
+      "target": "load-i"
+    },
+    {
+      "id": "step-meter-v",
+      "kind": "step",
+      "target": "meter-v"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change load current one step at a time, pair the independent meter voltage, and close the load before committing each row."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Configure the load while its input is OFF."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Capture both measurements while ON; distinguish the request, actual load current and external voltage."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Each Tool maintains independent simulation state. No electrical circuit, DUT, hardware safety, settling, or inter-instrument coupling is verified. Keep Live Resources blank; never switch to Live to troubleshoot."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools set the local executables; verify version, model and capabilities."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select Simulation. Tool Setup describes the instance; Step parameters specify the ordered actions."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Example Library, built-in source, language and Multi-Instrument Integration. Open Example includes the reader; Load Template Only provides the same workflow without it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Tool",
+            "Role"
+          ],
+          "rows": [
+            [
+              "Electronic Load IT8812C",
+              "CC load configuration, input control and measurements. Setup stays empty. Control-type load must start with confirmed Input OFF."
+            ],
+            [
+              "Meters 34461A",
+              "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-load",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-load",
+          "teaching_title": "Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CC load configuration, input control and measurements. Setup stays empty. Control-type load must start with confirmed Input OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Flow and settings",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Follow the ordered workflow",
+          "note": "Select a Step in the editor with Auto Follow enabled. Follow the indentation of For and Then; each Output has its own Step and page."
+        }
+      }
+    },
+    {
+      "id": "ref-step-sweep",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sweep",
+          "teaching_title": "1 · Repeat one complete measurement row per setting.",
+          "step_summary": "Repeat one complete measurement row per setting.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use the displayed decimal start, end and step for variable amps. Add the following indented Steps inside the For; only reachable endpoints are included."
+        }
+      }
+    },
+    {
+      "id": "ref-step-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set",
+          "teaching_title": "2 · Apply this iteration’s bound setpoint.",
+          "step_summary": "Apply this iteration’s bound setpoint.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target",
+            "bindings"
+          ],
+          "note": "Use the For variable as the numeric Binding, not a fixed setpoint. Configure CC/auto while input is OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-on",
+          "teaching_title": "3 · Enable the configured load input.",
+          "step_summary": "Enable the configured load input.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Confirm /input_state is ON before measuring. A failed or unclear ON is not permission to resend."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "4 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-read",
+          "teaching_title": "5 · Read the load during its enabled interval.",
+          "step_summary": "Read the load during its enabled interval.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Use /voltage_v and /current_a from this result, not requested settings."
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "6 · Measure DC voltage with the external meter.",
+          "step_summary": "Measure DC voltage with the external meter.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Read /value and /unit from this instance’s own reply, not from the supply or load."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-off",
+          "teaching_title": "7 · Confirm the load input is OFF.",
+          "step_summary": "Confirm the load input is OFF.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /input_state=OFF before committing the row or starting another interval. Worker exit alone does not establish OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-step-requested",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-requested",
+          "teaching_title": "8 · Record Requested (A) on LoadSteps.",
+          "step_summary": "Record Requested (A) on LoadSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Requested (A) on LoadSteps; choose Variable amps. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-i",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-i",
+          "teaching_title": "9 · Record Load I (A) on LoadSteps.",
+          "step_summary": "Record Load I (A) on LoadSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Load I (A) on LoadSteps; choose Step Output load-read → /current_a. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-v",
+          "teaching_title": "10 · Record Meter (V) on LoadSteps.",
+          "step_summary": "Record Meter (V) on LoadSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Meter (V) on LoadSteps; choose Step Output meter-read → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Output field",
+            "Source"
+          ],
+          "rows": [
+            [
+              "Requested (A)",
+              "Variable amps"
+            ],
+            [
+              "Load I (A)",
+              "Step Output load-read → /current_a"
+            ],
+            [
+              "Meter (V)",
+              "Step Output meter-read → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "chart-load-steps",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "load-steps",
+          "teaching_title": "Pair each request with the same-row meter value",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "On LoadSteps choose Scatter, X = Requested (A), Y = Meter (V). Enable Save charts with template. Verify each point against the Output row."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm each instance and target. Choose Simulation, Validate, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the run log for successful terminal results before treating data as valid. Check each instance’s final state and shutdown separately."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "LoadSteps: initial X values 0.10, 0.20, 0.30 A; three rows and three points. Each row follows its own confirmed OFF. If a measurement fails do not reuse previous readings or begin another round without confirmed OFF."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If validation or execution fails, check executable, model, parameters and result references. Do not substitute a setting or previous result."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Work on a personal copy, not the built-in source."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the For end from the initial \"0.30\" to \"0.40\"."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expect four rows and points and one more complete ON/OFF interval. Voltage readings may be equal; the chart is not a physical load-regulation result."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore \"0.30\"."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Add the Tool instances exactly as in Preparation. Recreate the following initial settings and step order; use the IDs actually assigned by the editor for references. The indentation indicates nesting. Keep interaction disabled."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Repeat one complete measurement row per setting. For amps {'start': '0.10', 'stop': '0.30', 'step': '0.10'}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Apply this iteration’s bound setpoint. load / set-load {\"mode\":\"CC\",\"range\":\"auto\"}; Binding current = Variable amps"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Enable the configured load input. load / input-on {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Read the load during its enabled interval. load / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Measure DC voltage with the external meter. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Confirm the load input is OFF. load / input-off {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Requested (A) on LoadSteps. Output Requested (A) → LoadSteps = Variable amps"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Load I (A) on LoadSteps. Output Load I (A) → LoadSteps = Step Output load-read → /current_a"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Meter (V) on LoadSteps. Output Meter (V) → LoadSteps = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "On LoadSteps create Scatter, X = Requested (A), Y = Meter (V); enable Save charts with template."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate, Run Simulation and compare the row, sources and cleanup with Run and judge."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

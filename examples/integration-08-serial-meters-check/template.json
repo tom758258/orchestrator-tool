@@ -1,0 +1,218 @@
+{
+  "name": "Send a command and check the measured voltage",
+  "tool_instances": [
+    {
+      "id": "serial",
+      "tool": "serial",
+      "setup": {
+        "transport": "serial",
+        "baud": 115200,
+        "data_bits": 8,
+        "parity": "none",
+        "stop_bits": 1,
+        "flow_control": "none",
+        "timeout_ms": 1000
+      }
+    },
+    {
+      "id": "meter",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "set-variable",
+        "id": "low",
+        "variable": "low",
+        "value": {
+          "source": "literal",
+          "value": 0
+        }
+      },
+      {
+        "type": "set-variable",
+        "id": "high",
+        "variable": "high",
+        "value": {
+          "source": "literal",
+          "value": 10
+        }
+      },
+      {
+        "type": "assert",
+        "id": "ordered-limits",
+        "left": {
+          "source": "variable",
+          "variable": "low"
+        },
+        "operator": "less-than-or-equal",
+        "right": {
+          "source": "variable",
+          "variable": "high"
+        },
+        "message": "Lower limit must not exceed upper limit"
+      },
+      {
+        "type": "tool-action",
+        "id": "send",
+        "target": "serial",
+        "action": "send",
+        "arguments": {
+          "tx_format": "text",
+          "tx_value": "READ"
+        }
+      },
+      {
+        "type": "assert",
+        "id": "tx-length",
+        "left": {
+          "source": "step-output",
+          "step_id": "send",
+          "pointer": "/tx_bytes"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": 4
+        },
+        "message": "Expected exactly four transmitted bytes"
+      },
+      {
+        "type": "tool-action",
+        "id": "meter-read",
+        "target": "meter",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "set-variable",
+        "id": "reading",
+        "variable": "v",
+        "value": {
+          "source": "step-output",
+          "step_id": "meter-read",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "set-variable",
+        "id": "default-verdict",
+        "variable": "verdict",
+        "value": {
+          "source": "literal",
+          "value": "FAIL"
+        }
+      },
+      {
+        "type": "if",
+        "id": "above-low",
+        "left": {
+          "source": "variable",
+          "variable": "v"
+        },
+        "operator": "greater-than-or-equal",
+        "right": {
+          "source": "variable",
+          "variable": "low"
+        },
+        "then_steps": [
+          {
+            "type": "if",
+            "id": "below-high",
+            "left": {
+              "source": "variable",
+              "variable": "v"
+            },
+            "operator": "less-than-or-equal",
+            "right": {
+              "source": "variable",
+              "variable": "high"
+            },
+            "then_steps": [
+              {
+                "type": "set-variable",
+                "id": "pass",
+                "variable": "verdict",
+                "value": {
+                  "source": "literal",
+                  "value": "PASS"
+                }
+              }
+            ],
+            "else_steps": []
+          }
+        ],
+        "else_steps": []
+      },
+      {
+        "type": "output",
+        "id": "out-tx",
+        "name": "TX Bytes",
+        "page": "CommandCheck",
+        "value": {
+          "source": "step-output",
+          "step_id": "send",
+          "pointer": "/tx_bytes"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-meter",
+        "name": "Meter (V)",
+        "page": "CommandCheck",
+        "value": {
+          "source": "variable",
+          "variable": "v"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-low",
+        "name": "Low (V)",
+        "page": "CommandCheck",
+        "value": {
+          "source": "variable",
+          "variable": "low"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-high",
+        "name": "High (V)",
+        "page": "CommandCheck",
+        "value": {
+          "source": "variable",
+          "variable": "high"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-verdict",
+        "name": "Verdict",
+        "page": "CommandCheck",
+        "value": {
+          "source": "variable",
+          "variable": "verdict"
+        }
+      }
+    ]
+  }
+}

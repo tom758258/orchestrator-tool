@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-05-powers-meters-steps",
+  "title": "整合 05 · 電壓階梯與電表讀值配對",
+  "description": "將每個電壓設定點與不同來源配對：請求值、電源量測和外部電表讀值。",
+  "category": "多儀器整合",
+  "tags": [
+    "Powers",
+    "Meters",
+    "模擬",
+    "電壓階梯",
+    "散佈圖"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "meters",
+    "powers"
+  ]
+}

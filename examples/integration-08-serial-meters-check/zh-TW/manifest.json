@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-08-serial-meters-check",
+  "title": "整合 08 · 傳送指令後量測並判定電壓",
+  "description": "分開判斷 Serial 傳送數量、電表實際讀值與含端點門檻。",
+  "category": "多儀器整合",
+  "tags": [
+    "Serial",
+    "Meters",
+    "模擬",
+    "傳送",
+    "規格判斷"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "meters",
+    "serial"
+  ]
+}

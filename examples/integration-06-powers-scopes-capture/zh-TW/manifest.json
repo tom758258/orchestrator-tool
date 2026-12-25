@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-06-powers-scopes-capture",
+  "title": "整合 06 · 電源輸出開啟後擷取波形",
+  "description": "先準備示波器，再開啟電源、擷取波形，最後查驗兩個新檔與明確 OFF。",
+  "category": "多儀器整合",
+  "tags": [
+    "Powers",
+    "Scopes",
+    "模擬",
+    "波形",
+    "CSV"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "powers",
+    "scopes"
+  ]
+}

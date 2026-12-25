@@ -48,6 +48,12 @@ fn pack_built_ins() -> Result<(), Box<dyn std::error::Error>> {
         "integration-01-dc-voltage",
         "integration-02-wavegen-scopes",
         "integration-03-wavegen-meters",
+        "integration-04-powers-load-sequence",
+        "integration-05-powers-meters-steps",
+        "integration-06-powers-scopes-capture",
+        "integration-07-load-meters-steps",
+        "integration-08-serial-meters-check",
+        "integration-09-powers-load-meters",
     ] {
         let source = sources.join(id);
         catalogue.push_str(&format!("BuiltIn {{ id: {id:?}, editions: &[\n"));

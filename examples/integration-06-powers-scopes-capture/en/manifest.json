@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-06-powers-scopes-capture",
+  "title": "Integration 06 · Capture a waveform after enabling the supply",
+  "description": "Prepare the scope, enable the supply, capture a waveform, then check both generated files and explicit OFF.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Powers",
+    "Scopes",
+    "Simulation",
+    "Waveform",
+    "CSV"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "powers",
+    "scopes"
+  ]
+}

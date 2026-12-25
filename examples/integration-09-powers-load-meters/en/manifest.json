@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "integration-09-powers-load-meters",
+  "title": "Integration 09 · Measure voltage before, during and after loading",
+  "description": "Use three distinct meter Steps to compare the voltage before, during and after a single load interval.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Powers",
+    "Electronic Load",
+    "Meters",
+    "Simulation",
+    "Before during after",
+    "Differences"
+  ],
+  "difficulty": "advanced",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "meters",
+    "powers"
+  ]
+}

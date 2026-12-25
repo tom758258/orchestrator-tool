@@ -1,0 +1,140 @@
+{
+  "name": "Start, measure and shut down a supply and load",
+  "tool_instances": [
+    {
+      "id": "supply",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    },
+    {
+      "id": "load",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "ps-set",
+        "target": "supply",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 2.5,
+          "current": 0.5
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "cc-set",
+        "target": "load",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CC",
+          "range": "auto",
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-on",
+        "target": "supply",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "wait",
+        "id": "settle",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "load-on",
+        "target": "load",
+        "action": "input-on",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "load-read",
+        "target": "load",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "load-off",
+        "target": "load",
+        "action": "input-off",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-off",
+        "target": "supply",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "during",
+        "name": "During",
+        "page": "Sequence",
+        "value": {
+          "source": "step-output",
+          "step_id": "load-on",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "after",
+        "name": "After",
+        "page": "Sequence",
+        "value": {
+          "source": "step-output",
+          "step_id": "load-off",
+          "pointer": "/input_state"
+        }
+      },
+      {
+        "type": "output",
+        "id": "load-v",
+        "name": "Load V (V)",
+        "page": "Sequence",
+        "value": {
+          "source": "step-output",
+          "step_id": "load-read",
+          "pointer": "/voltage_v"
+        }
+      },
+      {
+        "type": "output",
+        "id": "load-i",
+        "name": "Load I (A)",
+        "page": "Sequence",
+        "value": {
+          "source": "step-output",
+          "step_id": "load-read",
+          "pointer": "/current_a"
+        }
+      }
+    ]
+  }
+}

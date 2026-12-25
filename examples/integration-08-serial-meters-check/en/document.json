@@ -1,0 +1,983 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-low",
+      "kind": "step",
+      "target": "low"
+    },
+    {
+      "id": "step-high",
+      "kind": "step",
+      "target": "high"
+    },
+    {
+      "id": "step-ordered-limits",
+      "kind": "step",
+      "target": "ordered-limits"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-tx-length",
+      "kind": "step",
+      "target": "tx-length"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-reading",
+      "kind": "step",
+      "target": "reading"
+    },
+    {
+      "id": "step-default-verdict",
+      "kind": "step",
+      "target": "default-verdict"
+    },
+    {
+      "id": "step-above-low",
+      "kind": "step",
+      "target": "above-low"
+    },
+    {
+      "id": "step-below-high",
+      "kind": "step",
+      "target": "below-high"
+    },
+    {
+      "id": "step-pass",
+      "kind": "step",
+      "target": "pass"
+    },
+    {
+      "id": "step-out-tx",
+      "kind": "step",
+      "target": "out-tx"
+    },
+    {
+      "id": "step-out-meter",
+      "kind": "step",
+      "target": "out-meter"
+    },
+    {
+      "id": "step-out-low",
+      "kind": "step",
+      "target": "out-low"
+    },
+    {
+      "id": "step-out-high",
+      "kind": "step",
+      "target": "out-high"
+    },
+    {
+      "id": "step-out-verdict",
+      "kind": "step",
+      "target": "out-verdict"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Separate the Serial transmission count, the measured voltage, and the inclusive threshold decision."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate the threshold order before transmitting."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A legal out-of-range reading is a recorded FAIL, not an execution error."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Each Tool maintains independent simulation state. No electrical circuit, DUT, hardware safety, settling, or inter-instrument coupling is verified. Keep Live Resources blank; never switch to Live to troubleshoot."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools set the local executables; verify version, model and capabilities."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select Simulation. Tool Setup describes the instance; Step parameters specify the ordered actions."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Example Library, built-in source, language and Multi-Instrument Integration. Open Example includes the reader; Load Template Only provides the same workflow without it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Tool",
+            "Role"
+          ],
+          "rows": [
+            [
+              "Serial loopback",
+              "Foreground Simulation, serial transport, initial 115200/8N1/no flow control, timeout 1000 ms. No model ID, no COM/TCP connection."
+            ],
+            [
+              "Meters 34461A",
+              "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-serial",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial loopback",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Foreground Simulation, serial transport, initial 115200/8N1/no flow control, timeout 1000 ms. No model ID, no COM/TCP connection."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Flow and settings",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Follow the ordered workflow",
+          "note": "Select a Step in the editor with Auto Follow enabled. Follow the indentation of For and Then; each Output has its own Step and page."
+        }
+      }
+    },
+    {
+      "id": "ref-step-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-low",
+          "teaching_title": "1 · Define the lower inclusive limit.",
+          "step_summary": "Define the lower inclusive limit.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set variable low to the numeric comparison constant."
+        }
+      }
+    },
+    {
+      "id": "ref-step-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-high",
+          "teaching_title": "2 · Define the upper inclusive limit.",
+          "step_summary": "Define the upper inclusive limit.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set variable high to the numeric comparison constant."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ordered-limits",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ordered-limits",
+          "teaching_title": "3 · Reject unordered limits before sending.",
+          "step_summary": "Reject unordered limits before sending.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert low <= high; these are comparison constants, not instrument controls."
+        }
+      }
+    },
+    {
+      "id": "ref-step-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "4 · Send the demonstration text once.",
+          "step_summary": "Send the demonstration text once.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "The initial READ is four ASCII bytes, with no CR/LF. This foreground loopback demonstration does not wait for a reply or acknowledge a device command."
+        }
+      }
+    },
+    {
+      "id": "ref-step-tx-length",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-tx-length",
+          "teaching_title": "5 · Check the transmitted byte count before measuring.",
+          "step_summary": "Check the transmitted byte count before measuring.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert the foreground send /tx_bytes is 4; a short or failed send stops before measurement. The count is not an RX result."
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "6 · Measure DC voltage with the external meter.",
+          "step_summary": "Measure DC voltage with the external meter.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Read /value and /unit from this instance’s own reply, not from the supply or load."
+        }
+      }
+    },
+    {
+      "id": "ref-step-reading",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-reading",
+          "teaching_title": "7 · Keep the actual measurement in v.",
+          "step_summary": "Keep the actual measurement in v.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use meter-read /value, not a voltage setting."
+        }
+      }
+    },
+    {
+      "id": "ref-step-default-verdict",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-default-verdict",
+          "teaching_title": "8 · Start with FAIL before evaluating limits.",
+          "step_summary": "Start with FAIL before evaluating limits.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Keep verdict outside both branches so the unchanged value is available even when a branch is skipped."
+        }
+      }
+    },
+    {
+      "id": "ref-step-above-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-above-low",
+          "teaching_title": "9 · Check the lower inclusive condition.",
+          "step_summary": "Check the lower inclusive condition.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Compare v >= low; the inner upper-limit If belongs inside this Then. Leave Else empty."
+        }
+      }
+    },
+    {
+      "id": "ref-step-below-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-below-high",
+          "teaching_title": "10 · Check the upper inclusive condition.",
+          "step_summary": "Check the upper inclusive condition.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Compare v <= high; only both conditions allow the update to PASS. Leave Else empty."
+        }
+      }
+    },
+    {
+      "id": "ref-step-pass",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-pass",
+          "teaching_title": "11 · Update the existing verdict to PASS.",
+          "step_summary": "Update the existing verdict to PASS.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set the existing variable; do not create another scoped verdict."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-tx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-tx",
+          "teaching_title": "12 · Record TX Bytes on CommandCheck.",
+          "step_summary": "Record TX Bytes on CommandCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named TX Bytes on CommandCheck; choose Step Output send → /tx_bytes. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-meter",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-meter",
+          "teaching_title": "13 · Record Meter (V) on CommandCheck.",
+          "step_summary": "Record Meter (V) on CommandCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Meter (V) on CommandCheck; choose Variable v. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-low",
+          "teaching_title": "14 · Record Low (V) on CommandCheck.",
+          "step_summary": "Record Low (V) on CommandCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Low (V) on CommandCheck; choose Variable low. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-high",
+          "teaching_title": "15 · Record High (V) on CommandCheck.",
+          "step_summary": "Record High (V) on CommandCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named High (V) on CommandCheck; choose Variable high. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-verdict",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-verdict",
+          "teaching_title": "16 · Record Verdict on CommandCheck.",
+          "step_summary": "Record Verdict on CommandCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Verdict on CommandCheck; choose Variable verdict. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Output field",
+            "Source"
+          ],
+          "rows": [
+            [
+              "TX Bytes",
+              "Step Output send → /tx_bytes"
+            ],
+            [
+              "Meter (V)",
+              "Variable v"
+            ],
+            [
+              "Low (V)",
+              "Variable low"
+            ],
+            [
+              "High (V)",
+              "Variable high"
+            ],
+            [
+              "Verdict",
+              "Variable verdict"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm each instance and target. Choose Simulation, Validate, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the run log for successful terminal results before treating data as valid. Check each instance’s final state and shutdown separately."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "CommandCheck: one row with TX Bytes = 4, actual Meter (V), Low, High and Verdict. The initial 0–10 V limits include their endpoints. A successful transmission does not establish reception, acknowledgement or execution by a device; a failed transmission or measurement must not fabricate a FAIL row."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If validation or execution fails, check executable, model, parameters and result references. Do not substitute a setting or previous result."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Work on a personal copy, not the built-in source."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Record the baseline reading; change only comparison constants to 1000 and 1001 V (not instrument settings). If the simulated reading lies inside, choose a range that excludes it."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "An out-of-range but valid reading produces one row with FAIL and a successful Run."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore the initial 0 and 10 V constants."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Add the Tool instances exactly as in Preparation. Recreate the following initial settings and step order; use the IDs actually assigned by the editor for references. The indentation indicates nesting. Keep interaction disabled."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Define the lower inclusive limit. Set Variable low = 0"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Define the upper inclusive limit. Set Variable high = 10"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Reject unordered limits before sending. Assert Variable low less-than-or-equal Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Send the demonstration text once. serial / send {\"tx_format\":\"text\",\"tx_value\":\"READ\"}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check the transmitted byte count before measuring. Assert Step Output send → /tx_bytes equal 4"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Measure DC voltage with the external meter. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Keep the actual measurement in v. Set Variable v = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start with FAIL before evaluating limits. Set Variable verdict = FAIL"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Check the lower inclusive condition. If Variable v greater-than-or-equal Variable low"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Check the upper inclusive condition. If Variable v less-than-or-equal Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ ↳ Update the existing verdict to PASS. Set Variable verdict = PASS"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record TX Bytes on CommandCheck. Output TX Bytes → CommandCheck = Step Output send → /tx_bytes"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Meter (V) on CommandCheck. Output Meter (V) → CommandCheck = Variable v"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Low (V) on CommandCheck. Output Low (V) → CommandCheck = Variable low"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record High (V) on CommandCheck. Output High (V) → CommandCheck = Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Verdict on CommandCheck. Output Verdict → CommandCheck = Variable verdict"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate, Run Simulation and compare the row, sources and cleanup with Run and judge."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
