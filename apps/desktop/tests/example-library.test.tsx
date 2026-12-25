@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
 import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import type { ComponentProps } from 'react'
@@ -43,22 +43,50 @@ vi.mock('../src/ChartPlot', () => ({ default: ({ panel, bounded }: { panel: { ty
 
 const { state, deferred, runCalls, mount } = createAppRunFixture()
 
+const folderKey = 'orchestrator.example-library.folders'
+beforeEach(() => {
+  const previous = localStorage.getItem(folderKey)
+  localStorage.removeItem(folderKey)
+  // Vitest runs this per-case cleanup after the shared afterEach has
+  // unmounted React and restored the Storage spy. Unlike a test-body
+  // finally, it does not wait for the timed-out test to resume.
+  return () => {
+    if (previous === null) localStorage.removeItem(folderKey)
+    else localStorage.setItem(folderKey, previous)
+  }
+})
+
+
 // 10/11: the header entry stays and the docked reader gains its own;
 // both open the same library, so tests name the entry they mean.
 const exampleLibraryButtons = () =>
   screen.getAllByRole<HTMLButtonElement>('button', { name: /^Example Library(, Unsaved example)?$/ })
 const exampleLibraryButton = () => exampleLibraryButtons().find(button => !button.closest('.ex-dock'))!
-async function openExampleLibrary() {
+async function openExampleLibrary(signal: AbortSignal) {
+  signal.throwIfAborted()
   const existing = screen.queryByRole('dialog', { name: 'Example Library' })
-  if (existing) return within(existing)
+  if (existing) return existing
   const button = exampleLibraryButton()
-  await waitFor(() => expect(button.disabled).toBe(false))
+  if (button.disabled) await waitFor(() => expect(button.disabled).toBe(false))
+  signal.throwIfAborted()
   await act(async () => fireEvent.click(button))
-  return within(await screen.findByRole('dialog', { name: 'Example Library' }))
+  signal.throwIfAborted()
+  return screen.getByRole('dialog', { name: 'Example Library' })
+}
+
+async function clickLibraryButton(dialog: HTMLElement, name: string, signal: AbortSignal) {
+  signal.throwIfAborted()
+  expect(dialog.isConnected).toBe(true)
+  const button = within(dialog).getByRole<HTMLButtonElement>('button', { name })
+  if (button.disabled) await waitFor(() => expect(button.disabled).toBe(false))
+  signal.throwIfAborted()
+  expect(button.isConnected).toBe(true)
+  await act(async () => fireEvent.click(button))
+  signal.throwIfAborted()
 }
 
 
-test('Example Library searches overlapping sources and loads the selected standalone Template', async () => {
+test('Example Library searches overlapping sources and loads the selected standalone Template', async ({ signal }) => {
   const original = vi.mocked(invoke).getMockImplementation()!
   const folder = '/examples'
   const nested = folder + '/nested'
@@ -90,104 +118,104 @@ test('Example Library searches overlapping sources and loads the selected standa
     if (command === 'example_window') return false
     return original(command, args)
   })
-  const click = async (name: string | RegExp) => {
-    const button = await screen.findByRole<HTMLButtonElement>('button', { name })
-    await waitFor(() => expect(button.disabled).toBe(false))
-    await act(async () => fireEvent.click(button))
+  await mount()
+  let element = await openExampleLibrary(signal)
+  let dialog = within(element)
+  const click = (name: string) => clickLibraryButton(element, name, signal)
+  expect(await dialog.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
+  signal.throwIfAborted()
+  vi.mocked(open).mockResolvedValueOnce(folder)
+  await click('Add Folder…')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  signal.throwIfAborted()
+  await click('Rename Library')
+  fireEvent.change(dialog.getByLabelText('Display name'), { target: { value: 'Training' } })
+  await click('Apply')
+  await click('Close')
+  expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
+  element = await openExampleLibrary(signal)
+  dialog = within(element)
+  await click('Training')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  signal.throwIfAborted()
+  fireEvent.change(dialog.getByLabelText('Search examples'), { target: { value: 'Another exercise' } })
+  expect(dialog.getByRole('button', { name: /Another exercise/ })).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
+  for (const query of ['Bundled command', 'transfer']) {
+    fireEvent.change(dialog.getByLabelText('Search examples'), { target: { value: query } })
+    expect(dialog.getByRole('button', { name: /Serial exercise/ })).toBeTruthy()
+    expect(dialog.queryByRole('button', { name: /Another exercise/ })).toBeNull()
   }
-  const key = 'orchestrator.example-library.folders'
-  localStorage.removeItem(key)
-  try {
-    await mount()
-    await click('Example Library')
-    expect(await screen.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
-    vi.mocked(open).mockResolvedValueOnce(folder)
-    await click('Add Folder…')
-    await screen.findByRole('button', { name: /Serial exercise/ })
-    await click('Rename Library')
-    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Training' } })
-    await click('Apply')
-    await click('Close')
-    await click('Example Library')
-    await click('Training')
-    await screen.findByRole('button', { name: /Serial exercise/ })
-    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'Another exercise' } })
-    expect(screen.getByRole('button', { name: /Another exercise/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
-    for (const query of ['Bundled command', 'transfer']) {
-      fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: query } })
-      expect(screen.getByRole('button', { name: /Serial exercise/ })).toBeTruthy()
-      expect(screen.queryByRole('button', { name: /Another exercise/ })).toBeNull()
-    }
-    vi.mocked(open).mockResolvedValueOnce(nested)
-    await click('Add Folder…')
-    await screen.findByRole('button', { name: /Serial exercise/ })
-    await click('Open Folder')
-    expect(invoke).toHaveBeenCalledWith('example_library_open_folder', { path: nested })
-    await click('Remove Folder')
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([{ path: folder, name: 'Training' }])
-    vi.mocked(open).mockResolvedValueOnce(nested)
-    await click('Add Folder…')
-    await click('All Sources')
-    expect(await screen.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
-    expect(await screen.findByText('Skipped links or junctions: 2')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: /Serial exercise/ })).toHaveLength(2)
-    fireEvent.change(screen.getByLabelText('Tool'), { target: { value: 'serial' } })
-    expect(screen.queryByRole('button', { name: /Built-in exercise/ })).toBeNull()
-    const fromNested = screen.getAllByRole('button', { name: /Serial exercise/ })
-      .find(button => within(button).queryByText('nested'))
-    expect(fromNested).toBeTruthy()
-    fireEvent.click(fromNested!)
-    const detail = within(screen.getByRole('region', { name: 'Example Details' }))
-    expect(detail.getByRole('heading', { name: 'Serial exercise' })).toBeTruthy()
-    expect(detail.getByText('Bundled command')).toBeTruthy()
-    expect(detail.getByText(entryPath)).toBeTruthy()
-    expect(detail.getByText('nested')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'no-match' } })
-    expect(detail.queryByText('Bundled command')).toBeNull()
-    expect(detail.getByText('Select an example to view its details.')).toBeTruthy()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Load Template Only' }).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Search examples'), { target: { value: 'transfer' } })
-    expect(detail.getByText('Bundled command')).toBeTruthy()
-    const dialog = screen.getByRole('dialog', { name: 'Example Library' })
-    fireEvent.click(screen.getByText('Filters', { selector: 'summary' }))
-    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Communication' } })
-    const assertSelection = () => {
-      expect(screen.getByRole('dialog', { name: 'Example Library' })).toBe(dialog)
-      expect(screen.getByRole('button', { name: 'All Sources' }).getAttribute('aria-pressed')).toBe('true')
-      expect((screen.getByLabelText('Search examples') as HTMLInputElement).value).toBe('transfer')
-      expect((screen.getByLabelText('Tool') as HTMLSelectElement).value).toBe('serial')
-      expect((screen.getByLabelText('Category') as HTMLSelectElement).value).toBe('Communication')
-      expect(dialog.querySelector('details')?.open).toBe(true)
-      expect(fromNested!.getAttribute('aria-pressed')).toBe('true')
-    }
-    vi.mocked(open).mockResolvedValueOnce(null)
-    await click('Add Folder…')
-    assertSelection()
-    const picker = deferred<null>()
-    vi.mocked(open).mockReturnValueOnce(picker.promise)
-    await click('Open Example File…')
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Close' }).disabled).toBe(true)
-    fireEvent(dialog, new Event('cancel', { cancelable: true }))
-    await act(async () => picker.resolve(null))
-    assertSelection()
-    vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce('permanent.json')
-    await click('Load Template Only')
-    assertSelection()
-    expect(installed).toBeUndefined()
-    await click('Load Template Only')
-    expect(installed).toMatchObject({
-      version: { session: 0, revision: 0 },
-      change: { action: 'load-template', source, destination: 'permanent.json' },
-    })
-    expect(runCalls()).toHaveLength(0)
-    expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
-  } finally {
-    localStorage.removeItem(key)
+  vi.mocked(open).mockResolvedValueOnce(nested)
+  await click('Add Folder…')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  signal.throwIfAborted()
+  await click('Open Folder')
+  expect(invoke).toHaveBeenCalledWith('example_library_open_folder', { path: nested })
+  await click('Remove Folder')
+  expect(JSON.parse(localStorage.getItem(folderKey)!)).toEqual([{ path: folder, name: 'Training' }])
+  vi.mocked(open).mockResolvedValueOnce(nested)
+  await click('Add Folder…')
+  await click('All Sources')
+  expect(await dialog.findByRole('button', { name: /Built-in exercise/ })).toBeTruthy()
+  signal.throwIfAborted()
+  expect(await dialog.findByText('Skipped links or junctions: 2')).toBeTruthy()
+  signal.throwIfAborted()
+  expect(dialog.getAllByRole('button', { name: /Serial exercise/ })).toHaveLength(2)
+  fireEvent.change(dialog.getByLabelText('Tool'), { target: { value: 'serial' } })
+  expect(dialog.queryByRole('button', { name: /Built-in exercise/ })).toBeNull()
+  const fromNested = () => dialog.getAllByRole('button', { name: /Serial exercise/ })
+    .find(button => within(button).queryByText('nested'))
+  expect(fromNested()).toBeTruthy()
+  fireEvent.click(fromNested()!)
+  const detail = within(dialog.getByRole('region', { name: 'Example Details' }))
+  expect(detail.getByRole('heading', { name: 'Serial exercise' })).toBeTruthy()
+  expect(detail.getByText('Bundled command')).toBeTruthy()
+  expect(detail.getByText(entryPath)).toBeTruthy()
+  expect(detail.getByText('nested')).toBeTruthy()
+  fireEvent.change(dialog.getByLabelText('Search examples'), { target: { value: 'no-match' } })
+  expect(detail.queryByText('Bundled command')).toBeNull()
+  expect(detail.getByText('Select an example to view its details.')).toBeTruthy()
+  expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Load Template Only' }).disabled).toBe(true)
+  fireEvent.change(dialog.getByLabelText('Search examples'), { target: { value: 'transfer' } })
+  expect(detail.getByText('Bundled command')).toBeTruthy()
+  fireEvent.click(dialog.getByText('Filters', { selector: 'summary' }))
+  fireEvent.change(dialog.getByLabelText('Category'), { target: { value: 'Communication' } })
+  const assertSelection = () => {
+    expect(screen.getByRole('dialog', { name: 'Example Library' })).toBe(element)
+    expect(dialog.getByRole('button', { name: 'All Sources' }).getAttribute('aria-pressed')).toBe('true')
+    expect((dialog.getByLabelText('Search examples') as HTMLInputElement).value).toBe('transfer')
+    expect((dialog.getByLabelText('Tool') as HTMLSelectElement).value).toBe('serial')
+    expect((dialog.getByLabelText('Category') as HTMLSelectElement).value).toBe('Communication')
+    expect(element.querySelector('details')?.open).toBe(true)
+    expect(fromNested()!.getAttribute('aria-pressed')).toBe('true')
   }
+  vi.mocked(open).mockResolvedValueOnce(null)
+  await click('Add Folder…')
+  assertSelection()
+  const picker = deferred<null>()
+  vi.mocked(open).mockReturnValueOnce(picker.promise)
+  await click('Open Example File…')
+  expect(dialog.getByRole<HTMLButtonElement>('button', { name: 'Close' }).disabled).toBe(true)
+  fireEvent(element, new Event('cancel', { cancelable: true }))
+  await act(async () => picker.resolve(null))
+  signal.throwIfAborted()
+  assertSelection()
+  vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce('permanent.json')
+  await click('Load Template Only')
+  assertSelection()
+  expect(installed).toBeUndefined()
+  await click('Load Template Only')
+  expect(installed).toMatchObject({
+    version: { session: 0, revision: 0 },
+    change: { action: 'load-template', source, destination: 'permanent.json' },
+  })
+  expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'example_change')).toHaveLength(1)
+  expect(runCalls()).toHaveLength(0)
+  expect(screen.queryByRole('dialog', { name: 'Example Library' })).toBeNull()
 })
 
-test('Example Library cancels an aggregate scan and ignores a superseded folder result', async () => {
+test('Example Library cancels an aggregate scan and ignores a superseded folder result', async ({ signal }) => {
   const original = vi.mocked(invoke).getMockImplementation()!
   const response = deferred<unknown>()
   const stale = deferred<unknown>()
@@ -211,39 +239,42 @@ test('Example Library cancels an aggregate scan and ignores a superseded folder 
     }
     return original(command, args)
   })
-  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
-  const key = 'orchestrator.example-library.folders'
-  localStorage.setItem(key, JSON.stringify(folders))
-  try {
-    await mount()
-    click('Example Library')
-    await screen.findByRole('button', { name: 'All Sources' })
-    click('All Sources')
-    await waitFor(() => expect(scanned).toEqual(['/first']))
-    click('Cancel Scan')
-    expect(cancelled).toEqual([requests[0]])
-    const result = { entries: [{ path: '/first/late.example', manifest }], warnings: [],
-      warning_count: 0, skipped_links: 0, cancelled: false, limited: false }
-    // Even when the native reply wins the race with cancellation, a second
-    // folder must not start and the completed entries remain available.
-    await act(async () => response.resolve(result))
-    expect(await screen.findByText('Scan cancelled. Partial results are shown.')).toBeTruthy()
-    expect(scanned).toEqual(['/first'])
-    expect(screen.getByRole('button', { name: /Late exercise/ })).toBeTruthy()
-
-    click('First folder')
-    await waitFor(() => expect(scanned).toEqual(['/first', '/first']))
-    click('Built-in')
-    await screen.findByRole('button', { name: /Built-in exercise/ })
-    await act(async () => stale.resolve(result))
-    expect(cancelled).toEqual(requests)
-    expect(screen.queryByRole('button', { name: /Late exercise/ })).toBeNull()
-  } finally {
-    localStorage.removeItem(key)
+  localStorage.setItem(folderKey, JSON.stringify(folders))
+  await mount()
+  const element = await openExampleLibrary(signal)
+  const dialog = within(element)
+  const click = (name: string) => {
+    signal.throwIfAborted()
+    expect(element.isConnected).toBe(true)
+    const button = dialog.getByRole<HTMLButtonElement>('button', { name })
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
   }
+  click('All Sources')
+  await waitFor(() => expect(scanned).toEqual(['/first']))
+  click('Cancel Scan')
+  expect(cancelled).toEqual([requests[0]])
+  const result = { entries: [{ path: '/first/late.example', manifest }], warnings: [],
+    warning_count: 0, skipped_links: 0, cancelled: false, limited: false }
+  // Even when the native reply wins the race with cancellation, a second
+  // folder must not start and the completed entries remain available.
+  await act(async () => response.resolve(result))
+  signal.throwIfAborted()
+  expect(await dialog.findByText('Scan cancelled. Partial results are shown.')).toBeTruthy()
+  expect(scanned).toEqual(['/first'])
+  expect(dialog.getByRole('button', { name: /Late exercise/ })).toBeTruthy()
+
+  click('First folder')
+  await waitFor(() => expect(scanned).toEqual(['/first', '/first']))
+  click('Built-in')
+  await dialog.findByRole('button', { name: /Built-in exercise/ })
+  await act(async () => stale.resolve(result))
+  signal.throwIfAborted()
+  expect(cancelled).toEqual(requests)
+  expect(dialog.queryByRole('button', { name: /Late exercise/ })).toBeNull()
 })
 
-async function mountExampleLibraryFilters() {
+async function mountExampleLibraryFilters(signal: AbortSignal) {
   const manifest = (id: string, title: string, required_tools: string[], category: string,
     difficulty: string, language = 'en') =>
     ({ id, title, description: '', category, difficulty, language, tags: [], required_tools })
@@ -267,15 +298,16 @@ async function mountExampleLibraryFilters() {
     if (command === 'example_window') return false
     return original(command, args)
   })
-  const key = 'orchestrator.example-library.folders'
-  localStorage.setItem(key, JSON.stringify([{ name: 'Training', path: '/examples' }]))
+  localStorage.setItem(folderKey, JSON.stringify([{ name: 'Training', path: '/examples' }]))
   await mount()
-  const dialog = await openExampleLibrary()
+  const element = await openExampleLibrary(signal)
+  const dialog = within(element)
   const select = (label: string) => dialog.getByLabelText<HTMLSelectElement>(label)
-  const choose = (label: string, value: string) => fireEvent.change(select(label), { target: { value } })
-  const click = async (name: string) => {
-    await act(async () => fireEvent.click(dialog.getByRole('button', { name })))
+  const choose = (label: string, value: string) => {
+    signal.throwIfAborted()
+    fireEvent.change(select(label), { target: { value } })
   }
+  const click = (name: string) => clickLibraryButton(element, name, signal)
   const values = () => [select('Tool').value, select('Category').value, select('Difficulty').value]
   return {
     dialog, entry, serial, voltage, meters, select, choose, click, values,
@@ -285,120 +317,112 @@ async function mountExampleLibraryFilters() {
       if (mode === 'pending') pendingScan = deferred<unknown>()
     },
     resolvePending: async (entries: ReturnType<typeof entry>[]) => {
+      signal.throwIfAborted()
       await act(async () => pendingScan.resolve(
         { entries, warnings: [], warning_count: 0, skipped_links: 0, cancelled: true, limited: false }))
     },
-    cleanup: () => localStorage.removeItem(key),
   }
 }
 
-test('Example Library rescan resets only the filters whose options disappeared', async () => {
-  const library = await mountExampleLibraryFilters()
+test('Example Library rescan resets only the filters whose options disappeared', async ({ signal }) => {
+  const library = await mountExampleLibraryFilters(signal)
   const { dialog, entry, serial, voltage, meters, choose, click, values } = library
-  try {
-    await click('Training')
-    await dialog.findByRole('button', { name: /Serial exercise/ })
-    choose('Tool', 'serial')
-    choose('Category', 'Communication')
-    choose('Difficulty', 'beginner')
-    fireEvent.click(dialog.getByRole('button', { name: /Serial exercise/ }))
-    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+  await click('Training')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  choose('Tool', 'serial')
+  choose('Category', 'Communication')
+  choose('Difficulty', 'beginner')
+  fireEvent.click(dialog.getByRole('button', { name: /Serial exercise/ }))
+  expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
 
-    // The Serial example is removed before a same-source rescan: the tool
-    // filter and the selection reset, while the category and difficulty
-    // options that still exist keep their applied values.
-    library.setFolder([entry(voltage), entry(meters)])
-    await click('Refresh')
-    await dialog.findByRole('button', { name: /Meters exercise/ })
-    expect(values()).toEqual(['', 'Communication', 'beginner'])
-    expect(dialog.getByText('No example selected')).toBeTruthy()
-    expect(within(dialog.getByRole('region', { name: 'Example Details' })).getByText('Select an example to view its details.')).toBeTruthy()
-    expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
+  // The Serial example is removed before a same-source rescan: the tool
+  // filter and the selection reset, while the category and difficulty
+  // options that still exist keep their applied values.
+  library.setFolder([entry(voltage), entry(meters)])
+  await click('Refresh')
+  await dialog.findByRole('button', { name: /Meters exercise/ })
+  expect(values()).toEqual(['', 'Communication', 'beginner'])
+  expect(dialog.getByText('No example selected')).toBeTruthy()
+  expect(within(dialog.getByRole('region', { name: 'Example Details' })).getByText('Select an example to view its details.')).toBeTruthy()
+  expect(dialog.queryByRole('button', { name: /Voltage exercise/ })).toBeNull()
 
-    // Now the category and difficulty disappear instead; the tool option
-    // that remains must not be reset.
-    choose('Tool', 'powers')
-    library.setFolder([entry(voltage)])
-    await click('Refresh')
-    await dialog.findByRole('button', { name: /Voltage exercise/ })
-    expect(values()).toEqual(['powers', '', ''])
+  // Now the category and difficulty disappear instead; the tool option
+  // that remains must not be reset.
+  choose('Tool', 'powers')
+  library.setFolder([entry(voltage)])
+  await click('Refresh')
+  await dialog.findByRole('button', { name: /Voltage exercise/ })
+  expect(values()).toEqual(['powers', '', ''])
 
-    // An empty rescan resets every filter, and a later rescan does not
-    // resurrect the stale values.
-    library.setFolder([])
-    await click('Refresh')
-    await dialog.findByText('No matching examples.')
-    expect(values()).toEqual(['', '', ''])
-    library.setFolder([entry(serial), entry(voltage)])
-    await click('Refresh')
-    await dialog.findByRole('button', { name: /Serial exercise/ })
-    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
-    expect(values()).toEqual(['', '', ''])
-  } finally {
-    library.cleanup()
-  }
+  // An empty rescan resets every filter, and a later rescan does not
+  // resurrect the stale values.
+  library.setFolder([])
+  await click('Refresh')
+  await dialog.findByText('No matching examples.')
+  expect(values()).toEqual(['', '', ''])
+  library.setFolder([entry(serial), entry(voltage)])
+  await click('Refresh')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+  expect(values()).toEqual(['', '', ''])
 })
 
-test('Example Library syncs filters across language, source, cancelled and failed scans', async () => {
-  const library = await mountExampleLibraryFilters()
+test('Example Library syncs filters across language, source, cancelled and failed scans', async ({ signal }) => {
+  const library = await mountExampleLibraryFilters(signal)
   const { dialog, entry, serial, voltage, meters, choose, click, values } = library
-  try {
-    await dialog.findByRole('button', { name: /Serial exercise/ })
-    choose('Tool', 'serial')
-    choose('Category', 'Communication')
-    choose('Difficulty', 'beginner')
-    // The zh-TW edition has no Serial/beginner option: both reset and the
-    // remaining example is listed instead of being filtered out.
-    choose('Built-in Example language', 'zh-TW')
-    await dialog.findByRole('button', { name: /Voltage exercise zh/ })
-    expect(values()).toEqual(['', '', ''])
-    // Options that exist in the other edition keep their values.
-    choose('Tool', 'powers')
-    choose('Difficulty', 'advanced')
-    choose('Built-in Example language', 'en')
-    await dialog.findByRole('button', { name: /Voltage exercise/ })
-    expect(values()).toEqual(['powers', '', 'advanced'])
-    expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  choose('Tool', 'serial')
+  choose('Category', 'Communication')
+  choose('Difficulty', 'beginner')
+  // The zh-TW edition has no Serial/beginner option: both reset and the
+  // remaining example is listed instead of being filtered out.
+  choose('Built-in Example language', 'zh-TW')
+  await dialog.findByRole('button', { name: /Voltage exercise zh/ })
+  expect(values()).toEqual(['', '', ''])
+  // Options that exist in the other edition keep their values.
+  choose('Tool', 'powers')
+  choose('Difficulty', 'advanced')
+  choose('Built-in Example language', 'en')
+  await dialog.findByRole('button', { name: /Voltage exercise/ })
+  expect(values()).toEqual(['powers', '', 'advanced'])
+  expect(dialog.queryByRole('button', { name: /Serial exercise/ })).toBeNull()
 
-    // Switching source deliberately starts from unfiltered results.
-    await click('Training')
-    await dialog.findByRole('button', { name: /Serial exercise/ })
-    expect(values()).toEqual(['', '', ''])
-    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+  // Switching source deliberately starts from unfiltered results.
+  await click('Training')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  expect(values()).toEqual(['', '', ''])
+  expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
 
-    // A cancelled scan commits partial results: the missing tool option
-    // resets, the category/difficulty present in the partial set stay.
-    choose('Tool', 'serial')
-    choose('Category', 'Communication')
-    choose('Difficulty', 'beginner')
-    library.setScanMode('pending')
-    await click('Refresh')
-    await click('Cancel Scan')
-    await library.resolvePending([entry(meters)])
-    await dialog.findByText('Scan cancelled. Partial results are shown.')
-    await dialog.findByRole('button', { name: /Meters exercise/ })
-    expect(values()).toEqual(['', 'Communication', 'beginner'])
+  // A cancelled scan commits partial results: the missing tool option
+  // resets, the category/difficulty present in the partial set stay.
+  choose('Tool', 'serial')
+  choose('Category', 'Communication')
+  choose('Difficulty', 'beginner')
+  library.setScanMode('pending')
+  await click('Refresh')
+  await click('Cancel Scan')
+  await library.resolvePending([entry(meters)])
+  await dialog.findByText('Scan cancelled. Partial results are shown.')
+  await dialog.findByRole('button', { name: /Meters exercise/ })
+  expect(values()).toEqual(['', 'Communication', 'beginner'])
 
-    // A failed scan commits no entries, so every filter resets; the next
-    // successful scan lists everything without resurrecting stale values.
-    choose('Tool', 'meters')
-    library.setScanMode('fail')
-    await click('Refresh')
-    await dialog.findByText(/Scan failed/)
-    expect(values()).toEqual(['', '', ''])
-    library.setScanMode('ok')
-    library.setFolder([entry(serial), entry(voltage)])
-    await click('Refresh')
-    await dialog.findByRole('button', { name: /Serial exercise/ })
-    expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
-    expect(values()).toEqual(['', '', ''])
-  } finally {
-    library.cleanup()
-  }
+  // A failed scan commits no entries, so every filter resets; the next
+  // successful scan lists everything without resurrecting stale values.
+  choose('Tool', 'meters')
+  library.setScanMode('fail')
+  await click('Refresh')
+  await dialog.findByText(/Scan failed/)
+  expect(values()).toEqual(['', '', ''])
+  library.setScanMode('ok')
+  library.setFolder([entry(serial), entry(voltage)])
+  await click('Refresh')
+  await dialog.findByRole('button', { name: /Serial exercise/ })
+  expect(dialog.getByRole('button', { name: /Voltage exercise/ })).toBeTruthy()
+  expect(values()).toEqual(['', '', ''])
 })
 
 
-test('folder persistence failure survives successful scanning and clears only on successful save', async () => {
+test('folder persistence failure survives successful scanning and clears only on successful save', async ({ signal }) => {
   const original = vi.mocked(invoke).getMockImplementation()!
   vi.mocked(invoke).mockImplementation(async (command,args) => {
     if(command === 'example_library_folder') return (args as {path:string}).path
@@ -406,30 +430,27 @@ test('folder persistence failure survives successful scanning and clears only on
     if(command === 'example_window') return false
     return original(command,args)
   })
-  const key='orchestrator.example-library.folders'
-  localStorage.removeItem(key)
   const originalSet = Storage.prototype.setItem
   let fail=true
-  const spy=vi.spyOn(Storage.prototype,'setItem').mockImplementation(function(this:Storage,name,value) {
-    if(name===key && fail) throw Error('write blocked')
+  vi.spyOn(Storage.prototype,'setItem').mockImplementation(function(this:Storage,name,value) {
+    if(name===folderKey && fail) throw Error('write blocked')
     originalSet.call(this,name,value)
   })
-  const click=async (name:string) => { const button=await screen.findByRole<HTMLButtonElement>('button',{name}); await act(async()=>fireEvent.click(button)) }
-  try {
-    await mount()
-    await click('Example Library')
-    vi.mocked(open).mockResolvedValueOnce('/probe-folder')
-    await click('Add Folder…')
-    await screen.findByText(/Could not save folder preferences.*write blocked/)
-    await waitFor(()=>expect(invoke).toHaveBeenCalledWith('example_library_scan',expect.objectContaining({path:'/probe-folder'})))
-    await click('Rename Library')
-    fireEvent.change(screen.getByLabelText('Display name'),{target:{value:'Probe renamed'}})
-    await click('Apply')
-    expect(await screen.findByText(/Could not save folder preferences.*write blocked/)).toBeTruthy()
-    expect(localStorage.getItem(key)).toBeNull()
-    fail=false
-    await click('Remove Folder')
-    await waitFor(()=>expect(screen.queryByText(/Could not save folder preferences/)).toBeNull())
-    expect(localStorage.getItem(key)).toBe('[]')
-  } finally { spy.mockRestore(); localStorage.removeItem(key) }
+  await mount()
+  const element = await openExampleLibrary(signal)
+  const dialog = within(element)
+  const click = (name: string) => clickLibraryButton(element, name, signal)
+  vi.mocked(open).mockResolvedValueOnce('/probe-folder')
+  await click('Add Folder…')
+  await dialog.findByText(/Could not save folder preferences.*write blocked/)
+  await waitFor(()=>expect(invoke).toHaveBeenCalledWith('example_library_scan',expect.objectContaining({path:'/probe-folder'})))
+  await click('Rename Library')
+  fireEvent.change(dialog.getByLabelText('Display name'),{target:{value:'Probe renamed'}})
+  await click('Apply')
+  expect(await dialog.findByText(/Could not save folder preferences.*write blocked/)).toBeTruthy()
+  expect(localStorage.getItem(folderKey)).toBeNull()
+  fail=false
+  await click('Remove Folder')
+  await waitFor(()=>expect(dialog.queryByText(/Could not save folder preferences/)).toBeNull())
+  expect(localStorage.getItem(folderKey)).toBe('[]')
 })
