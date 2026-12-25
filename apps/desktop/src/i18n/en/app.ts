@@ -349,6 +349,7 @@ export default {
   "app.clear": "Clear",
   "app.cancel": "Cancel",
   "app.templateLoaded": "Template loaded.",
+  "app.templateSaveUnconfirmed": "The Template save could not be confirmed. Check the destination before trying again.",
   "app.templateSaved": "Template saved.",
   "app.clearProtection2": "Clear Protection",
   "app.thisWorkflowWillRunExternalToolsInLiveMode": "This workflow will run external tools in Live mode and may change power outputs.",
