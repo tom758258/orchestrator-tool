@@ -11,8 +11,7 @@ fn pack_built_ins() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed={}", sources.display());
     let mut catalogue = String::from("&[\n");
     for id in [
-        "basic-dc-voltage",
-        "serial-send-file",
+        "serial-03-send-file",
         "wavegen-01-sine",
         "wavegen-02-pulse",
         "wavegen-03-output",
@@ -23,8 +22,9 @@ fn pack_built_ins() -> Result<(), Box<dyn std::error::Error>> {
         "wavegen-08-list",
         "wavegen-09-dual",
         "wavegen-10-sync",
-        "wavegen-11-scopes",
-        "wavegen-12-meters",
+        "integration-01-dc-voltage",
+        "integration-02-wavegen-scopes",
+        "integration-03-wavegen-meters",
     ] {
         let source = sources.join(id);
         catalogue.push_str(&format!("BuiltIn {{ id: {id:?}, editions: &[\n"));
@@ -38,7 +38,7 @@ fn pack_built_ins() -> Result<(), Box<dyn std::error::Error>> {
                 source.join("template.json"),
                 staging.path().join("template.json"),
             )?;
-            if id == "serial-send-file" {
+            if id == "serial-03-send-file" {
                 let resource = "resources/command.bin";
                 fs::create_dir(staging.path().join("resources"))?;
                 fs::copy(source.join(resource), staging.path().join(resource))?;

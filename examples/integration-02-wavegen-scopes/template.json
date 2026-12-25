@@ -1,5 +1,5 @@
 {
-  "name": "Meter readings by frequency",
+  "name": "Frequency sweep with Wavegen and Scopes",
   "tool_instances": [
     {
       "id": "fg",
@@ -8,14 +8,8 @@
     },
     {
       "id": "probe",
-      "tool": "meters",
-      "setup": {
-        "measurement": "voltage-dc",
-        "range_mode": "auto",
-        "nplc": 1.0,
-        "auto_zero": "on",
-        "trigger_mode": "software"
-      }
+      "tool": "scopes",
+      "setup": {}
     }
   ],
   "workflow": {
@@ -73,7 +67,10 @@
             "id": "measure",
             "target": "probe",
             "action": "measure",
-            "arguments": {}
+            "arguments": {
+              "channel": 1,
+              "item": "vpp"
+            }
           },
           {
             "type": "tool-action",
@@ -115,7 +112,7 @@
       {
         "id": "frequency-response",
         "page": "Results",
-        "title": "Meter readings by frequency",
+        "title": "Frequency response with Scopes",
         "outputs": [
           "Reading (V)"
         ],

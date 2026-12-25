@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "integration-02-wavegen-scopes",
+  "title": "Integration 02 · Frequency sweep with Wavegen and Scopes",
+  "description": "Pair the programmed frequency with a simulated scope reading.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Wavegen",
+    "Simulation",
+    "Signal generation",
+    "oscilloscope",
+    "frequency sweep",
+    "For",
+    "scatter chart",
+    "Scopes"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-22T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
+  "required_tools": [
+    "scopes",
+    "wavegen"
+  ]
+}

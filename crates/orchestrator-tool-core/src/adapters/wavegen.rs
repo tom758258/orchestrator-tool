@@ -657,7 +657,7 @@ mod tests {
     #[test]
     fn wavegen_conflicts_with_another_tool_on_the_same_live_resource() {
         let template = Template::from_json_str(include_str!(
-            "../../../../examples/wavegen-11-scopes/template.json"
+            "../../../../examples/integration-02-wavegen-scopes/template.json"
         ))
         .unwrap();
         let mut config = Config::default();
