@@ -864,21 +864,41 @@ pub fn validate_background_sample(
         let reading = values
             .get(&measurement.id)
             .ok_or_else(|| format!("Scopes sample missing measurement {}", measurement.id))?;
-        let valid = reading["valid"]
-            .as_bool()
-            .ok_or("Scopes sample measurement lacks valid flag")?;
-        if !reading["unit"].is_string() && !reading["unit"].is_null() {
-            return Err("Scopes sample measurement has invalid unit".into());
-        }
-        if !reading["reason"].is_string() && !reading["reason"].is_null() {
-            return Err("Scopes sample measurement has invalid reason".into());
+        let invalid_field = |field: &str| {
+            format!(
+                "Scopes sample measurement {} has invalid {field}",
+                measurement.id
+            )
+        };
+        let valid = reading
+            .get("valid")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| invalid_field("valid"))?;
+        if reading.get("unit").and_then(Value::as_str).is_none() {
+            return Err(invalid_field("unit"));
         }
         if valid {
-            if reading["value"].as_f64().is_none_or(|v| !v.is_finite()) {
-                return Err("Scopes sample valid measurement must be a finite number".into());
+            if reading
+                .get("value")
+                .and_then(Value::as_f64)
+                .is_none_or(|v| !v.is_finite())
+            {
+                return Err(invalid_field("value (expected finite number)"));
             }
-        } else if !reading["value"].is_null() {
-            return Err("Scopes sample invalid measurement must have null value".into());
+            if !matches!(reading.get("reason"), Some(Value::Null | Value::String(_))) {
+                return Err(invalid_field("reason (expected null or string)"));
+            }
+        } else {
+            if reading.get("value") != Some(&Value::Null) {
+                return Err(invalid_field("value (expected explicit null)"));
+            }
+            if reading
+                .get("reason")
+                .and_then(Value::as_str)
+                .is_none_or(|v| v.trim().is_empty())
+            {
+                return Err(invalid_field("reason (expected non-blank string)"));
+            }
         }
     }
     Ok(())
@@ -1087,6 +1107,195 @@ mod tests {
         }
         assert!(session.shutdown(Duration::from_secs(5)).unwrap().success());
     }
+    fn background_cycle() -> (Value, Vec<crate::background::ScopesMeasurement>) {
+        let measurements = serde_json::from_value(json!([
+            {"id":"ch1_vpp","channel":1,"item":"vpp"},
+            {"id":"ch1_freq","channel":1,"item":"frequency"}
+        ]))
+        .unwrap();
+        let sample = json!({
+            "schema_version":3,"event":"sample","index":1,
+            "elapsed_seconds":0.0,"timestamp_utc":"2026-01-01T00:00:00Z",
+            "values":{
+                "ch1_vpp":{"value":0.5,"unit":"V","valid":true,"reason":null},
+                "ch1_freq":{"value":1000.0,"unit":"Hz","valid":true,"reason":null}
+            }
+        });
+        (sample, measurements)
+    }
+
+    #[test]
+    fn scopes_background_sample_accepts_complete_cycles() {
+        let (sample, measurements) = background_cycle();
+        for number in [0.0, -1.0, 0.5] {
+            let mut cycle = sample.clone();
+            cycle["values"]["ch1_vpp"]["value"] = json!(number);
+            assert!(validate_background_sample(&cycle, &measurements).is_ok());
+        }
+        for invalid_id in ["ch1_vpp", "ch1_freq", "both"] {
+            for reason in [
+                "invalid measurement sentinel",
+                "  量測無效  ",
+                "other reason",
+            ] {
+                let mut cycle = sample.clone();
+                for id in ["ch1_vpp", "ch1_freq"] {
+                    if invalid_id == id || invalid_id == "both" {
+                        cycle["values"][id]["valid"] = json!(false);
+                        cycle["values"][id]["value"] = Value::Null;
+                        cycle["values"][id]["reason"] = json!(reason);
+                    }
+                }
+                assert!(validate_background_sample(&cycle, &measurements).is_ok());
+            }
+        }
+        let mut cycle = sample;
+        cycle["values"]["ch1_vpp"]["unit"] = json!("");
+        cycle["values"]["ch1_vpp"]["reason"] = json!("optional detail");
+        cycle["values"]["ch1_vpp"]["additional"] = json!(true);
+        assert!(validate_background_sample(&cycle, &measurements).is_ok());
+    }
+
+    #[test]
+    fn scopes_background_sample_requires_explicit_fields_and_types() {
+        let (sample, measurements) = background_cycle();
+        let mut rejected = Vec::new();
+        for valid in [true, false] {
+            let mut cycle = sample.clone();
+            let id = "ch1_freq"; // The malformed reading can be the last configured ID.
+            cycle["values"][id]["valid"] = json!(valid);
+            if !valid {
+                cycle["values"][id]["value"] = Value::Null;
+                cycle["values"][id]["reason"] = json!("invalid measurement sentinel");
+            }
+            assert!(validate_background_sample(&cycle, &measurements).is_ok());
+            for (field, replacements) in [
+                (
+                    "value",
+                    if valid {
+                        vec![
+                            None,
+                            Some(Value::Null),
+                            Some(json!("0")),
+                            Some(json!("NaN")),
+                            Some(json!(false)),
+                            Some(json!({})),
+                        ]
+                    } else {
+                        vec![
+                            None,
+                            Some(json!(0)),
+                            Some(json!(1.5)),
+                            Some(json!("0")),
+                            Some(json!(false)),
+                            Some(json!({})),
+                            Some(json!([])),
+                        ]
+                    },
+                ),
+                (
+                    "unit",
+                    vec![
+                        None,
+                        Some(Value::Null),
+                        Some(json!(0)),
+                        Some(json!(false)),
+                        Some(json!([])),
+                        Some(json!({})),
+                    ],
+                ),
+                ("reason", {
+                    let mut cases = vec![None, Some(json!(0)), Some(json!({})), Some(json!(false))];
+                    if !valid {
+                        cases.extend(
+                            [
+                                Value::Null,
+                                json!(""),
+                                json!(" "),
+                                json!("\t"),
+                                json!("\n"),
+                                json!("　"),
+                                json!(" \t　\n"),
+                            ]
+                            .map(Some),
+                        );
+                    }
+                    cases
+                }),
+                (
+                    "valid",
+                    vec![
+                        None,
+                        Some(Value::Null),
+                        Some(json!(0)),
+                        Some(json!(1)),
+                        Some(json!("false")),
+                    ],
+                ),
+            ] {
+                for replacement in replacements {
+                    let mut malformed = cycle.clone();
+                    let reading = malformed["values"][id].as_object_mut().unwrap();
+                    match &replacement {
+                        Some(value) => {
+                            reading.insert(field.into(), value.clone());
+                        }
+                        None => {
+                            assert!(reading.remove(field).is_some());
+                            assert!(!reading.contains_key(field));
+                        }
+                    }
+                    let result = validate_background_sample(&malformed, &measurements);
+                    if result.is_ok() {
+                        rejected.push(format!("{valid}/{id}/{field}/{replacement:?}: accepted"));
+                    } else if !result
+                        .as_ref()
+                        .is_err_and(|e| e.contains(id) && e.contains(field))
+                    {
+                        rejected.push(format!("{valid}/{id}/{field}/{replacement:?}: {result:?}"));
+                    }
+                }
+            }
+        }
+        assert!(rejected.is_empty(), "Unexpected outcomes: {rejected:#?}");
+    }
+
+    #[test]
+    fn scopes_background_sample_rejects_bad_envelopes_and_measurement_sets() {
+        let (sample, measurements) = background_cycle();
+        for (field, value) in [
+            ("schema_version", json!(2)),
+            ("event", json!("status")),
+            ("index", json!(0)),
+            ("elapsed_seconds", json!(-1)),
+            ("values", json!([])),
+        ] {
+            let mut malformed = sample.clone();
+            malformed[field] = value;
+            assert!(validate_background_sample(&malformed, &measurements).is_err());
+        }
+        for reading in [Value::Null, json!([]), json!(1)] {
+            let mut malformed = sample.clone();
+            malformed["values"]["ch1_freq"] = reading;
+            assert!(validate_background_sample(&malformed, &measurements).is_err());
+        }
+        let mut missing = sample.clone();
+        let reading = missing["values"]
+            .as_object_mut()
+            .unwrap()
+            .remove("ch1_freq")
+            .unwrap();
+        assert!(validate_background_sample(&missing, &measurements).is_err());
+        missing["values"]["unknown"] = reading.clone();
+        assert!(validate_background_sample(&missing, &measurements).is_err());
+        let mut extra = sample;
+        extra["values"]["unknown"] = reading;
+        assert!(validate_background_sample(&extra, &measurements).is_err());
+        for invalid_number in ["NaN", "Infinity", "-Infinity", "1e309"] {
+            assert!(serde_json::from_str::<Value>(invalid_number).is_err());
+        }
+    }
+
     #[test]
     fn scopes_autoscale_model_policy_accepts_only_registered_keysight() {
         for model in [

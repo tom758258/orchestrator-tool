@@ -324,11 +324,28 @@ fn scopes_background_fixture(scenario: &str) {
     );
     state("waiting");
     let mut expected = Value::Null;
+    let quality_case = scenario.starts_with("scopes-quality-");
+    let active_fault = scenario == "scopes-quality-active";
     let sample = |index| {
-        emit(
-            json!({"event":"sample","index":index,"elapsed_seconds":index as f64,
-        "values":{"a":{"value":index,"unit":"V","valid":true,"reason":null}}}),
-        )
+        let mut event = json!({"event":"sample","index":index,"elapsed_seconds":index as f64,
+            "values":{"a":{"value":index,"unit":"V","valid":true,"reason":null}}});
+        if quality_case {
+            event["values"]["a"]["value"] = json!(0.5);
+            event["values"]["b"] = json!({"value":1000.0,"unit":"Hz","valid":true,"reason":null});
+            if index == 2 {
+                event["values"]["a"] = json!({"value":null,"unit":"V","valid":false,"reason":"invalid measurement sentinel"});
+                if scenario != "scopes-quality-valid" {
+                    assert!(
+                        event["values"]["a"]
+                            .as_object_mut()
+                            .unwrap()
+                            .remove("value")
+                            .is_some()
+                    );
+                }
+            }
+        }
+        emit(event);
     };
     loop {
         let request = accept_request(&listener);
@@ -367,17 +384,22 @@ fn scopes_background_fixture(scenario: &str) {
         if path == "/command" {
             state("active");
             sample(1);
+            if active_fault {
+                sample(2);
+            }
         }
         if path == "/stop" {
             break;
         }
     }
-    sample(2);
+    if !active_fault {
+        sample(2);
+    }
     if scenario != "scopes-missing-ended" {
         state("ended");
     }
     let mut summary = json!({"completed_cycles":2,"expected_cycles":expected,
-        "stop_reason":if scenario=="scopes-full" {"count_reached"} else {"stop_requested"},
+        "stop_reason":if scenario=="scopes-full" || quality_case {"count_reached"} else {"stop_requested"},
         "data_integrity":if expected.as_u64().is_some_and(|n| n>2) {"incomplete"} else {"no_loss_detected"}});
     if scenario == "scopes-bad-count" {
         summary["completed_cycles"] = json!(3);
@@ -563,6 +585,8 @@ pub(super) fn scopes_background_stop_contract() {
         println!("{scenario}: actual Worker and CSV readback passed");
     }
 
+    scopes_background_sample_quality_contract();
+
     // Two independent source failures with the same reason must remain
     // distinguishable from the duplicate step/dispatcher report.
     let template = Template::from_json_str(&json!({
@@ -637,6 +661,176 @@ pub(super) fn scopes_background_stop_contract() {
     println!(
         "scopes-dual-failure: two equal errors from distinct sources preserved exactly once each"
     );
+}
+
+// Test only the cross-layer atomicity boundary here; field variants are owned
+// by the Core adapter's table tests.
+fn scopes_background_sample_quality_contract() {
+    use orchestrator_tool::{
+        background::{BackgroundCsvOptions, BackgroundStore, ScopesExportMode},
+        background_export::{BackgroundExportFormat, export_datasets_with_scopes_mode},
+        run::{RunOptions, WorkflowStop, run_workflow_streaming_controlled},
+    };
+    use std::sync::Arc;
+
+    for scenario in [
+        "scopes-quality-valid",
+        "scopes-quality-active",
+        "scopes-quality-off",
+        "scopes-quality-stop",
+    ] {
+        let template = Template::from_json_str(&json!({
+            "name":"Scopes complete cycle validation",
+            "tool_instances":[{"id":"scope","tool":"scopes","setup":{}}],
+            "backgrounds":[{"id":"bg","tool_instance_id":"scope","live_monitor":true,
+                "limit_count":2,"scopes_interval_seconds":1,
+                "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"},{"id":"b","channel":1,"item":"frequency"}]}],
+            "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+                "steps":[{"type":"background","id":"on","background_id":"bg","action":"worker-on","capture":true},
+                    {"type":"wait","id":"wait","duration_ms":if scenario=="scopes-quality-active"{1000}else{100}},
+                    {"type":"background","id":"off","background_id":"bg","action":"worker-off","capture":true}]}
+        }).to_string()).unwrap();
+        let mut manifest = fixture_manifest_json("scopes-bg");
+        manifest["features"]["common.streaming"] =
+            json!({"contract_version":1,"lifecycles":["deferred_start"]});
+        let specs = HashMap::from([(
+            ToolInstanceId::new("scope").unwrap(),
+            WorkerLaunchSpec::new(
+                env::current_exe().unwrap(),
+                ["--background-fixture", scenario, "--simulate"],
+            )
+            .with_manifest(parse_manifest(&manifest.to_string(), &ToolId::scopes()).unwrap()),
+        )]);
+        let store = Arc::new(Mutex::new(BackgroundStore::default()));
+        let stop = WorkflowStop::default();
+        let folder = tempfile::tempdir().unwrap();
+        let mut completed_wait = false;
+        let result = run_workflow_streaming_controlled(
+            &template,
+            ExecutionMode::Simulate,
+            &specs,
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+            Duration::from_secs(2),
+            None,
+            RunOptions {
+                backgrounds: store.clone(),
+                workflow_stop: stop.clone(),
+                background_csv: Some(BackgroundCsvOptions {
+                    output_folder: folder.path().to_owned(),
+                    background_id: None,
+                    scopes_format: ScopesExportMode::ValuesQuality,
+                    serial_format: Default::default(),
+                }),
+                ..Default::default()
+            },
+            |event| {
+                if matches!(event, WorkflowRunEvent::StepCompleted(ref step) if step.step_id().as_str()=="wait" && matches!(step.outcome(),StepOutcome::Succeeded{..}))
+                {
+                    completed_wait = true;
+                    if scenario == "scopes-quality-stop" {
+                        stop.request();
+                    }
+                }
+            },
+            |_| false,
+        );
+        let valid = scenario == "scopes-quality-valid";
+        let metadata = {
+            let data = store.lock().unwrap();
+            let captures = data.metadata();
+            assert_eq!(captures.len(), 1, "{scenario}: {result:?}");
+            let m = &captures[0];
+            let row_count = if valid { 2 } else { 1 };
+            assert_eq!(m.row_count, row_count, "{scenario}: {result:?}");
+            let rows = data.rows(&m.id, 0, 10).unwrap();
+            assert_eq!(rows.len(), row_count);
+            assert_eq!(rows, data.monitor("bg"));
+            assert_eq!(rows[0]["values"]["a"]["value"], 0.5);
+            assert_eq!(rows[0]["values"]["b"]["value"], 1000.0);
+            let a = &m.field_stats["a"];
+            let b = &m.field_stats["b"];
+            assert_eq!(
+                (a.valid, a.invalid, a.min, a.max, a.avg),
+                (1, usize::from(valid), Some(0.5), Some(0.5), Some(0.5))
+            );
+            assert_eq!((b.valid, b.invalid, b.avg), (row_count, 0, Some(1000.0)));
+            if valid {
+                assert!(result.as_ref().is_ok_and(|r| r.succeeded()), "{result:?}");
+                assert_eq!(
+                    (m.status.as_str(), m.quality.as_str()),
+                    ("completed", "no_loss_detected")
+                );
+                assert_eq!(data.workers[0].state, "off");
+                assert_eq!(
+                    rows[1]["values"]["a"],
+                    json!({"value":null,"unit":"V","valid":false,"reason":"invalid measurement sentinel"})
+                );
+                assert_eq!(rows[1]["values"]["b"]["value"], 1000.0);
+            } else {
+                let report = result.as_ref().unwrap_err().to_string();
+                assert!(
+                    report.contains("bg:")
+                        && report.contains("measurement a")
+                        && report.contains("value"),
+                    "{scenario}: {report}"
+                );
+                assert_eq!(
+                    (m.status.as_str(), m.quality.as_str()),
+                    ("failed", "incomplete")
+                );
+                assert_eq!(data.workers[0].state, "failed");
+                assert!(m.error.as_ref().is_some_and(|e| e.contains("value")));
+                assert_eq!(
+                    completed_wait,
+                    scenario != "scopes-quality-active",
+                    "{scenario}: fault must be observed in the intended phase"
+                );
+            }
+            m.clone()
+        };
+        let csv = fs::read_to_string(metadata.csv_path.as_ref().unwrap()).unwrap();
+        assert_eq!(csv.lines().count(), metadata.row_count + 1);
+        assert!(
+            csv.lines()
+                .next()
+                .unwrap()
+                .contains("a,a_unit,a_valid,a_reason,b,b_unit,b_valid,b_reason")
+        );
+        if valid {
+            let lines: Vec<_> = csv.lines().collect();
+            let cells: Vec<_> = lines[2].split(',').collect();
+            assert_eq!(
+                &cells[3..7],
+                &["", "V", "false", "invalid measurement sentinel"]
+            );
+            assert_eq!(cells[7].parse::<f64>().unwrap(), 1000.0);
+        }
+        for mode in [
+            ScopesExportMode::ValuesOnly,
+            ScopesExportMode::ValuesQuality,
+        ] {
+            let paths = export_datasets_with_scopes_mode(
+                &store,
+                std::slice::from_ref(&metadata.id),
+                folder.path(),
+                BackgroundExportFormat::Csv,
+                100,
+                mode,
+            )
+            .unwrap();
+            let exported = fs::read_to_string(&paths[0]).unwrap();
+            assert_eq!(exported.lines().count(), metadata.row_count + 1);
+            assert_eq!(
+                exported.contains("a_valid"),
+                mode == ScopesExportMode::ValuesQuality
+            );
+            if mode == ScopesExportMode::ValuesQuality {
+                assert_eq!(exported, csv);
+            }
+        }
+        println!("{scenario}: complete cycle validation, statistics and CSV readback passed");
+    }
 }
 
 pub(super) fn background_fixture(scenario: &str) {
