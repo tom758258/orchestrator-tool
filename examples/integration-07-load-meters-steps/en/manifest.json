@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-07-load-meters-steps",
+  "title": "Integration 07 · Measure voltage at different load settings",
+  "description": "Change load current one step at a time, pair the independent meter voltage, and close the load before committing each row.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Electronic Load",
+    "Meters",
+    "Simulation",
+    "Load steps",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "meters"
+  ]
+}

@@ -1,0 +1,780 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-vertical-scale",
+      "kind": "step",
+      "target": "vertical-scale"
+    },
+    {
+      "id": "step-horizontal-scale",
+      "kind": "step",
+      "target": "horizontal-scale"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-ps-read",
+      "kind": "step",
+      "target": "ps-read"
+    },
+    {
+      "id": "step-waveform",
+      "kind": "step",
+      "target": "waveform"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    },
+    {
+      "id": "step-supply-v",
+      "kind": "step",
+      "target": "supply-v"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Prepare the scope, enable the supply, capture a waveform, then check both generated files and explicit OFF."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Distinguish a supply voltage reading from waveform samples and metadata."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Capture after enabling; do not interpret this sequential workflow as a power-on edge measurement."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Each Tool maintains independent simulation state. No electrical circuit, DUT, hardware safety, settling, or inter-instrument coupling is verified. Keep Live Resources blank; never switch to Live to troubleshoot."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools set the local executables; verify version, model and capabilities."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select Simulation. Tool Setup describes the instance; Step parameters specify the ordered actions."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Example Library, built-in source, language and Multi-Instrument Integration. Open Example includes the reader; Load Template Only provides the same workflow without it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Tool",
+            "Role"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+            ],
+            [
+              "Scopes DSOX4024A",
+              "Scope channel and timebase set by Steps; configure writable local Scopes File Output in Tool settings; no template path or setup value."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-scope",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "teaching_title": "Scopes DSOX4024A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Scope channel and timebase set by Steps; configure writable local Scopes File Output in Tool settings; no template path or setup value."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Flow and settings",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Follow the ordered workflow",
+          "note": "With Auto Follow enabled, select a step in the editor. Use one Output step per column. All output columns in this example share one output page."
+        }
+      }
+    },
+    {
+      "id": "ref-step-display-ch1",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · Prepare CH1 before waveform capture.",
+          "step_summary": "Prepare CH1 before waveform capture.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Enable the display of the selected channel."
+        }
+      }
+    },
+    {
+      "id": "ref-step-vertical-scale",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vertical-scale",
+          "teaching_title": "2 · Set the vertical display scale.",
+          "step_summary": "Set the vertical display scale.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage per division controls display scaling. Check the setting result."
+        }
+      }
+    },
+    {
+      "id": "ref-step-horizontal-scale",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-horizontal-scale",
+          "teaching_title": "3 · Set the timebase display scale.",
+          "step_summary": "Set the timebase display scale.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Seconds per division controls the display time scale, not a guaranteed sampling interval."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "4 · Program the supply before enabling its output.",
+          "step_summary": "Program the supply before enabling its output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage requests a setpoint; Current Limit caps current delivery, not a forced current. This Step leaves the output unchanged."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "5 · Enable the programmed supply output.",
+          "step_summary": "Enable the programmed supply output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=true for CH1 before downstream work."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "6 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-read",
+          "teaching_title": "7 · Read the supply channel independently.",
+          "step_summary": "Read the supply channel independently.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Use /data/measurements/voltage from the completed CH1 measurement."
+        }
+      }
+    },
+    {
+      "id": "ref-step-waveform",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-waveform",
+          "teaching_title": "8 · Capture the waveform after the output is enabled.",
+          "step_summary": "Capture the waveform after the output is enabled.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Use the local Scopes File Output folder; inspect CSV and metadata from this Step’s terminal result. No power-on trigger synchronization is performed."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "9 · Close the supply after the downstream work.",
+          "step_summary": "Close the supply after the downstream work.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=false for CH1; inspect Safe-Off and Worker exit separately."
+        }
+      }
+    },
+    {
+      "id": "ref-step-supply-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-supply-v",
+          "teaching_title": "10 · Record Supply (V) on CaptureCheck.",
+          "step_summary": "Record Supply (V) on CaptureCheck.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Supply (V) on CaptureCheck; choose Step Output ps-read → /data/measurements/voltage. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Output field",
+            "Source"
+          ],
+          "rows": [
+            [
+              "Supply (V)",
+              "Step Output ps-read → /data/measurements/voltage"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm each instance and target. Choose Simulation, Validate, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the run log for successful terminal results before treating data as valid. Check each instance’s final state and shutdown separately."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "CaptureCheck has one supply reading. In waveform terminal results open its new CSV and metadata JSON. Confirm CH1, sample count and finite parseable values; initial request is 1000 points. Read sample records, not total CSV lines. Check supply OFF and cleanup even on a capture failure. Partial files do not prove success."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If validation or execution fails, check executable, model, parameters and result references. Do not substitute a setting or previous result."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Work on a personal copy, not the built-in source."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Insert an enabled CH2 display step before capture; change capture channels from [1] to [1,2], keeping the initial 1000 points."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "One new row and a new pair of files with both channels; compare paths and data and confirm the first pair remains unchanged."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore [1] and remove the added CH2 display step; validate references again. Keep the first run’s evidence."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Add the Tool instances exactly as in Preparation. Recreate the following initial settings and step order; use the IDs actually assigned by the editor for references. The indentation indicates nesting. Keep interaction disabled."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Prepare CH1 before waveform capture. scope / channel-display {\"channel\":1,\"on\":true}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the vertical display scale. scope / channel-scale {\"channel\":1,\"volts_per_division\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Set the timebase display scale. scope / timebase-scale {\"seconds_per_division\":0.001}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Program the supply before enabling its output. supply / set-output {\"channel\":1,\"voltage\":2.5,\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Enable the programmed supply output. supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Read the supply channel independently. supply / measure {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Capture the waveform after the output is enabled. scope / capture {\"channel\":[1],\"points\":1000}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Close the supply after the downstream work. supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Supply (V) on CaptureCheck. Output Supply (V) → CaptureCheck = Step Output ps-read → /data/measurements/voltage"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate, Run Simulation and compare the row, sources and cleanup with Run and judge."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

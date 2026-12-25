@@ -1,0 +1,125 @@
+{
+  "name": "Capture a waveform after enabling the supply",
+  "tool_instances": [
+    {
+      "id": "supply",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    },
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "display-ch1",
+        "target": "scope",
+        "action": "channel-display",
+        "arguments": {
+          "channel": 1,
+          "on": true
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "vertical-scale",
+        "target": "scope",
+        "action": "channel-scale",
+        "arguments": {
+          "channel": 1,
+          "volts_per_division": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "horizontal-scale",
+        "target": "scope",
+        "action": "timebase-scale",
+        "arguments": {
+          "seconds_per_division": 0.001
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-set",
+        "target": "supply",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 2.5,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-on",
+        "target": "supply",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "wait",
+        "id": "settle",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-read",
+        "target": "supply",
+        "action": "measure",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "waveform",
+        "target": "scope",
+        "action": "capture",
+        "arguments": {
+          "channel": [
+            1
+          ],
+          "points": 1000
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-off",
+        "target": "supply",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "supply-v",
+        "name": "Supply (V)",
+        "page": "CaptureCheck",
+        "value": {
+          "source": "step-output",
+          "step_id": "ps-read",
+          "pointer": "/data/measurements/voltage"
+        }
+      }
+    ]
+  }
+}

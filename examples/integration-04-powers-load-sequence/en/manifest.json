@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-04-powers-load-sequence",
+  "title": "Integration 04 · Start, measure and shut down a supply and load",
+  "description": "Learn which instrument owns each ON and OFF state, and trace the load reading taken during the enabled interval.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Powers",
+    "Electronic Load",
+    "Simulation",
+    "Sequence",
+    "ON/OFF"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "powers"
+  ]
+}

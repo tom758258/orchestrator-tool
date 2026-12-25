@@ -1,0 +1,223 @@
+{
+  "name": "Measure voltage before, during and after loading",
+  "tool_instances": [
+    {
+      "id": "supply",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    },
+    {
+      "id": "load",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    },
+    {
+      "id": "meter",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "ps-set",
+        "target": "supply",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 2.5,
+          "current": 0.5
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "cc-set",
+        "target": "load",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CC",
+          "range": "auto",
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-on",
+        "target": "supply",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "wait",
+        "id": "settle-before",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "before",
+        "target": "meter",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "load-on",
+        "target": "load",
+        "action": "input-on",
+        "arguments": {}
+      },
+      {
+        "type": "wait",
+        "id": "settle-during",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "load-read",
+        "target": "load",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "during",
+        "target": "meter",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "load-off",
+        "target": "load",
+        "action": "input-off",
+        "arguments": {}
+      },
+      {
+        "type": "wait",
+        "id": "settle-after",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "after",
+        "target": "meter",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-off",
+        "target": "supply",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-before",
+        "name": "Before (V)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "step-output",
+          "step_id": "before",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-during",
+        "name": "During (V)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "step-output",
+          "step_id": "during",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-after",
+        "name": "After (V)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "step-output",
+          "step_id": "after",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-load",
+        "name": "Load I (A)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "step-output",
+          "step_id": "load-read",
+          "pointer": "/current_a"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-drop",
+        "name": "Before - During (V)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "expression",
+          "left": {
+            "source": "step-output",
+            "step_id": "before",
+            "pointer": "/value"
+          },
+          "operator": "subtract",
+          "right": {
+            "source": "step-output",
+            "step_id": "during",
+            "pointer": "/value"
+          }
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-recovery",
+        "name": "After - Before (V)",
+        "page": "LoadComparison",
+        "value": {
+          "source": "expression",
+          "left": {
+            "source": "step-output",
+            "step_id": "after",
+            "pointer": "/value"
+          },
+          "operator": "subtract",
+          "right": {
+            "source": "step-output",
+            "step_id": "before",
+            "pointer": "/value"
+          }
+        }
+      }
+    ]
+  }
+}

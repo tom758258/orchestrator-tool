@@ -1,0 +1,854 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-load",
+      "kind": "tool",
+      "target": "load"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-cc-set",
+      "kind": "step",
+      "target": "cc-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-load-on",
+      "kind": "step",
+      "target": "load-on"
+    },
+    {
+      "id": "step-load-read",
+      "kind": "step",
+      "target": "load-read"
+    },
+    {
+      "id": "step-load-off",
+      "kind": "step",
+      "target": "load-off"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    },
+    {
+      "id": "step-during",
+      "kind": "step",
+      "target": "during"
+    },
+    {
+      "id": "step-after",
+      "kind": "step",
+      "target": "after"
+    },
+    {
+      "id": "step-load-v",
+      "kind": "step",
+      "target": "load-v"
+    },
+    {
+      "id": "step-load-i",
+      "kind": "step",
+      "target": "load-i"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "辨別各儀器的 ON 與 OFF 狀態，並追蹤負載啟用期間的量測。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先分辨設定值與開啟輸出／輸入。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從實際回覆讀取負載狀態與量測。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅使用模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "各工具維持獨立模擬狀態；不驗證電路、DUT、實體安全、穩定時間或儀器耦合。Live Resource 留空，請勿切換 Live 排除錯誤。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Tools 指定本機執行檔，確認版本、型號及能力。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation。Tool Setup 描述實例；Step 參數決定動作次序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟範例庫、內建來源、語言與多儀器整合。開啟範例會顯示閱讀器；只載入範本則取得相同流程但不開教材。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "工具",
+            "分工"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+            ],
+            [
+              "Electronic Load IT8812C",
+              "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-load",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-load",
+          "teaching_title": "Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "步驟與設定",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "追蹤步驟次序",
+          "note": "啟用 Auto Follow 後，在編輯器選取步驟。每個輸出欄位各使用一個 Output 步驟，本例所有輸出欄位共用同一個輸出頁面。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "1 · 開啟電源輸出前先設定。",
+          "step_summary": "開啟電源輸出前先設定。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage 為請求設定值；Current Limit 限制最大供電電流，不是強制電流。此步驟不切換輸出。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-cc-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-cc-set",
+          "teaching_title": "2 · 在 Input OFF 時設定定電流。",
+          "step_summary": "在 Input OFF 時設定定電流。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "CC 為定電流，range auto 表示自動量程。核對 set-load 回讀；本步不開啟輸入。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "3 · 開啟已設定的電源輸出。",
+          "step_summary": "開啟已設定的電源輸出。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "開始後續操作前確認 CH1 的 /data/output_enabled=true。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "4 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-on",
+          "teaching_title": "5 · 開啟已設定的負載輸入。",
+          "step_summary": "開啟已設定的負載輸入。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "量測前確認 /input_state 為 ON。ON 失敗或不明不可盲目重送。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-read",
+          "teaching_title": "6 · 在負載 ON 區間內量測。",
+          "step_summary": "在負載 ON 區間內量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "使用本次回覆的 /voltage_v 與 /current_a，而非設定值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-off",
+          "teaching_title": "7 · 確認負載輸入關閉。",
+          "step_summary": "確認負載輸入關閉。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "提交列或開始下個區間前確認 /input_state=OFF。Worker 結束不代表已確認 OFF。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "8 · 後續工作完成後關閉電源。",
+          "step_summary": "後續工作完成後關閉電源。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "確認 CH1 的 /data/output_enabled=false；另核對 Safe-Off 與 Worker 退出。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-during",
+          "teaching_title": "9 · 在 Sequence 記錄 During。",
+          "step_summary": "在 Sequence 記錄 During。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Sequence 建立獨立的 Output，名稱 During；來源選 Step Output load-on → /input_state。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-after",
+          "teaching_title": "10 · 在 Sequence 記錄 After。",
+          "step_summary": "在 Sequence 記錄 After。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Sequence 建立獨立的 Output，名稱 After；來源選 Step Output load-off → /input_state。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-v",
+          "teaching_title": "11 · 在 Sequence 記錄 Load V (V)。",
+          "step_summary": "在 Sequence 記錄 Load V (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Sequence 建立獨立的 Output，名稱 Load V (V)；來源選 Step Output load-read → /voltage_v。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-i",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-i",
+          "teaching_title": "12 · 在 Sequence 記錄 Load I (A)。",
+          "step_summary": "在 Sequence 記錄 Load I (A)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Sequence 建立獨立的 Output，名稱 Load I (A)；來源選 Step Output load-read → /current_a。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "輸出欄位",
+            "來源"
+          ],
+          "rows": [
+            [
+              "During",
+              "Step Output load-on → /input_state"
+            ],
+            [
+              "After",
+              "Step Output load-off → /input_state"
+            ],
+            [
+              "Load V (V)",
+              "Step Output load-read → /voltage_v"
+            ],
+            [
+              "Load I (A)",
+              "Step Output load-read → /current_a"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每個實例與 target。選 Simulation、Validate，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先從執行紀錄確認終態成功，才判讀資料。分別核對各實例最終狀態與清理。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sequence：一列。During 為 ON、After 為 OFF，Load V／Load I 取自 load-read。另核對電源 OFF 步驟的終態和清理紀錄。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "若驗證或執行失敗，檢查執行檔、型號、參數和結果引用；不可替代為設定值或之前結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只修改個人副本，不變更內建來源。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只將 cc-set 的初始 0.10 A 改成 0.20 A。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "核對送出設定與回讀；仍為一列，During ON、After OFF。不把兩個模擬工具的電氣數值相等作成功條件。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將 cc-set 恢復 0.10 A。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "依準備章節加入工具實例。依下列初始設定與次序重建；引用使用編輯器實際生成的 ID。縮排代表巢狀。保持 interaction 停用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟電源輸出前先設定。 supply / set-output {\"channel\":1,\"voltage\":2.5,\"current\":0.5}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Input OFF 時設定定電流。 load / set-load {\"mode\":\"CC\",\"range\":\"auto\",\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟已設定的電源輸出。 supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟已設定的負載輸入。 load / input-on {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在負載 ON 區間內量測。 load / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認負載輸入關閉。 load / input-off {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "後續工作完成後關閉電源。 supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Sequence 記錄 During。 Output During → Sequence = Step Output load-on → /input_state"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Sequence 記錄 After。 Output After → Sequence = Step Output load-off → /input_state"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Sequence 記錄 Load V (V)。 Output Load V (V) → Sequence = Step Output load-read → /voltage_v"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Sequence 記錄 Load I (A)。 Output Load I (A) → Sequence = Step Output load-read → /current_a"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate、Run Simulation，依執行判讀比對資料列、來源與清理。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

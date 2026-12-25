@@ -1,0 +1,844 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-sweep",
+      "kind": "step",
+      "target": "sweep"
+    },
+    {
+      "id": "step-set",
+      "kind": "step",
+      "target": "set"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-ps-read",
+      "kind": "step",
+      "target": "ps-read"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-requested",
+      "kind": "step",
+      "target": "requested"
+    },
+    {
+      "id": "step-supply-v",
+      "kind": "step",
+      "target": "supply-v"
+    },
+    {
+      "id": "step-meter-v",
+      "kind": "step",
+      "target": "meter-v"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Pair distinct sources at each voltage step: requested voltage, supply measurement and external meter reading."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Use a For variable to change only the programmed voltage."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Keep three sources in one complete iteration and chart the meter against the request."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Each Tool maintains independent simulation state. No electrical circuit, DUT, hardware safety, settling, or inter-instrument coupling is verified. Keep Live Resources blank; never switch to Live to troubleshoot."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools set the local executables; verify version, model and capabilities."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select Simulation. Tool Setup describes the instance; Step parameters specify the ordered actions."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Example Library, built-in source, language and Multi-Instrument Integration. Open Example includes the reader; Load Template Only provides the same workflow without it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Tool",
+            "Role"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+            ],
+            [
+              "Meters 34461A",
+              "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Flow and settings",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Follow the ordered workflow",
+          "note": "With Auto Follow enabled, select a step in the editor. Use one Output step per column. All output columns in this example share one output page."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "1 · Program the supply before enabling its output.",
+          "step_summary": "Program the supply before enabling its output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage requests a setpoint; Current Limit caps current delivery, not a forced current. This Step leaves the output unchanged."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "2 · Enable the programmed supply output.",
+          "step_summary": "Enable the programmed supply output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=true for CH1 before downstream work."
+        }
+      }
+    },
+    {
+      "id": "ref-step-sweep",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sweep",
+          "teaching_title": "3 · Repeat one complete measurement row per setting.",
+          "step_summary": "Repeat one complete measurement row per setting.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use the displayed decimal start, end and step for variable vset. Add the following indented Steps inside the For; only reachable endpoints are included."
+        }
+      }
+    },
+    {
+      "id": "ref-step-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set",
+          "teaching_title": "4 · Apply this iteration’s bound setpoint.",
+          "step_summary": "Apply this iteration’s bound setpoint.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target",
+            "bindings"
+          ],
+          "note": "Use the For variable as the numeric Binding, not a fixed setpoint. Keep the initialized current limit."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "5 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-read",
+          "teaching_title": "6 · Read the supply channel independently.",
+          "step_summary": "Read the supply channel independently.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Use /data/measurements/voltage from the completed CH1 measurement."
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "7 · Measure DC voltage with the external meter.",
+          "step_summary": "Measure DC voltage with the external meter.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Read /value and /unit from this instance’s own reply, not from the supply or load."
+        }
+      }
+    },
+    {
+      "id": "ref-step-requested",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-requested",
+          "teaching_title": "8 · Record Requested (V) on VoltageSteps.",
+          "step_summary": "Record Requested (V) on VoltageSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Requested (V) on VoltageSteps; choose Variable vset. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-supply-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-supply-v",
+          "teaching_title": "9 · Record Supply (V) on VoltageSteps.",
+          "step_summary": "Record Supply (V) on VoltageSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Supply (V) on VoltageSteps; choose Step Output ps-read → /data/measurements/voltage. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-v",
+          "teaching_title": "10 · Record Meter (V) on VoltageSteps.",
+          "step_summary": "Record Meter (V) on VoltageSteps.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Meter (V) on VoltageSteps; choose Step Output meter-read → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "11 · Close the supply after the downstream work.",
+          "step_summary": "Close the supply after the downstream work.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=false for CH1; inspect Safe-Off and Worker exit separately."
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Output field",
+            "Source"
+          ],
+          "rows": [
+            [
+              "Requested (V)",
+              "Variable vset"
+            ],
+            [
+              "Supply (V)",
+              "Step Output ps-read → /data/measurements/voltage"
+            ],
+            [
+              "Meter (V)",
+              "Step Output meter-read → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "chart-voltage-steps",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "voltage-steps",
+          "teaching_title": "Pair each request with the same-row meter value",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "On VoltageSteps choose Scatter, X = Requested (V), Y = Meter (V). Enable Save charts with template. Verify each point against the Output row."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm each instance and target. Choose Simulation, Validate, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the run log for successful terminal results before treating data as valid. Check each instance’s final state and shutdown separately."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "VoltageSteps: initial X values 1.0, 1.5, 2.0 V, three rows and three points. Supply and Meter come from different steps. A stopped or failed iteration must not reuse an earlier value. The final OFF is separate from rows."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If validation or execution fails, check executable, model, parameters and result references. Do not substitute a setting or previous result."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Work on a personal copy, not the built-in source."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change the For step from the initial \"0.5\" to \"0.25\"."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expect five rows and points at 1.00, 1.25, 1.50, 1.75, 2.00 V; compare each X to the actual same-row meter result, even if Y values overlap."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore \"0.5\" and the three rows."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Add the Tool instances exactly as in Preparation. Recreate the following initial settings and step order; use the IDs actually assigned by the editor for references. The indentation indicates nesting. Keep interaction disabled."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Program the supply before enabling its output. supply / set-output {\"channel\":1,\"voltage\":1,\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Enable the programmed supply output. supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Repeat one complete measurement row per setting. For vset {'start': '1.0', 'stop': '2.0', 'step': '0.5'}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Apply this iteration’s bound setpoint. supply / set-output {\"channel\":1}; Binding voltage = Variable vset"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Read the supply channel independently. supply / measure {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Measure DC voltage with the external meter. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Requested (V) on VoltageSteps. Output Requested (V) → VoltageSteps = Variable vset"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Supply (V) on VoltageSteps. Output Supply (V) → VoltageSteps = Step Output ps-read → /data/measurements/voltage"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ Record Meter (V) on VoltageSteps. Output Meter (V) → VoltageSteps = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Close the supply after the downstream work. supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "On VoltageSteps create Scatter, X = Requested (V), Y = Meter (V); enable Save charts with template."
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate, Run Simulation and compare the row, sources and cleanup with Run and judge."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

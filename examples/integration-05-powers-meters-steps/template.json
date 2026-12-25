@@ -1,0 +1,217 @@
+{
+  "name": "Pair voltage steps with meter readings",
+  "tool_instances": [
+    {
+      "id": "supply",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    },
+    {
+      "id": "meter",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "ps-set",
+        "target": "supply",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 1,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-on",
+        "target": "supply",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "for",
+        "id": "sweep",
+        "variable": "vset",
+        "range": {
+          "start": "1.0",
+          "stop": "2.0",
+          "step": "0.5"
+        },
+        "steps": [
+          {
+            "type": "tool-action",
+            "id": "set",
+            "target": "supply",
+            "action": "set-output",
+            "arguments": {
+              "channel": 1
+            },
+            "bindings": {
+              "voltage": {
+                "source": "variable",
+                "variable": "vset"
+              }
+            }
+          },
+          {
+            "type": "wait",
+            "id": "settle",
+            "duration_ms": 200
+          },
+          {
+            "type": "tool-action",
+            "id": "ps-read",
+            "target": "supply",
+            "action": "measure",
+            "arguments": {
+              "channel": 1
+            }
+          },
+          {
+            "type": "tool-action",
+            "id": "meter-read",
+            "target": "meter",
+            "action": "measure",
+            "arguments": {}
+          },
+          {
+            "type": "output",
+            "id": "requested",
+            "name": "Requested (V)",
+            "page": "VoltageSteps",
+            "value": {
+              "source": "variable",
+              "variable": "vset"
+            }
+          },
+          {
+            "type": "output",
+            "id": "supply-v",
+            "name": "Supply (V)",
+            "page": "VoltageSteps",
+            "value": {
+              "source": "step-output",
+              "step_id": "ps-read",
+              "pointer": "/data/measurements/voltage"
+            }
+          },
+          {
+            "type": "output",
+            "id": "meter-v",
+            "name": "Meter (V)",
+            "page": "VoltageSteps",
+            "value": {
+              "source": "step-output",
+              "step_id": "meter-read",
+              "pointer": "/value"
+            }
+          }
+        ]
+      },
+      {
+        "type": "tool-action",
+        "id": "ps-off",
+        "target": "supply",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      }
+    ]
+  },
+  "output_views": {
+    "charts": [
+      {
+        "id": "voltage-steps",
+        "page": "VoltageSteps",
+        "title": "VoltageSteps",
+        "outputs": [
+          "Meter (V)"
+        ],
+        "type": "scatter",
+        "scatter_x_output": "Requested (V)",
+        "scatter": {
+          "display": "markers",
+          "marker_size": 4.0,
+          "line_width": 2.0
+        },
+        "line": {
+          "series": {}
+        },
+        "marker_styles": {},
+        "series_colors": {},
+        "show_legend": true,
+        "legend_position": "top",
+        "image_background": "light",
+        "show_all_raw_data": false,
+        "zoom": {
+          "enabled": false,
+          "show_slider": true
+        },
+        "x_axis": {
+          "title": "Requested (V)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "y_axis": {
+          "title": "Meter (V)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "combo": {
+          "series": {},
+          "right_axis": {
+            "title": "",
+            "min": null,
+            "max": null,
+            "interval": null,
+            "show_labels": true,
+            "show_ticks": true,
+            "show_major_grid": false
+          }
+        },
+        "histogram": {
+          "mode": "auto",
+          "value": null,
+          "show_normal_curve": false,
+          "mean": null,
+          "std_dev": null
+        },
+        "box_plot": {
+          "show_outliers": true
+        }
+      }
+    ]
+  }
+}

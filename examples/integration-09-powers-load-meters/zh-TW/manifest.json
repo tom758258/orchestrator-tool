@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "integration-09-powers-load-meters",
+  "title": "整合 09 · 電源、負載與電表的三階段量測",
+  "description": "用三個獨立電表步驟，比較單次負載接入前、中、後的電壓。",
+  "category": "多儀器整合",
+  "tags": [
+    "Powers",
+    "Electronic Load",
+    "Meters",
+    "模擬",
+    "三階段",
+    "差值"
+  ],
+  "difficulty": "advanced",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "meters",
+    "powers"
+  ]
+}

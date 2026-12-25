@@ -1,0 +1,1102 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-load",
+      "kind": "tool",
+      "target": "load"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-cc-set",
+      "kind": "step",
+      "target": "cc-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-settle-before",
+      "kind": "step",
+      "target": "settle-before"
+    },
+    {
+      "id": "step-before",
+      "kind": "step",
+      "target": "before"
+    },
+    {
+      "id": "step-load-on",
+      "kind": "step",
+      "target": "load-on"
+    },
+    {
+      "id": "step-settle-during",
+      "kind": "step",
+      "target": "settle-during"
+    },
+    {
+      "id": "step-load-read",
+      "kind": "step",
+      "target": "load-read"
+    },
+    {
+      "id": "step-during",
+      "kind": "step",
+      "target": "during"
+    },
+    {
+      "id": "step-load-off",
+      "kind": "step",
+      "target": "load-off"
+    },
+    {
+      "id": "step-settle-after",
+      "kind": "step",
+      "target": "settle-after"
+    },
+    {
+      "id": "step-after",
+      "kind": "step",
+      "target": "after"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    },
+    {
+      "id": "step-out-before",
+      "kind": "step",
+      "target": "out-before"
+    },
+    {
+      "id": "step-out-during",
+      "kind": "step",
+      "target": "out-during"
+    },
+    {
+      "id": "step-out-after",
+      "kind": "step",
+      "target": "out-after"
+    },
+    {
+      "id": "step-out-load",
+      "kind": "step",
+      "target": "out-load"
+    },
+    {
+      "id": "step-out-drop",
+      "kind": "step",
+      "target": "out-drop"
+    },
+    {
+      "id": "step-out-recovery",
+      "kind": "step",
+      "target": "out-recovery"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "用三個獨立電表步驟，比較單次負載接入前、中、後的電壓。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "電源保持開啟到 after 量測完成。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以原始讀值依指定方向相減；負差值有意義。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅使用模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "各工具維持獨立模擬狀態；不驗證電路、DUT、實體安全、穩定時間或儀器耦合。Live Resource 留空，請勿切換 Live 排除錯誤。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Tools 指定本機執行檔，確認版本、型號及能力。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation。Tool Setup 描述實例；Step 參數決定動作次序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟範例庫、內建來源、語言與多儀器整合。開啟範例會顯示閱讀器；只載入範本則取得相同流程但不開教材。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "工具",
+            "分工"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+            ],
+            [
+              "Electronic Load IT8812C",
+              "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+            ],
+            [
+              "Meters 34461A",
+              "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 電源電壓／限流與輸出控制；Setup 留空，由步驟設定通道。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-load",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-load",
+          "teaching_title": "Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "步驟與設定",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "追蹤步驟次序",
+          "note": "啟用 Auto Follow 後，在編輯器選取步驟。每個輸出欄位各使用一個 Output 步驟，本例所有輸出欄位共用同一個輸出頁面。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "1 · 開啟電源輸出前先設定。",
+          "step_summary": "開啟電源輸出前先設定。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage 為請求設定值；Current Limit 限制最大供電電流，不是強制電流。此步驟不切換輸出。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-cc-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-cc-set",
+          "teaching_title": "2 · 在 Input OFF 時設定定電流。",
+          "step_summary": "在 Input OFF 時設定定電流。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "CC 為定電流，range auto 表示自動量程。核對 set-load 回讀；本步不開啟輸入。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "3 · 開啟已設定的電源輸出。",
+          "step_summary": "開啟已設定的電源輸出。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "開始後續操作前確認 CH1 的 /data/output_enabled=true。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-before",
+          "teaching_title": "4 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-before",
+          "teaching_title": "5 · 接入負載前量測。",
+          "step_summary": "接入負載前量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "電源已開，負載輸入仍 OFF，保留本步 /value。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-on",
+          "teaching_title": "6 · 開啟已設定的負載輸入。",
+          "step_summary": "開啟已設定的負載輸入。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "量測前確認 /input_state 為 ON。ON 失敗或不明不可盲目重送。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-during",
+          "teaching_title": "7 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-read",
+          "teaching_title": "8 · 在負載 ON 區間內量測。",
+          "step_summary": "在負載 ON 區間內量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "使用本次回覆的 /voltage_v 與 /current_a，而非設定值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-during",
+          "teaching_title": "9 · 負載接入期間量測。",
+          "step_summary": "負載接入期間量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "在 load-read 後、input-off 前取得獨立電表讀值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-off",
+          "teaching_title": "10 · 確認負載輸入關閉。",
+          "step_summary": "確認負載輸入關閉。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "提交列或開始下個區間前確認 /input_state=OFF。Worker 結束不代表已確認 OFF。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-after",
+          "teaching_title": "11 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-after",
+          "teaching_title": "12 · 移除負載後量測。",
+          "step_summary": "移除負載後量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "負載 OFF 已確認，電源仍 ON；此量測完成後才關閉電源。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "13 · 後續工作完成後關閉電源。",
+          "step_summary": "後續工作完成後關閉電源。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "確認 CH1 的 /data/output_enabled=false；另核對 Safe-Off 與 Worker 退出。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-before",
+          "teaching_title": "14 · 在 LoadComparison 記錄 Before (V)。",
+          "step_summary": "在 LoadComparison 記錄 Before (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 Before (V)；來源選 Step Output before → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-during",
+          "teaching_title": "15 · 在 LoadComparison 記錄 During (V)。",
+          "step_summary": "在 LoadComparison 記錄 During (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 During (V)；來源選 Step Output during → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-after",
+          "teaching_title": "16 · 在 LoadComparison 記錄 After (V)。",
+          "step_summary": "在 LoadComparison 記錄 After (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 After (V)；來源選 Step Output after → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-load",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-load",
+          "teaching_title": "17 · 在 LoadComparison 記錄 Load I (A)。",
+          "step_summary": "在 LoadComparison 記錄 Load I (A)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 Load I (A)；來源選 Step Output load-read → /current_a。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-drop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-drop",
+          "teaching_title": "18 · 在 LoadComparison 記錄 Before - During (V)。",
+          "step_summary": "在 LoadComparison 記錄 Before - During (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 Before - During (V)；來源選 Step Output before → /value − Step Output during → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-recovery",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-recovery",
+          "teaching_title": "19 · 在 LoadComparison 記錄 After - Before (V)。",
+          "step_summary": "在 LoadComparison 記錄 After - Before (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadComparison 建立獨立的 Output，名稱 After - Before (V)；來源選 Step Output after → /value − Step Output before → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "輸出欄位",
+            "來源"
+          ],
+          "rows": [
+            [
+              "Before (V)",
+              "Step Output before → /value"
+            ],
+            [
+              "During (V)",
+              "Step Output during → /value"
+            ],
+            [
+              "After (V)",
+              "Step Output after → /value"
+            ],
+            [
+              "Load I (A)",
+              "Step Output load-read → /current_a"
+            ],
+            [
+              "Before - During (V)",
+              "Step Output before → /value − Step Output during → /value"
+            ],
+            [
+              "After - Before (V)",
+              "Step Output after → /value − Step Output before → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每個實例與 target。選 Simulation、Validate，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先從執行紀錄確認終態成功，才判讀資料。分別核對各實例最終狀態與清理。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "LoadComparison：一列六欄。Before、During、After 取三次電表回覆；Load I 來自 load-read。以原始數字重算 Before - During 與 After - Before，不用四捨五入後標籤。三次電壓可相等，兩個差值皆為零也正確。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "若驗證或執行失敗，檢查執行檔、型號、參數和結果引用；不可替代為設定值或之前結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只修改個人副本，不變更內建來源。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只將 CC 初始 0.10 A 改為 0.20 A。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "核對設定與回讀、三階段讀值、帶正負號差值及兩端清理。仍為一列，不可把缺少階段用零或舊值補足。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "恢復 0.10 A。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "依準備章節加入工具實例。依下列初始設定與次序重建；引用使用編輯器實際生成的 ID。縮排代表巢狀。保持 interaction 停用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟電源輸出前先設定。 supply / set-output {\"channel\":1,\"voltage\":2.5,\"current\":0.5}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Input OFF 時設定定電流。 load / set-load {\"mode\":\"CC\",\"range\":\"auto\",\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟已設定的電源輸出。 supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "接入負載前量測。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟已設定的負載輸入。 load / input-on {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在負載 ON 區間內量測。 load / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "負載接入期間量測。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認負載輸入關閉。 load / input-off {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "移除負載後量測。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "後續工作完成後關閉電源。 supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 Before (V)。 Output Before (V) → LoadComparison = Step Output before → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 During (V)。 Output During (V) → LoadComparison = Step Output during → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 After (V)。 Output After (V) → LoadComparison = Step Output after → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 Load I (A)。 Output Load I (A) → LoadComparison = Step Output load-read → /current_a"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 Before - During (V)。 Output Before - During (V) → LoadComparison = Step Output before → /value − Step Output during → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadComparison 記錄 After - Before (V)。 Output After - Before (V) → LoadComparison = Step Output after → /value − Step Output before → /value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate、Run Simulation，依執行判讀比對資料列、來源與清理。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

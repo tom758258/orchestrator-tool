@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-04-powers-load-sequence",
+  "title": "整合 04 · 電源與負載的啟動、量測及關閉",
+  "description": "辨別各儀器的 ON 與 OFF 狀態，並追蹤負載啟用期間的量測。",
+  "category": "多儀器整合",
+  "tags": [
+    "Powers",
+    "Electronic Load",
+    "模擬",
+    "開關順序",
+    "輸入輸出"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "electronicload",
+    "powers"
+  ]
+}

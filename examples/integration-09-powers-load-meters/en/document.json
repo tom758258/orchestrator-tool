@@ -1,0 +1,1102 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-supply",
+      "kind": "tool",
+      "target": "supply"
+    },
+    {
+      "id": "tool-load",
+      "kind": "tool",
+      "target": "load"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-ps-set",
+      "kind": "step",
+      "target": "ps-set"
+    },
+    {
+      "id": "step-cc-set",
+      "kind": "step",
+      "target": "cc-set"
+    },
+    {
+      "id": "step-ps-on",
+      "kind": "step",
+      "target": "ps-on"
+    },
+    {
+      "id": "step-settle-before",
+      "kind": "step",
+      "target": "settle-before"
+    },
+    {
+      "id": "step-before",
+      "kind": "step",
+      "target": "before"
+    },
+    {
+      "id": "step-load-on",
+      "kind": "step",
+      "target": "load-on"
+    },
+    {
+      "id": "step-settle-during",
+      "kind": "step",
+      "target": "settle-during"
+    },
+    {
+      "id": "step-load-read",
+      "kind": "step",
+      "target": "load-read"
+    },
+    {
+      "id": "step-during",
+      "kind": "step",
+      "target": "during"
+    },
+    {
+      "id": "step-load-off",
+      "kind": "step",
+      "target": "load-off"
+    },
+    {
+      "id": "step-settle-after",
+      "kind": "step",
+      "target": "settle-after"
+    },
+    {
+      "id": "step-after",
+      "kind": "step",
+      "target": "after"
+    },
+    {
+      "id": "step-ps-off",
+      "kind": "step",
+      "target": "ps-off"
+    },
+    {
+      "id": "step-out-before",
+      "kind": "step",
+      "target": "out-before"
+    },
+    {
+      "id": "step-out-during",
+      "kind": "step",
+      "target": "out-during"
+    },
+    {
+      "id": "step-out-after",
+      "kind": "step",
+      "target": "out-after"
+    },
+    {
+      "id": "step-out-load",
+      "kind": "step",
+      "target": "out-load"
+    },
+    {
+      "id": "step-out-drop",
+      "kind": "step",
+      "target": "out-drop"
+    },
+    {
+      "id": "step-out-recovery",
+      "kind": "step",
+      "target": "out-recovery"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Use three distinct meter Steps to compare the voltage before, during and after a single load interval."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Keep the supply enabled until the after measurement finishes."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Subtract the original readings in the stated order; a negative difference is meaningful."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "Simulation only",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "Each Tool maintains independent simulation state. No electrical circuit, DUT, hardware safety, settling, or inter-instrument coupling is verified. Keep Live Resources blank; never switch to Live to troubleshoot."
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools set the local executables; verify version, model and capabilities."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Select Simulation. Tool Setup describes the instance; Step parameters specify the ordered actions."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Example Library, built-in source, language and Multi-Instrument Integration. Open Example includes the reader; Load Template Only provides the same workflow without it."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Tool",
+            "Role"
+          ],
+          "rows": [
+            [
+              "Powers E36312A",
+              "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+            ],
+            [
+              "Electronic Load IT8812C",
+              "CC load configuration, input control and measurements. Setup stays empty. Control-type load must start with confirmed Input OFF."
+            ],
+            [
+              "Meters 34461A",
+              "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-supply",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-supply",
+          "teaching_title": "Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CH1 supply voltage/current limit and output control; Setup is empty because Steps set the channel."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-load",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-load",
+          "teaching_title": "Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CC load configuration, input control and measurements. Setup stays empty. Control-type load must start with confirmed Input OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Independent voltage-dc meter, auto range, software trigger. Setup determines measurement mode; Measure takes one reading."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Flow and settings",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Follow the ordered workflow",
+          "note": "With Auto Follow enabled, select a step in the editor. Use one Output step per column. All output columns in this example share one output page."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-set",
+          "teaching_title": "1 · Program the supply before enabling its output.",
+          "step_summary": "Program the supply before enabling its output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Voltage requests a setpoint; Current Limit caps current delivery, not a forced current. This Step leaves the output unchanged."
+        }
+      }
+    },
+    {
+      "id": "ref-step-cc-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-cc-set",
+          "teaching_title": "2 · Configure constant current with input OFF.",
+          "step_summary": "Configure constant current with input OFF.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "CC means constant-current mode; range auto selects the range. Check the verified set-load response; no ON action occurs here."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-on",
+          "teaching_title": "3 · Enable the programmed supply output.",
+          "step_summary": "Enable the programmed supply output.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=true for CH1 before downstream work."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-before",
+          "teaching_title": "4 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-before",
+          "teaching_title": "5 · Measure before connecting the load.",
+          "step_summary": "Measure before connecting the load.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "The supply is enabled; load input is still OFF. Keep this Step’s own /value."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-on",
+          "teaching_title": "6 · Enable the configured load input.",
+          "step_summary": "Enable the configured load input.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Confirm /input_state is ON before measuring. A failed or unclear ON is not permission to resend."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-during",
+          "teaching_title": "7 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-read",
+          "teaching_title": "8 · Read the load during its enabled interval.",
+          "step_summary": "Read the load during its enabled interval.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Use /voltage_v and /current_a from this result, not requested settings."
+        }
+      }
+    },
+    {
+      "id": "ref-step-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-during",
+          "teaching_title": "9 · Measure with the load connected.",
+          "step_summary": "Measure with the load connected.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "After load-read and before input-off, take an independent meter reading."
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-off",
+          "teaching_title": "10 · Confirm the load input is OFF.",
+          "step_summary": "Confirm the load input is OFF.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /input_state=OFF before committing the row or starting another interval. Worker exit alone does not establish OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle-after",
+          "teaching_title": "11 · Separate adjacent operations with a delay.",
+          "step_summary": "Separate adjacent operations with a delay.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "The initial 200 ms is a bounded workflow delay, not a measurement of physical settling."
+        }
+      }
+    },
+    {
+      "id": "ref-step-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-after",
+          "teaching_title": "12 · Measure after removing the load.",
+          "step_summary": "Measure after removing the load.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Load OFF is confirmed and supply still enabled; only after this measurement turn the supply OFF."
+        }
+      }
+    },
+    {
+      "id": "ref-step-ps-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ps-off",
+          "teaching_title": "13 · Close the supply after the downstream work.",
+          "step_summary": "Close the supply after the downstream work.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "Check /data/output_enabled=false for CH1; inspect Safe-Off and Worker exit separately."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-before",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-before",
+          "teaching_title": "14 · Record Before (V) on LoadComparison.",
+          "step_summary": "Record Before (V) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Before (V) on LoadComparison; choose Step Output before → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-during",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-during",
+          "teaching_title": "15 · Record During (V) on LoadComparison.",
+          "step_summary": "Record During (V) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named During (V) on LoadComparison; choose Step Output during → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-after",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-after",
+          "teaching_title": "16 · Record After (V) on LoadComparison.",
+          "step_summary": "Record After (V) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named After (V) on LoadComparison; choose Step Output after → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-load",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-load",
+          "teaching_title": "17 · Record Load I (A) on LoadComparison.",
+          "step_summary": "Record Load I (A) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Load I (A) on LoadComparison; choose Step Output load-read → /current_a. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-drop",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-drop",
+          "teaching_title": "18 · Record Before - During (V) on LoadComparison.",
+          "step_summary": "Record Before - During (V) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named Before - During (V) on LoadComparison; choose Step Output before → /value − Step Output during → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-recovery",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-recovery",
+          "teaching_title": "19 · Record After - Before (V) on LoadComparison.",
+          "step_summary": "Record After - Before (V) on LoadComparison.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Create an individual Output named After - Before (V) on LoadComparison; choose Step Output after → /value − Step Output before → /value. This stores data without another instrument action."
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "Output field",
+            "Source"
+          ],
+          "rows": [
+            [
+              "Before (V)",
+              "Step Output before → /value"
+            ],
+            [
+              "During (V)",
+              "Step Output during → /value"
+            ],
+            [
+              "After (V)",
+              "Step Output after → /value"
+            ],
+            [
+              "Load I (A)",
+              "Step Output load-read → /current_a"
+            ],
+            [
+              "Before - During (V)",
+              "Step Output before → /value − Step Output during → /value"
+            ],
+            [
+              "After - Before (V)",
+              "Step Output after → /value − Step Output before → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm each instance and target. Choose Simulation, Validate, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect the run log for successful terminal results before treating data as valid. Check each instance’s final state and shutdown separately."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "LoadComparison: one row of six columns. Before, During and After are three separate meter replies; Load I is from load-read. Recalculate Before - During and After - Before with original numbers, not rounded labels. All three voltages may match and both differences may be zero."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If validation or execution fails, check executable, model, parameters and result references. Do not substitute a setting or previous result."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Work on a personal copy, not the built-in source."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Change only initial CC current 0.10 A to 0.20 A."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Check requested and verified settings, the three measurement stages, signed differences and both instruments’ cleanup. One complete row; missing stages cannot be replaced with zeros or previous results."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore 0.10 A."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Add the Tool instances exactly as in Preparation. Recreate the following initial settings and step order; use the IDs actually assigned by the editor for references. The indentation indicates nesting. Keep interaction disabled."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Program the supply before enabling its output. supply / set-output {\"channel\":1,\"voltage\":2.5,\"current\":0.5}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Configure constant current with input OFF. load / set-load {\"mode\":\"CC\",\"range\":\"auto\",\"current\":0.1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Enable the programmed supply output. supply / output-on {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Measure before connecting the load. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Enable the configured load input. load / input-on {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Read the load during its enabled interval. load / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Measure with the load connected. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Confirm the load input is OFF. load / input-off {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Separate adjacent operations with a delay. Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Measure after removing the load. meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Close the supply after the downstream work. supply / output-off {\"channel\":1}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Before (V) on LoadComparison. Output Before (V) → LoadComparison = Step Output before → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record During (V) on LoadComparison. Output During (V) → LoadComparison = Step Output during → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record After (V) on LoadComparison. Output After (V) → LoadComparison = Step Output after → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Load I (A) on LoadComparison. Output Load I (A) → LoadComparison = Step Output load-read → /current_a"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record Before - During (V) on LoadComparison. Output Before - During (V) → LoadComparison = Step Output before → /value − Step Output during → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Record After - Before (V) on LoadComparison. Output After - Before (V) → LoadComparison = Step Output after → /value − Step Output before → /value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate, Run Simulation and compare the row, sources and cleanup with Run and judge."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

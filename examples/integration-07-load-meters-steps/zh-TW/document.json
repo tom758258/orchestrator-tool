@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-load",
+      "kind": "tool",
+      "target": "load"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-sweep",
+      "kind": "step",
+      "target": "sweep"
+    },
+    {
+      "id": "step-set",
+      "kind": "step",
+      "target": "set"
+    },
+    {
+      "id": "step-load-on",
+      "kind": "step",
+      "target": "load-on"
+    },
+    {
+      "id": "step-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "step-load-read",
+      "kind": "step",
+      "target": "load-read"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-load-off",
+      "kind": "step",
+      "target": "load-off"
+    },
+    {
+      "id": "step-requested",
+      "kind": "step",
+      "target": "requested"
+    },
+    {
+      "id": "step-load-i",
+      "kind": "step",
+      "target": "load-i"
+    },
+    {
+      "id": "step-meter-v",
+      "kind": "step",
+      "target": "meter-v"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "逐階改變負載電流，配對獨立電表電壓，每輪先關閉輸入再提交列。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在負載 Input OFF 時設定。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 ON 區間內量測兩次，分辨請求、實際負載電流與外部電壓。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅使用模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "各工具維持獨立模擬狀態；不驗證電路、DUT、實體安全、穩定時間或儀器耦合。Live Resource 留空，請勿切換 Live 排除錯誤。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Tools 指定本機執行檔，確認版本、型號及能力。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation。Tool Setup 描述實例；Step 參數決定動作次序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟範例庫、內建來源、語言與多儀器整合。開啟範例會顯示閱讀器；只載入範本則取得相同流程但不開教材。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "工具",
+            "分工"
+          ],
+          "rows": [
+            [
+              "Electronic Load IT8812C",
+              "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+            ],
+            [
+              "Meters 34461A",
+              "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-load",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-load",
+          "teaching_title": "Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "CC 負載設定、輸入控制和量測。Setup 留空；控制型負載必須以已確認 Input OFF 起始。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "步驟與設定",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "追蹤步驟次序",
+          "note": "啟用 Auto Follow 後，在編輯器選取步驟。每個輸出欄位各使用一個 Output 步驟，本例所有輸出欄位共用同一個輸出頁面。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-sweep",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-sweep",
+          "teaching_title": "1 · 每個設定重複一輪完整量測。",
+          "step_summary": "每個設定重複一輪完整量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "依顯示的十進位起訖和步距設定變數 amps；下列縮排步驟放在 For 內，只有落在格點的終點才包含。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-set",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-set",
+          "teaching_title": "2 · 套用本輪繫結設定值。",
+          "step_summary": "套用本輪繫結設定值。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target",
+            "bindings"
+          ],
+          "note": "數值 Binding 選 For 變數，不填另一個固定值。Input OFF 時設定 CC／auto。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-on",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-on",
+          "teaching_title": "3 · 開啟已設定的負載輸入。",
+          "step_summary": "開啟已設定的負載輸入。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "量測前確認 /input_state 為 ON。ON 失敗或不明不可盲目重送。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-settle",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-settle",
+          "teaching_title": "4 · 以延遲區隔相鄰動作。",
+          "step_summary": "以延遲區隔相鄰動作。",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "初始 200 ms 是有界流程延遲，不是實體穩定時間量測。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-read",
+          "teaching_title": "5 · 在負載 ON 區間內量測。",
+          "step_summary": "在負載 ON 區間內量測。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "使用本次回覆的 /voltage_v 與 /current_a，而非設定值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "6 · 由外部電表量測直流電壓。",
+          "step_summary": "由外部電表量測直流電壓。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "讀取此實例回覆的 /value 與 /unit，不取電源或負載數值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-off",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-off",
+          "teaching_title": "7 · 確認負載輸入關閉。",
+          "step_summary": "確認負載輸入關閉。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "提交列或開始下個區間前確認 /input_state=OFF。Worker 結束不代表已確認 OFF。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-requested",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-requested",
+          "teaching_title": "8 · 在 LoadSteps 記錄 Requested (A)。",
+          "step_summary": "在 LoadSteps 記錄 Requested (A)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadSteps 建立獨立的 Output，名稱 Requested (A)；來源選 Variable amps。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-load-i",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-load-i",
+          "teaching_title": "9 · 在 LoadSteps 記錄 Load I (A)。",
+          "step_summary": "在 LoadSteps 記錄 Load I (A)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadSteps 建立獨立的 Output，名稱 Load I (A)；來源選 Step Output load-read → /current_a。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-v",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-v",
+          "teaching_title": "10 · 在 LoadSteps 記錄 Meter (V)。",
+          "step_summary": "在 LoadSteps 記錄 Meter (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 LoadSteps 建立獨立的 Output，名稱 Meter (V)；來源選 Step Output meter-read → /value。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "輸出欄位",
+            "來源"
+          ],
+          "rows": [
+            [
+              "Requested (A)",
+              "Variable amps"
+            ],
+            [
+              "Load I (A)",
+              "Step Output load-read → /current_a"
+            ],
+            [
+              "Meter (V)",
+              "Step Output meter-read → /value"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "chart-load-steps",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "load-steps",
+          "teaching_title": "配對同一列的請求與電表值",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "在 LoadSteps 選 Scatter，X = Requested (A)、Y = Meter (V)。勾選 Save charts with template，逐點對照 Output 列。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每個實例與 target。選 Simulation、Validate，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先從執行紀錄確認終態成功，才判讀資料。分別核對各實例最終狀態與清理。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "LoadSteps：初始 X 為 0.10、0.20、0.30 A，共三列及三個點。每列在當輪 OFF 確認後提交。量測失敗不可取用前輪數值；OFF 未確認不得開始下一輪。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "若驗證或執行失敗，檢查執行檔、型號、參數和結果引用；不可替代為設定值或之前結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只修改個人副本，不變更內建來源。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "將 For 初始終點 \"0.30\" 改為 \"0.40\"。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期四列、四點及多一次完整 ON／OFF 區間。電壓可相同；此圖不是實體負載調整率。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "恢復 \"0.30\"。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "依準備章節加入工具實例。依下列初始設定與次序重建；引用使用編輯器實際生成的 ID。縮排代表巢狀。保持 interaction 停用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每個設定重複一輪完整量測。 For amps {'start': '0.10', 'stop': '0.30', 'step': '0.10'}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 套用本輪繫結設定值。 load / set-load {\"mode\":\"CC\",\"range\":\"auto\"}; Binding current = Variable amps"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 開啟已設定的負載輸入。 load / input-on {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 以延遲區隔相鄰動作。 Wait 200 ms"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在負載 ON 區間內量測。 load / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 由外部電表量測直流電壓。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 確認負載輸入關閉。 load / input-off {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 LoadSteps 記錄 Requested (A)。 Output Requested (A) → LoadSteps = Variable amps"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 LoadSteps 記錄 Load I (A)。 Output Load I (A) → LoadSteps = Step Output load-read → /current_a"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 在 LoadSteps 記錄 Meter (V)。 Output Meter (V) → LoadSteps = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 LoadSteps 建立 Scatter，X = Requested (A)、Y = Meter (V)；勾選 Save charts with template。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate、Run Simulation，依執行判讀比對資料列、來源與清理。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

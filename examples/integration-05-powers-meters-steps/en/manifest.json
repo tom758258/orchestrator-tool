@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-05-powers-meters-steps",
+  "title": "Integration 05 · Pair voltage steps with meter readings",
+  "description": "Pair distinct sources at each voltage step: requested voltage, supply measurement and external meter reading.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Powers",
+    "Meters",
+    "Simulation",
+    "Voltage steps",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "meters",
+    "powers"
+  ]
+}

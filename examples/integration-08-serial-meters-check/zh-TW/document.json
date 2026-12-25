@@ -1,0 +1,983 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "tool-meter",
+      "kind": "tool",
+      "target": "meter"
+    },
+    {
+      "id": "step-low",
+      "kind": "step",
+      "target": "low"
+    },
+    {
+      "id": "step-high",
+      "kind": "step",
+      "target": "high"
+    },
+    {
+      "id": "step-ordered-limits",
+      "kind": "step",
+      "target": "ordered-limits"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-tx-length",
+      "kind": "step",
+      "target": "tx-length"
+    },
+    {
+      "id": "step-meter-read",
+      "kind": "step",
+      "target": "meter-read"
+    },
+    {
+      "id": "step-reading",
+      "kind": "step",
+      "target": "reading"
+    },
+    {
+      "id": "step-default-verdict",
+      "kind": "step",
+      "target": "default-verdict"
+    },
+    {
+      "id": "step-above-low",
+      "kind": "step",
+      "target": "above-low"
+    },
+    {
+      "id": "step-below-high",
+      "kind": "step",
+      "target": "below-high"
+    },
+    {
+      "id": "step-pass",
+      "kind": "step",
+      "target": "pass"
+    },
+    {
+      "id": "step-out-tx",
+      "kind": "step",
+      "target": "out-tx"
+    },
+    {
+      "id": "step-out-meter",
+      "kind": "step",
+      "target": "out-meter"
+    },
+    {
+      "id": "step-out-low",
+      "kind": "step",
+      "target": "out-low"
+    },
+    {
+      "id": "step-out-high",
+      "kind": "step",
+      "target": "out-high"
+    },
+    {
+      "id": "step-out-verdict",
+      "kind": "step",
+      "target": "out-verdict"
+    }
+  ],
+  "components": [
+    {
+      "id": "scenario",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "分開判斷 Serial 傳送數量、電表實際讀值與含端點門檻。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "傳送前檢查上下限順序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "合法超界讀值應留一列 FAIL，不是執行錯誤。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "sim-only",
+      "content": {
+        "type": "callout",
+        "props": {
+          "tone": "warning",
+          "title": "僅使用模擬",
+          "text": {
+            "blocks": [
+              {
+                "type": "paragraph",
+                "props": {
+                  "alignment": "left",
+                  "spans": [
+                    {
+                      "text": "各工具維持獨立模擬狀態；不驗證電路、DUT、實體安全、穩定時間或儀器耦合。Live Resource 留空，請勿切換 Live 排除錯誤。"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與分工",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Tools 指定本機執行檔，確認版本、型號及能力。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation。Tool Setup 描述實例；Step 參數決定動作次序。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟範例庫、內建來源、語言與多儀器整合。開啟範例會顯示閱讀器；只載入範本則取得相同流程但不開教材。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "role-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "工具",
+            "分工"
+          ],
+          "rows": [
+            [
+              "Serial loopback",
+              "前景模擬，serial 傳輸，初始 115200／8N1／無流控、timeout 1000 ms。無型號 ID、不連 COM／TCP。"
+            ],
+            [
+              "Meters 34461A",
+              "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "ref-tool-serial",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial loopback",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "前景模擬，serial 傳輸，初始 115200／8N1／無流控、timeout 1000 ms。無型號 ID、不連 COM／TCP。"
+        }
+      }
+    },
+    {
+      "id": "ref-tool-meter",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-meter",
+          "teaching_title": "Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "獨立直流電表，auto 量程與 software 觸發；Setup 決定量測方式，Measure 取得單次讀值。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "步驟與設定",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "追蹤步驟次序",
+          "note": "啟用 Auto Follow 後，在編輯器選取步驟。每個輸出欄位各使用一個 Output 步驟，本例所有輸出欄位共用同一個輸出頁面。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-low",
+          "teaching_title": "1 · 定義含端點下限。",
+          "step_summary": "定義含端點下限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 low 設為數字比較常數。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-high",
+          "teaching_title": "2 · 定義含端點上限。",
+          "step_summary": "定義含端點上限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 high 設為數字比較常數。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-ordered-limits",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-ordered-limits",
+          "teaching_title": "3 · 傳送前拒絕順序顛倒的門檻。",
+          "step_summary": "傳送前拒絕順序顛倒的門檻。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert 檢查 low <= high；兩者是比較常數，不是儀器設定。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "4 · 傳送一次教學文字。",
+          "step_summary": "傳送一次教學文字。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "初始 READ 為四個 ASCII 位元組，無 CR/LF。此前景 loopback 示範不等待回覆、也不確認設備指令。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-tx-length",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-tx-length",
+          "teaching_title": "5 · 量測前檢查傳送位元組數。",
+          "step_summary": "量測前檢查傳送位元組數。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Assert 檢查前景 send /tx_bytes 為 4；長度不符或傳送失敗即停止，不量測。此數量不是 RX 結果。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-meter-read",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-meter-read",
+          "teaching_title": "6 · 由外部電表量測直流電壓。",
+          "step_summary": "由外部電表量測直流電壓。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "target"
+          ],
+          "note": "讀取此實例回覆的 /value 與 /unit，不取電源或負載數值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-reading",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-reading",
+          "teaching_title": "7 · 將實際量測保留在 v。",
+          "step_summary": "將實際量測保留在 v。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "取 meter-read /value，而非設定電壓。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-default-verdict",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-default-verdict",
+          "teaching_title": "8 · 先將判定設為 FAIL。",
+          "step_summary": "先將判定設為 FAIL。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在兩層分支外設定 verdict，使分支未執行時也有值。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-above-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-above-low",
+          "teaching_title": "9 · 檢查含端點下限。",
+          "step_summary": "檢查含端點下限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "比較 v >= low；內層上限 If 放在此 Then。Else 留空。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-below-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-below-high",
+          "teaching_title": "10 · 檢查含端點上限。",
+          "step_summary": "檢查含端點上限。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "比較 v <= high；兩者皆成立才更新 PASS。Else 留空。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-pass",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-pass",
+          "teaching_title": "11 · 更新原 verdict 為 PASS。",
+          "step_summary": "更新原 verdict 為 PASS。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "更新既有變數，不另建作用域內 verdict。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-tx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-tx",
+          "teaching_title": "12 · 在 CommandCheck 記錄 TX Bytes。",
+          "step_summary": "在 CommandCheck 記錄 TX Bytes。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 CommandCheck 建立獨立的 Output，名稱 TX Bytes；來源選 Step Output send → /tx_bytes。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-meter",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-meter",
+          "teaching_title": "13 · 在 CommandCheck 記錄 Meter (V)。",
+          "step_summary": "在 CommandCheck 記錄 Meter (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 CommandCheck 建立獨立的 Output，名稱 Meter (V)；來源選 Variable v。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-low",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-low",
+          "teaching_title": "14 · 在 CommandCheck 記錄 Low (V)。",
+          "step_summary": "在 CommandCheck 記錄 Low (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 CommandCheck 建立獨立的 Output，名稱 Low (V)；來源選 Variable low。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-high",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-high",
+          "teaching_title": "15 · 在 CommandCheck 記錄 High (V)。",
+          "step_summary": "在 CommandCheck 記錄 High (V)。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 CommandCheck 建立獨立的 Output，名稱 High (V)；來源選 Variable high。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "ref-step-out-verdict",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-verdict",
+          "teaching_title": "16 · 在 CommandCheck 記錄 Verdict。",
+          "step_summary": "在 CommandCheck 記錄 Verdict。",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 CommandCheck 建立獨立的 Output，名稱 Verdict；來源選 Variable verdict。只儲存資料，不新增儀器動作。"
+        }
+      }
+    },
+    {
+      "id": "data",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "data-table",
+      "content": {
+        "type": "table",
+        "props": {
+          "headers": [
+            "輸出欄位",
+            "來源"
+          ],
+          "rows": [
+            [
+              "TX Bytes",
+              "Step Output send → /tx_bytes"
+            ],
+            [
+              "Meter (V)",
+              "Variable v"
+            ],
+            [
+              "Low (V)",
+              "Variable low"
+            ],
+            [
+              "High (V)",
+              "Variable high"
+            ],
+            [
+              "Verdict",
+              "Variable verdict"
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "確認每個實例與 target。選 Simulation、Validate，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先從執行紀錄確認終態成功，才判讀資料。分別核對各實例最終狀態與清理。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "CommandCheck：一列包含 TX Bytes = 4、實際 Meter (V)、Low、High 與 Verdict。初始 0～10 V 門檻含端點。傳送成功不證明接收、ACK 或設備執行；傳送或量測失敗不得捏造 FAIL 列。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "若驗證或執行失敗，檢查執行檔、型號、參數和結果引用；不可替代為設定值或之前結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "只修改個人副本，不變更內建來源。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "操作",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "記下基準讀值；只將比較常數改成 1000、1001 V（不是儀器設定）。若模擬值剛好落入此區間，選一組明確排除它的門檻。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "預期觀察",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "合法超界讀值應產生一列 FAIL，Run 仍成功。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "復原",
+                    "style": {
+                      "bold": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "恢復初始 0 與 10 V 常數。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-list",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "依準備章節加入工具實例。依下列初始設定與次序重建；引用使用編輯器實際生成的 ID。縮排代表巢狀。保持 interaction 停用。"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "定義含端點下限。 Set Variable low = 0"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "定義含端點上限。 Set Variable high = 10"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "傳送前拒絕順序顛倒的門檻。 Assert Variable low less-than-or-equal Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "傳送一次教學文字。 serial / send {\"tx_format\":\"text\",\"tx_value\":\"READ\"}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "量測前檢查傳送位元組數。 Assert Step Output send → /tx_bytes equal 4"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "由外部電表量測直流電壓。 meter / measure {}"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "將實際量測保留在 v。 Set Variable v = Step Output meter-read → /value"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先將判定設為 FAIL。 Set Variable verdict = FAIL"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "檢查含端點下限。 If Variable v greater-than-or-equal Variable low"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ 檢查含端點上限。 If Variable v less-than-or-equal Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "↳ ↳ 更新原 verdict 為 PASS。 Set Variable verdict = PASS"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 CommandCheck 記錄 TX Bytes。 Output TX Bytes → CommandCheck = Step Output send → /tx_bytes"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 CommandCheck 記錄 Meter (V)。 Output Meter (V) → CommandCheck = Variable v"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 CommandCheck 記錄 Low (V)。 Output Low (V) → CommandCheck = Variable low"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 CommandCheck 記錄 High (V)。 Output High (V) → CommandCheck = Variable high"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 CommandCheck 記錄 Verdict。 Output Verdict → CommandCheck = Variable verdict"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Validate、Run Simulation，依執行判讀比對資料列、來源與清理。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

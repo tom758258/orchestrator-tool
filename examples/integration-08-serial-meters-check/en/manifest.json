@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "integration-08-serial-meters-check",
+  "title": "Integration 08 · Send a command and check the measured voltage",
+  "description": "Separate the Serial transmission count, the measured voltage, and the inclusive threshold decision.",
+  "category": "Multi-Instrument Integration",
+  "tags": [
+    "Serial",
+    "Meters",
+    "Simulation",
+    "Transmission",
+    "Limits"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T17:52:26Z",
+  "modified_at": "2026-12-25T17:52:26Z",
+  "required_tools": [
+    "meters",
+    "serial"
+  ]
+}
