@@ -267,7 +267,7 @@
         "props": {
           "roots": [],
           "teaching_title": "追蹤步驟次序",
-          "note": "啟用 Auto Follow 後在編輯器選步驟。依 For 及 Then 縮排放置；每個 Output 都有自己的步驟與頁面。"
+          "note": "啟用 Auto Follow 後，在編輯器選取步驟。每個輸出欄位各使用一個 Output 步驟，本例所有輸出欄位共用同一個輸出頁面。"
         }
       }
     },

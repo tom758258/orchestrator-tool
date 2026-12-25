@@ -272,7 +272,7 @@
         "props": {
           "roots": [],
           "teaching_title": "Follow the ordered workflow",
-          "note": "Select a Step in the editor with Auto Follow enabled. Follow the indentation of For and Then; each Output has its own Step and page."
+          "note": "With Auto Follow enabled, select a step in the editor. Use one Output step per column. All output columns in this example share one output page."
         }
       }
     },
