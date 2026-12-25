@@ -1,5 +1,5 @@
 {
-  "name": "Basic DC Voltage Measurement",
+  "name": "DC voltage measurement with Powers and Meters",
   "tool_instances": [
     {
       "id": "supply",

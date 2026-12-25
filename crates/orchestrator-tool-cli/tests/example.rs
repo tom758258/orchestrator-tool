@@ -2224,8 +2224,9 @@ fn html_export_readable_references_match_builtin_examples() {
         fs::read_to_string(path).unwrap()
     };
 
-    let basic_zh = export("basic-dc-voltage", "zh-TW");
+    let basic_zh = export("integration-01-dc-voltage", "zh-TW");
     for expected in [
+        "整合 01 · Powers 與 Meters 直流電壓量測",
         "直流電壓",
         "自動量程",
         "NPLC：</span>1",
@@ -2271,8 +2272,9 @@ fn html_export_readable_references_match_builtin_examples() {
         assert!(!basic_zh.contains(absent), "unexpected {absent:?}");
     }
 
-    let basic_en = export("basic-dc-voltage", "en");
+    let basic_en = export("integration-01-dc-voltage", "en");
     for expected in [
+        "Integration 01 · DC voltage measurement with Powers and Meters",
         "DC Voltage",
         "Auto Range",
         "NPLC: </span>1",
@@ -2290,8 +2292,9 @@ fn html_export_readable_references_match_builtin_examples() {
         assert!(basic_en.contains(expected), "missing {expected:?}");
     }
 
-    let serial_zh = export("serial-send-file", "zh-TW");
+    let serial_zh = export("serial-03-send-file", "zh-TW");
     for expected in [
+        "Serial 03 · 傳送檔案與位元組數確認",
         "鮑率：</span>115200 baud",
         "Serial 傳送檔案",
         "檔案：</span>command.bin（4 個位元組）",
@@ -2307,8 +2310,9 @@ fn html_export_readable_references_match_builtin_examples() {
     }
     assert!(!serial_zh.contains("send-command"));
 
-    let serial_en = export("serial-send-file", "en");
+    let serial_en = export("serial-03-send-file", "en");
     for expected in [
+        "Serial 03 · Send a file and verify the byte count",
         "Baud Rate: </span>115200 baud",
         "Serial Send File",
         "File: </span>command.bin (4 bytes)",
@@ -2325,7 +2329,8 @@ fn html_export_readable_references_match_builtin_examples() {
 
     // An unavailable reference is labelled as such (never redirected to a
     // same-named new step), and a selected root keeps its real position.
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/basic-dc-voltage");
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/integration-01-dc-voltage");
     let source = dir.path().join("basic-unavailable");
     fs::create_dir_all(&source).unwrap();
     for file in ["manifest.json", "document.json"] {

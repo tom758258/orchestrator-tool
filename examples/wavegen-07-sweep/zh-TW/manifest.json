@@ -3,16 +3,20 @@
   "id": "wavegen-07-sweep",
   "title": "Wavegen 07 · 線性與對數掃頻",
   "description": "固定頻率端點，比較兩種掃頻間距。",
-  "category": "訊號產生",
+  "category": "單一儀器",
   "tags": [
     "Wavegen",
-    "Simulation"
+    "Simulation",
+    "訊號產生",
+    "Sweep",
+    "掃頻",
+    "模擬"
   ],
-  "difficulty": "beginner",
+  "difficulty": "intermediate",
   "language": "zh-TW",
   "author": "Orchestrator Tool",
   "created_at": "2026-12-22T00:00:00Z",
-  "modified_at": "2026-12-22T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
   "required_tools": [
     "wavegen"
   ]

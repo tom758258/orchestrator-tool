@@ -1,18 +1,23 @@
 {
   "version": 1,
-  "id": "basic-dc-voltage",
-  "title": "Basic DC Voltage Measurement",
+  "id": "integration-01-dc-voltage",
+  "title": "Integration 01 · DC voltage measurement with Powers and Meters",
   "description": "Program a simulated supply and read a DC voltage using a simulated meter.",
-  "category": "Measurement",
+  "category": "Multi-Instrument Integration",
   "tags": [
     "DC voltage",
-    "Simulation"
+    "Simulation",
+    "Measurement",
+    "power supply",
+    "meter",
+    "Powers",
+    "Meters"
   ],
   "difficulty": "beginner",
   "language": "en",
   "author": "Orchestrator Tool",
   "created_at": "2026-12-17T00:00:00Z",
-  "modified_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
   "required_tools": [
     "meters",
     "powers"

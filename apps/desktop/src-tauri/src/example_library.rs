@@ -170,12 +170,13 @@ mod tests {
                     .open()
                     .unwrap();
                     assert!(example.report.valid());
+                    assert_eq!(example.manifest.id, item.id);
                     assert_eq!(example.manifest.language, edition.language);
                     assert_eq!(
                         example.has_execution_resources().unwrap(),
-                        item.id == "serial-send-file"
+                        item.id == "serial-03-send-file"
                     );
-                    if item.id == "serial-send-file" {
+                    if item.id == "serial-03-send-file" {
                         assert_eq!(
                             std::fs::read(example.lease().path().join("resources/command.bin"))
                                 .unwrap(),

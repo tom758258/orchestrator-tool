@@ -58,27 +58,68 @@ fn run(template: &Template) {
     }
 }
 
-#[test]
-#[ignore = "requires installed Wavegen, Scopes and Meters CLIs and ORCHESTRATOR_SIM_CONFIG"]
-fn wavegen_example_simulation() {
-    let mut count = 0;
+fn wavegen_examples() -> Vec<(String, Template)> {
+    let mut examples = Vec::new();
     for entry in
         std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")).unwrap()
     {
         let entry = entry.unwrap();
-        if !entry.file_name().to_string_lossy().starts_with("wavegen-") {
+        if !entry.file_type().unwrap().is_dir() {
             continue;
         }
-        println!("Running {}", entry.path().display());
+        // Every official example directory must load successfully; don't
+        // silently drop invalid templates or assume the ID names its tool.
         let template = Template::load_from_file(entry.path().join("template.json")).unwrap();
+        if template
+            .tool_instances()
+            .iter()
+            .any(|instance| instance.tool == orchestrator_tool::tool::ToolId::wavegen())
+        {
+            examples.push((entry.file_name().into_string().unwrap(), template));
+        }
+    }
+    examples.sort_by(|a, b| a.0.cmp(&b.0));
+    examples
+}
+
+#[test]
+fn wavegen_examples_include_single_instrument_and_integration_examples() {
+    let ids = wavegen_examples()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        [
+            "integration-02-wavegen-scopes",
+            "integration-03-wavegen-meters",
+            "wavegen-01-sine",
+            "wavegen-02-pulse",
+            "wavegen-03-output",
+            "wavegen-04-readback",
+            "wavegen-05-modulation",
+            "wavegen-06-burst",
+            "wavegen-07-sweep",
+            "wavegen-08-list",
+            "wavegen-09-dual",
+            "wavegen-10-sync",
+        ]
+    );
+}
+
+#[test]
+#[ignore = "requires installed Wavegen, Scopes and Meters CLIs and ORCHESTRATOR_SIM_CONFIG"]
+fn wavegen_example_simulation() {
+    let examples = wavegen_examples();
+    assert_eq!(examples.len(), 12);
+    for (id, template) in examples {
+        println!("Running {id}");
         assert_eq!(
             Template::from_json_str(&template.to_json_string().unwrap()).unwrap(),
             template
         );
         run(&template);
-        count += 1;
     }
-    assert_eq!(count, 12);
 }
 
 #[test]
@@ -248,7 +289,7 @@ fn wavegen_simulation_keeps_instances_separate_and_cleans_up_after_stop() {
 fn scopes_failure_keeps_completed_rows_and_cleans_up_wavegen() {
     let config = config();
     let mut t: Value = serde_json::from_str(include_str!(
-        "../../../examples/wavegen-11-scopes/template.json"
+        "../../../examples/integration-02-wavegen-scopes/template.json"
     ))
     .unwrap();
     let steps = t["workflow"]["steps"].as_array_mut().unwrap();

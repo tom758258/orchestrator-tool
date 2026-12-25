@@ -3,16 +3,20 @@
   "id": "wavegen-02-pulse",
   "title": "Wavegen 02 · Square and pulse timing",
   "description": "Compare duty cycle with a width expressed in seconds.",
-  "category": "Signal generation",
+  "category": "Single Instrument",
   "tags": [
     "Wavegen",
-    "Simulation"
+    "Simulation",
+    "Signal generation",
+    "square",
+    "pulse",
+    "duty cycle"
   ],
   "difficulty": "beginner",
   "language": "en",
   "author": "Orchestrator Tool",
   "created_at": "2026-12-22T00:00:00Z",
-  "modified_at": "2026-12-22T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
   "required_tools": [
     "wavegen"
   ]

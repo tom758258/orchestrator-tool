@@ -1,5 +1,5 @@
 {
-  "name": "Serial Send File",
+  "name": "Send a file and verify the byte count",
   "tool_instances": [
     {
       "id": "serial",

@@ -1,19 +1,23 @@
 {
   "version": 1,
-  "id": "serial-send-file",
-  "title": "Serial 傳送檔案",
+  "id": "serial-03-send-file",
+  "title": "Serial 03 · 傳送檔案與位元組數確認",
   "description": "在 Serial 模擬中傳送封裝資源內的四個已知位元組。",
-  "category": "通訊",
+  "category": "單一儀器",
   "tags": [
     "序列通訊",
     "傳送檔案",
-    "模擬"
+    "模擬",
+    "通訊",
+    "位元組",
+    "執行資源",
+    "Serial"
   ],
   "difficulty": "beginner",
   "language": "zh-TW",
   "author": "Orchestrator Tool",
   "created_at": "2026-12-17T00:00:00Z",
-  "modified_at": "2026-12-17T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
   "required_tools": [
     "serial"
   ]

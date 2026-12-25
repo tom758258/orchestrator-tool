@@ -11,6 +11,30 @@ Example format, the Template, execution resources or the testing policy; see
 [Example components](contracts/example-components.md) for the document model
 and [AGENTS.md](../AGENTS.md) for maintenance boundaries.
 
+## Official catalogue naming and metadata
+
+- Keep at most ten official single-instrument Examples per tool (fewer when
+  there is no distinct teaching goal). Use **Tool NN · Topic** with two-digit
+  numbering. Multi-instrument Integration Examples use their own sequence,
+  **Integration NN · Topic** (繁體中文 **整合 NN · 主題**), without consuming
+  single-instrument slots or having a separate limit.
+- Set the localized category to `Single Instrument` / `單一儀器` or
+  `Multi-Instrument Integration` / `多儀器整合`. Count instrument instances,
+  not distinct tool types: two Meters are integration, one Wavegen with two
+  channels is single-instrument. Keep `required_tools` the distinct tool
+  types actually present. Preserve previous purpose categories as searchable
+  tags, with useful tool names, Simulation and subject tags in both editions.
+- Choose difficulty by workflow/data-flow complexity, not instrument count:
+  beginner for basic linear operations, intermediate for modulation, loops,
+  multi-channel or multi-step data pairing, advanced for complex foreground /
+  background interaction, buffering and coordination. The two editions agree.
+- Keep each official directory, manifest IDs and Desktop registration aligned.
+  Order by Meters, Powers, Scopes, Serial, Wavegen, Electronic Load, then
+  Integration, skipping empty series. Use the English topic (without series
+  prefix) for the shared Template name.
+- These are official authoring conventions, not new format or runtime rules
+  for user-created Examples.
+
 ## Teaching stages
 
 Cover the six stages below. Merge or split sections as the Example needs;

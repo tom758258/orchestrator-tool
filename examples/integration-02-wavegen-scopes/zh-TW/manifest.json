@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "integration-02-wavegen-scopes",
+  "title": "整合 02 · Wavegen 與 Scopes 掃頻量測",
+  "description": "將設定頻率與示波器模擬讀值配對。",
+  "category": "多儀器整合",
+  "tags": [
+    "Wavegen",
+    "Simulation",
+    "訊號產生",
+    "示波器",
+    "掃頻",
+    "For",
+    "散佈圖",
+    "Scopes",
+    "模擬"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-22T00:00:00Z",
+  "modified_at": "2026-12-25T14:35:35Z",
+  "required_tools": [
+    "scopes",
+    "wavegen"
+  ]
+}

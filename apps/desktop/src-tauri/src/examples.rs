@@ -1455,7 +1455,7 @@ mod tests {
         let run = ActiveRun::default();
         let runs = super::super::StoredRuns::default();
         let source = || Source::BuiltIn {
-            id: "serial-send-file".into(),
+            id: "serial-03-send-file".into(),
             language: "en".into(),
         };
         let opened = session
@@ -1476,6 +1476,21 @@ mod tests {
         assert!(session.change(opened.version, load(), &run, &runs).is_err());
         assert!(!path.exists());
         run.clear();
+        assert!(
+            session
+                .change(
+                    opened.version,
+                    Change::LoadTemplate {
+                        source: source(),
+                        destination: None
+                    },
+                    &run,
+                    &runs,
+                )
+                .is_err()
+        );
+        assert_eq!(session.version, opened.version);
+        assert!(!path.exists());
         std::fs::write(&path, b"existing").unwrap();
         assert!(session.change(opened.version, load(), &run, &runs).is_err());
         assert_eq!(session.version, opened.version);
@@ -1493,6 +1508,36 @@ mod tests {
             Some(text.as_str())
         );
         assert_eq!(std::fs::read_to_string(&path).unwrap().trim_end(), text);
+        let resources = template_resource_sources(&text).unwrap();
+        assert_eq!(resources.len(), 1);
+        assert_eq!(std::fs::read(&resources[0]).unwrap(), b"AB\r\n");
+
+        let integration = Source::BuiltIn {
+            id: "integration-02-wavegen-scopes".into(),
+            language: "zh-TW".into(),
+        };
+        let standalone = integration
+            .open()
+            .unwrap()
+            .standalone_template(None)
+            .unwrap();
+        let installed_integration = session
+            .change(
+                installed.version,
+                Change::LoadTemplate {
+                    source: integration,
+                    destination: None,
+                },
+                &run,
+                &runs,
+            )
+            .unwrap();
+        assert!(installed_integration.draft.is_none());
+        assert_eq!(
+            installed_integration.template.as_deref(),
+            Some(standalone.as_str())
+        );
+        assert!(template_resource_sources(&standalone).unwrap().is_empty());
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -1506,7 +1551,7 @@ mod tests {
                 session.version,
                 Change::OpenLibrary {
                     source: Source::BuiltIn {
-                        id: "serial-send-file".into(),
+                        id: "serial-03-send-file".into(),
                         language: "en".into(),
                     },
                 },
@@ -1641,7 +1686,7 @@ mod tests {
                 detached.version,
                 Change::OpenLibrary {
                     source: Source::BuiltIn {
-                        id: "serial-send-file".into(),
+                        id: "serial-03-send-file".into(),
                         language: "en".into(),
                     },
                 },
@@ -1668,7 +1713,7 @@ mod tests {
                 session.version,
                 Change::OpenLibrary {
                     source: Source::BuiltIn {
-                        id: "serial-send-file".into(),
+                        id: "serial-03-send-file".into(),
                         language: "en".into(),
                     },
                 },
