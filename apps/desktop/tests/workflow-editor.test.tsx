@@ -433,6 +433,34 @@ test('Long-press boundary and per-pointer click suppression preserve selection a
     fireEvent.click(a)
     fireEvent.click(c, { ctrlKey: true })
     g.key('c')
+    // Esc cancels a pending or established hold without letting its native
+    // release-generated click replace the selection (including the anchor).
+    for (const elapsed of [250, 500]) {
+      g.down(b); g.advance(elapsed); g.key('Escape'); g.advance(600)
+      expect(g.line()).toBeNull()
+      g.up(b)
+      expect(selected()).toEqual(['true', 'false', 'true'])
+    }
+    fireEvent.click(b, { shiftKey: true })
+    expect(selected()).toEqual(['true', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.down(b); g.advance(250); g.key('Escape'); g.up(b, false)
+    g.down(b); g.up(b)
+    expect(selected()).toEqual(['false', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.down(b); g.advance(499); g.key('Escape')
+    // A different pointer does not own the cancelled mouse gesture.
+    fireEvent.pointerDown(b, { pointerId: 99, pointerType: 'pen' })
+    fireEvent.pointerUp(b, { pointerId: 99, pointerType: 'pen' })
+    g.up(b)
+    expect(selected()).toEqual(['true', 'false', 'true'])
+    g.down(b); g.advance(250); g.key('Escape'); g.up(b, false)
+    fireEvent.click(b, { detail: 0 }) // Keyboard activation is not a trailing pointer click.
+    expect(selected()).toEqual(['false', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
     g.down(b)
     fireEvent.pointerMove(b, { pointerId: 1, clientX: 24, clientY: 25 })
     fireEvent.pointerUp(b, { pointerId: 2 })

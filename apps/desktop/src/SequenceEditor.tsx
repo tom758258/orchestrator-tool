@@ -173,7 +173,7 @@ function SequenceEditor({
   const [pasteLocation, setPasteLocation] = useState<SequenceDropTarget | null>(null)
   const pasteLocationRef = useRef<SequenceDropTarget | null>(null)
   const pressRef = useRef<{
-    pointerId: number; x: number; y: number; timer: ReturnType<typeof setTimeout> | null
+    pointerId: number; x: number; y: number; target: Element; timer: ReturnType<typeof setTimeout> | null
   } | null>(null)
   const pasteClickRef = useRef<{ pointerId: number; target: Element } | null>(null)
   const drop = dragDrop ?? pasteLocation
@@ -233,11 +233,16 @@ function SequenceEditor({
     const nextPress = (event: PointerEvent) => {
       if (pressRef.current && pressRef.current.pointerId !== event.pointerId) return
       cancelPress()
-      pasteClickRef.current = null
+      if (pasteClickRef.current?.pointerId === event.pointerId) pasteClickRef.current = null
     }
     const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') clearPasteLocation()
-      else if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
+      if (event.key === 'Escape') {
+        const press = pressRef.current
+        // Cancelling before the hold threshold must also consume this
+        // gesture's trailing click, not replace the retained selection.
+        if (press?.timer != null) pasteClickRef.current = { pointerId: press.pointerId, target: press.target }
+        clearPasteLocation()
+      } else if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
         if (pressRef.current?.timer != null) cancelPress()
       }
     }
@@ -276,7 +281,7 @@ function SequenceEditor({
         !(event.target instanceof Element) || !canLocateOn(event.target)) return
     const { clientX: x, clientY: y, pointerId } = event
     const origin = event.target.closest('.sequence-step-card') ?? event.target
-    const press = { pointerId, x, y, timer: null as ReturnType<typeof setTimeout> | null }
+    const press = { pointerId, x, y, target: origin, timer: null as ReturnType<typeof setTimeout> | null }
     pressRef.current = press
     press.timer = setTimeout(() => {
       if (pressRef.current !== press) return
