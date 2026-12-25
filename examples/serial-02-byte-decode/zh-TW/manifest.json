@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-02-byte-decode",
+  "title": "Serial 02 · 單一位元組傳送與 HEX 解析",
+  "description": "以數值傳送一個位元組，將原始 HEX 解析為無號數值。",
+  "category": "單一儀器",
+  "tags": [
+    "Serial",
+    "模擬",
+    "通訊",
+    "UART",
+    "HEX",
+    "單一位元組",
+    "位元組處理",
+    "迴送"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-initialize",
+      "kind": "step",
+      "target": "initialize"
+    },
+    {
+      "id": "ref-enable",
+      "kind": "step",
+      "target": "enable"
+    },
+    {
+      "id": "ref-sweep",
+      "kind": "step",
+      "target": "sweep"
+    },
+    {
+      "id": "ref-set",
+      "kind": "step",
+      "target": "set"
+    },
+    {
+      "id": "ref-settle",
+      "kind": "step",
+      "target": "settle"
+    },
+    {
+      "id": "ref-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "ref-requested",
+      "kind": "step",
+      "target": "requested"
+    },
+    {
+      "id": "ref-voltage",
+      "kind": "step",
+      "target": "voltage"
+    },
+    {
+      "id": "ref-current",
+      "kind": "step",
+      "target": "current"
+    },
+    {
+      "id": "ref-disable",
+      "kind": "step",
+      "target": "disable"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Scenario and goals"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "While the simulated output is enabled, bind a numeric For variable to voltage and pair each request with its actual readings."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tool"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "External Tools: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "choose the Powers executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "select before running; leave Live Resource empty. Use the E36312A model. Results are software-generated, not verified hardware."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the built-in language and this lesson in Example Library, then select Open Example to read it. Load Template Only loads the same workflow without opening the teaching reader."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "Configure Powers E36312A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Keep Setup empty. This supply's channels are configured in the workflow, not in Setup."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the workflow"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the sequence and nesting",
+          "note": "With Auto Follow enabled, select a Step in the main workflow to jump to its explanation. Each Output is a separate step on the stated page; keep it within the indicated loop scope."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-initialize",
+          "teaching_title": "1 · Program CH1 before enabling",
+          "step_summary": "Program CH1 before enabling.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Enable neither channel here. Voltage is the request in V; Current Limit in A caps current delivery, not the measured current. Match the fixed initial fields shown below."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-enable",
+          "teaching_title": "2 · Enable CH1 after programming",
+          "step_summary": "Enable CH1 after programming.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Confirm the selected channel and /data/output_enabled=true before continuing. The setting step did not turn the output on."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-sweep",
+          "teaching_title": "3 · Repeat with numeric variable vset",
+          "step_summary": "Repeat with numeric variable vset.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "In For, enter the variable, start, reachable end and step shown below. Add the following indented steps inside this For (not after it). Each successful iteration commits one complete output row; endpoint is included only if reachable."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set",
+          "teaching_title": "4 · Apply the current loop voltage to CH1",
+          "step_summary": "Apply the current loop voltage to CH1.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Check Voltage only; select Variable vset as its source. The current limit remains from initialization. The numeric variable updates the setpoint once per loop."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-settle",
+          "teaching_title": "5 · Separate the adjacent operations by a wait",
+          "step_summary": "Separate the adjacent operations by a wait.",
+          "fields": [
+            "position",
+            "type",
+            "arguments"
+          ],
+          "note": "Wait the configured duration before the next step. It is a workflow delay, not proof of physical settling or a precise acquisition period."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-measure",
+          "teaching_title": "6 · Read actual voltage and current from CH1",
+          "step_summary": "Read actual voltage and current from CH1.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Select the intended channel. Verify /data/channel and the actual readings at /data/measurements/voltage (V) and /data/measurements/current (A). Do not substitute the setpoints."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-requested",
+          "teaching_title": "7 · Save Requested (V) on Sweep",
+          "step_summary": "Save Requested (V) on Sweep.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Sweep named Requested (V); select Variable vset. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-voltage",
+          "teaching_title": "8 · Save Measured (V) on Sweep",
+          "step_summary": "Save Measured (V) on Sweep.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Sweep named Measured (V); select Step Output measure → /data/measurements/voltage. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-current",
+          "teaching_title": "9 · Save Measured (A) on Sweep",
+          "step_summary": "Save Measured (A) on Sweep.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Sweep named Measured (A); select Step Output measure → /data/measurements/current. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-disable",
+          "teaching_title": "10 · Disable CH1 after the active interval",
+          "step_summary": "Disable CH1 after the active interval.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Check /data/output_enabled=false for the same channel. This ends its enabled interval, not the stored measurement. Inspect simulated Safe-Off separately."
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and judge the result"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Validate, then Run Simulation. If preparation fails, check the executable path, model capability, Setup and compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect Step Result and execution history; compare each Output pointer with the corresponding producing step. An accepted command is not yet a successful terminal result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Sweep has three rows with Requested (V) = 1.0, 1.5, 2.0 initially. Each row uses that iteration’s voltage/current measurement, and the scatter chart has three data points. Initialization does not create a row. Check explicit OFF and simulated Safe-Off diagnostics."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "chart-reference",
+        "props": {
+          "chart_id": "voltage-steps",
+          "teaching_title": "Pair X and Y from the same row",
+          "fields": [
+            "title",
+            "source",
+            "settings"
+          ],
+          "note": "On Sweep, choose Scatter, X = Requested (V) and Y = Measured (V). Enable Save charts with template. Confirm a point for each successful row; identical Y observations may overlap."
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your own copy"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Change the For step to 0.25, then rerun."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Sweep contains five rows and five points, including the reachable endpoint 2.0 V."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Restore the For step to 0.5. This is Simulation practice, not a general hardware voltage ramp."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from blank"
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start a blank Template. Add one Powers instance, choose E36312A and match the preparation above in Simulation. Keep Live Resource empty."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in the workflow overview order. Use each reference's actual action, arguments, target and binding fields, and place indented steps inside their For or If branch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For each Output, choose the page/name and exact source described in that step. If a source ID was automatically assigned in your copy, choose its corresponding step or background from the selector rather than typing the example's ID."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create the scatter chart using the chart reference and save it with the Template."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, run in Simulation, and compare the result and cleanup with the previous section."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

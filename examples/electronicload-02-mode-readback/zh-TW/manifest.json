@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "electronicload-02-mode-readback",
+  "title": "Electronic Load 02 · 不同負載模式與設定回讀",
+  "description": "用獨立回讀比較四種固定負載功能的單位與量程，不啟用負載。",
+  "category": "單一儀器",
+  "tags": [
+    "Electronic Load",
+    "模擬",
+    "CC",
+    "CV",
+    "CR",
+    "CW",
+    "Readback",
+    "設定回讀"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "electronicload"
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "name": "Parse a delimited query reply",
+  "tool_instances": [
+    {
+      "id": "serial",
+      "tool": "serial",
+      "setup": {
+        "transport": "serial",
+        "baud": 115200,
+        "data_bits": 8,
+        "parity": "none",
+        "stop_bits": 1,
+        "flow_control": "none",
+        "timeout_ms": 1000
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "query",
+        "target": "serial",
+        "action": "query",
+        "arguments": {
+          "tx_format": "text",
+          "tx_value": "V=3.30#",
+          "receive_mode": "delimiter",
+          "delimiter_format": "text",
+          "delimiter_value": "#",
+          "max_bytes": 32,
+          "enable_rx_text": true,
+          "fail_on_read_timeout": true
+        }
+      },
+      {
+        "type": "string-process",
+        "id": "slice",
+        "operation": "substring",
+        "arguments": {
+          "input": {
+            "source": "step-output",
+            "step_id": "query",
+            "pointer": "/rx_text"
+          },
+          "start_index": {
+            "source": "literal",
+            "value": 2
+          },
+          "length": {
+            "source": "literal",
+            "value": 4
+          }
+        }
+      },
+      {
+        "type": "string-process",
+        "id": "number",
+        "operation": "to-number",
+        "arguments": {
+          "input": {
+            "source": "step-output",
+            "step_id": "slice",
+            "pointer": "/value"
+          }
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-raw",
+        "page": "Query",
+        "name": "Reply",
+        "value": {
+          "source": "step-output",
+          "step_id": "query",
+          "pointer": "/rx_text"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-slice",
+        "page": "Query",
+        "name": "Number text",
+        "value": {
+          "source": "step-output",
+          "step_id": "slice",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "out-number",
+        "page": "Query",
+        "name": "Parsed value",
+        "value": {
+          "source": "step-output",
+          "step_id": "number",
+          "pointer": "/value"
+        }
+      }
+    ]
+  }
+}

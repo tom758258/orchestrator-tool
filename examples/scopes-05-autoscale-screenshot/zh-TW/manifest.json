@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "scopes-05-autoscale-screenshot",
+  "title": "Scopes 05 · 自動調整與螢幕截圖",
+  "description": "以非同步 AutoScale 成功完成做為截圖前提，不猜測等待秒數。",
+  "category": "單一儀器",
+  "tags": [
+    "Scopes",
+    "模擬",
+    "自動調整",
+    "AutoScale",
+    "截圖",
+    "Screenshot",
+    "PNG",
+    "量測"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

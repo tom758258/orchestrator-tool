@@ -1,0 +1,614 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-set-cc",
+      "kind": "step",
+      "target": "set-cc"
+    },
+    {
+      "id": "ref-read-cc",
+      "kind": "step",
+      "target": "read-cc"
+    },
+    {
+      "id": "ref-set-cv",
+      "kind": "step",
+      "target": "set-cv"
+    },
+    {
+      "id": "ref-read-cv",
+      "kind": "step",
+      "target": "read-cv"
+    },
+    {
+      "id": "ref-set-cr",
+      "kind": "step",
+      "target": "set-cr"
+    },
+    {
+      "id": "ref-read-cr",
+      "kind": "step",
+      "target": "read-cr"
+    },
+    {
+      "id": "ref-set-cw",
+      "kind": "step",
+      "target": "set-cw"
+    },
+    {
+      "id": "ref-read-cw",
+      "kind": "step",
+      "target": "read-cw"
+    },
+    {
+      "id": "ref-mode-cc",
+      "kind": "step",
+      "target": "mode-cc"
+    },
+    {
+      "id": "ref-mode-cv",
+      "kind": "step",
+      "target": "mode-cv"
+    },
+    {
+      "id": "ref-mode-cr",
+      "kind": "step",
+      "target": "mode-cr"
+    },
+    {
+      "id": "ref-mode-cw",
+      "kind": "step",
+      "target": "mode-cw"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Scenario and goals"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Compare the units and ranges of four fixed load functions through independent readback, without enabling the load."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tool"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "External Tools: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "choose the Electronic Load executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "select before running; leave Live Resource empty. Use the IT8812C model. Results are software-generated, not verified hardware."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the built-in language and this lesson in Example Library, then select Open Example to read it. Load Template Only loads the same workflow without opening the teaching reader."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "Configure Electronic Load IT8812C",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Keep Setup empty. Do not set protection, average or VON; each action handles its own load function or reads state."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the workflow"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the sequence and nesting",
+          "note": "With Auto Follow enabled, select a Step in the main workflow to jump to its explanation. Each Output is a separate step on the stated page; keep it within the indicated loop scope."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cc",
+          "teaching_title": "1 · Set CC before the following action",
+          "step_summary": "Set CC before the following action.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CC means constant current (A). Select Auto range and the matching value field below. This sets the load mode without enabling input."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cc",
+          "teaching_title": "2 · Independently read back CC",
+          "step_summary": "Independently read back CC.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Compare /function to CC and /configuration/current_a to the setpoint. /active_mode is fixed; confirm /input_state remains OFF. The configuration shows the actual selected range, where applicable."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cv",
+          "teaching_title": "3 · Set CV before the following action",
+          "step_summary": "Set CV before the following action.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CV means constant voltage (V). Select Auto range and the matching value field below. This sets the load mode without enabling input."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cv",
+          "teaching_title": "4 · Independently read back CV",
+          "step_summary": "Independently read back CV.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Compare /function to CV and /configuration/voltage_v to the setpoint. /active_mode is fixed; confirm /input_state remains OFF. The configuration shows the actual selected range, where applicable."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cr",
+          "teaching_title": "5 · Set CR before the following action",
+          "step_summary": "Set CR before the following action.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CR means constant resistance (Ω). Select Auto range and the matching value field below. This sets the load mode without enabling input."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cr",
+          "teaching_title": "6 · Independently read back CR",
+          "step_summary": "Independently read back CR.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Compare /function to CR and /configuration/resistance_ohm to the setpoint. /active_mode is fixed; confirm /input_state remains OFF. The configuration shows the actual selected range, where applicable."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-set-cw",
+          "teaching_title": "7 · Set CW before the following action",
+          "step_summary": "Set CW before the following action.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "CW means constant power (W). Enter Power; leave range absent because it does not apply. This does not turn the input on."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-read-cw",
+          "teaching_title": "8 · Independently read back CW",
+          "step_summary": "Independently read back CW.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Compare /function to CW and /configuration/power_w to the setpoint. /active_mode is fixed; confirm /input_state remains OFF. The configuration shows the actual selected range, where applicable."
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cc",
+          "teaching_title": "9 · Save CC Function on Modes",
+          "step_summary": "Save CC Function on Modes.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Modes named CC Function; select Step Output read-cc → /function. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cv",
+          "teaching_title": "10 · Save CV Function on Modes",
+          "step_summary": "Save CV Function on Modes.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Modes named CV Function; select Step Output read-cv → /function. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cr",
+          "teaching_title": "11 · Save CR Function on Modes",
+          "step_summary": "Save CR Function on Modes.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Modes named CR Function; select Step Output read-cr → /function. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-mode-cw",
+          "teaching_title": "12 · Save CW Function on Modes",
+          "step_summary": "Save CW Function on Modes.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Modes named CW Function; select Step Output read-cw → /function. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and judge the result"
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Validate, then Run Simulation. If preparation fails, check the executable path, model capability, Setup and compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect Step Result and execution history; compare each Output pointer with the corresponding producing step. An accepted command is not yet a successful terminal result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Modes has CC, CV, CR, CW in the corresponding named columns. Inspect each readback’s /active_mode (= fixed), /function, /configuration and /input_state (= OFF). Match current_a, voltage_v, resistance_ohm or power_w to each initial setting. Auto selects a supported range; CW has no applicable range. A query success does not by itself prove a correct setting."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your own copy"
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Change only the CR resistance from 5 Ω to 8 Ω and rerun."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Verify read-cr /configuration/resistance_ohm is 8 and the other mode values are unchanged."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Restore 5 Ω. Do not enable the input or clear protection to bypass a rejected mode change."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from blank"
+        }
+      }
+    },
+    {
+      "id": "part-25",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start a blank Template. Add one Electronic Load instance, choose IT8812C and match the preparation above in Simulation. Keep Live Resource empty."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in the workflow overview order. Use each reference's actual action, arguments, target and binding fields, and place indented steps inside their For or If branch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For each Output, choose the page/name and exact source described in that step. If a source ID was automatically assigned in your copy, choose its corresponding step or background from the selector rather than typing the example's ID."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, run in Simulation, and compare the result and cleanup with the previous section."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

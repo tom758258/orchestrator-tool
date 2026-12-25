@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-02-voltage-steps",
+  "title": "Powers 02 · Pair voltage steps with measured readings",
+  "description": "While the simulated output is enabled, bind a numeric For variable to voltage and pair each request with its actual readings.",
+  "category": "Single Instrument",
+  "tags": [
+    "Powers",
+    "Simulation",
+    "For",
+    "Binding",
+    "電壓掃描",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

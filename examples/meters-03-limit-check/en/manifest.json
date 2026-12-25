@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-03-limit-check",
+  "title": "Meters 03 · Check a voltage against inclusive limits",
+  "description": "Judge one reading against two inclusive limits, without confusing a failed criterion with a workflow error.",
+  "category": "Single Instrument",
+  "tags": [
+    "Meters",
+    "Simulation",
+    "Limit",
+    "上下限",
+    "If",
+    "Assert"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

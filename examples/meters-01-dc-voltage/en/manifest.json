@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "meters-01-dc-voltage",
+  "title": "Meters 01 · Measure DC voltage once",
+  "description": "Acquire one DC voltage reading instead of recording it by hand.",
+  "category": "Single Instrument",
+  "tags": [
+    "Meters",
+    "Simulation",
+    "DC Voltage",
+    "直流電壓",
+    "Output"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

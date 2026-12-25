@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-01-output-measure",
+  "title": "Powers 01 · Set and measure a power supply output",
+  "description": "Set voltage and current limit, enable an output, measure and switch it off in the original order.",
+  "category": "Single Instrument",
+  "tags": [
+    "Powers",
+    "Simulation",
+    "Output",
+    "電源供應",
+    "Current Limit",
+    "限流"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

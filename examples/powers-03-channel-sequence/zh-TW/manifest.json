@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-03-channel-sequence",
+  "title": "Powers 03 · 多通道電源啟動與關閉順序",
+  "description": "依序控制同一台電源的兩個通道，確認兩個獨立讀值，再反向關閉。",
+  "category": "單一儀器",
+  "tags": [
+    "Powers",
+    "模擬",
+    "Two channels",
+    "多通道",
+    "啟動順序",
+    "反向關閉"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

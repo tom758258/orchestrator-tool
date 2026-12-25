@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "scopes-02-edge-single-wait",
+  "title": "Scopes 02 · Wait for an edge trigger and handle a timeout",
+  "description": "Distinguish a natural trigger, confirmed timeout and real execution error. A completed Single Wait does not itself save a waveform.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "edge trigger",
+    "Single Wait",
+    "timeout",
+    "Measurement"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

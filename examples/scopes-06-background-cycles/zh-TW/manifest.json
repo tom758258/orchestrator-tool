@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "scopes-06-background-cycles",
+  "title": "Scopes 06 · 背景連續量測與資料品質",
+  "description": "讀懂多項背景 Cycle、個別有效性及資料品質。這是連續數字量測，不是波形 Capture。",
+  "category": "單一儀器",
+  "tags": [
+    "Scopes",
+    "模擬",
+    "背景量測",
+    "Cycle",
+    "有效性",
+    "資料品質",
+    "量測"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

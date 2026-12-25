@@ -1,0 +1,542 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-edge",
+      "kind": "step",
+      "target": "edge"
+    },
+    {
+      "id": "step-single",
+      "kind": "step",
+      "target": "single"
+    },
+    {
+      "id": "step-timed-out",
+      "kind": "step",
+      "target": "timed-out"
+    },
+    {
+      "id": "step-timeout-message",
+      "kind": "step",
+      "target": "timeout-message"
+    },
+    {
+      "id": "step-complete-message",
+      "kind": "step",
+      "target": "complete-message"
+    },
+    {
+      "id": "step-outcome",
+      "kind": "step",
+      "target": "outcome"
+    },
+    {
+      "id": "step-timeout",
+      "kind": "step",
+      "target": "timeout"
+    },
+    {
+      "id": "step-allowed",
+      "kind": "step",
+      "target": "allowed"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Distinguish a natural trigger, confirmed timeout and real execution error. A completed Single Wait does not itself save a waveform."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Prepare Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Tools, select your Scopes Tool executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open the built-in Example in the preferred language to read this lesson. Load Template Only gets the same Workflow without the reading pane."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Simulation, which models operations in software. Keep Live Resource empty. Use the initial DSOX4024A simulation model; these settings and results do not verify physical instruments."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "One simulated oscilloscope",
+          "note": "The Scopes instance uses empty additional instrument Setup; the steps configure the foreground settings."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Follow the Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Step order and purpose",
+          "note": "Select a Step; Auto Follow jumps to the relevant detail."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · Enable CH1",
+          "step_summary": "Enable the trigger source channel before configuring its edge.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Enable the trigger source channel before configuring its edge."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-edge",
+          "teaching_title": "2 · Configure edge trigger",
+          "step_summary": "Choose the edge source, slope and level.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Choose the edge source, slope and level. Positive detects a rising edge; negative detects a falling edge. Verify the applied settings."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-single",
+          "teaching_title": "3 · Wait for single acquisition",
+          "step_summary": "Start a single acquisition and wait finitely.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Start a single acquisition and wait finitely. Poll Interval cannot exceed Trigger Timeout. This Step does not Force Trigger."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timed-out",
+          "teaching_title": "4 · Choose by timeout status",
+          "step_summary": "Compare the Single Wait Timed Out field with Boolean true.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Compare the Single Wait Timed Out field with Boolean true. Normal timeout follows Then; otherwise Else reports completion. Instrument errors stop the Workflow instead."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timeout-message",
+          "teaching_title": "5 · Explain timeout",
+          "step_summary": "Tell the reader timeout is not evidence of capture.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Tell the reader timeout is not evidence of capture. The message is written only to Message 1."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-complete-message",
+          "teaching_title": "6 · Explain completion",
+          "step_summary": "Report normal trigger completion; the message is not a saved waveform.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Report normal trigger completion; the message is not a saved waveform."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-outcome",
+          "teaching_title": "7 · Outcome",
+          "step_summary": "Save Outcome from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy single → /outcome into Trigger / Outcome. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timeout",
+          "teaching_title": "8 · Timed Out",
+          "step_summary": "Save Timed Out from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy single → /timed_out into Trigger / Timed Out. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-allowed",
+          "teaching_title": "9 · Capture Allowed",
+          "step_summary": "Save Capture Allowed from the existing result.",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Copy single → /capture_allowed into Trigger / Capture Allowed. Choose Previous step result and the corresponding field; no new instrument operation is dispatched."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and inspect the data",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate; if it fails, inspect the selected model, settings and capability choices. Then Run Simulation and inspect all executed Step terminal states."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Open Trigger in Output; expect one row. Outcome is natural or timeout. Compare Timed Out and Capture Allowed with the Single Wait terminal Result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For a normal timeout, Timed Out is true and Capture Allowed is false. Message 1 must show the timeout branch. For natural completion it shows the other branch; inspect Capture Allowed rather than assuming capture occurred."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "A Worker error or Stop is not a normal timeout. No waveform file or Force Trigger is requested."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice in your own copy",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Operation: In your copy change the Edge Trigger slope from the initial Positive to Negative."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Expected observation: Validate and Run Simulation. Check settings readback and the actual branch. Switching slope does not guarantee a timeout."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore: Restore Positive and rerun."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Create a blank Template; add one Scopes instance, DSOX4024A in Simulation, empty additional Setup and Live Resource. The official Template ID is scope; use the actual ID assigned in your copy as Step target. Keep FG/BG Interaction and Buffer disabled."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Scope Channel Display: CH1 On; add Edge Trigger: CH1, Positive, 0 V."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add Single Wait: Trigger Timeout 5000 ms, Poll Interval 100 ms."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add If: Single Wait Timed Out = Boolean true. In Then, Show Message to Message 1: Trigger timed out; capture not allowed. In Else, Show Message to Message 1: Trigger completed; inspect Capture Allowed."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "After If add three Output Steps on Trigger: Outcome, Timed Out, Capture Allowed, each from the corresponding Single Wait Result field."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation and compare the same expected observations above."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

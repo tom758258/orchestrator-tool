@@ -1,0 +1,132 @@
+{
+  "name": "Sequence two supply channels",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "set-ch1",
+        "target": "tool",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 1.8,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "set-ch2",
+        "target": "tool",
+        "action": "set-output",
+        "arguments": {
+          "channel": 2,
+          "voltage": 3.3,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "on-ch1",
+        "target": "tool",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "wait",
+        "id": "on-delay",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "on-ch2",
+        "target": "tool",
+        "action": "output-on",
+        "arguments": {
+          "channel": 2
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "measure-ch1",
+        "target": "tool",
+        "action": "measure",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "measure-ch2",
+        "target": "tool",
+        "action": "measure",
+        "arguments": {
+          "channel": 2
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "off-ch2",
+        "target": "tool",
+        "action": "output-off",
+        "arguments": {
+          "channel": 2
+        }
+      },
+      {
+        "type": "wait",
+        "id": "off-delay",
+        "duration_ms": 200
+      },
+      {
+        "type": "tool-action",
+        "id": "off-ch1",
+        "target": "tool",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "output",
+        "id": "ch1",
+        "name": "CH1 Voltage (V)",
+        "page": "Rails",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure-ch1",
+          "pointer": "/data/measurements/voltage"
+        }
+      },
+      {
+        "type": "output",
+        "id": "ch2",
+        "name": "CH2 Voltage (V)",
+        "page": "Rails",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure-ch2",
+          "pointer": "/data/measurements/voltage"
+        }
+      }
+    ]
+  }
+}

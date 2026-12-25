@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "electronicload-03-current-steps",
+  "title": "Electronic Load 03 · Measure a series of load current steps",
+  "description": "Create independent CC measurement points by setting, enabling, measuring and disabling at each For iteration.",
+  "category": "Single Instrument",
+  "tags": [
+    "Electronic Load",
+    "Simulation",
+    "For",
+    "Binding",
+    "負載階梯",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "electronicload"
+  ]
+}

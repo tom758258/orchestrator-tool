@@ -1,0 +1,59 @@
+{
+  "name": "Measure DC voltage once",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "measure",
+        "target": "tool",
+        "action": "measure",
+        "arguments": {}
+      },
+      {
+        "type": "output",
+        "id": "voltage",
+        "name": "Voltage (V)",
+        "page": "Reading",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "unit",
+        "name": "Unit",
+        "page": "Reading",
+        "value": {
+          "source": "step-output",
+          "step_id": "measure",
+          "pointer": "/unit"
+        }
+      }
+    ]
+  }
+}

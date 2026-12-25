@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-vpp",
+      "kind": "step",
+      "target": "vpp"
+    },
+    {
+      "id": "step-frequency",
+      "kind": "step",
+      "target": "frequency"
+    },
+    {
+      "id": "step-check-vpp",
+      "kind": "step",
+      "target": "check-vpp"
+    },
+    {
+      "id": "step-warn-vpp",
+      "kind": "step",
+      "target": "warn-vpp"
+    },
+    {
+      "id": "step-check-frequency",
+      "kind": "step",
+      "target": "check-frequency"
+    },
+    {
+      "id": "step-warn-frequency",
+      "kind": "step",
+      "target": "warn-frequency"
+    },
+    {
+      "id": "step-vpp-valid",
+      "kind": "step",
+      "target": "vpp-valid"
+    },
+    {
+      "id": "step-vpp-value",
+      "kind": "step",
+      "target": "vpp-value"
+    },
+    {
+      "id": "step-vpp-unit",
+      "kind": "step",
+      "target": "vpp-unit"
+    },
+    {
+      "id": "step-frequency-valid",
+      "kind": "step",
+      "target": "frequency-valid"
+    },
+    {
+      "id": "step-frequency-value",
+      "kind": "step",
+      "target": "frequency-value"
+    },
+    {
+      "id": "step-frequency-unit",
+      "kind": "step",
+      "target": "frequency-unit"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "檢查同一通道的兩項不同單位讀值；區分步驟成功和讀值有效性。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；前景設定由以下步驟控制。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · 開啟 CH1",
+          "step_summary": "開啟 CH1 供兩次獨立量測。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "開啟 CH1 供兩次獨立量測。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vpp",
+          "teaching_title": "2 · 量測 Vpp",
+          "step_summary": "讀取峰對峰電壓。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "讀取峰對峰電壓。Valid 需與步驟是否成功分開檢查。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-frequency",
+          "teaching_title": "3 · 量測頻率",
+          "step_summary": "在 Vpp 後獨立讀取頻率；單位不同，也不是同步樣本。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在 Vpp 後獨立讀取頻率；單位不同，也不是同步樣本。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-check-vpp",
+          "teaching_title": "4 · 核對 Vpp 有效性",
+          "step_summary": "將 Vpp 的 Valid 與布林 false 比較，不是字串 false。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 Vpp 的 Valid 與布林 false 比較，不是字串 false。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-warn-vpp",
+          "teaching_title": "5 · 提示無效 Vpp",
+          "step_summary": "僅在確認 Vpp 無效時寫訊息至 Message 1。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "僅在確認 Vpp 無效時寫訊息至 Message 1。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-check-frequency",
+          "teaching_title": "6 · 核對頻率有效性",
+          "step_summary": "獨立檢查另一讀值；一項無效不代表另一項無效。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "獨立檢查另一讀值；一項無效不代表另一項無效。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-warn-frequency",
+          "teaching_title": "7 · 提示無效頻率",
+          "step_summary": "僅在確認 Frequency 無效時寫訊息至 Message 1。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "僅在確認 Frequency 無效時寫訊息至 Message 1。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vpp-valid",
+          "teaching_title": "8 · Vpp Valid",
+          "step_summary": "保存既有結果的 Vpp Valid。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 vpp → /valid 複製至 Measures / Vpp Valid。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vpp-value",
+          "teaching_title": "9 · Vpp Value",
+          "step_summary": "保存既有結果的 Vpp Value。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 vpp → /value 複製至 Measures / Vpp Value。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-vpp-unit",
+          "teaching_title": "10 · Vpp Unit",
+          "step_summary": "保存既有結果的 Vpp Unit。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 vpp → /unit 複製至 Measures / Vpp Unit。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-frequency-valid",
+          "teaching_title": "11 · Frequency Valid",
+          "step_summary": "保存既有結果的 Frequency Valid。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 frequency → /valid 複製至 Measures / Frequency Valid。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-frequency-value",
+          "teaching_title": "12 · Frequency Value",
+          "step_summary": "保存既有結果的 Frequency Value。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 frequency → /value 複製至 Measures / Frequency Value。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-frequency-unit",
+          "teaching_title": "13 · Frequency Unit",
+          "step_summary": "保存既有結果的 Frequency Unit。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 frequency → /unit 複製至 Measures / Frequency Unit。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 Measures：一列六欄。將 Vpp 與 Frequency 各欄對照各自 Step Result。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "已確認無效的量測保留 Valid=false 與 Value=null。不可把 null 當零；另一有效讀值仍可使用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "相應 If 條件成立時 Message 1 提示無效項目。真正的協定或儀器錯誤使動作失敗，不會偽裝為已確認無效值。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：在副本把第二個 Measure 的 Frequency 改為 Period。將三欄 Frequency 改名為 Period Valid、Period Value、Period Unit，並將第二個 If 提示訊息改為 Period is invalid; do not use its value.。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：Run Simulation，檢查第二個結果及時間單位。獨立量測不要求精確倒數或振幅對應。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：還原 Frequency、三個原 Frequency 欄名與原訊息，重跑。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-25",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-26",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Scope Channel Display：CH1 On，接著 Measure CH1 Vp-p（vpp），再 Measure CH1 Frequency。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增兩個 If：各自 Measure Valid = 布林 false；Then 為 Show Message 至 Message 1 提示該項無效，Else 留空。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "兩個 If 外新增六個 Output 至 Measures：第一個 Measure 的 Vpp Valid、Vpp Value、Vpp Unit；第二個的 Frequency Valid、Frequency Value、Frequency Unit。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

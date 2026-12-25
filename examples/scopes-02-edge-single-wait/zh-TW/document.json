@@ -1,0 +1,542 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-edge",
+      "kind": "step",
+      "target": "edge"
+    },
+    {
+      "id": "step-single",
+      "kind": "step",
+      "target": "single"
+    },
+    {
+      "id": "step-timed-out",
+      "kind": "step",
+      "target": "timed-out"
+    },
+    {
+      "id": "step-timeout-message",
+      "kind": "step",
+      "target": "timeout-message"
+    },
+    {
+      "id": "step-complete-message",
+      "kind": "step",
+      "target": "complete-message"
+    },
+    {
+      "id": "step-outcome",
+      "kind": "step",
+      "target": "outcome"
+    },
+    {
+      "id": "step-timeout",
+      "kind": "step",
+      "target": "timeout"
+    },
+    {
+      "id": "step-allowed",
+      "kind": "step",
+      "target": "allowed"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "區分正常觸發、已確認逾時與真正的執行錯誤。Single Wait 完成不會自行保存波形。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；前景設定由以下步驟控制。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · 開啟 CH1",
+          "step_summary": "先開啟觸發來源通道再設定邊緣。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "先開啟觸發來源通道再設定邊緣。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-edge",
+          "teaching_title": "2 · 設定邊緣觸發",
+          "step_summary": "選擇來源、斜率及電位。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選擇來源、斜率及電位。Positive 偵測上升緣、Negative 偵測下降緣；核對設定回讀。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-single",
+          "teaching_title": "3 · 等待單次擷取",
+          "step_summary": "啟動單次擷取並有限等待。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "啟動單次擷取並有限等待。Poll Interval 不得大於 Trigger Timeout；本步驟不強制觸發。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timed-out",
+          "teaching_title": "4 · 按逾時狀態分支",
+          "step_summary": "將 Single Wait 的 Timed Out 與布林 true 比較。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 Single Wait 的 Timed Out 與布林 true 比較。正常逾時走 Then，否則走 Else 顯示完成；儀器錯誤會停止 Workflow。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timeout-message",
+          "teaching_title": "5 · 說明逾時",
+          "step_summary": "提醒讀者逾時不代表已擷取。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "提醒讀者逾時不代表已擷取。訊息只寫到 Message 1。"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-complete-message",
+          "teaching_title": "6 · 說明完成",
+          "step_summary": "回報正常觸發完成；這不是已保存的波形。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "回報正常觸發完成；這不是已保存的波形。"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-outcome",
+          "teaching_title": "7 · Outcome",
+          "step_summary": "保存既有結果的 Outcome。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 single → /outcome 複製至 Trigger / Outcome。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-timeout",
+          "teaching_title": "8 · Timed Out",
+          "step_summary": "保存既有結果的 Timed Out。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 single → /timed_out 複製至 Trigger / Timed Out。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-allowed",
+          "teaching_title": "9 · Capture Allowed",
+          "step_summary": "保存既有結果的 Capture Allowed。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "將 single → /capture_allowed 複製至 Trigger / Capture Allowed。選 Previous step result 與對應欄位；不派送新儀器操作。"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Output 開啟 Trigger，預期一列。Outcome 是 natural 或 timeout。將 Timed Out、Capture Allowed 與 Single Wait 終態 Result 比對。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "正常逾時時 Timed Out 為 true、Capture Allowed 為 false，Message 1 顯示逾時分支。正常完成時顯示另一分支；應檢查 Capture Allowed，勿假定已擷取。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Worker 錯誤或 Stop 不是正常逾時。本例不要求波形檔或 Force Trigger。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：在副本將 Edge Trigger 斜率由初始 Positive 改為 Negative。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：Validate 後 Run Simulation，核對回讀與實際分支。不保證切換斜率一定逾時。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：還原 Positive 並重跑。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Scope Channel Display：CH1 On；新增 Edge Trigger：CH1、Positive、0 V。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Single Wait：Trigger Timeout 5000 ms、Poll Interval 100 ms。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 If：Single Wait Timed Out = 布林 true。Then 新增 Show Message 至 Message 1，文字 Trigger timed out; capture not allowed.；Else 新增 Show Message 至 Message 1，文字 Trigger completed; inspect Capture Allowed.。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "If 外新增三個 Output 步驟至 Trigger：Outcome、Timed Out、Capture Allowed，各取 Single Wait 對應結果欄位。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

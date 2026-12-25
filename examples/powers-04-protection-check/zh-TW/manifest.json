@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "powers-04-protection-check",
+  "title": "Powers 04 · 保護狀態檢查與異常判斷",
+  "description": "唯讀查詢保護旗標，分清查詢成功與保護未跳脫。",
+  "category": "單一儀器",
+  "tags": [
+    "Powers",
+    "模擬",
+    "OVP",
+    "OCP",
+    "保護",
+    "Assert"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "powers"
+  ]
+}

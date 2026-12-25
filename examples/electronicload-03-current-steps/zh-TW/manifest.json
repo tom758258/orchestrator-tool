@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "electronicload-03-current-steps",
+  "title": "Electronic Load 03 · 階梯式負載變化與量測",
+  "description": "每輪 For 各自設定、啟用、量測、關閉，建立獨立定電流量測點。",
+  "category": "單一儀器",
+  "tags": [
+    "Electronic Load",
+    "模擬",
+    "For",
+    "Binding",
+    "負載階梯",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "electronicload"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "name": "Inspect background measurement cycles",
+  "tool_instances": [
+    {
+      "id": "scope",
+      "tool": "scopes",
+      "simulation_model_id": "keysight-dsox4024a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "background",
+        "id": "start",
+        "background_id": "scope-bg",
+        "action": "worker-on",
+        "capture": true
+      },
+      {
+        "type": "wait",
+        "id": "window",
+        "duration_ms": 3000
+      },
+      {
+        "type": "background",
+        "id": "stop",
+        "background_id": "scope-bg",
+        "action": "worker-off",
+        "capture": true
+      }
+    ]
+  },
+  "backgrounds": [
+    {
+      "id": "scope-bg",
+      "tool_instance_id": "scope",
+      "live_monitor": true,
+      "limit_count": null,
+      "scopes_measurements": [
+        {
+          "id": "ch1_vpp",
+          "channel": 1,
+          "item": "vpp"
+        },
+        {
+          "id": "ch1_freq",
+          "channel": 1,
+          "item": "frequency"
+        }
+      ],
+      "scopes_interval_seconds": 0.5
+    }
+  ]
+}

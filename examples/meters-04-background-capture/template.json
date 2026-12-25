@@ -1,0 +1,70 @@
+{
+  "name": "Record a background measurement window",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "background",
+        "id": "start",
+        "background_id": "background-1",
+        "action": "worker-on",
+        "capture": true
+      },
+      {
+        "type": "wait",
+        "id": "record",
+        "duration_ms": 2500
+      },
+      {
+        "type": "background",
+        "id": "end-capture",
+        "background_id": "background-1",
+        "action": "capture-off",
+        "capture": false
+      },
+      {
+        "type": "wait",
+        "id": "observe-source",
+        "duration_ms": 500
+      },
+      {
+        "type": "background",
+        "id": "stop",
+        "background_id": "background-1",
+        "action": "worker-off",
+        "capture": false
+      }
+    ]
+  },
+  "backgrounds": [
+    {
+      "id": "background-1",
+      "tool_instance_id": "tool",
+      "live_monitor": false,
+      "limit_count": null,
+      "timer_interval_ms": 250
+    }
+  ]
+}

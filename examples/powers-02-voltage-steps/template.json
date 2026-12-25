@@ -1,0 +1,198 @@
+{
+  "name": "Pair voltage steps with measured readings",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "initialize",
+        "target": "tool",
+        "action": "set-output",
+        "arguments": {
+          "channel": 1,
+          "voltage": 1,
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "enable",
+        "target": "tool",
+        "action": "output-on",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "for",
+        "id": "sweep",
+        "variable": "vset",
+        "range": {
+          "start": "1.0",
+          "stop": "2.0",
+          "step": "0.5"
+        },
+        "steps": [
+          {
+            "type": "tool-action",
+            "id": "set",
+            "target": "tool",
+            "action": "set-output",
+            "arguments": {
+              "channel": 1
+            },
+            "bindings": {
+              "voltage": {
+                "source": "variable",
+                "variable": "vset"
+              }
+            }
+          },
+          {
+            "type": "wait",
+            "id": "settle",
+            "duration_ms": 200
+          },
+          {
+            "type": "tool-action",
+            "id": "measure",
+            "target": "tool",
+            "action": "measure",
+            "arguments": {
+              "channel": 1
+            }
+          },
+          {
+            "type": "output",
+            "id": "requested",
+            "name": "Requested (V)",
+            "page": "Sweep",
+            "value": {
+              "source": "variable",
+              "variable": "vset"
+            }
+          },
+          {
+            "type": "output",
+            "id": "voltage",
+            "name": "Measured (V)",
+            "page": "Sweep",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/data/measurements/voltage"
+            }
+          },
+          {
+            "type": "output",
+            "id": "current",
+            "name": "Measured (A)",
+            "page": "Sweep",
+            "value": {
+              "source": "step-output",
+              "step_id": "measure",
+              "pointer": "/data/measurements/current"
+            }
+          }
+        ]
+      },
+      {
+        "type": "tool-action",
+        "id": "disable",
+        "target": "tool",
+        "action": "output-off",
+        "arguments": {
+          "channel": 1
+        }
+      }
+    ]
+  },
+  "output_views": {
+    "charts": [
+      {
+        "id": "voltage-steps",
+        "page": "Sweep",
+        "title": "Sweep",
+        "outputs": [
+          "Measured (V)"
+        ],
+        "type": "scatter",
+        "scatter_x_output": "Requested (V)",
+        "scatter": {
+          "display": "markers",
+          "marker_size": 4.0,
+          "line_width": 2.0
+        },
+        "line": {
+          "series": {}
+        },
+        "marker_styles": {},
+        "series_colors": {},
+        "show_legend": true,
+        "legend_position": "top",
+        "image_background": "light",
+        "show_all_raw_data": false,
+        "zoom": {
+          "enabled": false,
+          "show_slider": true
+        },
+        "x_axis": {
+          "title": "Requested (V)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "y_axis": {
+          "title": "Measured (V)",
+          "min": null,
+          "max": null,
+          "interval": null,
+          "show_labels": true,
+          "show_ticks": true,
+          "show_major_grid": false
+        },
+        "combo": {
+          "series": {},
+          "right_axis": {
+            "title": "",
+            "min": null,
+            "max": null,
+            "interval": null,
+            "show_labels": true,
+            "show_ticks": true,
+            "show_major_grid": false
+          }
+        },
+        "histogram": {
+          "mode": "auto",
+          "value": null,
+          "show_normal_curve": false,
+          "mean": null,
+          "std_dev": null
+        },
+        "box_plot": {
+          "show_outliers": true
+        }
+      }
+    ]
+  }
+}

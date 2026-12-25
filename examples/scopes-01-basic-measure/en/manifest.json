@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "id": "scopes-01-basic-measure",
+  "title": "Scopes 01 · Set up a channel and measure peak-to-peak voltage",
+  "description": "Learn to enable CH1, distinguish the display scales and measure Vpp once. Output saves the returned fields, not the display scale.",
+  "category": "Single Instrument",
+  "tags": [
+    "Scopes",
+    "Simulation",
+    "waveform",
+    "vertical scale",
+    "horizontal scale",
+    "Vpp",
+    "Measurement"
+  ],
+  "difficulty": "beginner",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T15:41:18Z",
+  "modified_at": "2026-12-25T15:41:18Z",
+  "required_tools": [
+    "scopes"
+  ]
+}

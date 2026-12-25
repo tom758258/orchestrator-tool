@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-02-voltage-trend",
+  "title": "Meters 02 · 定時重複量測與趨勢圖",
+  "description": "重複量測直流電壓，並以實際經過時間呈現讀值趨勢。",
+  "category": "單一儀器",
+  "tags": [
+    "Meters",
+    "模擬",
+    "For",
+    "Wait",
+    "趨勢圖",
+    "Scatter"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

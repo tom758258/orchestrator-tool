@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-query",
+      "kind": "step",
+      "target": "query"
+    },
+    {
+      "id": "step-slice",
+      "kind": "step",
+      "target": "slice"
+    },
+    {
+      "id": "step-number",
+      "kind": "step",
+      "target": "number"
+    },
+    {
+      "id": "step-out-raw",
+      "kind": "step",
+      "target": "out-raw"
+    },
+    {
+      "id": "step-out-slice",
+      "kind": "step",
+      "target": "out-slice"
+    },
+    {
+      "id": "step-out-number",
+      "kind": "step",
+      "target": "out-number"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Scenario and goal",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "A Query combines sending and receiving. Delimiter means the ending marker; parsing is a separate operation and can fail even if transport succeeds."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Preparation and roles",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Register the Serial Tool executable in Tools; select Simulation, leaving Live Resource empty. Do not connect real devices."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the Example and language in the library and Open Example to read. Load Template Only loads the same workflow without opening teaching."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial communication setup",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Disable Background Streaming, FG/BG Interaction and Buffer; foreground Simulation automatically uses loopback-v1."
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Workflow and data flow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Workflow overview",
+          "note": "Select a Step to follow its settings and teaching."
+        }
+      }
+    },
+    {
+      "id": "teach-query",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-query",
+          "teaching_title": "Step 1: Query",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Query text is initially V=3.30#. Use Until Delimiter, delimiter Text #, Max RX Bytes 32, RX Text and Fail on Read Timeout enabled. The returned data includes #. Query cannot use Single Read.",
+          "step_summary": "Query text is initially V=3.30#."
+        }
+      }
+    },
+    {
+      "id": "teach-slice",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-slice",
+          "teaching_title": "Step 2: Substring",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "String Process → Substring; input is Query /rx_text. Start Index 2 (zero-based), Length 4: the initial text is 3.30. This is fixed-width parsing.",
+          "step_summary": "String Process → Substring; input is Query /rx_text."
+        }
+      }
+    },
+    {
+      "id": "teach-number",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-number",
+          "teaching_title": "Step 3: To Number",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "String Process → To Number; select the previous Substring /value. The output is a number (initially 3.3), not text or a reading from an actual MCU.",
+          "step_summary": "String Process → To Number; select the previous Substring /value."
+        }
+      }
+    },
+    {
+      "id": "teach-out-raw",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-raw",
+          "teaching_title": "Step 4: Output: Reply",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Query, field Reply, Previous step result from step 1 at /rx_text. The row is committed only when complete.",
+          "step_summary": "Save step 1's result as Reply."
+        }
+      }
+    },
+    {
+      "id": "teach-out-slice",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-slice",
+          "teaching_title": "Step 5: Output: Number text",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Query, field Number text, Previous step result from step 2 at /value. The row is committed only when complete.",
+          "step_summary": "Save step 2's result as Number text."
+        }
+      }
+    },
+    {
+      "id": "teach-out-number",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-number",
+          "teaching_title": "Step 6: Output: Parsed value",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output, Page Query, field Parsed value, Previous step result from step 3 at /value. The row is committed only when complete.",
+          "step_summary": "Save step 3's result as Parsed value."
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Run and judge",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate the Workflow, then Run Simulation."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect terminal Step states and Step Result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Step Result, Query RX is seven bytes and retains #; Substring gives 3.30; conversion gives number 3.3. Output Data → Query has one row with all three fields. If delimiter missing or length limit reached, inspect the Query diagnostic; if nonnumeric, inspect String Process."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation proves this software workflow and data, not that a physical device received, executed or answered the command."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Practice and restore (your own copy)",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Change Query TX text to V=2.75#; keep the delimiter and fixed-width indexes."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Run; check matched # and parsed number 2.75. For different field widths, adjust parsing first."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Restore V=3.30# and rerun."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "Rebuild from a blank Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "In Setup add one Serial instance. Initial UART 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit), no flow control, read timeout 1000 ms. Disable Background Streaming, FG/BG Interaction and Buffer; foreground Simulation automatically uses loopback-v1."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Query: Query text is initially V=3.30#. Use Until Delimiter, delimiter Text #, Max RX Bytes 32, RX Text and Fail on Read Timeout enabled. The returned data includes #. Query cannot use Single Read."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Substring: String Process → Substring; input is Query /rx_text. Start Index 2 (zero-based), Length 4: the initial text is 3.30. This is fixed-width parsing."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "To Number: String Process → To Number; select the previous Substring /value. The output is a number (initially 3.3), not text or a reading from an actual MCU."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Reply: Add one Output, Page Query, field Reply, Previous step result from step 1 at /rx_text. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Number text: Add one Output, Page Query, field Number text, Previous step result from step 2 at /value. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: Parsed value: Add one Output, Page Query, field Parsed value, Previous step result from step 3 at /value. The row is committed only when complete."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, Run Simulation, and compare the Run and judge results."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

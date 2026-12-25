@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-01-text-loopback",
+  "title": "Serial 01 · 文字傳送與固定長度接收",
+  "description": "分開傳送及接收，核對原始位元組與 UTF-8 文字。",
+  "category": "單一儀器",
+  "tags": [
+    "Serial",
+    "模擬",
+    "通訊",
+    "UART",
+    "文字",
+    "傳送",
+    "接收",
+    "迴送"
+  ],
+  "difficulty": "beginner",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

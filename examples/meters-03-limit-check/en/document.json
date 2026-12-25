@@ -1,0 +1,637 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-ref",
+      "kind": "tool",
+      "target": "tool"
+    },
+    {
+      "id": "ref-low",
+      "kind": "step",
+      "target": "low"
+    },
+    {
+      "id": "ref-high",
+      "kind": "step",
+      "target": "high"
+    },
+    {
+      "id": "ref-ordered-limits",
+      "kind": "step",
+      "target": "ordered-limits"
+    },
+    {
+      "id": "ref-measure",
+      "kind": "step",
+      "target": "measure"
+    },
+    {
+      "id": "ref-reading",
+      "kind": "step",
+      "target": "reading"
+    },
+    {
+      "id": "ref-default-verdict",
+      "kind": "step",
+      "target": "default-verdict"
+    },
+    {
+      "id": "ref-above-low",
+      "kind": "step",
+      "target": "above-low"
+    },
+    {
+      "id": "ref-below-high",
+      "kind": "step",
+      "target": "below-high"
+    },
+    {
+      "id": "ref-pass",
+      "kind": "step",
+      "target": "pass"
+    },
+    {
+      "id": "ref-voltage",
+      "kind": "step",
+      "target": "voltage"
+    },
+    {
+      "id": "ref-lower",
+      "kind": "step",
+      "target": "lower"
+    },
+    {
+      "id": "ref-upper",
+      "kind": "step",
+      "target": "upper"
+    },
+    {
+      "id": "ref-verdict",
+      "kind": "step",
+      "target": "verdict"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Scenario and goals"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Judge one reading against two inclusive limits, without confusing a failed criterion with a workflow error."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Prepare the tool"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "External Tools: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "choose the Meters executable."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Simulation: ",
+                        "style": {
+                          "bold": true
+                        }
+                      },
+                      {
+                        "text": "select before running; leave Live Resource empty. Use the 34461A model. Results are software-generated, not verified hardware."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose the built-in language and this lesson in Example Library, then select Open Example to read it. Load Template Only loads the same workflow without opening the teaching reader."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-ref",
+          "teaching_title": "Configure Meters 34461A",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Use the foreground meter in Single mode. Initial Setup is DC Voltage, Auto range, NPLC 1, Auto Zero On, Software Trigger. NPLC is the measurement integration time in power-line cycles; it is not a fixed workflow interval."
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Follow the workflow"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "Trace the sequence and nesting",
+          "note": "With Auto Follow enabled, select a Step in the main workflow to jump to its explanation. Each Output is a separate step on the stated page; keep it within the indicated loop scope."
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-low",
+          "teaching_title": "1 · Declare low",
+          "step_summary": "Declare low.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Set Variable, low = Fixed 0. Declare outside the branch so later Output steps can read it."
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-high",
+          "teaching_title": "2 · Declare high",
+          "step_summary": "Declare high.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Set Variable, high = Fixed 10. Declare outside the branch so later Output steps can read it."
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-ordered-limits",
+          "teaching_title": "3 · Check the limits are ordered",
+          "step_summary": "Check the limits are ordered.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set Assert comparison to Variable low ≤ Variable high. A false comparison ends the workflow with the configured message; this is different from a successful row whose verdict is FAIL."
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-measure",
+          "teaching_title": "4 · Obtain one DC voltage from the foreground meter",
+          "step_summary": "Obtain one DC voltage from the foreground meter.",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments"
+          ],
+          "note": "Measure uses the Tool Setup, not a second configuration. Its result contains /value and /unit; subsequent steps use those fields without measuring again."
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-reading",
+          "teaching_title": "5 · Declare v",
+          "step_summary": "Declare v.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Set Variable, v = Step Output measure → /value. Declare outside the branch so later Output steps can read it."
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-default-verdict",
+          "teaching_title": "6 · Declare verdict",
+          "step_summary": "Declare verdict.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Set Variable, verdict = Fixed \"FAIL\". Declare outside the branch so later Output steps can read it."
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-above-low",
+          "teaching_title": "7 · Check the lower inclusive bound",
+          "step_summary": "Check the lower inclusive bound.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set If comparison to Variable v ≥ Variable low. Put the following indented steps in Then; leave Else empty unless shown. If false, leave the previously declared value unchanged (or skip the warning)."
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-below-high",
+          "teaching_title": "8 · Check the upper inclusive bound",
+          "step_summary": "Check the upper inclusive bound.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Set If comparison to Variable v ≤ Variable high. Put the following indented steps in Then; leave Else empty unless shown. If false, leave the previously declared value unchanged (or skip the warning)."
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-pass",
+          "teaching_title": "9 · Update verdict",
+          "step_summary": "Update verdict.",
+          "fields": [
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Use Set Variable, verdict = Fixed \"PASS\". Update the existing variable only after both conditions are true."
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-voltage",
+          "teaching_title": "10 · Save Voltage (V) on Limits",
+          "step_summary": "Save Voltage (V) on Limits.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Limits named Voltage (V); select Variable v. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-18",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-lower",
+          "teaching_title": "11 · Save Low (V) on Limits",
+          "step_summary": "Save Low (V) on Limits.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Limits named Low (V); select Variable low. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-19",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-upper",
+          "teaching_title": "12 · Save High (V) on Limits",
+          "step_summary": "Save High (V) on Limits.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Limits named High (V); select Variable high. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-20",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "ref-verdict",
+          "teaching_title": "13 · Save Verdict on Limits",
+          "step_summary": "Save Verdict on Limits.",
+          "fields": [
+            "name",
+            "position",
+            "type",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Add one Output on Limits named Verdict; select Variable verdict. This stores the value without repeating an instrument operation."
+        }
+      }
+    },
+    {
+      "id": "part-21",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Run and judge the result"
+        }
+      }
+    },
+    {
+      "id": "part-22",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Choose Validate, then Run Simulation. If preparation fails, check the executable path, model capability, Setup and compatibility."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Inspect Step Result and execution history; compare each Output pointer with the corresponding producing step. An accepted command is not yet a successful terminal result."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Limits contains one row. Recalculate Verdict from Voltage (V) and Low/High: both endpoints count as PASS. Out of range is a saved FAIL row, not a failed workflow. Reversed limits fail the first Assert and no successful root row is committed."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-23",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Practice in your own copy"
+        }
+      }
+    },
+    {
+      "id": "part-24",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Operation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Change low and high to 1000 and 1001 respectively and rerun."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Expected observation: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "If this measured voltage is below 1000 V, the row says FAIL; all workflow steps may still succeed."
+                  }
+                ]
+              }
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "Restore: ",
+                    "style": {
+                      "bold": true
+                    }
+                  },
+                  {
+                    "text": "Restore low=0 and high=10."
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-25",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "alignment": "left",
+          "text": "Rebuild from blank"
+        }
+      }
+    },
+    {
+      "id": "part-26",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Start a blank Template. Add one Meters instance, choose 34461A and match the preparation above in Simulation. Keep Live Resource empty."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Add the steps in the workflow overview order. Use each reference's actual action, arguments, target and binding fields, and place indented steps inside their For or If branch."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "For each Output, choose the page/name and exact source described in that step. If a source ID was automatically assigned in your copy, choose its corresponding step or background from the selector rather than typing the example's ID."
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate, run in Simulation, and compare the result and cleanup with the previous section."
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

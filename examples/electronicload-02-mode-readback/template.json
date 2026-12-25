@@ -1,0 +1,139 @@
+{
+  "name": "Compare fixed load modes by readback",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "electronicload",
+      "simulation_model_id": "itech-it8812c",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "set-cc",
+        "target": "tool",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CC",
+          "range": "auto",
+          "current": 0.1
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-cc",
+        "target": "tool",
+        "action": "readback",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "set-cv",
+        "target": "tool",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CV",
+          "range": "auto",
+          "voltage": 3.0
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-cv",
+        "target": "tool",
+        "action": "readback",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "set-cr",
+        "target": "tool",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CR",
+          "range": "auto",
+          "resistance": 5
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-cr",
+        "target": "tool",
+        "action": "readback",
+        "arguments": {}
+      },
+      {
+        "type": "tool-action",
+        "id": "set-cw",
+        "target": "tool",
+        "action": "set-load",
+        "arguments": {
+          "mode": "CW",
+          "power": 1.0
+        }
+      },
+      {
+        "type": "tool-action",
+        "id": "read-cw",
+        "target": "tool",
+        "action": "readback",
+        "arguments": {}
+      },
+      {
+        "type": "output",
+        "id": "mode-cc",
+        "name": "CC Function",
+        "page": "Modes",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-cc",
+          "pointer": "/function"
+        }
+      },
+      {
+        "type": "output",
+        "id": "mode-cv",
+        "name": "CV Function",
+        "page": "Modes",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-cv",
+          "pointer": "/function"
+        }
+      },
+      {
+        "type": "output",
+        "id": "mode-cr",
+        "name": "CR Function",
+        "page": "Modes",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-cr",
+          "pointer": "/function"
+        }
+      },
+      {
+        "type": "output",
+        "id": "mode-cw",
+        "name": "CW Function",
+        "page": "Modes",
+        "value": {
+          "source": "step-output",
+          "step_id": "read-cw",
+          "pointer": "/function"
+        }
+      }
+    ]
+  }
+}

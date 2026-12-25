@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "electronicload-04-input-protection",
+  "title": "Electronic Load 04 · 唯讀檢查負載輸入與保護狀態",
+  "description": "以兩個唯讀快照比較輸入狀態，查看保護而不消耗或清除事件。",
+  "category": "單一儀器",
+  "tags": [
+    "Electronic Load",
+    "模擬",
+    "Input State",
+    "Protection Status",
+    "唯讀",
+    "Assert"
+  ],
+  "difficulty": "intermediate",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "electronicload"
+  ]
+}

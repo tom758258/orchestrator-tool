@@ -1,0 +1,407 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-display-ch1",
+      "kind": "step",
+      "target": "display-ch1"
+    },
+    {
+      "id": "step-display-ch2",
+      "kind": "step",
+      "target": "display-ch2"
+    },
+    {
+      "id": "step-capture",
+      "kind": "step",
+      "target": "capture"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在範本之外保存多通道波形。區分波形樣本、Output 資料列與背景 Cycle。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；前景設定由以下步驟控制。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行前在 Workflow → Scopes File Output → Select Folder 選可寫隔離資料夾，記住原資料夾。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch1",
+          "teaching_title": "1 · 開啟 CH1",
+          "step_summary": "開啟並驗證 CH1 顯示；擷取另有通道選擇。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "開啟並驗證 CH1 顯示；擷取另有通道選擇。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-display-ch2",
+          "teaching_title": "2 · 開啟 CH2",
+          "step_summary": "在同一 Scopes 實例開啟 CH2，並非第二台儀器。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "在同一 Scopes 實例開啟 CH2，並非第二台儀器。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-capture",
+          "teaching_title": "3 · 保存波形檔",
+          "step_summary": "選取兩通道及支援點數。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "選取兩通道及支援點數。此前景工作保存波形 CSV 與 metadata JSON，不是背景數值資料；Orchestrator 在執行時配置檔案路徑。"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "檢查 Capture 終態 Result 的新 CSV、metadata JSON 路徑；開啟兩者。透過 metadata 和 CSV 實際通道記錄核對 CH1、CH2、要求點數及每通道實際點數；不可把整檔行數視為單通道樣本數。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "再次執行；兩個新路徑皆須不同，先前檔案保留。本例無需 Workflow Output 欄或圖表；Results 仍可能有預設空列。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：在副本取消 Capture Channels 的 CH2，只保留 CH1。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：Run Simulation，核對產生的 CSV 通道記錄及 metadata 只有 CH1；之前檔案須保留。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：重新勾選 CH2 並重跑，最後還原先前本機 Scopes File Output 資料夾（或 Use Default）。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-17",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Workflow 設定本機可寫的 Scopes File Output 資料夾；它不是 Template 的一部分。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Scope Channel Display：CH1 On；再新增 Scope Channel Display：CH2 On。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增一個 Scope Capture：Channels CH1、CH2；Points 1000。不新增 Background Binding 或 Output 步驟。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

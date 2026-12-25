@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "serial-04-query-parse",
+  "title": "Serial 04 · Parse a delimited query reply",
+  "description": "Receive a delimited text reply and parse a fixed-width number.",
+  "category": "Single Instrument",
+  "tags": [
+    "Serial",
+    "Simulation",
+    "Communications",
+    "UART",
+    "Query",
+    "Delimiter",
+    "String Process",
+    "Loopback"
+  ],
+  "difficulty": "intermediate",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}

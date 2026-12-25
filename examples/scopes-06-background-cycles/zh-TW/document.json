@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-scope",
+      "kind": "tool",
+      "target": "scope"
+    },
+    {
+      "id": "step-start",
+      "kind": "step",
+      "target": "start"
+    },
+    {
+      "id": "step-window",
+      "kind": "step",
+      "target": "window"
+    },
+    {
+      "id": "step-stop",
+      "kind": "step",
+      "target": "stop"
+    }
+  ],
+  "components": [
+    {
+      "id": "part-1",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-2",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "讀懂多項背景 Cycle、個別有效性及資料品質。這是連續數字量測，不是波形 Capture。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-3",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備 Scopes",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-4",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "bullet-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Tools 指定本機 Scopes Tool 執行檔。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇內建範例語言並開啟範例閱讀教材；只載入範本取得同一 Workflow，但不開啟教學閱讀器。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "選擇 Simulation（軟體模擬），Live Resource 留空。初始型號 DSOX4024A；設定與結果不證明實體儀器。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-5",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-scope",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "teaching_title": "一台模擬示波器",
+          "note": "Scopes 實例的額外儀器 Setup 留空；Worker ON 前配置獨立 Background Binding。"
+        }
+      }
+    },
+    {
+      "id": "part-6",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "依序理解 Workflow",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-7",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟順序及目的",
+          "note": "選取步驟；Auto Follow 跳到對應詳細說明。"
+        }
+      }
+    },
+    {
+      "id": "part-8",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-start",
+          "teaching_title": "1 · 啟動來源及記錄",
+          "step_summary": "Worker ON 啟動連續來源；Capture ON 啟動記錄時窗。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker ON 啟動連續來源；Capture ON 啟動記錄時窗。Monitor 與 Capture 獨立。"
+        }
+      }
+    },
+    {
+      "id": "part-9",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-window",
+          "teaching_title": "2 · 維持有限記錄時窗",
+          "step_summary": "保持擷取時窗開啟指定時間。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "保持擷取時窗開啟指定時間。Cycle 依序讀取兩項設定；每輪完成後才起算間隔，不能保證固定列數。"
+        }
+      }
+    },
+    {
+      "id": "part-10",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-stop",
+          "teaching_title": "3 · 關閉記錄及來源",
+          "step_summary": "Worker OFF 同時 Capture OFF 明確終止連續來源與擷取；檢查最終 Worker 狀態與 Dataset 完整性。",
+          "fields": [
+            "name",
+            "position",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "Worker OFF 同時 Capture OFF 明確終止連續來源與擷取；檢查最終 Worker 狀態與 Dataset 完整性。"
+        }
+      }
+    },
+    {
+      "id": "part-11",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行並檢查資料",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-12",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先 Validate；若失敗，檢查所選型號、設定及能力選項。再 Run Simulation 並核對執行步驟的終態。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "開啟 Background Output，選 scope-bg（或重建副本實際的 Background ID）及 Capture Dataset；預期一份完成且非空資料集。檢查 Summary、Output Data、品質，逐項 valid/invalid 數與總列數比對。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "每列是一個完整 Cycle：依序讀取 CH1 Vpp（ch1_vpp）及 CH1 Frequency（官方範本 ch1_freq；編輯器生成 ch1_frequency）。核對單位、讀值、valid 與 reason；確認無效值為 null，不是零。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "初始記錄時窗 3000 ms，每輪完成後間隔 0.5 s，不應要求恰六列。空表先查啟動、時間及終止診斷；確認 Worker OFF。本例沒有前景 Scope 動作、波形 Capture 或 Screenshot。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-13",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "在個人副本練習",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-14",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "操作：同一次執行完成後，於 Background Output 選該 Dataset及 CSV Export、Values + units，匯出到本機可寫資料夾。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "預期觀察：將 Scopes export columns 改成 Values + units + validity + reason，匯出至另一資料夾。比對同一資料列、讀值、單位及增加的 validity/reason 欄。失敗的部分資料集不是完整資料集。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原：還原先前匯出選項；不需要新擷取或更改 Workflow。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "part-15",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白 Workflow 重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "part-16",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "建立空白 Template；新增一個 Scopes 實例，Simulation 型號 DSOX4024A，額外 Setup 及 Live Resource 留空。官方實例 ID 為 scope；步驟目標請選自己副本實際生成的 ID。FG/BG Interaction 與 Buffer 停用。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "於 Setup 啟用 Scopes 實例的 Background Streaming。選 Infinite、Measure interval (seconds) 0.5；將初始 Measurement 改為 CH1 Vp-p（vpp），再新增 CH1 Frequency。Desktop 自動配置 Background 與 Measurement ID（通常 background-1、ch1_vpp、ch1_frequency）；官方範本則為 scope-bg、ch1_vpp、ch1_freq。使用實際生成的 ID，不必手動修改。Live Monitor 只供觀察；停用 FG/BG Interaction 與 Buffer。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "新增 Worker ON，目標為實際生成的 Background ID 並勾 Capture ON；新增 Wait 3000 ms；新增 Worker OFF，目標同一 Background 並勾 Capture OFF。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "不新增前景工具動作、額外 Capture 步驟或 Output 欄。Validate 後 Run Simulation，檢視 Dataset 與匯出選項。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，與上述預期觀察逐項比對。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

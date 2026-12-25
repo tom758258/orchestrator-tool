@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "identities": [
+    {
+      "id": "tool-serial",
+      "kind": "tool",
+      "target": "serial"
+    },
+    {
+      "id": "step-send",
+      "kind": "step",
+      "target": "send"
+    },
+    {
+      "id": "step-receive",
+      "kind": "step",
+      "target": "receive"
+    },
+    {
+      "id": "step-out-tx",
+      "kind": "step",
+      "target": "out-tx"
+    },
+    {
+      "id": "step-out-rx",
+      "kind": "step",
+      "target": "out-rx"
+    },
+    {
+      "id": "step-out-hex",
+      "kind": "step",
+      "target": "out-hex"
+    },
+    {
+      "id": "step-out-text",
+      "kind": "step",
+      "target": "out-text"
+    }
+  ],
+  "components": [
+    {
+      "id": "goal",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "情境與目標",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "goal-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "alignment": "left",
+                "spans": [
+                  {
+                    "text": "分開操作 Send 與 Receive。TX 表示傳送；RX 表示接收。迴送模擬器會返回已傳送的位元組。"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "準備與角色",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "prepare-text",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "先在 Tools 設定 Serial Tool 執行檔；選 Simulation（模擬），Live Resource 留空，不連接實機。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "從範例庫選語言與本範例，按開啟範例閱讀；只載入範本則只取得同一流程。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tool-setup",
+      "content": {
+        "type": "tool-reference",
+        "props": {
+          "identity": "tool-serial",
+          "teaching_title": "Serial 通訊設定",
+          "fields": [
+            "name",
+            "tool",
+            "setup"
+          ],
+          "note": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。Background Streaming、FG/BG Interaction、Buffer 皆停用；前景 Simulation 自動使用 loopback-v1。"
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "流程及資料來源",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "overview",
+      "content": {
+        "type": "workflow-overview",
+        "props": {
+          "roots": [],
+          "teaching_title": "步驟總覽",
+          "note": "選擇步驟以追蹤設定及說明。"
+        }
+      }
+    },
+    {
+      "id": "teach-send",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-send",
+          "teaching_title": "步驟 1：Send",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "傳送初始文字 OK，不加換行。這會送出兩個 UTF-8 位元組，不讀取回覆。",
+          "step_summary": "傳送初始文字 OK，不加換行。"
+        }
+      }
+    },
+    {
+      "id": "teach-receive",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-receive",
+          "teaching_title": "步驟 2：Receive",
+          "fields": [
+            "position",
+            "type",
+            "target",
+            "arguments",
+            "bindings"
+          ],
+          "note": "接收初始指定的 2 bytes；啟用 RX Text（UTF-8）與讀取逾時時使步驟失敗。Receive 不再傳送。",
+          "step_summary": "接收初始指定的 2 bytes；啟用 RX Text（UTF-8）與讀取逾時時使步驟失敗。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-tx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-tx",
+          "teaching_title": "步驟 3：Output: TX Bytes",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Text、欄名 TX Bytes，來源選先前第 1 步的 /tx_bytes。此欄只在整列完成後提交。",
+          "step_summary": "保存第 1 步結果至 TX Bytes。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-rx",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-rx",
+          "teaching_title": "步驟 4：Output: RX Bytes",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Text、欄名 RX Bytes，來源選先前第 2 步的 /rx_bytes。此欄只在整列完成後提交。",
+          "step_summary": "保存第 2 步結果至 RX Bytes。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-hex",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-hex",
+          "teaching_title": "步驟 5：Output: RX Hex",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Text、欄名 RX Hex，來源選先前第 2 步的 /rx_hex。此欄只在整列完成後提交。",
+          "step_summary": "保存第 2 步結果至 RX Hex。"
+        }
+      }
+    },
+    {
+      "id": "teach-out-text",
+      "content": {
+        "type": "step-reference",
+        "props": {
+          "identity": "step-out-text",
+          "teaching_title": "步驟 6：Output: RX Text",
+          "fields": [
+            "name",
+            "position",
+            "arguments",
+            "bindings"
+          ],
+          "note": "新增一個 Output，Page 選 Text、欄名 RX Text，來源選先前第 2 步的 /rx_text。此欄只在整列完成後提交。",
+          "step_summary": "保存第 2 步結果至 RX Text。"
+        }
+      }
+    },
+    {
+      "id": "run",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "執行與判讀",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "run-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "按 Validate 確認流程，再 Run Simulation。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "查看每個步驟終態及 Step Result。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "在 Output Data → Text 核對一列：TX Bytes=2、RX Bytes=2、RX Hex 對應 4F 4B、RX Text=OK。若不同，先查兩個步驟的結果。讀取逾時是失敗，不是完整回覆。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "模擬只證明流程與資料，不代表實體裝置已收到、執行或回覆命令。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "practice",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "練習與復原（個人副本）",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "practice-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "把 Send 文字改為 HELLO，Receive 預期接收長度改為 5 bytes。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "執行；核對 TX/RX 位元組數均為 5，文字為 HELLO。UTF-8 長度按位元組，不按字元。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "還原文字 OK 及長度 2，重新執行。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rebuild",
+      "content": {
+        "type": "heading",
+        "props": {
+          "level": 2,
+          "text": "從空白流程重建",
+          "alignment": "left"
+        }
+      }
+    },
+    {
+      "id": "rebuild-steps",
+      "content": {
+        "type": "rich-text",
+        "props": {
+          "blocks": [
+            {
+              "type": "ordered-list",
+              "props": {
+                "items": [
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Setup 中新增唯一 Serial 實例；初始 UART 115200 baud、8N1（8 data bits、無同位檢查、1 stop bit）、無流量控制，讀取逾時 1000 ms。Background Streaming、FG/BG Interaction、Buffer 皆停用；前景 Simulation 自動使用 loopback-v1。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Send：傳送初始文字 OK，不加換行。這會送出兩個 UTF-8 位元組，不讀取回覆。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Receive：接收初始指定的 2 bytes；啟用 RX Text（UTF-8）與讀取逾時時使步驟失敗。Receive 不再傳送。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: TX Bytes：新增一個 Output，Page 選 Text、欄名 TX Bytes，來源選先前第 1 步的 /tx_bytes。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: RX Bytes：新增一個 Output，Page 選 Text、欄名 RX Bytes，來源選先前第 2 步的 /rx_bytes。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: RX Hex：新增一個 Output，Page 選 Text、欄名 RX Hex，來源選先前第 2 步的 /rx_hex。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Output: RX Text：新增一個 Output，Page 選 Text、欄名 RX Text，來源選先前第 2 步的 /rx_text。此欄只在整列完成後提交。"
+                      }
+                    ]
+                  },
+                  {
+                    "alignment": "left",
+                    "spans": [
+                      {
+                        "text": "Validate、Run Simulation，依執行與判讀核對結果。"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

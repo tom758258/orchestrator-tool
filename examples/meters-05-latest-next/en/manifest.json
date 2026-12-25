@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "meters-05-latest-next",
+  "title": "Meters 05 · Read the latest and next background samples",
+  "description": "Use background readings in foreground calculations without starting another meter session.",
+  "category": "Single Instrument",
+  "tags": [
+    "Meters",
+    "Simulation",
+    "BG Interaction",
+    "Get Latest",
+    "Wait Next",
+    "前背景互動"
+  ],
+  "difficulty": "advanced",
+  "language": "en",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T00:00:00Z",
+  "modified_at": "2026-12-25T00:00:00Z",
+  "required_tools": [
+    "meters"
+  ]
+}

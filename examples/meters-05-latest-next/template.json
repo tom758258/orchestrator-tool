@@ -1,0 +1,133 @@
+{
+  "name": "Read the latest and next background samples",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "meters",
+      "simulation_model_id": "keysight-34461a",
+      "setup": {
+        "measurement": "voltage-dc",
+        "range_mode": "auto",
+        "nplc": 1.0,
+        "auto_zero": "on",
+        "trigger_mode": "software"
+      }
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": true,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "background",
+        "id": "start",
+        "background_id": "background-1",
+        "action": "worker-on",
+        "capture": false
+      },
+      {
+        "type": "bg-interaction",
+        "id": "next-a",
+        "background_id": "background-1",
+        "operation": {
+          "kind": "wait-next"
+        },
+        "timeout_ms": 5000
+      },
+      {
+        "type": "bg-interaction",
+        "id": "latest-b",
+        "background_id": "background-1",
+        "operation": {
+          "kind": "get-latest"
+        },
+        "timeout_ms": null
+      },
+      {
+        "type": "bg-interaction",
+        "id": "next-c",
+        "background_id": "background-1",
+        "operation": {
+          "kind": "wait-next"
+        },
+        "timeout_ms": 5000
+      },
+      {
+        "type": "output",
+        "id": "a",
+        "name": "A (V)",
+        "page": "Samples",
+        "value": {
+          "source": "step-output",
+          "step_id": "next-a",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "b",
+        "name": "B (V)",
+        "page": "Samples",
+        "value": {
+          "source": "step-output",
+          "step_id": "latest-b",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "c",
+        "name": "C (V)",
+        "page": "Samples",
+        "value": {
+          "source": "step-output",
+          "step_id": "next-c",
+          "pointer": "/value"
+        }
+      },
+      {
+        "type": "output",
+        "id": "difference",
+        "name": "C-A (V)",
+        "page": "Samples",
+        "value": {
+          "source": "expression",
+          "left": {
+            "source": "step-output",
+            "step_id": "next-c",
+            "pointer": "/value"
+          },
+          "operator": "subtract",
+          "right": {
+            "source": "step-output",
+            "step_id": "next-a",
+            "pointer": "/value"
+          }
+        }
+      },
+      {
+        "type": "background",
+        "id": "stop",
+        "background_id": "background-1",
+        "action": "worker-off",
+        "capture": false
+      }
+    ]
+  },
+  "backgrounds": [
+    {
+      "id": "background-1",
+      "tool_instance_id": "tool",
+      "live_monitor": false,
+      "limit_count": null,
+      "timer_interval_ms": 250
+    }
+  ]
+}

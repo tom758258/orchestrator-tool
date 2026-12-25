@@ -1,0 +1,110 @@
+{
+  "name": "Check power supply protection flags",
+  "tool_instances": [
+    {
+      "id": "tool",
+      "tool": "powers",
+      "simulation_model_id": "keysight-e36312a",
+      "setup": {}
+    }
+  ],
+  "workflow": {
+    "interaction": {
+      "enabled": false,
+      "max_active_command_status": 4096,
+      "buffer": {
+        "enabled": false,
+        "mode": "fifo",
+        "overflow_policy": "fail-run"
+      }
+    },
+    "steps": [
+      {
+        "type": "tool-action",
+        "id": "check",
+        "target": "tool",
+        "action": "protection-status",
+        "arguments": {
+          "channel": 1
+        }
+      },
+      {
+        "type": "if",
+        "id": "tripped",
+        "left": {
+          "source": "step-output",
+          "step_id": "check",
+          "pointer": "/protection_tripped"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": true
+        },
+        "then_steps": [
+          {
+            "type": "show-message",
+            "id": "warning",
+            "target": "message-1",
+            "fields": [
+              {
+                "kind": "text",
+                "text": "Protection tripped",
+                "newline": false
+              }
+            ]
+          }
+        ],
+        "else_steps": []
+      },
+      {
+        "type": "assert",
+        "id": "not-tripped",
+        "left": {
+          "source": "step-output",
+          "step_id": "check",
+          "pointer": "/protection_tripped"
+        },
+        "operator": "equal",
+        "right": {
+          "source": "literal",
+          "value": false
+        },
+        "message": "Power supply protection tripped"
+      },
+      {
+        "type": "output",
+        "id": "overall",
+        "name": "Protection Tripped",
+        "page": "Protection",
+        "value": {
+          "source": "step-output",
+          "step_id": "check",
+          "pointer": "/protection_tripped"
+        }
+      },
+      {
+        "type": "output",
+        "id": "ovp",
+        "name": "OVP Tripped",
+        "page": "Protection",
+        "value": {
+          "source": "step-output",
+          "step_id": "check",
+          "pointer": "/over_voltage_tripped"
+        }
+      },
+      {
+        "type": "output",
+        "id": "ocp",
+        "name": "OCP Tripped",
+        "page": "Protection",
+        "value": {
+          "source": "step-output",
+          "step_id": "check",
+          "pointer": "/over_current_tripped"
+        }
+      }
+    ]
+  }
+}

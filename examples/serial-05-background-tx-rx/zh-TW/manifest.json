@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "serial-05-background-tx-rx",
+  "title": "Serial 05 · 背景接收、前景派送與緩衝區",
+  "description": "背景 RX 持續串流與緩衝時，由前景派送傳送命令並核對命令結果。",
+  "category": "單一儀器",
+  "tags": [
+    "Serial",
+    "模擬",
+    "通訊",
+    "UART",
+    "背景接收",
+    "背景命令",
+    "FIFO",
+    "命令結果",
+    "緩衝區"
+  ],
+  "difficulty": "advanced",
+  "language": "zh-TW",
+  "author": "Orchestrator Tool",
+  "created_at": "2026-12-25T16:00:00Z",
+  "modified_at": "2026-12-25T16:00:00Z",
+  "required_tools": [
+    "serial"
+  ]
+}
