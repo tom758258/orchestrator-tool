@@ -365,6 +365,290 @@ test('Workflow shortcuts cut, paste, copy, select siblings and delete while resp
   expect(card('out-copy-2')).toBeTruthy()
 })
 
+// Deliver complete pointer gestures to the actual App/Sequence, with only
+// geometry/time supplied by jsdom. Native hits/focus are separately checked.
+function pasteGestures() {
+  vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    pointerId: number
+    pointerType: string
+    isPrimary: boolean
+    constructor(type: string, init: PointerEventInit) {
+      super(type, init)
+      this.pointerId = init.pointerId ?? 1
+      this.pointerType = init.pointerType ?? 'mouse'
+      this.isPrimary = init.isPrimary ?? true
+    }
+  })
+  vi.useFakeTimers()
+  const original = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+  let hit: Element | null = null
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => hit })
+  const panel = () => screen.getByRole('tabpanel', { name: 'Workflow' })
+  const card = (id: string) => screen.getByRole('button', { name: new RegExp(`Step .*?, ${id}$`) })
+  const root = () => screen.getByRole('list', { name: 'Root steps' })
+  const ids = (list: HTMLElement) => within(list).queryAllByRole('button', { name: /^Step / })
+    .filter(button => button.closest('ol') === list).map(button => button.getAttribute('aria-label')!.split(', ').at(-1))
+  const line = () => panel().querySelector('.sequence-drop-caption')
+  const advance = (ms: number) => act(() => vi.advanceTimersByTime(ms))
+  const down = (target: Element, y = 25, init: PointerEventInit = {}) => {
+    hit = target
+    if (target.classList.contains('sequence-step-card')) {
+      vi.spyOn(target.parentElement!, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 100 } as DOMRect)
+    }
+    fireEvent.pointerDown(target, { pointerId: 1, button: 0, clientX: 20, clientY: y, ...init })
+  }
+  const up = (target: Element, click = true) => {
+    fireEvent.pointerUp(target, { pointerId: 1, button: 0 })
+    if (click) fireEvent.click(target, { detail: 1 })
+  }
+  const key = (key: string, ctrlKey = key !== 'Escape') => fireEvent.keyDown(panel(), { key, ctrlKey })
+  const hold = (target: Element, y = 25) => { down(target, y); advance(500); up(target) }
+  const reset = () => {
+    if (original) Object.defineProperty(document, 'elementFromPoint', original)
+    else Reflect.deleteProperty(document, 'elementFromPoint')
+    vi.useRealTimers()
+  }
+  return { panel, card, root, ids, line, advance, down, up, key, hold, reset }
+}
+
+test('Long-press boundary and per-pointer click suppression preserve selection and original shortcuts', async () => {
+  await mountStepsPalette()
+  const g = pasteGestures()
+  try {
+    const a = g.card('if-2'), b = g.card('for-1'), c = g.card('while-1')
+    fireEvent.click(a)
+    g.hold(b)
+    expect(g.line()).toBeNull()
+    expect(b.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.key('c')
+    const selected = () => [a, b, c].map(card => card.getAttribute('aria-pressed'))
+    expect(selected()).toEqual(['true', 'false', 'true'])
+    g.down(b)
+    g.advance(499)
+    expect(g.line()).toBeNull()
+    g.up(b)
+    expect(selected()).toEqual(['false', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.key('c')
+    // Esc cancels a pending or established hold without letting its native
+    // release-generated click replace the selection (including the anchor).
+    for (const elapsed of [250, 500]) {
+      g.down(b); g.advance(elapsed); g.key('Escape'); g.advance(600)
+      expect(g.line()).toBeNull()
+      g.up(b)
+      expect(selected()).toEqual(['true', 'false', 'true'])
+    }
+    fireEvent.click(b, { shiftKey: true })
+    expect(selected()).toEqual(['true', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.down(b); g.advance(250); g.key('Escape'); g.up(b, false)
+    g.down(b); g.up(b)
+    expect(selected()).toEqual(['false', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.down(b); g.advance(499); g.key('Escape')
+    // A different pointer does not own the cancelled mouse gesture.
+    fireEvent.pointerDown(b, { pointerId: 99, pointerType: 'pen' })
+    fireEvent.pointerUp(b, { pointerId: 99, pointerType: 'pen' })
+    g.up(b)
+    expect(selected()).toEqual(['true', 'false', 'true'])
+    g.down(b); g.advance(250); g.key('Escape'); g.up(b, false)
+    fireEvent.click(b, { detail: 0 }) // Keyboard activation is not a trailing pointer click.
+    expect(selected()).toEqual(['false', 'true', 'false'])
+    fireEvent.click(a)
+    fireEvent.click(c, { ctrlKey: true })
+    g.down(b)
+    fireEvent.pointerMove(b, { pointerId: 1, clientX: 24, clientY: 25 })
+    fireEvent.pointerUp(b, { pointerId: 2 })
+    g.advance(500)
+    expect(g.line()?.textContent).toContain('for-1')
+    const caption = g.line()
+    g.advance(600)
+    expect(g.line()).toBe(caption)
+    g.up(b)
+    fireEvent.lostPointerCapture(b, { pointerId: 1 })
+    expect(g.line()).toBeTruthy()
+    expect(selected()).toEqual(['true', 'false', 'true'])
+    expect(document.activeElement).toBe(g.panel())
+    g.key('Escape')
+    expect(g.line()).toBeNull()
+    fireEvent.click(b, { shiftKey: true })
+    expect(selected()).toEqual(['true', 'true', 'false'])
+    g.key('c')
+    for (const init of [{ ctrlKey: true }, { shiftKey: true }, { altKey: true }, { metaKey: true },
+      { pointerType: 'touch' }, { pointerType: 'pen' }, { button: 2 }, { button: 1 }]) {
+      g.down(c, 25, init)
+      g.advance(600)
+      expect(g.line()).toBeNull()
+      g.up(c, false)
+    }
+    g.down(c)
+    fireEvent.pointerMove(c, { pointerId: 99, clientX: 200, clientY: 200 })
+    fireEvent.pointerMove(c, { pointerId: 1, clientX: 25, clientY: 25 })
+    fireEvent.pointerMove(c, { pointerId: 1, clientX: 20, clientY: 25 })
+    g.advance(600)
+    expect(g.line()).toBeNull()
+    g.up(c, false)
+    g.down(c)
+    g.advance(500)
+    g.up(c, false) // A mouse release without its expected click.
+    g.down(a); g.up(a)
+    expect(a.getAttribute('aria-pressed')).toBe('true')
+    expect(g.line()).toBeNull()
+    g.hold(b)
+    expect(g.line()?.textContent).toContain('for-1')
+    g.hold(c)
+    expect(g.line()?.textContent).toContain('while-1')
+    g.key('a')
+    expect(g.line()).toBeNull()
+    expect(selected()).toEqual(['true', 'true', 'true'])
+    expect(vi.mocked(invoke).mock.calls.filter(([name]) => name === 'validate_workflow_draft')).toHaveLength(0)
+  } finally { g.reset() }
+})
+
+test('Specified paste uses visible Root, body and branch boundaries with the original clipboard', async () => {
+  await mountStepsPalette()
+  const g = pasteGestures()
+  try {
+    fireEvent.click(g.card('then-wait'))
+    g.key('c')
+    const body = (name: string) => screen.getByRole('list', { name })
+    g.hold(g.card('if-2'), 20)
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['then-wait-copy', 'if-2', 'for-1', 'while-1'])
+    expect(g.card('then-wait-copy').getAttribute('aria-pressed')).toBe('true')
+    expect(g.line()).toBeNull()
+    g.hold(g.card('if-2'), 80)
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['then-wait-copy', 'if-2', 'then-wait-copy-2', 'for-1', 'while-1'])
+    for (const [name, expected, id] of [
+      ['Body of for-1', ['then-wait-copy-3'], 'then-wait-copy-3'],
+      ['Body of while-1', ['then-wait-copy-4'], 'then-wait-copy-4'],
+      ['THEN of if-2', ['then-wait', 'then-wait-copy-5'], 'then-wait-copy-5'],
+      ['ELSE of if-2', ['else-wait', 'then-wait-copy-6'], 'then-wait-copy-6'],
+    ] as const) {
+      g.hold(body(name))
+      expect(g.line()).toBeTruthy()
+      g.key('v')
+      expect(g.ids(body(name))).toEqual(expected)
+      expect(g.card(id).getAttribute('aria-pressed')).toBe('true')
+    }
+    g.hold(g.root(), 200)
+    g.key('v')
+    expect(g.ids(g.root()).at(-1)).toBe('then-wait-copy-7')
+    g.key('v') // No marker: original selection-based paste.
+    expect(g.ids(g.root()).slice(-2)).toEqual(['then-wait-copy-7', 'then-wait-copy-8'])
+    g.hold(body('THEN of if-2'))
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse IF if-2' }))
+    expect(g.line()).toBeNull()
+    g.hold(g.card('if-2'), 80)
+    g.key('v')
+    expect(g.ids(g.root())[2]).toBe('then-wait-copy-9')
+  } finally { g.reset() }
+})
+
+test('Cut can position into an empty Workflow and preserves the first ID; focus moves from Properties to Sequence', async () => {
+  state.currentDraft = { ...draft, workflow: { ...draft.workflow, steps: [
+    { type: 'output', id: 'only', name: 'Value', page: 'Results', value: { source: 'literal', value: 1 } },
+  ] } }
+  await mount()
+  const g = pasteGestures()
+  try {
+    fireEvent.click(g.card('only'))
+    const page = screen.getByLabelText('Page name')
+    page.focus()
+    expect(document.activeElement).toBe(page)
+    g.key('c') // App's workflow shortcut, then hold after input focused.
+    g.hold(g.card('only'))
+    expect(document.activeElement).toBe(g.panel())
+    g.key('x')
+    expect(g.ids(g.root())).toEqual([])
+    const empty = screen.getByRole('region', { name: 'Sequence' }).querySelector('.sequence-empty')!
+    g.hold(empty)
+    expect(g.line()).toBeTruthy()
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['only'])
+    expect(g.line()).toBeNull()
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['only', 'only-copy'])
+  } finally { g.reset() }
+})
+
+test('A rejected cut paste into a loop preserves first-paste identity and never falls back to Root', async () => {
+  state.currentDraft = { ...draft, workflow: { ...draft.workflow, steps: [
+    { type: 'while', id: 'unlimited', left: { source: 'literal', value: 0 }, operator: 'less-than',
+      right: { source: 'literal', value: 1 }, max_iterations: null, steps: [] },
+    { type: 'for', id: 'destination', variable: 'i', range: { start: '1', stop: '2', step: '1' }, steps: [] },
+  ] } }
+  await mount()
+  const g = pasteGestures()
+  try {
+    fireEvent.click(g.card('unlimited'))
+    g.key('x')
+    const body = screen.getByRole('list', { name: 'Body of destination' })
+    g.hold(body)
+    g.key('v')
+    expect(g.ids(body)).toEqual([])
+    expect(g.ids(g.root())).toEqual(['destination'])
+    g.hold(g.card('destination'), 20)
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['unlimited', 'destination'])
+    expect(g.card('unlimited').getAttribute('aria-pressed')).toBe('true')
+    g.key('v')
+    expect(g.ids(g.root())).toEqual(['unlimited', 'unlimited-copy', 'destination'])
+  } finally { g.reset() }
+})
+
+test('Pending long-press and retained target are cleared by interruption, editing and busy transitions', async () => {
+  await mountStepsPalette()
+  const g = pasteGestures()
+  try {
+    const a = g.card('if-2'), b = g.card('for-1')
+    fireEvent.click(a)
+    g.key('c')
+    for (const cancel of [
+      () => fireEvent.pointerCancel(b, { pointerId: 1 }),
+      () => fireEvent.lostPointerCapture(b, { pointerId: 1 }),
+      () => fireEvent.blur(window),
+      () => g.key('Escape'),
+      () => fireEvent.keyDown(g.panel(), { key: 'Shift', shiftKey: true }),
+    ]) {
+      g.down(b); g.advance(499); cancel(); g.advance(501)
+      expect(g.line()).toBeNull()
+      g.up(b, false)
+    }
+    g.down(a); g.advance(499)
+    g.down(b); g.advance(1)
+    expect(g.line()).toBeNull()
+    g.advance(499); g.up(b)
+    expect(g.line()?.textContent).toContain('for-1')
+    fireEvent.blur(window)
+    expect(g.line()).toBeNull()
+    g.hold(b)
+    g.key('c')
+    expect(g.line()).toBeNull()
+    g.hold(b)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Actions for for-1' })).getByRole('button', { name: 'Down' }))
+    expect(g.line()).toBeNull()
+    g.down(b); g.advance(499); tab('Setup'); g.advance(501)
+    tab('Workflow')
+    expect(g.line()).toBeNull()
+    g.hold(g.card('for-1'))
+    g.down(g.card('if-2')); g.advance(499)
+    fireEvent.click(runButton('Simulation'))
+    g.advance(501)
+    expect(g.line()).toBeNull()
+    g.key('v')
+    expect(screen.queryByRole('button', { name: /Step .*?, if-2-copy$/ })).toBeNull()
+    g.reset()
+    await finish(8)
+  } finally { g.reset() }
+})
+
 test('Pointer dragging moves between Root and empty bodies, preserves selection and never triggers validation', async () => {
   const whileStep = { type: 'while' as const, id: 'while', left: { source: 'literal' as const, value: 1 },
     operator: 'less-than' as const, right: { source: 'literal' as const, value: 0 }, max_iterations: 2, steps: [] }

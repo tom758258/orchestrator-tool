@@ -1,24 +1,27 @@
 import { enumLabel } from './i18n/presentation'
 import { useI18n } from './i18n/I18nProvider'
 import { toolInstanceLabel } from './toolInstanceLabel'
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { canPlaceControl, canMoveSteps, canRelocateSteps, stepContainer } from './stepEditing'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { canPlaceControl, canMoveSteps, canRelocateSteps, explicitPasteContainer, stepContainer, type SequenceDropTarget } from './stepEditing'
 import type { ToolInstance } from './toolSetup/types'
 import type { BackgroundConfig, StepSummaryDto, WorkflowStep, WorkflowContainerStep, StepBranch } from './workflow'
 import { allWorkflowSteps, containerPath, inputScope } from './workflow'
 import { curatedResultFields, expressionSummary, stepOutputCandidates, type ExpressionOperandWire } from './inputValue'
 
-export type SequenceDropTarget = { parentId: string | null; branch: StepBranch | null; index: number }
 export type StepDensity = 'compact' | 'standard' | 'comfortable'
 
 export type SequenceEditorHandle = {
   updatePaletteDrop: (x: number, y: number, isControl: boolean) => void
   finishPaletteDrop: (x: number, y: number, isControl: boolean) => SequenceDropTarget | null
   clearPaletteDrop: () => void
+  clearPasteLocation: () => void
+  getPasteLocation: () => SequenceDropTarget | null
 }
 
 type SequenceEditorProps = {
   paletteDropRef?: RefObject<SequenceEditorHandle | null>
+  canLocatePaste: () => boolean
+  workflowRevision: object
   instances: ToolInstance[]
   backgrounds: readonly BackgroundConfig[]
   steps: readonly WorkflowStep[]
@@ -65,6 +68,8 @@ function SequenceEditor({
   onToggleBranch,
   onSetAllExpanded,
   paletteDropRef,
+  canLocatePaste,
+  workflowRevision,
 }: SequenceEditorProps) {
   type Reference = Extract<ExpressionOperandWire, { source: 'step-output' }>
 
@@ -164,7 +169,14 @@ function SequenceEditor({
   const suppressClickRef = useRef(false)
   const palettePointRef = useRef<{ x: number; y: number; isControl: boolean } | null>(null)
   const dropRef = useRef<SequenceDropTarget | null>(null)
-  const [drop, setDrop] = useState<SequenceDropTarget | null>(null)
+  const [dragDrop, setDrop] = useState<SequenceDropTarget | null>(null)
+  const [pasteLocation, setPasteLocation] = useState<SequenceDropTarget | null>(null)
+  const pasteLocationRef = useRef<SequenceDropTarget | null>(null)
+  const pressRef = useRef<{
+    pointerId: number; x: number; y: number; target: Element; timer: ReturnType<typeof setTimeout> | null
+  } | null>(null)
+  const pasteClickRef = useRef<{ pointerId: number; target: Element } | null>(null)
+  const drop = dragDrop ?? pasteLocation
   const [draggingIds, setDraggingIds] = useState<string[]>([])
   const [paletteDragControl, setPaletteDragControl] = useState<boolean | null>(null)
   const hasContainers = allWorkflowSteps(steps).some(
@@ -174,6 +186,119 @@ function SequenceEditor({
     dropRef.current = next
     setDrop(current => current?.parentId === next?.parentId && current?.branch === next?.branch &&
       current?.index === next?.index ? current : next)
+  }
+
+  function cancelPress() {
+    const press = pressRef.current
+    if (press?.timer != null) clearTimeout(press.timer)
+    pressRef.current = null
+  }
+
+  function clearPasteLocation() {
+    cancelPress()
+    if (pasteLocationRef.current !== null) {
+      pasteLocationRef.current = null
+      setPasteLocation(null)
+    }
+  }
+
+  function locationVisible(location: SequenceDropTarget) {
+    return !location.parentId || (!collapsedStepIds.has(location.parentId) &&
+      (!location.branch || !collapsedBranches.has(`${location.parentId}:${location.branch}`)) &&
+      containerPath(steps, location.parentId).every(({ step, branch }) =>
+        !collapsedStepIds.has(step.id) && (!branch || !collapsedBranches.has(`${step.id}:${branch}`))))
+  }
+
+  useLayoutEffect(() => {
+    clearPasteLocation()
+  }, [workflowRevision, workflowBusy, selectedStepIds.join('\0')])
+
+  useLayoutEffect(() => {
+    cancelPress()
+    if (pasteLocationRef.current && !locationVisible(pasteLocationRef.current)) clearPasteLocation()
+  }, [collapsedStepIds, collapsedBranches])
+
+  // Window listeners see releases outside the card without changing normal
+  // browser focus/click targeting through pointer capture.
+  useEffect(() => {
+    const release = (event: PointerEvent) => {
+      if (pressRef.current?.pointerId === event.pointerId) cancelPress()
+    }
+    const move = (event: PointerEvent) => {
+      const press = pressRef.current
+      if (press?.pointerId === event.pointerId && press.timer !== null &&
+          (Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 5 ||
+           event.ctrlKey || event.shiftKey || event.altKey || event.metaKey)) cancelPress()
+    }
+    const nextPress = (event: PointerEvent) => {
+      if (pressRef.current && pressRef.current.pointerId !== event.pointerId) return
+      cancelPress()
+      if (pasteClickRef.current?.pointerId === event.pointerId) pasteClickRef.current = null
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        const press = pressRef.current
+        // Cancelling before the hold threshold must also consume this
+        // gesture's trailing click, not replace the retained selection.
+        if (press?.timer != null) pasteClickRef.current = { pointerId: press.pointerId, target: press.target }
+        clearPasteLocation()
+      } else if (event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) {
+        if (pressRef.current?.timer != null) cancelPress()
+      }
+    }
+    const blur = () => clearPasteLocation()
+    window.addEventListener('pointerdown', nextPress, true)
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('lostpointercapture', release, true)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('blur', blur)
+    return () => {
+      cancelPress()
+      pasteClickRef.current = null
+      window.removeEventListener('pointerdown', nextPress, true)
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('lostpointercapture', release, true)
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('blur', blur)
+    }
+  }, [])
+
+  function canLocateOn(hit: Element | null) {
+    if (!hit || !editorRef.current?.contains(hit) ||
+      hit.closest('.sequence-header, .sequence-bulk-actions, .sequence-step-actions, .sequence-branch-heading, input, select, textarea, [contenteditable="true"]')) return false
+    const button = hit.closest('button')
+    return !button || button.classList.contains('sequence-step-card')
+  }
+
+  function startPastePress(event: React.PointerEvent<HTMLElement>) {
+    if (event.button !== 0 || event.pointerType !== 'mouse' || event.ctrlKey || event.shiftKey ||
+        event.altKey || event.metaKey || event.isPrimary === false || pressRef.current || workflowBusy ||
+        !canLocatePaste() || dragRef.current || palettePointRef.current ||
+        !(event.target instanceof Element) || !canLocateOn(event.target)) return
+    const { clientX: x, clientY: y, pointerId } = event
+    const origin = event.target.closest('.sequence-step-card') ?? event.target
+    const press = { pointerId, x, y, target: origin, timer: null as ReturnType<typeof setTimeout> | null }
+    pressRef.current = press
+    press.timer = setTimeout(() => {
+      if (pressRef.current !== press) return
+      press.timer = null
+      if (!canLocatePaste() || dragRef.current || palettePointRef.current) return
+      const hit = document.elementFromPoint(x, y)
+      if (!canLocateOn(hit)) return
+      const editor = editorRef.current
+      const rootList = editor?.querySelector<HTMLElement>('.sequence-steps[data-step-container=""]')
+      const next = resolveDrop(x, y) ?? (hit === editor && rootList &&
+        y >= rootList.getBoundingClientRect().bottom ? { parentId: null, branch: null, index: steps.length } : null)
+      if (!next || !explicitPasteContainer(steps, next) || !locationVisible(next)) return
+      pasteLocationRef.current = next
+      setPasteLocation(next)
+      pasteClickRef.current = { pointerId, target: origin }
+      editor?.closest<HTMLElement>('#workflow-panel')?.focus({ preventScroll: true })
+    }, 500)
   }
 
   function stopScrollTimer() {
@@ -277,6 +402,7 @@ function SequenceEditor({
     const api: SequenceEditorHandle = {
       updatePaletteDrop(x, y, isControl) {
         if (workflowBusy || dragRef.current) return
+        clearPasteLocation()
         palettePointRef.current = { x, y, isControl }
         setPaletteDragControl(isControl)
         startScrollTimer()
@@ -288,6 +414,8 @@ function SequenceEditor({
         return next
       },
       clearPaletteDrop,
+      clearPasteLocation,
+      getPasteLocation: () => pasteLocationRef.current,
     }
     paletteDropRef.current = api
     return () => {
@@ -301,6 +429,7 @@ function SequenceEditor({
     drag.x = event.clientX
     drag.y = event.clientY
     if (!drag.started && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) >= 5) {
+      clearPasteLocation()
       drag.started = true
       suppressClickRef.current = true
       // Selecting only to start a reorder is not a reading activation.
@@ -315,6 +444,12 @@ function SequenceEditor({
     branch: StepBranch | null = null): React.ReactNode {
     const isTargetContainer = drop?.parentId === (parent?.id ?? null) && drop.branch === branch
     const dragging = paletteDragControl !== null || draggingIds.length > 0
+    const pasteEnd = isTargetContainer && pasteLocation !== null && drop?.index === siblings.length && !dragging
+    const last = siblings.at(-1)
+    // Keep the retained end marker visible at a plain or collapsed last card.
+    // Expanded controls still use the boundary after their entire subtree.
+    const pasteEndAtCard = pasteEnd && last && (collapsedStepIds.has(last.id) ||
+      (last.type !== 'for' && last.type !== 'while' && last.type !== 'if'))
     const locationLabel = parent
       ? `${parent.type.toUpperCase()} ${parentOrder ?? parent.id} (${parent.id}) · ${branch ? branch.toUpperCase() : t("sequenceEditor.body")}`
       : t("sequenceEditor.rootWorkflow")
@@ -322,7 +457,7 @@ function SequenceEditor({
       ? !paletteDragControl || canPlaceControl(steps, parent?.id ?? null)
       : canRelocateSteps(steps, draggingIds, parent?.id ?? null, branch))
     return (
-      <ol className={`sequence-steps${isTargetContainer ? ' sequence-drop-container-active' : ''}${isTargetContainer && drop?.index === siblings.length ? ' sequence-drop-end' : ''}`}
+      <ol className={`sequence-steps${isTargetContainer ? ' sequence-drop-container-active' : ''}${isTargetContainer && drop?.index === siblings.length && !pasteEndAtCard ? ' sequence-drop-end' : ''}${pasteEnd && !pasteEndAtCard ? ' sequence-paste-end' : ''}`}
         data-step-container={parent?.id ?? ''} data-step-branch={branch ?? ''}
         data-step-count={siblings.length} aria-label={parent ? t("sequenceEditor.of", { value1: branch ? branch.toUpperCase() : t("sequenceEditor.body"), value2: parent.id }) : t("sequenceEditor.rootSteps")}>
         {siblings.length === 0 && parent && <li className="sequence-body-empty">{t("sequenceEditor.noStepsDropStepsHereOrSelectThisContainer")}</li>}
@@ -360,13 +495,15 @@ function SequenceEditor({
             }
           }
 
+          const before = isTargetContainer && drop?.index === index
+          const endAtCard = !!pasteEndAtCard && index === siblings.length - 1
           return (
             <li key={step.id} className="sequence-step-row">
-              <div className={`sequence-step-main${drop?.parentId === (parent?.id ?? null) && drop.branch === branch && drop.index === index ? ' sequence-drop-before' : ''}${draggingIds.includes(step.id) ? ' sequence-dragging' : ''}`}
+              <div className={`sequence-step-main${before ? ' sequence-drop-before' : endAtCard ? ' sequence-drop-after' : ''}${pasteLocation && (before || endAtCard) ? ' sequence-paste-card-edge' : ''}${draggingIds.includes(step.id) ? ' sequence-dragging' : ''}`}
                 data-step-drop-id={step.id}>
-                {isTargetContainer && drop?.index === index && (
+                {(before || endAtCard) && (
                   <span className="sequence-drop-caption" role="status">
-                    ▸ {locationLabel} · {index === 0 ? t("sequenceEditor.start") : t("sequenceEditor.before", { value1: stepLabel(step), value2: step.id })}
+                    ▸ {locationLabel} {endAtCard ? t("sequenceEditor.end2") : <>· {index === 0 ? t("sequenceEditor.start") : t("sequenceEditor.before", { value1: stepLabel(step), value2: step.id })}</>}
                   </span>
                 )}
                 <button className="sequence-drag-handle" type="button" disabled={workflowBusy}
@@ -395,7 +532,7 @@ function SequenceEditor({
                   onPointerCancel={finishDrag}
                   onLostPointerCapture={finishDrag}
                   onClick={() => {
-                    if (!suppressClickRef.current) onSelectStep(step.id)
+                    if (!suppressClickRef.current) { clearPasteLocation(); onSelectStep(step.id) }
                     suppressClickRef.current = false
                   }}>
                   <svg aria-hidden="true" focusable="false" width="16" height="18" viewBox="0 0 16 18">
@@ -413,7 +550,10 @@ function SequenceEditor({
                   aria-label={t("sequenceEditor.step", { value1: order, value2: stepLabel(step), value3: step.id })}
                   aria-describedby={result ? `sequence-result-${step.id}` : undefined}
                   aria-pressed={selectedStepIds.includes(step.id)}
-                  onClick={event => onSelectStep(step.id, { ctrlKey: event.ctrlKey, shiftKey: event.shiftKey })}
+                  onClick={event => {
+                    clearPasteLocation()
+                    onSelectStep(step.id, { ctrlKey: event.ctrlKey, shiftKey: event.shiftKey })
+                  }}
                 >
                   <span className="sequence-step-order">{order}</span>
                   <span className="sequence-step-identity">
@@ -511,6 +651,11 @@ function SequenceEditor({
             </li>
           )
         })}
+        {pasteEnd && !pasteEndAtCard && (
+          <li className="sequence-paste-end-caption" role="presentation">
+            <span className="sequence-drop-caption" role="status">▸ {locationLabel} {t("sequenceEditor.end2")}</span>
+          </li>
+        )}
         {showEndZone && (
           <li className={`sequence-drop-zone${isTargetContainer && drop?.index === siblings.length ? ' sequence-drop-zone-active' : ''}`}
             data-step-end-target="" data-step-container={parent?.id ?? ''} data-step-branch={branch ?? ''}
@@ -525,7 +670,17 @@ function SequenceEditor({
 
   return (
     <section ref={editorRef} className="sequence-editor" aria-labelledby="sequence-editor-title"
-      data-step-density={density}>
+      data-step-density={density} onPointerDown={startPastePress}
+      onClickCapture={event => {
+        const suppressed = pasteClickRef.current
+        if (suppressed && event.detail > 0 && event.target instanceof Element &&
+            suppressed.target.contains(event.target) &&
+            (!('pointerId' in event.nativeEvent) || event.nativeEvent.pointerId === suppressed.pointerId)) {
+          event.preventDefault()
+          event.stopPropagation()
+          pasteClickRef.current = null
+        }
+      }}>
       <div className="section-header sequence-header">
         <h3 id="sequence-editor-title">{t("sequenceEditor.sequence")}</h3>
         <div className="sequence-header-actions">

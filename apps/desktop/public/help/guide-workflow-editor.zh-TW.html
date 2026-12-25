@@ -275,7 +275,7 @@
 </tr>
 <tr>
 <td>Ctrl+V</td>
-<td>貼到最後一個選取步驟後；未選取時貼到 Root 最後。選取 If 時貼到指定分支末端（預設 Then，選 Else 時貼到 Else）</td>
+<td>優先貼到指定藍色插入線；無藍線時貼到最後一個選取步驟後，未選取時貼到 Root 最後。無藍線且選取 If 時貼到指定分支末端（預設 Then，選 Else 時貼到 Else）</td>
 </tr>
 <tr>
 <td>Delete</td>
@@ -287,6 +287,7 @@
 </tr>
 </tbody>
 </table>
+<p>複製或剪下步驟後，在 Sequence 卡片上／下半部（整個步驟之前／之後）、卡片間隙，或已展開 Body／分支的空白與末端區域，按住滑鼠左鍵半秒即可指定貼上位置。放開後保留藍色插入線，再按 <strong>Ctrl+V</strong>；貼上成功前保留原選取。按 <strong>Esc</strong> 取消定位，或在另一位置長按重新定位。選取、重新複製／剪下、拖曳、編輯、切換 Template／頁籤或進入忙碌操作時清除藍線。收合容器使目標隱藏時也會清除定位。目標失效時不會自動改貼到其他地方。</p>
 <p>剪下後首次貼上若無 ID 衝突，保留原 ID 與內部引用。重複貼上或有衝突時，沿用 ID 重配及唯一 Output Name 規則；Output Name 或 Page 衝突也依既有規則處理。貼上後選取新增步驟。</p>
 <p>內部 Clipboard 在本次 application session 內保留。input、textarea、select 與
 可編輯文字保留原生快捷鍵。Workflow busy 時仍可選取與 Copy，但 Drag、Up／Down、

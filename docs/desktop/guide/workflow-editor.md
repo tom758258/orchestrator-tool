@@ -127,9 +127,19 @@ that step. Deleting a loop also deletes its body.
 | --- | --- |
 | Ctrl+C | Copy selected steps |
 | Ctrl+X | Cut into the application's internal clipboard |
-| Ctrl+V | Paste after the last selected step, or at the end of Root if none is selected. When an If is selected, paste at the end of its selected branch (Then by default, Else when selected). |
+| Ctrl+V | Paste at the designated blue insertion line. Without a line, paste after the last selected step, or at the end of Root if none is selected. Without a line, when an If is selected, paste at the end of its selected branch (Then by default, Else when selected). |
 | Delete | Delete selection; no selection means no action |
 | Ctrl+A | Select direct siblings of the active step, or Root steps; not nested bodies |
+
+To choose a destination, Copy or Cut steps, then hold the left mouse button
+for half a second on the upper/lower half of a Sequence card (before/after
+the entire step), a gap, or an expanded body/branch's empty or end area.
+Release to keep the blue insertion line, then press **Ctrl+V**. This preserves
+the current selection until paste succeeds. Press **Esc** to cancel or hold at
+another position to change the destination. Selection, copying/cutting again,
+dragging, editing, switching Templates/tabs, or starting a busy operation
+clears the line. A hidden destination is cleared when its container collapses.
+An invalid destination is not silently replaced with another one.
 
 The first paste after Cut preserves IDs and internal references if there are no conflicts. Later or conflicting pastes use ID remapping and unique Output names; Output name and Page conflicts follow the existing paste rules. Pasted steps become the selection.
 

@@ -2664,6 +2664,48 @@ textarea:disabled {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
+.sequence-paste-end {
+  position: relative;
+}
+
+.sequence-paste-end-caption {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.sequence-paste-end-caption .sequence-drop-caption {
+  top: auto;
+  bottom: 0;
+}
+
+/* Retained markers must remain visible at a card flush with the scroll edge.
+   Keep the existing drag indicator's geometry unchanged. */
+.sequence-paste-card-edge.sequence-drop-before::before {
+  top: 0;
+  z-index: 1;
+}
+
+.sequence-paste-card-edge.sequence-drop-after::after {
+  bottom: 0;
+  z-index: 1;
+}
+
+.sequence-paste-card-edge.sequence-drop-before > .sequence-drop-caption {
+  top: 0;
+}
+
+.sequence-paste-card-edge.sequence-drop-after > .sequence-drop-caption {
+  top: auto;
+  bottom: 0;
+}
+
+.sequence-editor .sequence-step-card,
+.sequence-editor .sequence-body-empty {
+  user-select: none;
+}
+
 .sequence-drop-zone {
   display: flex;
   align-items: center;
