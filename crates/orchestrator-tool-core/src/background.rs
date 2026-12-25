@@ -2340,13 +2340,32 @@ impl Dispatcher {
                 return Err(error);
             }
         };
+        // A complete process shutdown can still lack terminal stream evidence.
+        // Preserve an earlier drain error and the independent terminal defect
+        // without weakening the terminal checks or confirming shutdown.
+        let terminal_error = |terminal: &str| {
+            if let Some(primary) = event_error.as_ref() {
+                self.failure
+                    .record_additional(format!("{}: {primary}", self.config.id));
+                self.failure
+                    .record_additional(format!("{}: {terminal}", self.config.id));
+                primary.clone()
+            } else {
+                terminal.into()
+            }
+        };
         if self.stream_state.as_deref() != Some("ended") {
-            return Err("Background ended evidence missing".into());
+            return Err(terminal_error("Background ended evidence missing"));
         }
-        let summary = self.summary.as_ref().ok_or("Background summary missing")?;
+        let summary = self
+            .summary
+            .as_ref()
+            .ok_or_else(|| terminal_error("Background summary missing"))?;
         if (self.scopes || stopped) && summary["exit_code"].as_i64() != status.code().map(i64::from)
         {
-            return Err("Background summary exit code does not match the process".into());
+            return Err(terminal_error(
+                "Background summary exit code does not match the process",
+            ));
         }
         let source_summary = if self.scopes {
             &summary["stream_summary"]
@@ -2354,7 +2373,9 @@ impl Dispatcher {
             summary
         };
         if stopped && !stop_accepted && source_summary["stop_reason"] == "stop_requested" {
-            return Err("Background stopped without accepting this workflow's stop request".into());
+            return Err(terminal_error(
+                "Background stopped without accepting this workflow's stop request",
+            ));
         }
         // Command Trigger isolation protects against unconfirmed shutdown,
         // not against ordinary sample quality failures. Require the same

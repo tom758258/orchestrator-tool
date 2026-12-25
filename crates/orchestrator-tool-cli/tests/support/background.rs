@@ -325,7 +325,7 @@ fn scopes_background_fixture(scenario: &str) {
     state("waiting");
     let mut expected = Value::Null;
     let quality_case = scenario.starts_with("scopes-quality-");
-    let active_fault = scenario == "scopes-quality-active";
+    let active_fault = scenario.starts_with("scopes-quality-active");
     let sample = |index| {
         let mut event = json!({"event":"sample","index":index,"elapsed_seconds":index as f64,
             "values":{"a":{"value":index,"unit":"V","valid":true,"reason":null}}});
@@ -334,7 +334,7 @@ fn scopes_background_fixture(scenario: &str) {
             event["values"]["b"] = json!({"value":1000.0,"unit":"Hz","valid":true,"reason":null});
             if index == 2 {
                 event["values"]["a"] = json!({"value":null,"unit":"V","valid":false,"reason":"invalid measurement sentinel"});
-                if scenario != "scopes-quality-valid" {
+                if !scenario.starts_with("scopes-quality-valid") {
                     assert!(
                         event["values"]["a"]
                             .as_object_mut()
@@ -395,7 +395,7 @@ fn scopes_background_fixture(scenario: &str) {
     if !active_fault {
         sample(2);
     }
-    if scenario != "scopes-missing-ended" {
+    if !scenario.ends_with("-missing-ended") {
         state("ended");
     }
     let mut summary = json!({"completed_cycles":2,"expected_cycles":expected,
@@ -407,9 +407,14 @@ fn scopes_background_fixture(scenario: &str) {
     if scenario == "scopes-bad-quality" {
         summary["data_integrity"] = json!("incomplete");
     }
-    emit(
-        json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"stream_summary":summary}),
-    );
+    if !scenario.ends_with("-missing-summary") {
+        emit(
+            json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null,"stream_summary":summary}),
+        );
+    }
+    if scenario.ends_with("-exit-mismatch") {
+        process::exit(3);
+    }
 }
 
 pub(super) fn scopes_background_stop_contract() {
@@ -678,6 +683,12 @@ fn scopes_background_sample_quality_contract() {
         "scopes-quality-active",
         "scopes-quality-off",
         "scopes-quality-stop",
+        "scopes-quality-off-missing-ended",
+        "scopes-quality-stop-exit-mismatch",
+        "scopes-quality-off-missing-summary",
+        "scopes-quality-active-missing-ended",
+        "scopes-quality-valid-missing-ended",
+        "scopes-quality-valid-exit-mismatch",
     ] {
         let template = Template::from_json_str(&json!({
             "name":"Scopes complete cycle validation",
@@ -687,7 +698,7 @@ fn scopes_background_sample_quality_contract() {
                 "scopes_measurements":[{"id":"a","channel":1,"item":"vpp"},{"id":"b","channel":1,"item":"frequency"}]}],
             "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
                 "steps":[{"type":"background","id":"on","background_id":"bg","action":"worker-on","capture":true},
-                    {"type":"wait","id":"wait","duration_ms":if scenario=="scopes-quality-active"{1000}else{100}},
+                    {"type":"wait","id":"wait","duration_ms":if scenario.starts_with("scopes-quality-active"){1000}else{100}},
                     {"type":"background","id":"off","background_id":"bg","action":"worker-off","capture":true}]}
         }).to_string()).unwrap();
         let mut manifest = fixture_manifest_json("scopes-bg");
@@ -705,6 +716,7 @@ fn scopes_background_sample_quality_contract() {
         let stop = WorkflowStop::default();
         let folder = tempfile::tempdir().unwrap();
         let mut completed_wait = false;
+        let started = Instant::now();
         let result = run_workflow_streaming_controlled(
             &template,
             ExecutionMode::Simulate,
@@ -728,14 +740,24 @@ fn scopes_background_sample_quality_contract() {
                 if matches!(event, WorkflowRunEvent::StepCompleted(ref step) if step.step_id().as_str()=="wait" && matches!(step.outcome(),StepOutcome::Succeeded{..}))
                 {
                     completed_wait = true;
-                    if scenario == "scopes-quality-stop" {
+                    if scenario.starts_with("scopes-quality-stop") {
                         stop.request();
                     }
                 }
             },
             |_| false,
         );
-        let valid = scenario == "scopes-quality-valid";
+        let valid = scenario.starts_with("scopes-quality-valid");
+        let terminal = if scenario.ends_with("-missing-ended") {
+            Some("Background ended evidence missing")
+        } else if scenario.ends_with("-exit-mismatch") {
+            Some("Background summary exit code does not match the process")
+        } else if scenario.ends_with("-missing-summary") {
+            Some("Worker summary missing")
+        } else {
+            None
+        };
+        let primary = "Scopes sample measurement a has invalid value";
         let metadata = {
             let data = store.lock().unwrap();
             let captures = data.metadata();
@@ -756,36 +778,67 @@ fn scopes_background_sample_quality_contract() {
             );
             assert_eq!((b.valid, b.invalid, b.avg), (row_count, 0, Some(1000.0)));
             if valid {
+                assert_eq!(
+                    rows[1]["values"]["a"],
+                    json!({"value":null,"unit":"V","valid":false,"reason":"invalid measurement sentinel"})
+                );
+                assert_eq!(rows[1]["values"]["b"]["value"], 1000.0);
+            }
+            if valid && terminal.is_none() {
                 assert!(result.as_ref().is_ok_and(|r| r.succeeded()), "{result:?}");
                 assert_eq!(
                     (m.status.as_str(), m.quality.as_str()),
                     ("completed", "no_loss_detected")
                 );
                 assert_eq!(data.workers[0].state, "off");
-                assert_eq!(
-                    rows[1]["values"]["a"],
-                    json!({"value":null,"unit":"V","valid":false,"reason":"invalid measurement sentinel"})
-                );
-                assert_eq!(rows[1]["values"]["b"]["value"], 1000.0);
             } else {
                 let report = result.as_ref().unwrap_err().to_string();
-                assert!(
-                    report.contains("bg:")
-                        && report.contains("measurement a")
-                        && report.contains("value"),
-                    "{scenario}: {report}"
-                );
                 assert_eq!(
                     (m.status.as_str(), m.quality.as_str()),
                     ("failed", "incomplete")
                 );
                 assert_eq!(data.workers[0].state, "failed");
-                assert!(m.error.as_ref().is_some_and(|e| e.contains("value")));
                 assert_eq!(
                     completed_wait,
-                    scenario != "scopes-quality-active",
+                    !scenario.starts_with("scopes-quality-active"),
                     "{scenario}: fault must be observed in the intended phase"
                 );
+                if !valid {
+                    let qualified = format!("bg: {primary}");
+                    assert_eq!(
+                        report.matches(&qualified).count(),
+                        1,
+                        "{scenario}: {report}"
+                    );
+                    assert!(
+                        m.error.as_ref().is_some_and(|e| e.contains(primary)),
+                        "{scenario}: {:?}",
+                        m.error
+                    );
+                    assert!(
+                        data.workers[0]
+                            .error
+                            .as_ref()
+                            .is_some_and(|e| e.contains(primary))
+                    );
+                } else {
+                    assert!(!report.contains(primary), "{scenario}: {report}");
+                    assert!(
+                        m.error
+                            .as_ref()
+                            .is_some_and(|e| e.contains(terminal.unwrap()))
+                    );
+                }
+                if let Some(terminal) = terminal {
+                    assert_eq!(report.matches(terminal).count(), 1, "{scenario}: {report}");
+                    if !valid {
+                        assert!(
+                            report.find(primary).unwrap() < report.find(terminal).unwrap(),
+                            "{scenario}: {report}"
+                        );
+                    }
+                }
+                println!("{scenario}: {report}");
             }
             m.clone()
         };
@@ -829,7 +882,10 @@ fn scopes_background_sample_quality_contract() {
                 assert_eq!(exported, csv);
             }
         }
-        println!("{scenario}: complete cycle validation, statistics and CSV readback passed");
+        println!(
+            "{scenario}: complete cycle validation, statistics and CSV readback passed in {:?}",
+            started.elapsed()
+        );
     }
 }
 
