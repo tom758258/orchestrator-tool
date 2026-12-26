@@ -11,6 +11,7 @@ use std::{
     time::Duration,
 };
 
+use crate::stream_csv::{StreamCsvOptions, StreamCsvStatus, run_streaming_with_stream};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -228,6 +229,120 @@ pub fn run_workflow_streaming_controlled(
         RunCompletion::Streaming(summary) => Ok(summary),
         RunCompletion::Full(_) => unreachable!(),
     }
+}
+
+pub const RUN_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
+pub const RUN_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
+pub const RUN_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Only bounded step evidence is needed for the final verdict, even in an unbounded loop.
+#[derive(Default)]
+pub struct StepCompletion {
+    failed: bool,
+    roots: std::collections::HashSet<StepId>,
+}
+
+impl StepCompletion {
+    pub fn observe(&mut self, step: &crate::workflow::StepExecution) {
+        self.failed |= !matches!(step.outcome(), StepOutcome::Succeeded { .. });
+        if step.for_iteration().is_none() && step.while_iteration().is_none() {
+            self.roots.insert(step.step_id().clone());
+        }
+    }
+
+    pub fn complete(&self, template: &Template) -> bool {
+        !self.failed
+            && template
+                .workflow()
+                .steps()
+                .iter()
+                .all(|step| self.roots.contains(step.id()))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkflowStatus {
+    NotStarted,
+    Succeeded,
+    Stopped,
+    Failed,
+}
+
+pub struct RunOutput<'a> {
+    pub application_dir: &'a Path,
+    pub scopes_folder: Option<&'a Path>,
+    pub foreground_csv: Option<&'a StreamCsvOptions>,
+    pub background_csv: Option<crate::background::BackgroundCsvOptions>,
+}
+
+/// The workflow verdict precedes the foreground writer's final flush. Preserve both
+/// so a caller can distinguish a completed workflow from an export failure.
+#[allow(clippy::too_many_arguments)]
+pub fn run_prepared(
+    template: &Template,
+    mode: ExecutionMode,
+    specs: &HashMap<ToolInstanceId, WorkerLaunchSpec>,
+    output: RunOutput<'_>,
+    backgrounds: crate::background::SharedBackgroundStore,
+    stop: WorkflowStop,
+    on_status: impl FnMut(StreamCsvStatus),
+    mut on_event: impl FnMut(WorkflowRunEvent),
+    stop_loop: impl FnMut(&StepId) -> bool,
+) -> (WorkflowStatus, Result<(), String>) {
+    let mut verdict = WorkflowStatus::NotStarted;
+    let result = run_streaming_with_stream(
+        template,
+        output.foreground_csv,
+        output.application_dir,
+        on_status,
+        &mut on_event,
+        |emit, failure| {
+            let mut completion = StepCompletion::default();
+            verdict = WorkflowStatus::Failed;
+            let summary = run_workflow_streaming_controlled(
+                template,
+                mode,
+                specs,
+                RUN_STARTUP_TIMEOUT,
+                RUN_ACTION_TIMEOUT,
+                RUN_SHUTDOWN_TIMEOUT,
+                output.scopes_folder,
+                RunOptions {
+                    backgrounds,
+                    failure,
+                    workflow_stop: stop,
+                    background_csv: output.background_csv.map(|mut options| {
+                        options.output_folder = output.application_dir.join(options.output_folder);
+                        options
+                    }),
+                },
+                |event| {
+                    if let WorkflowRunEvent::StepCompleted(step) = &event {
+                        completion.observe(step);
+                    }
+                    emit(event);
+                },
+                stop_loop,
+            )
+            .map_err(|error| error.to_string())?;
+            if summary.stopped() {
+                verdict = WorkflowStatus::Stopped;
+            } else if summary.succeeded() {
+                if !completion.complete(template) {
+                    return Err("Incomplete workflow execution".into());
+                }
+                verdict = WorkflowStatus::Succeeded;
+            }
+            Ok(summary)
+        },
+        WorkflowRunSummary::succeeded,
+    )
+    .and_then(|summary| match summary.failure() {
+        Some(error) => Err(error.to_owned()),
+        None => Ok(()),
+    });
+    (verdict, result)
 }
 
 enum RunCompletion {

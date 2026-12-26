@@ -61,12 +61,13 @@
 <tr><th>Program</th><th>Purpose</th></tr>
 </thead>
 <tbody>
-<tr><td><code>orchestrator-tool.exe</code></td><td>CLI engineering diagnostics: environment, external EXEs, manifests and supported Worker checks.</td></tr>
+<tr><td><code>orchestrator-tool.exe</code></td><td>Use the CLI for diagnostics and to validate, run and export results from saved Templates.</td></tr>
 <tr><td><code>Orchestrator Tool.exe</code></td><td>Desktop: author and run Workflows; inspect and export results.</td></tr>
 </tbody>
 </table>
 <ul>
 <li>Desktop: open <code>Orchestrator Tool.exe</code> directly; no CLI launch is needed. Select <strong>Help</strong> in the upper-right corner for offline guidance.</li>
+<li>If Live is busy, wait for the CLI Live run under the same account to finish cleanup before retrying a run, discovery, identification or manual device operation. Editing, validation and Simulation remain available. Older versions and standalone tools may bypass this guard.</li>
 <li>CLI guide: run <code>.\orchestrator-tool.exe user-guide --lang en</code> in Windows PowerShell.</li>
 <li>The Windows build places both EXEs in <code>dist/windows-x64/</code>; install external Tool EXEs separately.</li>
 </ul>

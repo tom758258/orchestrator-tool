@@ -85,7 +85,7 @@ impl WorkerLaunchSpec {
         self.per_command_context.as_ref()
     }
 
-    pub(crate) fn add_argument(&mut self, argument: &str) {
+    pub(crate) fn add_argument(&mut self, argument: impl Into<OsString>) {
         self.arguments.push(argument.into());
     }
 

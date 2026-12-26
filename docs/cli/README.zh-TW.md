@@ -2,7 +2,7 @@
 
 本文件是 `crates/orchestrator-tool-cli` 的工程與指令詳細參考。一般操作流程請看 [CLI 使用指南](USER_GUIDE.zh-TW.md)；機器可讀欄位及生命週期則以 [contracts](../contracts/) 為準，不以一般說明或翻譯取代正式 Schema。
 
-`orchestrator-tool` 執行檔（Windows 為 `orchestrator-tool.exe`）是使用共用 Rust Core 的工程診斷介面，可檢查本機工具設定、EXE 狀態、外部工具 Manifest 與部分 Worker 啟動流程。CLI **不提供** Workflow Template 編輯或執行功能。根工作區套件 `orchestrator-tool-cli` 使用 Clap 並直接依賴 Core，不依賴 Desktop；入口為 `crates/orchestrator-tool-cli/src/main.rs`。
+`orchestrator-tool` 執行檔（Windows 為 `orchestrator-tool.exe`）是使用共用 Rust Core 的工程診斷介面，可檢查本機工具設定、EXE 狀態、外部工具 Manifest 與部分 Worker 啟動流程。可直接驗證並執行已儲存的範本。根工作區套件 `orchestrator-tool-cli` 使用 Clap 並直接依賴 Core，不依賴 Desktop；入口為 `crates/orchestrator-tool-cli/src/main.rs`。
 
 ## 快速導覽
 
@@ -10,6 +10,7 @@
 - [套件與進入點](#套件與進入點)
 - [環境需求](#環境需求)
 - [開發與建置](#開發與建置)
+- [已儲存範本指令](#已儲存範本指令)
 - [文件集](#文件集)
 - [指令參考](#指令參考)
 - [全域選項](#全域選項)
@@ -25,7 +26,7 @@
 
 ## 用途與目前支援範圍
 
-CLI 為工程診斷及 Example Adapter，不提供無介面 Workflow Run、視覺化編輯器、通用 Worker Client API 或直接儀器命令。Core Crate 負責調度；Desktop 是 Workflow 應用程式。
+CLI 負責工具診斷、Example 工程操作與執行獨立範本。Core 負責調度。Desktop 負責視覺化編輯。
 
 ## 套件與進入點
 
@@ -83,6 +84,8 @@ orchestrator-tool user-guide --lang zh-TW
 
 | 指令 | 功能 |
 | --- | --- |
+| `orchestrator-tool validate <TEMPLATE>` | 驗證已儲存的獨立範本 |
+| `orchestrator-tool run <TEMPLATE> --mode <MODE>` | 執行範本並匯出結果 |
 | `orchestrator-tool --help`／`--version` | 顯示指令說明或產品版本 |
 | `orchestrator-tool user-guide [--lang en\|zh-TW]` | 不需要網路連線，以預設瀏覽器開啟內建離線 CLI 使用指南 |
 | `orchestrator-tool doctor` | 彙整外部工具 EXE 的設定與可用性 |
@@ -93,17 +96,42 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
 
+## 已儲存範本指令
+
+```text
+validate <TEMPLATE> [--mode simulation|live] [--config PATH] [--json]
+run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
+    [--format csv|xlsx|stream-csv] [--serial-bin] [--confirm-live CODE] [--json]
+```
+
+執行與 Live 驗證預設使用使用者設定目錄（Windows 漫遊 AppData）下的 `io.github.tom758258.orchestrator-tool/orchestrator.toml`。只有缺少預設檔才採空設定。明確指定的檔案一律檢查。一般與模擬驗證未指定時不需設定。六套工具沿用 Core 支援的角色。CLI 的 `simulation` 對應 Core 的 `simulate`。預設以 CSV 輸出到 `./Results` 下的新子目錄。背景匯出使用 Scopes 純數值、Serial 十六進位。只有 Serial 背景 RX 可額外匯出 BIN。
+
+參數解析後，`--json` 在標準輸出寫入單一 UTF-8 物件。請分開接收標準錯誤，搭配結束碼與欄位判斷。
+
+| 結束碼 | 意義 |
+| --- | --- |
+| 0 | 驗證通過，或流程、必要清理及匯出成功。仍須另查資料集品質。 |
+| 1 | 驗證、準備、授權、流程、清理或匯出失敗。失敗優先於停止。 |
+| 2 | 指令執行前的用法錯誤，不保證 JSON。 |
+| 3 | 啟動前取消或流程已合作式停止，且無其他失敗。 |
+
+- 驗證回傳 `valid`、`scope`（`template`、`simulation`、`live`）和字串陣列 `diagnostics`。Live 預覽成功時另含 `live.targets`、`live.confirmation_code`。SHA-256 核對碼涵蓋解析後的範本、引用的 EXE 路徑、綁定、識別、警告及按文件順序排列的 Send File 內容摘要。核對碼無法認證硬體。執行時先重新核對已儲存設定，再查詢能力及 Manifest。
+- 執行回傳 `status`（`succeeded`、`failed`、`stopped`、`cancelled`）、`workflow_status`（`not_started`、`succeeded`、`failed`、`stopped`）、`mode` 及絕對路徑 `output_dir`（建立前為 null）。流程成功但匯出失敗時，整體為 `failed`，`workflow_status` 仍為 `succeeded`。請勿自動重跑。
+- `pages[]` 列出 `name` 和 `committed_rows`。`backgrounds[]` 提供資料集 `id`、`background_id`、`tool`、`status`、`quality`、`rows` 和 `error`。`files[]` 提供相對路徑 `path`、寫出列數 `rows`（原生檔或無法確認時為 null）和 `complete`。部分成果可能只有表頭。串流僅保留計數，每個已提交列只寫一次。
+- `cleanup[]` 記錄實例、工具、適用輸出、失敗及 `off` 狀態（`confirmed`、`unconfirmed`、`not_requested` 或 `simulated`）。空陣列不代表設備已關閉。`errors[]` 含 `stage` 和 `message`。無適用項目時回傳空陣列。
+- CLI Live 在使用者的應用程式本機資料目錄取得獨占檔案鎖，持有到 Worker 關閉。Desktop Live、搜尋、識別與手動設備操作使用共用鎖。衝突立即失敗，鎖的位置不受設定檔及工作目錄影響。
+
 ## 全域選項
 
 - **參數：** `--config <PATH>` 為上述指令可使用的全域選項；實際參數形式可用 `orchestrator-tool <command> --help` 查詢。
 - **Registry：** 內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。
 - **語言：** 語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。
-- **設定檔：** 全域 `--config` 由診斷命令讀取，不是所有子命令都會使用。
+- **設定檔：** 全域 `--config` 由診斷命令、`validate` 和 `run` 讀取，不是所有子命令都會使用。
 - **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`wavegen` 與 `electronicload`。
 
 ## 設定檔
 
-未提供 `--config` 時，CLI 使用空的記憶體內設定，**不會**自動讀取 Desktop 的本機設定檔。若需檢查指定 EXE，請提供已存在的 TOML 檔：
+未提供 `--config` 時，診斷指令使用空的記憶體內設定，**不會**自動讀取 Desktop 的本機設定檔。若需檢查指定 EXE，請提供已存在的 TOML 檔：
 
 ```toml
 [tools]
@@ -153,7 +181,7 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 .\orchestrator-tool.exe --config .\tools.toml tools worker-check meters
 ```
 
-`worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷成功回傳 0，不支援的 Tool ID、Worker 失敗或設定錯誤回傳 1。一般 Tool 診斷是人類可讀文字，不是穩定的機器介面；只有 `example validate` 提供 `--json` 輸出選項（`example inspect` 會顯示 Manifest JSON 與診斷，非單一 JSON 輸出契約）。
+`worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷成功回傳 0，不支援的 Tool ID、Worker 失敗或設定錯誤回傳 1。一般 Tool 診斷是人類可讀文字，不是穩定的機器介面；`validate`、`run` 和 `example validate` 提供 `--json` 輸出選項（`example inspect` 會顯示 Manifest JSON 與診斷，非單一 JSON 輸出契約）。
 
 ### Worker Check 階段
 
@@ -177,7 +205,7 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 
 | 設定／選項 | 用途與邊界 |
 | --- | --- |
-| `--config <PATH>` | 診斷選用 TOML 路徑；全域選項可在命令前後；不自動讀取 Desktop 設定。 |
+| `--config <PATH>` | 可在指令前後指定 TOML 路徑。診斷指令預設使用空設定。 |
 | `[tools]` | 支援 Tool ID 對應 EXE 路徑字串；未知 Key 拒絕。 |
 | 絕對路徑 | 使用設定值（Windows 範例使用正斜線）。 |
 | 相對路徑 | 由設定檔所在目錄解析，不是呼叫工作目錄。 |
@@ -229,11 +257,11 @@ CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool 
 - **相容性：** Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。
 - **Exit Code：** 未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
 
-只有 `example validate --json` 提供結構化驗證診斷物件：`diagnostics` 中每個項目包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`。上述 Tool 診斷為人類可讀文字，不採此 JSON 格式。
+`example validate --json` 提供結構化驗證診斷物件：`diagnostics` 中每個項目包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`。上述 Tool 診斷為人類可讀文字，不採此 JSON 格式。
 
 ## 自動化與整合
 
-使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。機器處理時僅將 `example validate --json` 的結構化欄位與退出碼搭配使用；驗證失敗（含無法讀取來源）回傳 `valid: false` 與 `diagnostics`、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
+使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。驗證 Example 時將 `example validate --json` 的結構化欄位與退出碼搭配使用；驗證失敗（含無法讀取來源）回傳 `valid: false` 與 `diagnostics`、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
 
 從 Windows 解壓發行版目錄對既有 Example 輸入執行 PowerShell：
 
@@ -268,4 +296,4 @@ cargo run --locked -p orchestrator-tool-cli -- example --help
 | Worker Timeout | 分開查看啟動／操作／關閉診斷，重試前確認 Tool 狀態。 |
 | Example／Strict 驗證失敗 | 檢查診斷、資源路徑、參照與 Normal／Strict 差異。 |
 | 目的地存在／HTML 覆蓋被拒 | 使用新目的地或已記載允許的覆蓋；不得以 HTML 取代任意非 HTML。 |
-| CLI 與 Desktop 不一致 | 明確傳入 --config，不自動讀取 Desktop 設定。 |
+| CLI 與 Desktop 不一致 | 比對指定的 TOML 與已儲存的設定。診斷時請明確傳入 --config。 |

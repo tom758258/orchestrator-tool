@@ -16,8 +16,12 @@ harness = false
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+ctrlc = "3.5"
+dirs = "7"
+sha2 = "0.11"
 orchestrator-tool = { package = "orchestrator-tool-core", path = "../orchestrator-tool-core" }
 serde_json.workspace = true
+serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 calamine.workspace = true

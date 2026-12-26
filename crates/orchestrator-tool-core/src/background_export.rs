@@ -274,6 +274,7 @@ mod tests {
                 max: None,
                 avg: None,
                 csv_path: None,
+                csv_rows: 0,
                 error: None,
             },
             samples: events
@@ -371,7 +372,7 @@ mod tests {
         store.lock().unwrap().datasets.push(Dataset {
             metadata:DatasetMetadata {id:"background-1-capture-1".into(),background_id:"background-1".into(),worker_run_id:"worker".into(),
                 started_ms:0,finished_ms:Some(1),status:"completed".into(),quality:"no_loss_detected".into(),row_count:count,tool_kind:"meters".into(),rx_bytes:0,fields:Vec::new(),field_stats:Default::default(),
-                min:None,max:None,avg:None,csv_path:None,error:None},
+                min:None,max:None,avg:None,csv_path:None,csv_rows:0,error:None},
             samples:(1..=count).map(|i| json!({"timestamp_utc":"2026-10-27T00:00:00Z","captured":i,"elapsed_s":i as f64/1000.0,"value":10.600000000000001_f64,"unit":"V"})).collect(),
         });
         {

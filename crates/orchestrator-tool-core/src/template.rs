@@ -766,7 +766,10 @@ impl Template {
 }
 
 /// Visits every step in depth-first document order, stopping at the first error.
-fn visit_steps<E>(steps: &[Step], visit: &mut impl FnMut(&Step) -> Result<(), E>) -> Result<(), E> {
+pub(crate) fn visit_steps<E>(
+    steps: &[Step],
+    visit: &mut impl FnMut(&Step) -> Result<(), E>,
+) -> Result<(), E> {
     for step in steps {
         visit(step)?;
         match step.kind() {

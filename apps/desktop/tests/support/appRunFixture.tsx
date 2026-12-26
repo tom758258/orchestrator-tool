@@ -77,6 +77,7 @@ export function createAppRunFixture() {
           rows: [], monitor: [] }
         case 'get_live_resources': case 'get_live_resource_identities': case 'get_live_backends': return {}
         case 'get_powers_capabilities': return { channels: [1, 2] }
+        case 'preview_live_run': return []
         case 'check_live_preflight': return state.preflightErrors
         case 'get_background_chart_series': return { total_count: 300001, visible_count: 300001, returned_count: 1,
           sampled: true, raw_limit: 25000, raw_limit_exceeded: false, domain: { min: 0, max: 30 },

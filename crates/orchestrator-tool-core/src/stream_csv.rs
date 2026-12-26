@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use orchestrator_tool::{
+use crate::{
     run_failure::RunFailure,
     template::Template,
     workflow::{OutputPage, WorkflowRunEvent, WorkflowRunSummary},
@@ -22,10 +22,24 @@ pub struct StreamCsvOptions {
     pub all_pages: bool,
 }
 
+impl StreamCsvOptions {
+    pub fn all_pages(folder: &Path) -> Self {
+        let now: chrono::DateTime<chrono::Utc> = std::time::SystemTime::now().into();
+        Self {
+            output_folder: Some(folder.display().to_string()),
+            timestamp: now.format("%Y-%m-%d-%H-%M-%S").to_string(),
+            page: None,
+            all_pages: true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct StreamCsvStatus {
     pub path: String,
     pub rows: usize,
+    #[serde(skip)]
+    pub page_rows: std::collections::BTreeMap<String, usize>,
     pub error: Option<String>,
     pub finished: bool,
     pub workflow_succeeded: bool,
@@ -88,7 +102,7 @@ fn prepare_all_pages_with(
 }
 
 fn create_page_writer(path: &Path, page: &OutputPage) -> Result<PageWriter, String> {
-    let file = File::create(path.join(format!("{}.csv", page.name())))
+    let file = File::create_new(path.join(format!("{}.csv", page.name())))
         .map_err(|error| error.to_string())?;
     let writer = ResultRowsCsvWriter::new(file, page.headers().to_vec())
         .map_err(|error| error.to_string())?;
@@ -162,6 +176,7 @@ fn prepare(
         StreamCsvStatus {
             path: path.display().to_string(),
             rows: 0,
+            page_rows: Default::default(),
             error: None,
             finished: false,
             workflow_succeeded: false,
@@ -228,6 +243,9 @@ fn run_prepared_stream<T, W: io::Write>(
     let mut final_errors = Vec::new();
     if let Some((mut writers, mut status)) = stream {
         for writer in &mut writers {
+            status
+                .page_rows
+                .insert(writer.page.clone(), writer.writer.rows_written());
             if let Err(error) = writer.writer.finish() {
                 final_errors.push(format!(
                     "Foreground CSV {} final flush: {error}",
@@ -260,8 +278,16 @@ fn run_prepared_stream<T, W: io::Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use orchestrator_tool::workflow::{ResultRow, WorkflowOutput};
+    use crate::workflow::{ResultRow, WorkflowOutput};
     use serde_json::json;
+
+    fn unique_test_dir(prefix: &str) -> PathBuf {
+        tempfile::Builder::new()
+            .prefix(prefix)
+            .tempdir()
+            .unwrap()
+            .keep()
+    }
 
     fn template() -> Template {
         Template::from_json_str(
@@ -338,7 +364,7 @@ mod tests {
             }
         }
         for failed_summary in [false, true] {
-            let dir = crate::unique_test_dir("stream-multiple");
+            let dir = unique_test_dir("stream-multiple");
             fs::create_dir_all(&dir).unwrap();
             let armed = Arc::new(AtomicBool::new(false));
             let paths = [dir.join("Results.csv"), dir.join("Other.csv")];
@@ -362,6 +388,7 @@ mod tests {
             let status = StreamCsvStatus {
                 path: dir.display().to_string(),
                 rows: 0,
+                page_rows: Default::default(),
                 error: None,
                 finished: false,
                 workflow_succeeded: false,
@@ -413,7 +440,7 @@ mod tests {
             ]}
         }).to_string()).unwrap();
         for all_pages in [false, true] {
-            let dir = crate::unique_test_dir("stream-pages");
+            let dir = unique_test_dir("stream-pages");
             let mut options = options();
             options.all_pages = all_pages;
             options.page = Some("Inner".into());
@@ -463,7 +490,7 @@ mod tests {
 
     #[test]
     fn collision_uses_next_suffix_without_overwriting() {
-        let dir = crate::unique_test_dir("stream-collision");
+        let dir = unique_test_dir("stream-collision");
         fs::write(dir.join("name.csv"), "first").unwrap();
         fs::write(dir.join("name-2.csv"), "second").unwrap();
         let (path, file) = create_unique_csv(&dir, "name").unwrap();
@@ -479,7 +506,7 @@ mod tests {
 
     #[test]
     fn file_creation_failure_prevents_execution() {
-        let dir = crate::unique_test_dir("stream-start-failure");
+        let dir = unique_test_dir("stream-start-failure");
         fs::write(dir.join("data"), "blocks folder creation").unwrap();
         let mut started = false;
         let result = run_test_stream(
@@ -517,7 +544,7 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        let dir = crate::unique_test_dir("stream-all-prepare-failure");
+        let dir = unique_test_dir("stream-all-prepare-failure");
         let folder = dir.join("data");
         let run_folder = folder.join("run");
         let mut started = false;
@@ -551,7 +578,7 @@ mod tests {
 
     #[test]
     fn committed_row_is_flushed_before_failure_and_preserved() {
-        let dir = crate::unique_test_dir("stream-partial");
+        let dir = unique_test_dir("stream-partial");
         let path = dir.join("data/2026-09-15-11-22-33_test-name.csv");
         let mut statuses = Vec::new();
         let result = run_test_stream(
@@ -578,7 +605,7 @@ mod tests {
 
     #[test]
     fn failed_completion_preserves_committed_row() {
-        let dir = crate::unique_test_dir("stream-failed-result");
+        let dir = unique_test_dir("stream-failed-result");
         let path = dir.join("data/2026-09-15-11-22-33_test-name.csv");
         let mut statuses = Vec::new();
         let result = run_test_stream(
@@ -605,7 +632,7 @@ mod tests {
 
     #[test]
     fn streaming_error_fails_the_run_and_preserves_committed_rows() {
-        let dir = crate::unique_test_dir("stream-error");
+        let dir = unique_test_dir("stream-error");
         let mut statuses = Vec::new();
         let mut received = 0;
         let result = run_test_stream(
@@ -631,7 +658,7 @@ mod tests {
 
     #[test]
     fn absolute_custom_folder_writes_selected_page_directly() {
-        let dir = crate::unique_test_dir("stream-custom-absolute");
+        let dir = unique_test_dir("stream-custom-absolute");
         let custom = dir.join("custom-absolute");
         std::fs::create_dir_all(&custom).unwrap();
         let mut options = options();

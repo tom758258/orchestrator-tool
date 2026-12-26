@@ -199,6 +199,8 @@ pub struct DatasetMetadata {
     pub max: Option<f64>,
     pub avg: Option<f64>,
     pub csv_path: Option<String>,
+    #[serde(skip)]
+    pub csv_rows: usize,
     pub error: Option<String>,
 }
 
@@ -1670,6 +1672,9 @@ impl Dispatcher {
         if let Some(index) = self.current {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
             let metadata = &mut data.datasets[index].metadata;
+            if let Some(writer) = &self.writer {
+                metadata.csv_rows = writer.rows_written();
+            }
             metadata.status = "failed".into();
             metadata.quality = "incomplete".into();
             append_error(&mut metadata.error, error);
@@ -1732,6 +1737,7 @@ impl Dispatcher {
             max: None,
             avg: None,
             csv_path: None,
+            csv_rows: 0,
             error: None,
         };
         if let Some(options) = &self.csv
@@ -1791,6 +1797,9 @@ impl Dispatcher {
         if let Some(index) = self.current.take() {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
             let metadata = &mut data.datasets[index].metadata;
+            if let Some(writer) = &self.writer {
+                metadata.csv_rows = writer.rows_written();
+            }
             if metadata.status != "failed" {
                 metadata.status = if flush_error.is_some() {
                     "failed"
@@ -2997,6 +3006,7 @@ mod tests {
                 max: None,
                 avg: None,
                 csv_path: None,
+                csv_rows: 0,
                 error: None,
             },
             samples: (0..count)

@@ -5,7 +5,7 @@
 Orchestrator Tool 是一個以 Windows 為優先、使用 Rust 開發的工作流程執行工具，
 透過可重複使用的 Template 協調獨立外部工具。專案包含共用 Core、工程與診斷 CLI，
 以及 Tauri 2 Desktop 應用程式。Desktop 是編輯與執行 Workflow 的主要介面；
-CLI 不提供 Workflow 編輯或執行功能。
+CLI 可在不開啟 Desktop 的情況下驗證與執行已儲存的範本。
 
 Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專屬的 VISA／SCPI 邏輯。
 本專案是執行工具，不是持久化的測試紀錄或 Run History 資料庫。
@@ -40,7 +40,7 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 ## 元件分工
 
 - **Core**（`crates/orchestrator-tool-core`）：Template 驗證、Workflow 執行、本機設定、 外部 Process／Worker 生命週期、工具整合及結果。
-- **CLI**（`crates/orchestrator-tool-cli`）：透過 Core 提供指令探索、 工具檢查、設定診斷及支援的 Worker 檢查。CLI 不負責執行 Workflow。
+- **CLI**（`crates/orchestrator-tool-cli`）：透過 Core 提供指令探索、 工具檢查、設定診斷及支援的 Worker 檢查。使用 `validate` 與 `run` 驗證或執行已儲存的範本，支援 Simulation 與 Live。
 - **Desktop**（`apps/desktop`）：React／TypeScript 前端與 Tauri 2 Rust 應用程式， 負責 Tool Setup、Workflow 編輯與執行、結果及匯出。
 
 Core 與 CLI 是根 Cargo 工作區中的兩個獨立套件，共用版本與 Cargo.lock。
@@ -106,7 +106,7 @@ Python 用於維護離線 Help 和驗證 Windows 發行套件，一般 Desktop �
 - **套件：** ZIP 內 `orchestrator-tool-<version>/` 資料夾含兩個免安裝 EXE 與授權資訊。
 - **Desktop 需求：** Windows 系統須已安裝 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；不隨附，也不自動安裝。
 - **外部工具：** 依需求獨立安裝；選擇其 CLI／Worker EXE 並保留完整發行套件與相鄰執行期檔案。詳見 [設定外部工具](docs/desktop/guide/external-tools.zh-TW.md)。
-- **Help：** 兩種介面均內建英文及繁體中文離線說明。首次 Simulation 教學請看 [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)，診斷說明請看 [CLI 使用指南](docs/cli/USER_GUIDE.zh-TW.md)。Desktop 不需另外啟動 CLI。
+- **Help：** 兩種介面均內建英文及繁體中文離線說明。首次 Simulation 教學請看 [Desktop 使用指南](docs/desktop/USER_GUIDE.zh-TW.md)，診斷與腳本執行請看 [CLI 使用指南](docs/cli/USER_GUIDE.zh-TW.md)。Desktop 不需另外啟動 CLI。
 
 ### 從原始碼建置
 
@@ -120,7 +120,7 @@ cargo run --locked -p orchestrator-tool-cli -- doctor
 cargo run --locked -p orchestrator-tool-cli -- tools list
 ```
 
-這些診斷不會執行 Workflow 或驗證硬體。CLI 不會自動讀取 Desktop 設定；使用 `--config` 指定已存在的 TOML 檔以檢查已設定的 EXE。
+這些診斷不會執行 Workflow 或驗證硬體。診斷預設使用空設定，`run` 和 `validate --mode live` 預設讀取 Desktop 已儲存的設定。診斷時可使用 `--config` 指定已存在的 TOML 檔以檢查已設定的 EXE。
 
 ### Desktop 開發
 

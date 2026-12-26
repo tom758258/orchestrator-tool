@@ -13,7 +13,7 @@ Core 負責共用調度規則與資料，不負責 UI 或特定儀器協定。
 | 模組 | 責任 |
 | --- | --- |
 | `template.rs`、`workflow.rs`、`executor.rs` | **定義與執行：** Template 結構、驗證、運算式及依序執行 |
-| `run_preparation.rs`、`run.rs`、`run_failure.rs` | **Run 生命週期：** 確認執行需求、啟動 Worker 並協調完成與失敗 |
+| `live_run.rs`, `stream_csv.rs`, `run_preparation.rs`、`run.rs`、`run_failure.rs` | **Run 生命週期：** 確認執行需求、啟動 Worker 並協調完成與失敗 |
 | `tool.rs`、`tool_instance.rs`、`config.rs`、`discovery.rs`、`inspection.rs` | **工具身分及設定：** 登錄類型、邏輯實例、本機設定與執行檔狀態 |
 | `manifest.rs`、`manifest_probe.rs` | **相容性：** Manifest 解碼、探測及協定相容性 |
 | `worker.rs`、`worker_http.rs`、`common_job.rs`、`common_v3.rs`、`process.rs` | **Worker 與 Process：** 共用協定、Job 追蹤、HTTP／JSONL 傳輸及有界程序生命週期 |
@@ -40,6 +40,8 @@ Desktop 與 CLI 是使用同一 Core 的平行 Adapter；Core 不負責 CLI 參�
 | `run::run_workflow_with_events` | 保留式入口加上 WorkflowRunEvent callback；適用仍需要完整結果的觀察者。 |
 | `run::run_workflow_with_loop_stop` | 在事件及保留式 Run 上加入依 StepId 的 Loop Stop predicate；非全域程序取消。 |
 | `run::run_simulated_workflow` | 以 ExecutionMode::Simulate 執行保留式 Run；呼叫端提供啟動規格，而非硬體。 |
+| `live_run::live_targets`、`live_run::prepare_confirmed_live`、`live_run::authorize_live` | 共用目標與警告、重新核對、前置檢查及本次授權。 |
+| `run::run_prepared` | CLI 與 Desktop 共用執行逾時、進度事件、停止、前景串流及最終判定。 |
 | `run::run_workflow_streaming_controlled` | 加入 Scopes 輸出資料夾、RunOptions、事件 callback 與 Loop Stop predicate；呼叫端保留已提交資料，取得輕量 WorkflowRunSummary 或錯誤。 |
 | `run::RunOptions` | Run 範圍 Background Store、RunFailure、選用 Background CSV 與 WorkflowStop；每次 Run 建立獨立狀態。 |
 | `run::WorkflowStop` | 共用合作式停止訊號，request() 與 is_requested()；每次 Run 重新建立。 |

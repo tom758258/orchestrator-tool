@@ -379,10 +379,51 @@ pub fn validate_action(
     Ok(())
 }
 
-/// Returns file errors without changing Template contents. Includes nested loop bodies.
+/// Send File dependencies in document order, including Background commands.
+pub fn send_files(template: &crate::template::Template) -> Vec<(String, String)> {
+    use crate::workflow::StepKind;
+    let mut files = Vec::new();
+    let _: Result<(), std::convert::Infallible> =
+        crate::template::visit_steps(template.workflow().steps(), &mut |step| {
+            let args = match step.kind() {
+                StepKind::ToolAction {
+                    target,
+                    action,
+                    arguments,
+                    ..
+                } if action.as_str() == "send-file"
+                    && template
+                        .tool_instances()
+                        .iter()
+                        .any(|i| &i.id == target && i.tool == crate::tool::ToolId::serial()) =>
+                {
+                    Some(arguments)
+                }
+                StepKind::Interaction {
+                    operation:
+                        crate::interaction::InteractionOperation::Command {
+                            command: crate::interaction::BackgroundCommand::SerialSendFile,
+                            arguments: Some(arguments),
+                            ..
+                        },
+                    ..
+                } => Some(arguments),
+                _ => None,
+            };
+            if let Some(args) = args {
+                files.push((
+                    step.id().to_string(),
+                    args["path"].as_str().unwrap_or_default().to_owned(),
+                ));
+            }
+            Ok(())
+        });
+    files
+}
+
 pub fn send_file_path_errors(template: &crate::template::Template) -> Vec<String> {
-    fn check_path(step: &crate::workflow::Step, arguments: &Value, errors: &mut Vec<String>) {
-        let value = arguments.get("path").and_then(Value::as_str).unwrap_or("");
+    let mut errors = Vec::new();
+    for (id, value) in &send_files(template) {
         let path = Path::new(value);
         let reason = if !path.is_absolute() || value.starts_with("\\\\") {
             Some("path must be an absolute local file".to_owned())
@@ -396,57 +437,9 @@ pub fn send_file_path_errors(template: &crate::template::Template) -> Vec<String
             }
         };
         if let Some(reason) = reason {
-            errors.push(format!("Step {}: {value}: {reason}", step.id()));
+            errors.push(format!("Step {}: {value}: {reason}", id));
         }
     }
-    fn check(
-        steps: &[crate::workflow::Step],
-        instances: &[crate::tool_instance::ToolInstance],
-        errors: &mut Vec<String>,
-    ) {
-        for step in steps {
-            match step.kind() {
-                crate::workflow::StepKind::For { body, .. }
-                | crate::workflow::StepKind::While { body, .. } => check(body, instances, errors),
-                crate::workflow::StepKind::If {
-                    then_steps,
-                    else_steps,
-                    ..
-                } => {
-                    check(then_steps, instances, errors);
-                    check(else_steps, instances, errors);
-                }
-                crate::workflow::StepKind::ToolAction {
-                    target,
-                    action,
-                    arguments,
-                    ..
-                } if action.as_str() == "send-file"
-                    && instances
-                        .iter()
-                        .any(|i| &i.id == target && i.tool == crate::tool::ToolId::serial()) =>
-                {
-                    check_path(step, arguments, errors);
-                }
-                crate::workflow::StepKind::Interaction {
-                    operation:
-                        crate::interaction::InteractionOperation::Command {
-                            command: crate::interaction::BackgroundCommand::SerialSendFile,
-                            arguments: Some(arguments),
-                            ..
-                        },
-                    ..
-                } => check_path(step, arguments, errors),
-                _ => {}
-            }
-        }
-    }
-    let mut errors = Vec::new();
-    check(
-        template.workflow().steps(),
-        template.tool_instances(),
-        &mut errors,
-    );
     errors
 }
 

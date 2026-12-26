@@ -10,7 +10,7 @@ the executable path. This includes the custom Worker harness and its support
 modules. Keep shared inputs in the repository's `tests/fixtures/` directory.
 
 - **Core:** Template parsing and validation, Workflow control and scoping, Binding, tool-instance ownership, Worker lifecycle, Foreground results, Background capture, data quality, Output, export, and safety cleanup.
-- **CLI:** Diagnostic command arguments, observable output and exit behavior; it need not reproduce the Desktop Workflow editor.
+- **CLI:** Diagnostic and saved Template command arguments, observable output and exit behavior. Workflow editing stays in Desktop.
 - **Desktop frontend:** Rendered user controls, editing and Template round trips, visible states and errors. Prefer Vitest/React Testing Library for components and existing Node tests for pure modules. Mock native I/O at the Tauri boundary.
 - **Desktop Tauri:** Command/IPC serialization, local resources and Core delegation. Assert serialized IPC contracts in Rust tests; do not duplicate Core business rules in Tauri tests.
 - **Tool adapters and Worker integration:** Manifest/capability compatibility, valid requests, replies, failures, Worker start/stop, and actual data flow across Orchestrator boundaries. Test against fakes for deterministic paths; use a real external Tool in Simulation when its executable-specific integration is the risk.

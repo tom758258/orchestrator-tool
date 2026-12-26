@@ -28,6 +28,7 @@ pub(super) async fn read_and_drain_errors(
 ) -> Result<orchestrator_tool::error_queue::ErrorQueueResult, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, execution_mode)?;
         let tool = resolve_built_in_tool_id(&tool_id)?;
         let instance = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
@@ -100,6 +101,7 @@ pub(super) async fn list_live_resources(
 ) -> Result<Vec<LiveResourceCandidate>, String> {
     let tool = resolve_built_in_tool_id(&tool_id)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, orchestrator_tool::run::ExecutionMode::Live)?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
         orchestrator_tool::live_resources::list_live_resources(
@@ -338,6 +340,7 @@ pub(super) async fn discover_electronicload_resources(
 ) -> Result<orchestrator_tool::adapters::electronicload::Discovery, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, orchestrator_tool::run::ExecutionMode::Live)?;
         orchestrator_tool::adapters::electronicload::discover(&load_desktop_config(&app)?)
     })
     .await
@@ -360,6 +363,7 @@ pub(super) async fn electronicload_settings_operation(
 ) -> Result<serde_json::Value, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, execution_mode)?;
         let id = ToolInstanceId::new(instance_id).map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
         if execution_mode == ExecutionMode::Live {

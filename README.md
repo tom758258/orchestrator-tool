@@ -6,7 +6,7 @@ Orchestrator Tool is a Windows-first, Rust-based workflow execution tool for
 coordinating independent external tools through reusable Templates. It provides
 a shared Core, an engineering and diagnostic CLI, and a Tauri 2 Desktop
 application. Desktop is the primary interface for workflow authoring and
-execution; CLI does not edit or run workflows.
+execution. The CLI validates and runs saved Templates without opening Desktop.
 
 Orchestrator coordinates external programs, not instrument drivers or
 device-specific VISA/SCPI logic. It is an execution tool, not a persistent
@@ -43,7 +43,7 @@ failed or mismatched readback fails the affected Setup or Step. See the
 ## Components
 
 - **Core** (`crates/orchestrator-tool-core`): Template validation, Workflow execution, local configuration, external process and Worker lifecycle, adapters and results.
-- **CLI** (`crates/orchestrator-tool-cli`): command discovery, tool inspection, configuration diagnostics and supported Worker checks over Core. The CLI does not run workflows.
+- **CLI** (`crates/orchestrator-tool-cli`): command discovery, tool inspection, configuration diagnostics and supported Worker checks over Core. Use `validate` and `run` for saved Templates in Simulation or Live.
 - **Desktop** (`apps/desktop`): React/TypeScript frontend and Tauri 2 Rust application for Tool Setup, Workflow editing, execution, results and export.
 
 Core and CLI are separate packages in the root Cargo workspace and share a version and Cargo.lock. Desktop keeps its own Cargo.lock outside the workspace and depends directly on Core at build time and runtime. Desktop does not run Workflows through CLI. Tauri commands remain the application boundary. See
@@ -109,7 +109,7 @@ When a Windows release package is available:
 - **Package:** two standalone EXEs and license notices under `orchestrator-tool-<version>/` in the ZIP; no installer required.
 - **Desktop prerequisite:** system [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) already installed on Windows; it is not bundled and is not installed automatically.
 - **External tools:** install separately as needed; select their CLI/Worker EXE and keep the complete external distribution including adjacent runtime files. See [Configure External Tools](docs/desktop/guide/external-tools.md).
-- **Help:** both interfaces include English and Traditional Chinese offline Help. See the [Desktop User Guide](docs/desktop/USER_GUIDE.md) for the first Simulation tutorial and the [CLI User Guide](docs/cli/USER_GUIDE.md) for diagnostics. Desktop does not require a separate CLI process.
+- **Help:** both interfaces include English and Traditional Chinese offline Help. See the [Desktop User Guide](docs/desktop/USER_GUIDE.md) for the first Simulation tutorial and the [CLI User Guide](docs/cli/USER_GUIDE.md) for diagnostics and scripted runs. Desktop does not require a separate CLI process.
 
 ### Build from source
 
@@ -123,7 +123,7 @@ cargo run --locked -p orchestrator-tool-cli -- doctor
 cargo run --locked -p orchestrator-tool-cli -- tools list
 ```
 
-These diagnostics do not execute workflows or verify hardware. CLI does not automatically read Desktop settings; use `--config` with an existing TOML file to inspect configured EXEs.
+These diagnostics do not execute workflows or verify hardware. Diagnostics start with empty settings by default. Both `run` and `validate --mode live` use saved Desktop settings by default. For diagnostics, use `--config` with an existing TOML file to inspect configured EXEs.
 
 ### Desktop development
 

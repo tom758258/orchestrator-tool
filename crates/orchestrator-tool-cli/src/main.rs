@@ -1,5 +1,6 @@
 mod cli_help;
 mod example_cli;
+mod run_cli;
 
 use std::{
     path::{Path, PathBuf},
@@ -34,6 +35,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum CliCommand {
+    /// Validate an existing Template without starting external programs.
+    Validate(run_cli::Validate),
+    /// Run a saved Template without opening Desktop.
+    Run(run_cli::Run),
     /// Open the bundled offline CLI user guide.
     UserGuide(cli_help::UserGuideArgs),
     /// Creates, validates and packages Example source directories.
@@ -67,6 +72,8 @@ fn dispatch(cli: Cli) -> ExitCode {
     let Cli { config, command } = cli;
 
     match command {
+        CliCommand::Validate(args) => args.execute(config.as_deref()),
+        CliCommand::Run(args) => args.execute(config.as_deref()),
         CliCommand::UserGuide(args) => args.run(),
         CliCommand::Example(args) => args.run(),
         CliCommand::Doctor => doctor(config.as_deref()),

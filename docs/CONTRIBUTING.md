@@ -44,8 +44,8 @@ skipped, blocked, or not run.
   Template semantics, validation, execution, configuration, external process and Worker
   lifecycle, result data, and shared adapters.
 - **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It owns
-  command-line presentation for discovery, inspection, and Worker diagnostics;
-  it is not required to mirror Desktop workflow authoring.
+  command-line presentation for discovery, diagnostics, validation and execution
+  of saved Templates. Workflow authoring stays in Desktop.
 - **Desktop** is the Tauri application and the primary workflow operation
   interface. Tauri commands should remain thin and delegate domain behavior
   to Core.

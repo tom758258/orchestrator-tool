@@ -10,10 +10,11 @@ The Windows release provides two user-facing executables:
 
 | Program | Purpose |
 | --- | --- |
-| `orchestrator-tool.exe` | CLI engineering diagnostics: environment, external EXEs, manifests and supported Worker checks. |
+| `orchestrator-tool.exe` | Use the CLI for diagnostics and to validate, run and export results from saved Templates. |
 | `Orchestrator Tool.exe` | Desktop: author and run Workflows; inspect and export results. |
 
 - Desktop: open `Orchestrator Tool.exe` directly; no CLI launch is needed. Select **Help** in the upper-right corner for offline guidance.
+- If Live is busy, wait for the CLI Live run under the same account to finish cleanup before retrying a run, discovery, identification or manual device operation. Editing, validation and Simulation remain available. Older versions and standalone tools may bypass this guard.
 - CLI guide: run `.\orchestrator-tool.exe user-guide --lang en` in Windows PowerShell.
 - The Windows build places both EXEs in `dist/windows-x64/`; install external Tool EXEs separately.
 

@@ -19,8 +19,9 @@ and Desktop build script all depend directly on Core.
 - **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It is an
   engineering and diagnostic interface for command discovery, tool listing, configuration
   inspection, manifest inspection, and bounded Meters, Powers, Wavegen and Electronic Load Worker checks (all six built-in Tool Types are listed). It
-  may call Core, but it is not a second Desktop workflow editor and does not
-  provide a workflow run command.
+  validates and runs saved Templates through Core. Both frontends use the same
+  Live target checks, per-run authorization, execution and streaming writers.
+  Desktop owns editing. CLI owns terminal confirmation, signals and exit codes.
 - **Desktop** is the Tauri application under apps/desktop. It is the primary
   workflow operation interface. Tauri commands remain thin application
   boundaries; orchestration, validation, scheduling, template semantics, and

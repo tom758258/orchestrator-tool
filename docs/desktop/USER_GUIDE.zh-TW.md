@@ -10,10 +10,11 @@ Windows 發行包提供兩個使用者操作入口：
 
 | 程式 | 用途 |
 | --- | --- |
-| `orchestrator-tool.exe` | CLI 工程診斷：環境、外部工具 EXE、Manifest 與支援的 Worker 檢查。 |
+| `orchestrator-tool.exe` | CLI 可診斷工具、驗證與執行已儲存的範本，並匯出結果。 |
 | `Orchestrator Tool.exe` | Desktop：建立及執行 Workflow、查看與匯出結果。 |
 
 - Desktop：直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。按右上角 **使用說明（Help）** 開啟離線指南。
+- 若 Live 顯示忙碌，請等同帳號的 CLI Live 執行完成並關閉工具，再重試執行、搜尋、識別或手動設備操作。仍可編輯範本、驗證或模擬。舊版及獨立工具可能不受此保護。
 - CLI 說明：在 Windows PowerShell 執行 `.\orchestrator-tool.exe user-guide --lang zh-TW`。
 - Windows 建置將兩個 EXE 放在 `dist/windows-x64/`；外部工具 EXE 須另外安裝。
 
