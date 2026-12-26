@@ -23,6 +23,9 @@ orchestrator-tool = { package = "orchestrator-tool-core", path = "../orchestrato
 serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32", features = ["signal"] }
+
 [dev-dependencies]
 calamine.workspace = true
 csv.workspace = true

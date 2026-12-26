@@ -61,7 +61,7 @@ the locked frontend build tooling.
 
 Rust and npm dependency notices
 -------------------------------
-The CLI also uses ctrlc, dirs and sha2 (each MIT OR Apache-2.0).
+The CLI also uses ctrlc, dirs and sha2 (each MIT OR Apache-2.0) and nix (MIT) on Unix.
 Core/CLI and Desktop use Rust dependencies including Clap, Serde, chrono,
 csv, rust_decimal, rust_xlsxwriter, TOML, ureq, imagesize (MIT), rawzip (MIT), zip (MIT),
 base64 (MIT OR Apache-2.0), flate2 (MIT OR Apache-2.0), image (MIT OR Apache-2.0),

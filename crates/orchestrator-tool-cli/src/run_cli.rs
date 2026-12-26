@@ -347,6 +347,16 @@ impl Run {
             report.cancelled = true;
             return Ok(());
         }
+        // ctrlc has already spawned its handler thread. Leave SIGINT to that
+        // thread during execution. A second interrupt on a timed socket can
+        // break an in-flight safety command even with SA_RESTART.
+        #[cfg(unix)]
+        {
+            use nix::sys::signal::{SigSet, Signal};
+            let mut interrupts = SigSet::empty();
+            interrupts.add(Signal::SIGINT);
+            interrupts.thread_block().map_err(|e| e.to_string())?;
+        }
         report.stage = "output";
         let dir = output::create_dir(&self.output_dir)
             .map_err(|e| format!("{}: {e}", self.output_dir.display()))?;

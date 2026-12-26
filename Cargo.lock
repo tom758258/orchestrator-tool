@@ -912,6 +912,7 @@ dependencies = [
  "ctrlc",
  "dirs",
  "image",
+ "nix",
  "orchestrator-tool-core",
  "serde",
  "serde_json",
