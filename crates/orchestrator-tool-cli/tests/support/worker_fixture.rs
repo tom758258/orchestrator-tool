@@ -735,7 +735,7 @@ pub(super) fn cli_failure_reports() {
     for automatic in [true, false] {
         let mut drain = input.clone();
         let steps = drain["workflow"]["steps"].as_array_mut().unwrap();
-        steps.remove(1); // No Wait Next. The only RX event arrives during stop.
+        steps.remove(1); // No Wait Next. RX events arrive only during stop.
         if automatic {
             steps.pop();
         }
@@ -751,6 +751,25 @@ pub(super) fn cli_failure_reports() {
         assert_eq!(report["backgrounds"][0]["rows"], 1);
         assert_eq!(report["files"][0]["rows"], 0);
         assert_eq!(report["files"][0]["complete"], false);
+
+        for (scenario, expected) in [
+            ("serial-csv-first-drain", ["stream", "execution"]),
+            ("serial-rx-first-drain", ["execution", "stream"]),
+        ] {
+            let report = call(scenario, "run", None, true);
+            assert_eq!(stages(&report), expected, "{report}");
+            assert_eq!(report["workflow_status"], "failed", "{report}");
+            let data = &report["backgrounds"][0];
+            assert_eq!(data["rows"], 1);
+            assert_eq!(data["quality"], "incomplete");
+            for message in ["Background CSV", "Serial RX byte count mismatch"] {
+                assert_eq!(
+                    data["error"].as_str().unwrap().matches(message).count(),
+                    1,
+                    "{report}"
+                );
+            }
+        }
     }
     // Fail the background writer during automatic Load OFF, before Serial stop.
     let mut load = input.clone();

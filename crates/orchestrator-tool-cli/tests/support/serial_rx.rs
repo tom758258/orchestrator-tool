@@ -85,9 +85,20 @@ pub(super) fn serial_background_fixture(scenario: &str) {
                 body.len(), body).unwrap();
             stream.flush().unwrap();
             drop(stream);
-            if scenario == "serial-drain" {
-                // One valid row larger than the CLI test's file limit, only after stop.
-                drain_row();
+            // One valid row larger than the CLI file limit, optionally paired
+            // with an independent RX byte count error on either side of it.
+            let bad_rx = || emit(json!({"event":"rx","rx_hex":"aabb","rx_bytes":3}));
+            match scenario {
+                "serial-drain" => drain_row(),
+                "serial-csv-first-drain" => {
+                    drain_row();
+                    bad_rx();
+                }
+                "serial-rx-first-drain" => {
+                    bad_rx();
+                    drain_row();
+                }
+                _ => {}
             }
             if tail {
                 emit_burst();

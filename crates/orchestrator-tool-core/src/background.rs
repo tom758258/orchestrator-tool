@@ -1428,6 +1428,7 @@ impl SoftwareTimer {
 
 fn append_error(target: &mut Option<String>, error: &str) {
     match target {
+        Some(prior) if prior == error => {}
         Some(prior) => {
             prior.push_str("; ");
             prior.push_str(error);
@@ -1687,11 +1688,12 @@ impl Dispatcher {
             .find(|w| w.id == self.config.id)
             .unwrap();
         worker.stream_state = self.stream_state.clone();
-        if worker.error.is_some() && error.is_none() {
+        if let Some(error) = error {
+            append_error(&mut worker.error, &error);
+        } else if worker.error.is_some() {
             return;
         }
         worker.state = state.into();
-        worker.error = error;
     }
 
     // Ready was received, but the stream was never adopted. Verify shutdown
@@ -1938,7 +1940,7 @@ impl Dispatcher {
                 };
             }
             // Active interaction observers may read the error immediately.
-            // During shutdown, stop_inner owns first-tail-error collection.
+            // During shutdown, stop_inner records errors as it drains events.
             if !draining && let Err(error) = &result {
                 self.failure
                     .record_additional(format!("{}: {error}", self.config.id));
@@ -2327,12 +2329,14 @@ impl Dispatcher {
         stopped: bool,
     ) -> Result<bool, String> {
         let mut shutdown_confirmed = false;
+        let mut event_errors = Vec::new();
         let result = self.stop_inner(
             session,
             shutdown,
             stopping,
             stopped,
             &mut shutdown_confirmed,
+            &mut event_errors,
         );
         if let Some(key) = &self.safety_key {
             let mut keys = quarantined_runtimes()
@@ -2344,9 +2348,17 @@ impl Dispatcher {
                 keys.insert(key.clone());
             }
         }
-        if result.is_err() {
+        if let Err(primary) = &result {
             self.interaction
                 .worker_off(&self.config.id, self.generation, false);
+            // Keep the writer open through the drain so a bad RX cannot hide
+            // a subsequent write failure. Report all causes on the dataset,
+            // but return the first one to the waiting step.
+            if event_errors.len() > 1 {
+                self.finish_recorded_failure(&event_errors.join("; "));
+            } else {
+                self.finish_recorded_failure(primary);
+            }
         }
         result
     }
@@ -2358,33 +2370,28 @@ impl Dispatcher {
         stopping: bool,
         stopped: bool,
         shutdown_confirmed: &mut bool,
+        event_errors: &mut Vec<String>,
     ) -> Result<bool, String> {
         self.stopping = stopping;
         if let Some(timer) = &mut self.timer {
             timer.stopping = true;
         }
         let worker_run_id = session.ready().run_id().to_owned();
-        let mut event_error = None;
         let result = session.shutdown_background_with_events(shutdown, |event| {
-            if let Err(error) = self.event_inner(event, true) {
-                // Shutdown still drains tail events. Latch the first error before
-                // a later valid event can overflow the Buffer and mask it.
-                if self.buffer_fail_run {
-                    self.failure.fail(format!("{}: {error}", self.config.id));
-                }
-                event_error.get_or_insert(error);
+            if let Err(error) = self.event_inner(event, true)
+                && !event_errors.contains(&error)
+            {
+                // RunFailure keeps the first cause and the original stage of
+                // any CSV error already recorded by the writer.
+                self.failure
+                    .record_additional(format!("{}: {error}", self.config.id));
+                event_errors.push(error);
             }
         });
+        let event_error = event_errors.first().cloned();
         let (status, stop_accepted) = match result {
             Ok(evidence) => evidence,
             Err(error) => {
-                // If the drain itself observed the first fatal event, retain
-                // its exact source-qualified record before comparing the
-                // Worker shutdown's separate copy of that JSONL event.
-                if let Some(event_error) = &event_error {
-                    self.failure
-                        .record_additional(format!("{}: {event_error}", self.config.id));
-                }
                 let mut recorded = self.failure.details();
                 let error = error.background_report(|event| {
                     let context = match event["event"].as_str() {
@@ -2411,10 +2418,6 @@ impl Dispatcher {
         // Preserve an earlier drain error and the independent terminal defect
         // without weakening the terminal checks or confirming shutdown.
         let terminal_error = |terminal: &str| {
-            if let Some(primary) = event_error.as_ref() {
-                self.failure
-                    .record_additional(format!("{}: {primary}", self.config.id));
-            }
             self.failure.record(
                 RunStage::Shutdown,
                 format!("{}: {terminal}", self.config.id),
@@ -2617,7 +2620,6 @@ impl Dispatcher {
                                         false,
                                     )
                                 {
-                                    self.fail(&e);
                                     self.finish("failed", "incomplete");
                                     // No further commands can be serviced after this exit.
                                     drop(receiver);
@@ -2650,8 +2652,7 @@ impl Dispatcher {
                         .take()
                         .map(|s| self.stop(s, shutdown, stopping, stopped))
                         .unwrap_or(Ok(false));
-                    if let Err(e) = &result {
-                        self.fail(e);
+                    if result.is_err() {
                         self.finish("failed", "incomplete");
                     } else {
                         let quality = if self.serial {
@@ -2700,13 +2701,8 @@ impl Dispatcher {
                             }
                         });
                         if self.active_event_failed(result) {
-                            if let Some(s) = session.take()
-                                && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                            {
-                                self.failure.record_additional(format!(
-                                    "{}: {shutdown_error}",
-                                    self.config.id
-                                ));
+                            if let Some(s) = session.take() {
+                                let _ = self.stop(s, shutdown, false, false);
                             }
                             self.finish("failed", "incomplete");
                         }
@@ -2729,19 +2725,13 @@ impl Dispatcher {
                                 self.finish("completed", quality);
                                 self.state("pending-release", None);
                             }
-                            Err(e) => {
-                                self.fail(&e);
-                                self.finish("failed", "incomplete");
-                            }
+                            Err(_) => self.finish("failed", "incomplete"),
                         }
                     }
                     Err(error) => {
                         self.fail(&error.to_string());
-                        if let Some(s) = session.take()
-                            && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                        {
-                            self.failure
-                                .record_additional(format!("{}: {shutdown_error}", self.config.id));
+                        if let Some(s) = session.take() {
+                            let _ = self.stop(s, shutdown, false, false);
                         }
                         self.finish("failed", "incomplete");
                     }
@@ -2750,11 +2740,8 @@ impl Dispatcher {
             if let Some(active) = &session {
                 let result = self.tick(active, true);
                 if self.active_event_failed(result) {
-                    if let Some(s) = session.take()
-                        && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                    {
-                        self.failure
-                            .record_additional(format!("{}: {shutdown_error}", self.config.id));
+                    if let Some(s) = session.take() {
+                        let _ = self.stop(s, shutdown, false, false);
                     }
                     self.finish("failed", "incomplete");
                 }
