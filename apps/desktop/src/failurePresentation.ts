@@ -41,6 +41,12 @@ export function failurePresentation(message: string, step?: FailureStepContext, 
       guidance: t("failurePresentation.reviewTheTechnicalDetailsBeforeRunningAgainAnyEarlier"),
     }
   }
+  if (/^(?:[a-z0-9]+(?:-[a-z0-9]+)* )worker startup failed: invalid worker v3 ready: wavegen (?:model only supports ch1|dual-channel-status unavailable in simulate)$/.test(normalized)) {
+    return {
+      summary: t('wave.validationRuntimeConflict'),
+      guidance: t('wave.validationRuntimeGuidance'),
+    }
+  }
   if (normalized.includes('worker startup failed') || normalized.includes('failed to start')) {
     return {
       summary: t("failurePresentation.theExternalToolCouldNotStart"),

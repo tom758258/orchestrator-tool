@@ -75,7 +75,7 @@ pub fn validate_integration(executable: &Path, manifest: &ToolManifest) -> Resul
     capabilities(executable, SIMULATION_MODEL).map(|_| ())
 }
 
-fn channels(model: &str) -> Result<u64, String> {
+pub(crate) fn channels(model: &str) -> Result<u64, String> {
     match model {
         "keysight-33510b" | SIMULATION_MODEL => Ok(2),
         "keysight-33521b" => Ok(1),
@@ -158,6 +158,20 @@ pub fn capabilities(executable: &Path, model: &str) -> Result<Value, String> {
     Ok(data)
 }
 
+/// Fixed channel choices shared by runtime capability checks and explicit
+/// Simulation draft validation. The caller validates the action shape first.
+pub(crate) fn channel_conflict(count: u64, args: &Value) -> Option<&'static str> {
+    if count >= 2 {
+        None
+    } else if args["channel"] == 2 || args["channel"] == "all" {
+        Some("channel")
+    } else if args["source_channel"] == 2 {
+        Some("source_channel")
+    } else {
+        None
+    }
+}
+
 pub(crate) fn validate_capability(
     action: &str,
     args: &Value,
@@ -184,9 +198,7 @@ pub(crate) fn validate_capability(
             return Err(format!("Wavegen {name} unavailable in {mode}"));
         }
     }
-    if count < 2
-        && (args["channel"] == 2 || args["channel"] == "all" || args["source_channel"] == 2)
-    {
+    if channel_conflict(count, args).is_some() {
         return Err("Wavegen model only supports CH1".into());
     }
     let offered = |field: &str, selected: &str, items: &Value| {

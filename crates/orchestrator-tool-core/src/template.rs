@@ -213,6 +213,39 @@ pub struct Template {
     output_views: Option<OutputViews>,
 }
 
+/// One known channel conflict in a parsed Simulation draft.
+#[derive(Debug, Serialize)]
+pub struct WavegenChannelConflict {
+    pub instance_id: String,
+    pub model_id: &'static str,
+    pub model_name: &'static str,
+    pub step_id: Option<String>,
+    pub action: String,
+    pub field: &'static str,
+    pub value: Value,
+}
+
+impl fmt::Display for WavegenChannelConflict {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let requested = match (self.field, &self.value) {
+            ("source_channel", _) => "Sync source CH2",
+            (_, value) if value == "all" => "All channels",
+            _ => "CH2",
+        };
+        write!(
+            f,
+            "Wavegen instance {} uses {}, which supports CH1 only. ",
+            self.instance_id, self.model_name
+        )?;
+        if let Some(id) = &self.step_id {
+            write!(f, "Step {id} ({}) requests {requested}. ", self.action)?;
+        } else {
+            write!(f, "Output Setup requests {requested}. ")?;
+        }
+        write!(f, "Select CH1 or choose a dual-channel model.")
+    }
+}
+
 impl Template {
     /// Creates a template.
     pub fn new(
@@ -406,6 +439,64 @@ impl Template {
             }
         }
         instances
+    }
+
+    /// Explicit Simulation-only check of known Wavegen channel limits.
+    /// Parsing, saving and Live validation intentionally remain independent.
+    pub fn wavegen_simulation_channel_conflict(&self) -> Option<WavegenChannelConflict> {
+        use crate::adapters::wavegen::{channel_conflict, channels};
+        let check =
+            |instance: &ToolInstance, step_id: Option<String>, action: &str, args: &Value| {
+                let model = instance.simulation_model()?;
+                let count = channels(model.id).expect("validated Wavegen simulation model");
+                let field = channel_conflict(count, args)?;
+                Some(WavegenChannelConflict {
+                    instance_id: instance.id.to_string(),
+                    model_id: model.id,
+                    model_name: model.name,
+                    step_id,
+                    action: action.to_owned(),
+                    field,
+                    value: args[field].clone(),
+                })
+            };
+        for instance in self.referenced_tool_instances() {
+            if let ToolSetup::Wavegen(setup) = &instance.setup {
+                for args in setup.channels() {
+                    if let Some(conflict) = check(instance, None, "set-output", args) {
+                        return Some(conflict);
+                    }
+                }
+            }
+        }
+        visit_steps(self.workflow.steps(), &mut |step| {
+            if let StepKind::ToolAction {
+                target,
+                action,
+                arguments,
+                ..
+            } = step.kind()
+            {
+                let instance = self
+                    .tool_instances
+                    .iter()
+                    .find(|i| &i.id == target)
+                    .expect("template targets are validated");
+                if instance.tool == ToolId::wavegen()
+                    && let Some(conflict) = check(
+                        instance,
+                        Some(step.id().to_string()),
+                        action.as_str(),
+                        arguments,
+                    )
+                {
+                    return Err(Box::new(conflict));
+                }
+            }
+            Ok(())
+        })
+        .err()
+        .map(|conflict| *conflict)
     }
 
     /// Returns the workflow.

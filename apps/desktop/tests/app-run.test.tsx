@@ -5094,3 +5094,175 @@ test('B1 dual startup failure can retry and recover an authoritative active Exam
   expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_workflow_draft')).toHaveLength(1)
   expect(invoke).not.toHaveBeenCalledWith('clear_last_run', expect.anything())
 })
+
+// Core owns the capability rule; inject its structured reply only when the
+// explicit check is requested, rather than re-implement model checks in JS.
+function d04Draft() {
+  state.currentDraft.tool_instances = [{ id: 'fg', tool: 'wavegen', simulation_model_id: 'keysight-33510b', setup: {} }]
+  state.currentDraft.workflow.steps.unshift(
+    { type: 'tool-action', id: 'second', target: 'fg', action: 'set-waveform',
+      arguments: { channel: 2, waveform: 'sine', amplitude_vpp: 1, frequency_hz: 1000 }},
+    { type: 'tool-action', id: 'observe', target: 'fg', action: 'status', arguments: { channel: 'all' } },
+  )
+  const original = vi.mocked(invoke).getMockImplementation()!
+  const response = { message: 'Wavegen model only supports CH1', step_id: 'second', wavegen_channel: {
+    instance_id: 'fg', model_id: 'keysight-33521b', model_name: 'Keysight 33521B', step_id: 'second',
+    action: 'set-waveform', field: 'channel', value: 2,
+  }}
+  let problem: unknown = null
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    switch (command) {
+      case 'get_tool_status': return [{ tool_id:'wavegen', executable_status:'available', compatibility:'compatible',
+        path:'wavegen.exe', source:'configured', tool_version:'1.0', worker_schema_versions:[3], reason:null }]
+      case 'get_live_resources': return { fg: 'TCPIP0::example::INSTR' }
+      case 'get_live_resource_identities': return { fg: { model_id: 'keysight-33510b', model: '33510B', manufacturer: 'Keysight' } }
+      case 'simulation_models': return [
+        {tool:'wavegen', id:'keysight-33510b', name:'Keysight 33510B'},
+        {tool:'wavegen', id:'keysight-33521b', name:'Keysight 33521B'},
+      ]
+      case 'get_wavegen_capabilities': return { capabilities: { channel_count: (args as {modelId:string}).modelId === 'keysight-33521b' ? 1 : 2 } }
+      case 'validate_workflow_draft':
+        if ((args as {checkSimulation?:boolean}).checkSimulation && problem) throw problem
+        return original(command,args)
+      default: return original(command,args)
+    }
+  })
+  return { response, setProblem: (value: unknown) => { problem = value } }
+}
+
+async function d04Model(value: string) {
+  tab('Setup')
+  const model = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Simulation Model' })
+  await waitFor(() => expect(Array.from(model.options).some(option => option.value === value)).toBe(true))
+  fireEvent.change(model, { target: { value } })
+  tab('Workflow')
+}
+
+test('D04 Wavegen Validate and direct Run use the same opt-in check and retain Last Run', async () => {
+  const mock = d04Draft()
+  await mount()
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  await finish(7)
+  await screen.findByText('Message from run 7')
+  state.run = deferred<RunMetadataDto>()
+  await d04Model('keysight-33521b')
+  mock.setProblem(mock.response)
+  // No selected step is needed for the summary to show the error.
+  fireEvent.click(screen.getByRole('button', { name:'Validate' }))
+  await screen.findByText(/Validation failed: Wavegen instance fg uses Keysight 33521B.*Step second.*CH2/)
+  expect(screen.queryByText('Valid')).toBeNull()
+  const secondCard = screen.getByRole('button', { name:/Step 1:/ })
+  expect(secondCard.getAttribute('aria-invalid')).toBe('true')
+  fireEvent.click(secondCard)
+  expect(within(screen.getByRole('region',{name:'Properties'})).getByText(/Wavegen instance fg uses Keysight 33521B/)).toBeTruthy()
+  fireEvent.click(runButton('Simulation'))
+  await screen.findByText(/Validation failed: Wavegen instance fg uses Keysight 33521B.*Step second/)
+  expect(runCalls()).toHaveLength(1)
+  expect(screen.queryByText('Run failed')).toBeNull()
+  await waitFor(() => expect(runButton('Simulation').disabled).toBe(false))
+  tab('Output')
+  expect(snapshot().runId).toBe(7)
+  await screen.findByTitle('10.6')
+  await d04Model('keysight-33510b')
+  mock.setProblem(null)
+  expect(screen.queryByText(/Validation failed:/)).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText('Valid')
+  fireEvent.click(runButton('Simulation'))
+  await waitFor(() => expect(runCalls()).toHaveLength(2))
+  await finish(8)
+})
+
+test('D04 Wavegen conflicting draft can save and reopen without a simulation-valid indicator', async () => {
+  const mock = d04Draft()
+  await mount()
+  await d04Model('keysight-33521b')
+  mock.setProblem(mock.response)
+  const saved = await savedDraft()
+  expect(saved.tool_instances[0].simulation_model_id).toBe('keysight-33521b')
+  expect(saved.workflow.steps[0]).toEqual(state.currentDraft.workflow.steps[0])
+  expect(saved.workflow.steps[1]).toEqual(state.currentDraft.workflow.steps[1])
+  expect(screen.queryByText('Valid')).toBeNull()
+  const validationCalls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'validate_workflow_draft')
+  expect(validationCalls.at(-1)![1]).not.toHaveProperty('checkSimulation')
+  state.currentDraft = saved
+  vi.mocked(open).mockResolvedValue('saved.json')
+  fireEvent.click(screen.getByRole('button',{name:'Open Template'}))
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('load_workflow_template',{path:'saved.json'}))
+  await waitFor(() => expect(runButton('Simulation').disabled).toBe(false))
+  expect(screen.queryByText('Valid')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText(/Validation failed: Wavegen instance fg.*Step second/)
+})
+
+test('D04 Wavegen summary uses actual All or Setup location, translates and clears on mode change', async () => {
+  const mock = d04Draft()
+  render(<I18nProvider initialLanguage="en"><App /></I18nProvider>)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('create_workflow_draft'))
+  tab('Workflow')
+  await waitFor(() => expect(runButton('Simulation').disabled).toBe(false))
+  await d04Model('keysight-33521b')
+  mock.setProblem({ ...mock.response, step_id:'observe', wavegen_channel:{ ...mock.response.wavegen_channel, action:'status', field:'channel', value:'all' } })
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText(/Validation failed:.*Step observe.*All channels/)
+  fireEvent.click(screen.getByRole('button',{name:'Switch language to 繁體中文'}))
+  await screen.findByText(/Wavegen 實例 fg.*步驟 observe.*全部通道/)
+  fireEvent.click(screen.getByRole('button',{name:'切換語言為 English'}))
+  mock.setProblem({ ...mock.response, step_id:null, wavegen_channel:{ ...mock.response.wavegen_channel, action:'set-output' } })
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText(/Validation failed:.*Output Setup requests CH2/)
+  expect(screen.queryByRole('img',{name:'Validation warning'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Live'}))
+  expect(screen.queryByText(/Validation failed:/)).toBeNull()
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button',{name:'Validate'}).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText('Valid')
+  const calls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'validate_workflow_draft')
+  expect(calls.at(-1)![1]).not.toHaveProperty('checkSimulation')
+  fireEvent.click(screen.getByRole('button',{name:'Simulation'}))
+  expect(screen.queryByText('Valid')).toBeNull()
+})
+
+test('D04 Wavegen Live Run uses saved target and omits the Simulation check', async () => {
+  const mock = d04Draft()
+  await mount()
+  await d04Model('keysight-33521b')
+  mock.setProblem(mock.response)
+  await selectLive()
+  fireEvent.click(runButton('Live'))
+  await waitFor(() => expect(runCalls()).toHaveLength(1))
+  expect(runCalls()[0][0]).toBe('run_workflow_live')
+  const calls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'validate_workflow_draft')
+  expect(calls.at(-1)![1]).not.toHaveProperty('checkSimulation')
+  expect(confirm).toHaveBeenCalled()
+  await finish(9)
+})
+
+test.each(['reject','resolve'])('D04 Wavegen delayed validation %s cannot restore feedback after same-turn mode switch', async outcome => {
+  const mock = d04Draft()
+  await mount()
+  const validation = deferred<string>()
+  const original = vi.mocked(invoke).getMockImplementation()!
+  vi.mocked(invoke).mockImplementation((command,args) =>
+    command === 'validate_workflow_draft' && (args as {checkSimulation?:boolean}).checkSimulation
+      ? validation.promise : original(command,args))
+  // Native controls are locked as soon as the validating state commits.
+  // Dispatch two same-turn activations to exercise the generation fence
+  // before the disabled render can take effect.
+  const validate = screen.getByRole('button',{name:'Validate'})
+  const live = screen.getByRole('button',{name:'Live'})
+  act(() => {
+    validate.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+    live.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+  })
+  expect(live.getAttribute('aria-pressed')).toBe('true')
+  if (outcome === 'reject') await act(async () => validation.reject(mock.response))
+  else await act(async () => validation.resolve(JSON.stringify(state.currentDraft)))
+  expect(screen.queryByText(/Validation failed:/)).toBeNull()
+  expect(screen.queryByText('Valid')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Validate'}))
+  await screen.findByText('Valid')
+  const validations = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'validate_workflow_draft')
+  expect(validations.at(-1)![1]).not.toHaveProperty('checkSimulation')
+})

@@ -64,6 +64,30 @@ type ToolStatus = {
 
 type ActiveTab = 'tools' | 'setup' | 'workflow' | 'output'
 type ValidationStatus = 'idle' | 'validating' | 'valid'
+// The Core decides compatibility. This metadata is only used to present
+// its first conflict in the current language.
+type DraftValidationIssue = { step_id: string | null; message: string; wavegen_channel?: unknown }
+
+function wavegenValidationMessage(issue: DraftValidationIssue, t: Translate): string {
+  const detail = issue.wavegen_channel
+  if (!detail || typeof detail !== 'object' || !('instance_id' in detail) || typeof detail.instance_id !== 'string'
+      || !('model_name' in detail) || typeof detail.model_name !== 'string'
+      || !('action' in detail) || typeof detail.action !== 'string'
+      || !('field' in detail) || !('value' in detail)) return issue.message
+  const requested = detail.field === 'source_channel' && detail.value === 2 ? t('wave.validationSyncSource')
+    : detail.field === 'channel' && detail.value === 'all' ? t('wave.validationAll')
+    : detail.field === 'channel' && detail.value === 2 ? 'CH2' : null
+  if (!requested) return issue.message
+  const location = issue.step_id
+    ? t('wave.validationStep', { id: issue.step_id, action: t('steps.wavegen.' + detail.action) })
+    : t('wave.outputSetup')
+  return t('wave.validationConflict', { instance: detail.instance_id, model: detail.model_name, location, requested })
+}
+
+function hasWavegen(draft: WorkflowDraft): boolean {
+  return draft.tool_instances.some(instance => instance.tool === 'wavegen')
+}
+
 type TemplateIoStatus = 'idle' | 'loading' | 'saving'
 type RunStatus = 'idle' | 'running'
 type WorkflowStopRequest = { generation: number; sent: boolean; error?: string }
@@ -447,7 +471,10 @@ function App() {
   const [draftCreationError, setDraftCreationError] = useState<string | null>(null)
   const [validationStatus, setValidationStatus] = useState<ValidationStatus>('idle')
   const [validationError, setValidationError] = useMessage()
-  const [validationIssue, setValidationIssue] = useState<{ step_id: string | null; message: string } | null>(null)
+  const [rawValidationIssue, setValidationIssue] = useState<DraftValidationIssue | null>(null)
+  const validationIssue = useMemo(() => rawValidationIssue && {
+    ...rawValidationIssue, message: wavegenValidationMessage(rawValidationIssue, t),
+  }, [rawValidationIssue, t])
   const validationGenerationRef = useRef(0)
   const clearValidation = useCallback(() => {
     validationGenerationRef.current++
@@ -455,18 +482,18 @@ function App() {
     setValidationError(null)
     setValidationStatus('idle')
   }, [])
-  const validateTemplate = useCallback(async (templateJson: string) => {
+  const validateTemplate = useCallback(async (templateJson: string, checkSimulation = false) => {
     const generation = ++validationGenerationRef.current
     setValidationStatus('validating')
     setValidationIssue(null)
     setValidationError(null)
     try {
-      const canonical = await invoke<string>('validate_workflow_draft', { templateJson })
+      const canonical = await invoke<string>('validate_workflow_draft', { templateJson, ...(checkSimulation ? { checkSimulation: true } : {}) })
       if (generation === validationGenerationRef.current) setValidationStatus(validationStatus)
       return canonical
     } catch (error) {
       const issue = typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
-        ? { message: error.message, step_id: 'step_id' in error && typeof error.step_id === 'string' ? error.step_id : null }
+        ? { message: error.message, step_id: 'step_id' in error && typeof error.step_id === 'string' ? error.step_id : null, wavegen_channel: 'wavegen_channel' in error ? error.wavegen_channel : undefined }
         : { message: String(error), step_id: null }
       if (generation === validationGenerationRef.current) {
         setValidationIssue(issue)
@@ -838,7 +865,7 @@ function App() {
     setSelectedStepId(null)
     setSelectedPaletteStep(null)
     clearValidation()
-    setValidationStatus('valid')
+    if (!hasWavegen(loadedDraft)) setValidationStatus('valid')
     setRunMetadata(null)
     setLastRunExecutionMode(null)
     clearRunWindows()
@@ -1376,7 +1403,7 @@ function App() {
     }
     const generation = validationGenerationRef.current + 1
     try {
-      const canonicalJson = await validateTemplate(templateJson)
+      const canonicalJson = await validateTemplate(templateJson, executionMode === 'simulate' && hasWavegen(workflowDraft))
       if (generation !== validationGenerationRef.current) return
       const canonicalDraft = workflowOnlyDraft(JSON.parse(canonicalJson) as WorkflowDraft)
       setWorkflowDraft(canonicalDraft)
@@ -1385,7 +1412,7 @@ function App() {
     } catch {
       // validateTemplate presents the authoritative Core error.
     }
-  }, [workflowDraft, chartPanels, saveChartsWithTemplate, validateTemplate, clearValidation, clearRunFeedback])
+  }, [workflowDraft, chartPanels, saveChartsWithTemplate, validateTemplate, clearValidation, clearRunFeedback, executionMode])
 
   const handleLoadTemplate = useCallback(async (commitReplacement?: (runId: number | null) => Promise<void>) => {
     validationGenerationRef.current++
@@ -1461,7 +1488,7 @@ function App() {
         setWorkflowDraft(canonicalDraft)
         setStepSelection(current => reconcileSelection(canonicalDraft.workflow.steps, current))
         clearValidation()
-        setValidationStatus('valid')
+        if (!hasWavegen(canonicalDraft)) setValidationStatus('valid')
         examples.markTemplate(savedSignature)
         setTemplateIoMessage(uiMessage("app.templateSaved"))
       })
@@ -2023,7 +2050,7 @@ function App() {
     let onProgress: Channel<DesktopRunEvent> | undefined
     try {
       try {
-        await validateTemplate(JSON.stringify(workflowDraft))
+        await validateTemplate(JSON.stringify(workflowDraft), hasWavegen(workflowDraft))
         if (validationGeneration !== validationGenerationRef.current) return
       } catch {
         // validateTemplate presents this error; finally still releases the run gate.
@@ -2406,7 +2433,10 @@ function App() {
                 aria-pressed={executionMode === mode}
                 disabled={workflowBusy}
                 onClick={() => {
-                  if (mode !== executionMode) validationGenerationRef.current++
+                  if (mode !== executionMode) {
+                    if (workflowDraft && hasWavegen(workflowDraft)) clearValidation()
+                    else validationGenerationRef.current++
+                  }
                   setExecutionMode(mode)
                   setPowersStatuses({})
                 }}
@@ -2766,7 +2796,7 @@ function App() {
               <WorkflowRunSummary
                 workflowDraft={workflowDraft} workflowBusy={workflowBusy}
                 toolConfigBusy={toolConfigBusy} loading={loading || loadRunConfigUnconfirmed} chartThresholdInvalid={chartThresholdInvalid}
-                executionMode={executionMode} validationStatus={validationStatus} validationError={validationError}
+                executionMode={executionMode} validationStatus={validationStatus} validationError={rawValidationIssue?.wavegen_channel && validationError === rawValidationIssue.message ? validationIssue?.message ?? validationError : validationError}
                 runStatus={runStatus} runningText={runningText} runError={runError}
                 displayedRun={displayedRun} showLastRunError={showLastRunError} livePreflight={livePreflight} liveStartError={liveStartError}
                 validateDraft={validateDraft} runSelectedMode={runSelectedMode}
