@@ -1,5 +1,6 @@
 //! Run-scoped streaming ownership and authoritative in-memory captures.
 use crate::{
+    output_file::{OutputFile, OutputWriter},
     run_failure::{RunFailure, RunStage},
     template::Template,
     tool_instance::ToolInstanceId,
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::{
     collections::{HashMap, VecDeque},
-    fs::{self, File, OpenOptions},
+    fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
     thread::{self, JoinHandle},
@@ -201,6 +202,8 @@ pub struct DatasetMetadata {
     pub csv_path: Option<String>,
     #[serde(skip)]
     pub csv_rows: usize,
+    #[serde(skip)]
+    pub csv_file: Option<OutputFile>,
     pub error: Option<String>,
 }
 
@@ -225,7 +228,7 @@ pub struct BackgroundStatus {
 pub struct BackgroundStore {
     pub datasets: Vec<Dataset>,
     /// Files created before Capture ON could finish writing its header.
-    pub partial_csv: Vec<PathBuf>,
+    pub partial_csv: Vec<OutputFile>,
     pub workers: Vec<BackgroundStatus>,
     chart_query_gate: Arc<Mutex<()>>,
 }
@@ -233,8 +236,8 @@ pub struct BackgroundStore {
 pub type SharedBackgroundStore = Arc<Mutex<BackgroundStore>>;
 
 #[cfg(not(test))]
-type CsvDestination = File;
-// Keep fault injection private to unit tests; production continues to write File directly.
+type CsvDestination = OutputWriter;
+// Keep fault injection private to unit tests; production uses the file writer directly.
 #[cfg(test)]
 type CsvDestination = Box<dyn std::io::Write + Send>;
 
@@ -548,7 +551,7 @@ pub(crate) fn unique_file(
     folder: &Path,
     stem: &str,
     extension: &str,
-) -> Result<(PathBuf, File), String> {
+) -> Result<(OutputFile, OutputWriter), String> {
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     for suffix in 0_u64.. {
         let name = if suffix == 0 {
@@ -557,8 +560,8 @@ pub(crate) fn unique_file(
             format!("{stem}-{suffix}.{extension}")
         };
         let path = folder.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((path, file)),
+        match OutputFile::create(&path) {
+            Ok(file) => return Ok(file),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e.to_string()),
         }
@@ -1237,16 +1240,26 @@ impl BackgroundManager {
                     }
                 })
                 .map_err(|e| e.to_string())?;
-            self.runtimes.insert(id.into(), Runtime { sender, thread });
-            if scopes {
-                // Scopes preparation already bounds startup, status, each
-                // Setup job, and stream start. Wait for its result so the
-                // dispatcher cannot start the stream after an outer timeout.
-                return ready_rx.recv().map_err(|e| e.to_string())?;
+            let ready = if scopes {
+                // Scopes bounds startup, status, each Setup job and stream start.
+                ready_rx.recv().map_err(|e| e.to_string())
+            } else {
+                ready_rx
+                    .recv_timeout(self.startup + self.shutdown + Duration::from_secs(1))
+                    .map_err(|e| e.to_string())
+            };
+            if matches!(ready, Ok(Err(_))) {
+                // An explicit startup failure is terminal. The dispatcher will
+                // never read a Cleanup command, even if its receiver is still alive.
+                if thread.join().is_err() {
+                    self.failure
+                        .record(RunStage::Cleanup, format!("{id}: dispatcher panicked"));
+                }
+            } else {
+                // A timeout leaves the worker state unknown. Retain it for cleanup.
+                self.runtimes.insert(id.into(), Runtime { sender, thread });
             }
-            return ready_rx
-                .recv_timeout(self.startup + self.shutdown + Duration::from_secs(1))
-                .map_err(|e| e.to_string())?;
+            return ready?;
         }
         let deadline = Instant::now() + self.action_timeout;
         if action == BackgroundAction::WorkerOff {
@@ -1747,6 +1760,7 @@ impl Dispatcher {
             avg: None,
             csv_path: None,
             csv_rows: 0,
+            csv_file: None,
             error: None,
         };
         if let Some(options) = &self.csv
@@ -1755,10 +1769,10 @@ impl Dispatcher {
                 .as_ref()
                 .is_none_or(|id| id == &self.config.id)
         {
-            let (path, file) =
+            let (output, file) =
                 unique_file(&options.output_folder, &format!("{}-{id}", now_ms()), "csv")
                     .map_err(|error| self.csv_error(error))?;
-            metadata.csv_path = Some(path.display().to_string());
+            metadata.csv_path = Some(output.path.display().to_string());
             #[cfg(test)]
             let file = Box::new(file) as CsvDestination;
             let columns = if self.serial {
@@ -1769,10 +1783,11 @@ impl Dispatcher {
             match ResultRowsCsvWriter::new(file, columns) {
                 Ok(writer) => self.writer = Some(writer),
                 Err(error) => {
-                    data.partial_csv.push(path);
+                    data.partial_csv.push(output);
                     return Err(self.csv_error(error));
                 }
             }
+            metadata.csv_file = Some(output);
         }
         self.current = Some(data.datasets.len());
         self.auto_closed = false;
@@ -2408,12 +2423,8 @@ impl Dispatcher {
         {
             *shutdown_confirmed = true;
         }
-        if let Some(error) = event_error {
-            return Err(error);
-        }
         let incomplete = if self.serial {
-            crate::adapters::serial::validate_stop_summary(summary, status.success())?;
-            false
+            crate::adapters::serial::validate_stop_summary(summary, status.success()).map(|()| false)
         } else if self.scopes {
             scopes_completion(
                 source_summary,
@@ -2421,7 +2432,7 @@ impl Dispatcher {
                 self.expected_readings,
                 status.success(),
                 stopped && stop_accepted && self.failure.check().is_ok(),
-            )?
+            )
         } else if stopped && stop_accepted && self.failure.check().is_ok() {
             crate::adapters::meters::validate_stopped_background_summary(
                 summary,
@@ -2429,20 +2440,20 @@ impl Dispatcher {
                 status.code(),
                 self.expected_readings,
                 self.custom,
-            )?
+            )
+        } else if !status.success() {
+            Err(format!("Background Worker exit {status}"))
         } else {
-            if !status.success() {
-                return Err(format!("Background Worker exit {status}"));
-            }
-            crate::adapters::meters::validate_background_summary(summary, self.total)?;
-            if self
-                .expected_readings
-                .is_some_and(|count| count != self.total)
-            {
-                return Err("Meters ended before the configured sample count; use Stop Workflow to retain partial data".into());
-            }
-            false
-        };
+            crate::adapters::meters::validate_background_summary(summary, self.total).and_then(|()| {
+                if self.expected_readings.is_some_and(|count| count != self.total) {
+                    return Err("Meters ended before the configured sample count; use Stop Workflow to retain partial data".into());
+                }
+                Ok(false)
+            })
+        }.map_err(|error| terminal_error(&error))?;
+        if let Some(error) = event_error {
+            return Err(error);
+        }
         let quality = if self.serial {
             Some("unknown")
         } else if self.scopes {
@@ -2571,6 +2582,8 @@ impl Dispatcher {
                                 {
                                     self.fail(&e);
                                     self.finish("failed", "incomplete");
+                                    // No further commands can be serviced after this exit.
+                                    drop(receiver);
                                     let _ = reply.send(Err(e));
                                     return;
                                 }
@@ -2719,6 +2732,7 @@ impl Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
     #[test]
     fn reported_serial_ack_conflict_does_not_become_a_new_active_or_draining_error() {
         use crate::common_job::{JobObservation, JobTracker};
@@ -3013,6 +3027,7 @@ mod tests {
                 avg: None,
                 csv_path: None,
                 csv_rows: 0,
+                csv_file: None,
                 error: None,
             },
             samples: (0..count)

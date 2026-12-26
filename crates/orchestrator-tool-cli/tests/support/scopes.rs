@@ -150,11 +150,14 @@ pub(super) fn run_scopes_fixture(scenario: &str) {
                     json!(null)
                 };
                 let mut files = Vec::new();
-                if scenario == "scopes-files" {
+                if scenario.starts_with("scopes-files") {
                     for key in ["csv", "meta", "output"] {
                         if let Some(path) = command["arguments"][key].as_str() {
                             let path = Path::new(path);
-                            fs::File::create_new(path).unwrap();
+                            fs::File::create_new(path)
+                                .unwrap()
+                                .write_all(b"data")
+                                .unwrap();
                             if key == "csv" {
                                 waveform = Some(path.to_owned());
                             }
@@ -171,10 +174,17 @@ pub(super) fn run_scopes_fixture(scenario: &str) {
                     "error":error, "result":result,"files":files}).to_string());
             }
             "/stop" => {
-                // The adapter has already accepted all files. Remove one before
-                // the CLI inventory and leave unrelated files in its place.
+                // The adapter already accepted the capture. Change its CSV
+                // before the final inventory and leave unrelated files nearby.
                 if let Some(path) = waveform {
-                    fs::remove_file(&path).unwrap();
+                    match scenario {
+                        "scopes-files-replaced" => {
+                            fs::rename(&path, path.with_extension("old")).unwrap();
+                            fs::write(&path, b"fake").unwrap();
+                        }
+                        "scopes-files-truncated" => fs::write(&path, b"").unwrap(),
+                        _ => fs::remove_file(&path).unwrap(),
+                    }
                     fs::File::create_new(path.with_file_name("extra.txt")).unwrap();
                     #[cfg(unix)]
                     {

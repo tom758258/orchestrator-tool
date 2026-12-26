@@ -612,7 +612,7 @@ pub(super) fn cli_failure_reports() {
     let dir = temp.path();
     let exe = env::current_exe().unwrap();
     let config = format!(
-        "[tools]\npowers='{0}'\nscopes='{0}'\n[live_resources]\nps='USB::FAKE'\n[live_resource_identities.ps]\nmodel_id='keysight-e36312a'\n",
+        "[tools]\npowers='{0}'\nscopes='{0}'\nserial='{0}'\nmeters='{0}'\n[live_resources]\nps='USB::FAKE'\n[live_resource_identities.ps]\nmodel_id='keysight-e36312a'\n",
         exe.display()
     );
     fs::write(dir.join("lab.toml"), config).unwrap();
@@ -622,18 +622,23 @@ pub(super) fn cli_failure_reports() {
             let mut child = process::Command::new("sh");
             child.args([
                 "-c",
-                "trap '' XFSZ && ulimit -f 1 && exec \"$@\"",
+                "trap '' XFSZ && ulimit -f \"$1\" && shift && exec \"$@\"",
                 "sh",
+                if scenario == "serial-header" {
+                    "0"
+                } else {
+                    "1"
+                },
                 env!("CARGO_BIN_EXE_orchestrator-tool"),
             ]);
             child
         } else {
             process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
         };
-        let mode = if scenario.starts_with("scopes-") {
-            "simulation"
-        } else {
+        let mode = if scenario.starts_with("live-") {
             "live"
+        } else {
+            "simulation"
         };
         cli.current_dir(dir)
             .env("XDG_DATA_HOME", dir)
@@ -650,7 +655,10 @@ pub(super) fn cli_failure_reports() {
                 "--json",
             ]);
         if let Some(code) = approval {
-            cli.args(["--confirm-live", code, "--format", "stream-csv"]);
+            cli.args(["--confirm-live", code]);
+        }
+        if command == "run" && !scenario.starts_with("scopes-") {
+            cli.args(["--format", "stream-csv"]);
         }
         let output = cli.output().unwrap();
         assert_eq!(
@@ -668,32 +676,88 @@ pub(super) fn cli_failure_reports() {
             .map(|item| item["stage"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>()
     };
+    let mut input: serde_json::Value = serde_json::from_slice(
+        &fs::read("examples/serial-05-background-tx-rx/template.json").unwrap(),
+    )
+    .unwrap();
+    let steps = &mut input["workflow"]["steps"];
+    *steps = json!([
+        steps[0],
+        steps[1],
+        steps.as_array().unwrap().last().unwrap()
+    ]);
+    fs::write(dir.join("input.json"), input.to_string()).unwrap();
+    let header = call("serial-header", "run", None, true);
+    assert_eq!(stages(&header), ["stream"], "{header}");
+    assert!(!marker.exists());
+    assert_eq!(header["files"][0]["rows"], 0);
+    assert_eq!(header["files"][0]["complete"], false);
+    let exit = call("serial-exit", "run", None, false);
+    assert_eq!(stages(&exit), ["shutdown"], "{exit}");
+    assert!(marker.exists());
+    let mut meters = input.clone();
+    meters["tool_instances"][0]["tool"] = json!("meters");
+    meters["tool_instances"][0]["setup"] = json!(MetersSetup {
+        trigger_mode: MetersTriggerMode::ImmediateCustom,
+        allow_buffer_overflow_risk: true,
+        ..Default::default()
+    });
+    fs::write(dir.join("input.json"), meters.to_string()).unwrap();
+    let exit = call("meters-exit", "run", None, false);
+    assert_eq!(stages(&exit), ["shutdown"], "{exit}");
+
+    input["workflow"]["steps"][2] = json!({"type":"assert","id":"fail",
+        "left":{"source":"literal","value":false},"operator":"equal",
+        "right":{"source":"literal","value":true},"message":"injection"});
+    fs::write(dir.join("input.json"), input.to_string()).unwrap();
+    let both = call("serial-exit", "run", None, false);
+    assert_eq!(stages(&both), ["execution", "shutdown"], "{both}");
+
     fs::copy(
         "tests/fixtures/scopes/capture-screenshot.json",
         dir.join("input.json"),
     )
     .unwrap();
-    let report = call("scopes-files", "run", None, false);
-    assert_eq!(report["workflow_status"], "succeeded", "{report}");
-    assert_eq!(stages(&report), ["export"]);
-    let files = report["files"].as_array().unwrap();
-    assert!(
-        files
+    for scenario in [
+        "scopes-files",
+        "scopes-files-replaced",
+        "scopes-files-truncated",
+    ] {
+        let report = call(scenario, "run", None, false);
+        assert_eq!(report["workflow_status"], "succeeded", "{report}");
+        assert_eq!(stages(&report), ["export"]);
+        let files = report["files"].as_array().unwrap();
+        assert!(
+            files
+                .iter()
+                .any(|f| f["complete"] == false
+                    && f["path"].as_str().unwrap().ends_with("-meta.json"))
+        );
+        assert!(
+            files
+                .iter()
+                .any(|f| f["complete"] == true && f["path"].as_str().unwrap().ends_with(".png"))
+        );
+        assert!(files.iter().all(|file| {
+            let path = file["path"].as_str().unwrap();
+            path.starts_with("Scopes/scopes-")
+                && Path::new(report["output_dir"].as_str().unwrap())
+                    .join(path)
+                    .is_file()
+        }));
+        // Only the second of two captures is disturbed.
+        let mut waveforms: Vec<_> = files
             .iter()
-            .any(|f| f["complete"] == false && f["path"].as_str().unwrap().ends_with("-meta.json"))
-    );
-    assert!(
-        files
-            .iter()
-            .any(|f| f["complete"] == true && f["path"].as_str().unwrap().ends_with(".png"))
-    );
-    assert!(files.iter().all(|file| {
-        let path = file["path"].as_str().unwrap();
-        path.starts_with("Scopes/scopes-")
-            && Path::new(report["output_dir"].as_str().unwrap())
-                .join(path)
-                .is_file()
-    }));
+            .filter(|file| file["path"].as_str().unwrap().ends_with(".csv"))
+            .map(|file| file["complete"].as_bool().unwrap())
+            .collect();
+        waveforms.sort();
+        if scenario == "scopes-files-truncated" {
+            assert_eq!(waveforms, [false, true], "{report}");
+        } else {
+            assert_eq!(waveforms, [true], "{report}");
+        }
+    }
     let double = call("scopes-failed", "run", None, false);
     assert_eq!(stages(&double), ["execution", "shutdown"], "{double}");
     for (scenario, limit, in_loop, off, expected) in [

@@ -133,8 +133,16 @@ fn main() {
                         "protection_features":{"ovp_voltage":true,"ocp":true,"ocp_delay":true,"ocp_delay_triggers":[]}}
                 })
             ),
+            "start-trigger-record" if scenario == "meters-exit" => {
+                background_fixture("rolling");
+                process::exit(9);
+            }
             "worker" => {
-                if scenario.starts_with("scopes-") {
+                if scenario.starts_with("serial-") {
+                    fs::File::create(env::var_os(CLEANUP_MARKER_ENV).unwrap()).unwrap();
+                    serial_background_fixture("serial-ok");
+                    process::exit(9);
+                } else if scenario.starts_with("scopes-") {
                     run_scopes_fixture(&scenario);
                     // Exercise a failed action followed by missing shutdown evidence.
                     if scenario != "scopes-failed" {

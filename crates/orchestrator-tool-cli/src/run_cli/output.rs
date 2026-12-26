@@ -3,6 +3,7 @@ use orchestrator_tool::{
     adapters::powers::PowersSafeOffResult,
     background::{DatasetMetadata, SharedBackgroundStore},
     background_export::{BackgroundExportFormat, export_dataset_files},
+    output_file::{OutputFile, OutputWriter},
     run::WorkflowStatus,
     stream_csv::StreamCsvStatus,
     template::Template,
@@ -12,7 +13,7 @@ use orchestrator_tool::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    fs::{self, File},
+    fs,
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -56,6 +57,12 @@ struct Artifact {
     complete: bool,
 }
 
+struct PendingFile {
+    output: OutputFile,
+    rows: Option<usize>,
+    complete: bool,
+}
+
 #[derive(Serialize)]
 struct Diagnostic {
     stage: &'static str,
@@ -72,7 +79,7 @@ pub(super) struct Report {
     backgrounds: Vec<Value>,
     files: Vec<Artifact>,
     #[serde(skip)]
-    native_files: Vec<Vec<PathBuf>>,
+    pending: Vec<Vec<PendingFile>>,
     cleanup: Vec<Value>,
     errors: Vec<Diagnostic>,
     #[serde(skip)]
@@ -91,7 +98,7 @@ impl Report {
             pages: vec![],
             backgrounds: vec![],
             files: vec![],
-            native_files: vec![],
+            pending: vec![],
             cleanup: vec![],
             errors: vec![],
             stage: "validation",
@@ -117,7 +124,25 @@ impl Report {
         match event {
             WorkflowRunEvent::StepCompleted(step) => {
                 if !step.files().is_empty() {
-                    self.native_files.push(step.files().to_vec());
+                    let mut group = Vec::new();
+                    for path in step.files() {
+                        match OutputFile::delivered(path) {
+                            Ok(output) => group.push(PendingFile {
+                                output,
+                                rows: None,
+                                complete: true,
+                            }),
+                            Err(error) => {
+                                self.error("export", format!("{}: {error}", path.display()))
+                            }
+                        }
+                    }
+                    if group.len() != step.files().len() {
+                        for file in &mut group {
+                            file.complete = false;
+                        }
+                    }
+                    self.pending.push(group);
                 }
             }
             WorkflowRunEvent::MessageEmitted(message) => {
@@ -171,30 +196,65 @@ impl Report {
         }
     }
 
-    fn artifact(&mut self, path: &Path, rows: Option<usize>, complete: bool) {
-        let root = self.output_dir.as_deref().expect("run directory");
-        let Some(relative) = path.strip_prefix(root).ok().and_then(Path::to_str) else {
-            self.error("export", format!("Invalid result path: {}", path.display()));
-            return;
-        };
-        self.files.push(Artifact {
-            path: relative.to_owned(),
+    fn artifact(&mut self, output: OutputFile, rows: Option<usize>, complete: bool) {
+        self.pending.push(vec![PendingFile {
+            output,
             rows,
-            complete: complete && self.workflow_status == WorkflowStatus::Succeeded,
-        });
+            complete,
+        }]);
+    }
+
+    fn verify_files(&mut self, dir: &Path) {
+        for group in std::mem::take(&mut self.pending) {
+            let start = self.files.len();
+            let mut complete = self.workflow_status == WorkflowStatus::Succeeded;
+            for file in group {
+                let path = &file.output.path;
+                let Some(relative) = path.strip_prefix(dir).ok().and_then(Path::to_str) else {
+                    self.error("export", format!("Invalid result path: {}", path.display()));
+                    complete = false;
+                    continue;
+                };
+                let rows = match file.output.intact() {
+                    Ok(true) => file.rows,
+                    Ok(false) => {
+                        self.error("export", format!("Result file changed: {}", path.display()));
+                        complete = false;
+                        None
+                    }
+                    Err(error) => {
+                        self.error("export", format!("{}: {error}", path.display()));
+                        complete = false;
+                        continue;
+                    }
+                };
+                self.files.push(Artifact {
+                    path: relative.into(),
+                    rows,
+                    complete: file.complete,
+                });
+            }
+            // A waveform and its metadata form one capture.
+            if !complete {
+                for file in &mut self.files[start..] {
+                    file.complete = false;
+                }
+            }
+        }
+        self.files.sort_by(|a, b| a.path.cmp(&b.path));
     }
 
     fn write_foreground(
         &mut self,
         path: &Path,
         rows: usize,
-        write: impl FnOnce(File) -> Result<(), String>,
+        write: impl FnOnce(OutputWriter) -> Result<(), String>,
     ) {
-        let result = File::create_new(path)
+        let result = OutputFile::create(path)
             .map_err(|error| error.to_string())
-            .and_then(|file| {
+            .and_then(|(output, file)| {
                 let result = write(file);
-                self.artifact(path, result.is_ok().then_some(rows), result.is_ok());
+                self.artifact(output, result.is_ok().then_some(rows), result.is_ok());
                 result
             });
         if let Err(error) = result {
@@ -243,7 +303,7 @@ impl Report {
             self.error("export", format!("{}: {error}", data.id));
         }
         for file in files {
-            self.artifact(&file.path, file.rows, complete && file.rows.is_some());
+            self.artifact(file.output, file.rows, complete && file.rows.is_some());
         }
     }
 
@@ -257,9 +317,9 @@ impl Report {
         args: &Run,
     ) {
         if let Some(status) = stream {
-            for (page, count) in status.page_rows {
+            for (output, count) in status.page_files.into_values() {
                 self.artifact(
-                    &Path::new(&status.path).join(format!("{page}.csv")),
+                    output,
                     Some(count),
                     status.finished && status.error.is_none(),
                 );
@@ -271,8 +331,8 @@ impl Report {
         }
         let datasets = {
             let data = store.lock().unwrap_or_else(|e| e.into_inner());
-            for path in &data.partial_csv {
-                self.artifact(path, Some(0), false);
+            for output in &data.partial_csv {
+                self.artifact(output.clone(), Some(0), false);
             }
             data.metadata()
         };
@@ -281,9 +341,9 @@ impl Report {
                 "id": data.id, "background_id": data.background_id, "tool": data.tool_kind,
                 "status": data.status, "quality": data.quality, "rows": data.row_count, "error": data.error,
             }));
-            if let Some(path) = &data.csv_path {
+            if let Some(output) = &data.csv_file {
                 self.artifact(
-                    Path::new(path),
+                    output.clone(),
                     Some(data.csv_rows),
                     data.csv_rows == data.row_count
                         && data.status == "completed"
@@ -302,37 +362,7 @@ impl Report {
                 self.dataset(dir, store, &data, BackgroundExportFormat::Bin);
             }
         }
-        // Recheck only this run's known outputs, after all writers have closed.
-        self.files.retain(|file| {
-            let path = dir.join(&file.path);
-            let present = is_result_file(&path);
-            if !present {
-                self.errors.push(Diagnostic {
-                    stage: "export",
-                    message: format!("Missing result file: {}", path.display()),
-                });
-            }
-            present
-        });
-        for group in std::mem::take(&mut self.native_files) {
-            // A waveform and its metadata are one capture. If either disappears,
-            // retain its companion as a partial result.
-            let expected = group.len();
-            let present: Vec<_> = group
-                .into_iter()
-                .filter(|path| {
-                    if is_result_file(path) {
-                        return true;
-                    }
-                    self.error("export", format!("Missing result file: {}", path.display()));
-                    false
-                })
-                .collect();
-            for path in &present {
-                self.artifact(path, None, present.len() == expected);
-            }
-        }
-        self.files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.verify_files(dir);
     }
 
     pub fn finish(mut self, json: bool) -> ExitCode {
@@ -393,11 +423,6 @@ impl Report {
     }
 }
 
-fn is_result_file(path: &Path) -> bool {
-    path.symlink_metadata()
-        .is_ok_and(|metadata| metadata.is_file())
-}
-
 fn off_status(confirmed: bool, failed: bool) -> &'static str {
     if failed {
         "unconfirmed"
@@ -405,5 +430,40 @@ fn off_status(confirmed: bool, failed: bool) -> &'static str {
         "confirmed"
     } else {
         "not_requested"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn final_check_keeps_truncated_csv_as_partial_and_excludes_same_size_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = Report::new(Mode::Simulation);
+        report.workflow_status = WorkflowStatus::Succeeded;
+        for name in ["truncated.csv", "replaced.csv"] {
+            let path = dir.path().join(name);
+            let (output, mut file) = OutputFile::create(&path).unwrap();
+            file.write_all(b"n\n7\n").unwrap();
+            if name == "truncated.csv" {
+                fs::write(&path, b"").unwrap();
+                // A later row must not hide the missing prefix.
+                file.write_all(b"8\n").unwrap();
+                report.artifact(output, Some(2), true);
+            } else {
+                drop(file);
+                report.artifact(output, Some(1), true);
+                fs::rename(&path, dir.path().join("old.csv")).unwrap();
+                fs::write(&path, b"x\n9\n").unwrap();
+            }
+        }
+        report.verify_files(dir.path());
+        assert_eq!(report.errors.len(), 2);
+        assert!(report.errors.iter().all(|error| error.stage == "export"));
+        assert_eq!(report.files.len(), 1);
+        assert_eq!(report.files[0].path, "truncated.csv");
+        assert!(!report.files[0].complete);
+        assert_eq!(report.files[0].rows, None);
     }
 }

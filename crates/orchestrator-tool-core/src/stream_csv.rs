@@ -1,10 +1,10 @@
 use std::{
-    fs::{self, File, OpenOptions},
-    io,
+    fs, io,
     path::{Path, PathBuf},
 };
 
 use crate::{
+    output_file::{OutputFile, OutputWriter},
     run_failure::{RunFailure, RunStage},
     template::Template,
     workflow::{OutputPage, WorkflowRunEvent, WorkflowRunSummary},
@@ -39,7 +39,7 @@ pub struct StreamCsvStatus {
     pub path: String,
     pub rows: usize,
     #[serde(skip)]
-    pub page_rows: std::collections::BTreeMap<String, usize>,
+    pub page_files: std::collections::BTreeMap<String, (OutputFile, usize)>,
     #[serde(skip)]
     pub final_errors: Vec<String>,
     pub error: Option<String>,
@@ -47,12 +47,12 @@ pub struct StreamCsvStatus {
     pub workflow_succeeded: bool,
 }
 
-struct PageWriter<W: io::Write = File> {
+struct PageWriter<W: io::Write = OutputWriter> {
     page: String,
     writer: ResultRowsCsvWriter<W>,
 }
 
-fn create_unique_csv(folder: &Path, stem: &str) -> io::Result<(PathBuf, File)> {
+fn create_unique_csv(folder: &Path, stem: &str) -> io::Result<(OutputFile, OutputWriter)> {
     fs::create_dir_all(folder)?;
     for suffix in 1_u64.. {
         let name = if suffix == 1 {
@@ -61,8 +61,8 @@ fn create_unique_csv(folder: &Path, stem: &str) -> io::Result<(PathBuf, File)> {
             format!("{stem}-{suffix}.csv")
         };
         let path = folder.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((path, file)),
+        match OutputFile::create(&path) {
+            Ok(file) => return Ok(file),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error),
         }
@@ -108,10 +108,12 @@ fn create_page_writer(
     page: &OutputPage,
     created: &mut StreamCsvStatus,
 ) -> Result<PageWriter, String> {
-    let file = File::create_new(path.join(format!("{}.csv", page.name())))
+    let (output, file) = OutputFile::create(&path.join(format!("{}.csv", page.name())))
         .map_err(|error| error.to_string())?;
     created.path = path.display().to_string();
-    created.page_rows.insert(page.name().to_owned(), 0);
+    created
+        .page_files
+        .insert(page.name().to_owned(), (output, 0));
     let writer = ResultRowsCsvWriter::new(file, page.headers().to_vec())
         .map_err(|error| error.to_string())?;
     Ok(PageWriter {
@@ -165,16 +167,16 @@ fn prepare(
     let stem = format!("{timestamp}_{name}");
     let mut writers;
     let path;
+    let mut created = StreamCsvStatus::default();
     if options.all_pages {
-        let mut created = StreamCsvStatus::default();
         (path, writers) = prepare_all_pages_with(&folder, &stem, pages, |dir, page| {
             create_page_writer(dir, page, &mut created)
         })
         .inspect_err(|error| {
-            if !created.page_rows.is_empty() {
+            if !created.page_files.is_empty() {
                 created.error = Some(error.clone());
                 created.finished = true;
-                on_status(created);
+                on_status(created.clone());
             }
         })?;
     } else {
@@ -182,7 +184,10 @@ fn prepare(
         let page = pages.iter().find(|page| page.name() == selected).unwrap();
         let (file_path, file) = create_unique_csv(&folder, &stem)
             .map_err(|e| format!("Could not create streaming CSV: {e}"))?;
-        path = file_path;
+        path = file_path.path.clone();
+        created
+            .page_files
+            .insert(selected.to_owned(), (file_path, 0));
         let writer = ResultRowsCsvWriter::new(file, page.headers().to_vec())
             .map_err(|error| format!("Could not initialize streaming CSV: {error}"))?;
         writers.push(PageWriter {
@@ -190,13 +195,8 @@ fn prepare(
             writer,
         });
     }
-    Ok((
-        writers,
-        StreamCsvStatus {
-            path: path.display().to_string(),
-            ..Default::default()
-        },
-    ))
+    created.path = path.display().to_string();
+    Ok((writers, created))
 }
 
 /// Opens and flushes the header before invoking any workflow execution.
@@ -260,9 +260,9 @@ fn run_prepared_stream<T, W: io::Write>(
     let mut final_errors = Vec::new();
     if let Some((mut writers, mut status)) = stream {
         for writer in &mut writers {
-            status
-                .page_rows
-                .insert(writer.page.clone(), writer.writer.rows_written());
+            if let Some((_, rows)) = status.page_files.get_mut(&writer.page) {
+                *rows = writer.writer.rows_written();
+            }
             if let Err(error) = writer.writer.finish() {
                 final_errors.push(format!(
                     "Foreground CSV {} final flush: {error}",
@@ -298,6 +298,7 @@ mod tests {
     use super::*;
     use crate::workflow::{ResultRow, WorkflowOutput};
     use serde_json::json;
+    use std::fs::File;
 
     fn unique_test_dir(prefix: &str) -> PathBuf {
         tempfile::Builder::new()
@@ -406,7 +407,7 @@ mod tests {
             let status = StreamCsvStatus {
                 path: dir.display().to_string(),
                 rows: 0,
-                page_rows: Default::default(),
+                page_files: Default::default(),
                 final_errors: vec![],
                 error: None,
                 finished: false,
@@ -513,8 +514,8 @@ mod tests {
         let dir = unique_test_dir("stream-collision");
         fs::write(dir.join("name.csv"), "first").unwrap();
         fs::write(dir.join("name-2.csv"), "second").unwrap();
-        let (path, file) = create_unique_csv(&dir, "name").unwrap();
-        assert_eq!(path, dir.join("name-3.csv"));
+        let (output, file) = create_unique_csv(&dir, "name").unwrap();
+        assert_eq!(output.path, dir.join("name-3.csv"));
         assert_eq!(fs::read_to_string(dir.join("name.csv")).unwrap(), "first");
         assert_eq!(
             fs::read_to_string(dir.join("name-2.csv")).unwrap(),

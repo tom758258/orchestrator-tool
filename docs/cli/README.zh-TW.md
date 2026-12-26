@@ -117,7 +117,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 
 - 驗證回傳 `valid`、`scope`（`template`、`simulation`、`live`）和字串陣列 `diagnostics`。Live 預覽成功時另含 `live.targets`、`live.confirmation_code`。SHA-256 核對碼涵蓋解析後的範本、引用的 EXE 路徑、綁定、識別、警告及按文件順序排列的 Send File 內容摘要。核對碼無法認證硬體。執行時先重新核對已儲存設定，再查詢能力及 Manifest。
 - 執行回傳 `status`（`succeeded`、`failed`、`stopped`、`cancelled`）、`workflow_status`（`not_started`、`succeeded`、`failed`、`stopped`）、`mode` 及絕對路徑 `output_dir`（建立前為 null）。若只有匯出失敗，整體為 `failed`，`workflow_status` 仍為 `succeeded`，包括所有根步驟完成後提交資料列時發生的串流寫入錯誤。若寫入失敗使迴圈中斷，流程狀態為 `failed`。請勿自動重跑。
-- `pages[]` 列出 `name` 和 `committed_rows`。`backgrounds[]` 提供資料集 `id`、`background_id`、`tool`、`status`、`quality`、`rows` 和 `error`。`files[]` 提供相對路徑 `path`、寫出列數 `rows`（原生檔或無法確認時為 null）和 `complete`。只列出寫入器建立或指定給 Scopes 動作且在最後核對時仍存在的檔案。缺少必要檔案時整體執行失敗。部分成果可能只有表頭。串流僅保留計數，每個已提交列只寫一次。
+- `pages[]` 列出 `name` 和 `committed_rows`。`backgrounds[]` 提供資料集 `id`、`background_id`、`tool`、`status`、`quality`、`rows` 和 `error`。`files[]` 提供相對路徑 `path`、寫出列數 `rows`（原生檔或無法確認時為 null）和 `complete`。CLI 在回報前會依寫入紀錄或 Scopes 交付時的檔案資訊，核對檔案身分與位元組數。遺失或遭替換的檔案不列入成果。遭截斷或追加內容的檔案標為部分成果，`rows` 為 null。Scopes 波形與中繼資料若有一檔核對失敗，另一檔也標為部分成果。上述情況會記錄 `export` 錯誤並回傳 1，保留原來的 `workflow_status`。部分成果可能只有表頭。串流僅保留計數，每個已提交列只寫一次。
 - `cleanup[]` 記錄實例、工具、適用輸出、失敗及 `off` 狀態（`confirmed`、`unconfirmed`、`not_requested` 或 `simulated`）。Powers 確認 OFF 後，仍可能因無法核對儀器錯誤佇列而清理失敗，請同時檢查 `off` 和 `failure`。空陣列不代表設備已關閉。
 - `errors[]` 逐項列出 `stage` 和 `message`。執行及收尾階段包括 `execution`（執行）、`stream`（串流寫入）、`cleanup`（清理）、`shutdown`（關閉 Worker）和 `export`（匯出）。無適用項目時回傳空陣列。
 - CLI Live 在使用者的應用程式本機資料目錄取得獨占檔案鎖，持有到 Worker 關閉。Desktop Live、搜尋、識別與手動設備操作使用共用鎖。衝突立即失敗，鎖的位置不受設定檔及工作目錄影響。

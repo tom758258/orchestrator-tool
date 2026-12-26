@@ -5,6 +5,7 @@ use crate::{
         ScopesExportMode, SharedBackgroundStore, sample_cells, sample_columns, serial_columns,
         unique_file,
     },
+    output_file::OutputFile,
     workflow::{ResultRow, WorkflowOutput},
     workflow_csv::{ResultRowsCsvWriter, export_cell},
 };
@@ -95,11 +96,11 @@ pub fn export_datasets_with_serial_format(
         serial_mode,
         &mut files,
     )?;
-    Ok(files.into_iter().map(|file| file.path).collect())
+    Ok(files.into_iter().map(|file| file.output.path).collect())
 }
 
 pub struct DatasetFile {
-    pub path: PathBuf,
+    pub output: OutputFile,
     /// Set only after the complete part was written.
     pub rows: Option<usize>,
 }
@@ -186,7 +187,7 @@ fn write_datasets(
                     ((part + 1) * rows_per_file).min(metadata.row_count),
                 ),
             };
-            let (path, file) = unique_file(
+            let (output, file) = unique_file(
                 folder,
                 &format!("{}-part-{}", metadata.id, part + 1),
                 match format {
@@ -195,7 +196,7 @@ fn write_datasets(
                     BackgroundExportFormat::Bin => "bin",
                 },
             )?;
-            files.push(DatasetFile { path, rows: None });
+            files.push(DatasetFile { output, rows: None });
             match format {
                 BackgroundExportFormat::Csv => {
                     let mut writer = ResultRowsCsvWriter::new(file, columns.clone())
@@ -326,6 +327,7 @@ mod tests {
                 avg: None,
                 csv_path: None,
                 csv_rows: 0,
+                csv_file: None,
                 error: None,
             },
             samples: events
@@ -423,7 +425,7 @@ mod tests {
         store.lock().unwrap().datasets.push(Dataset {
             metadata:DatasetMetadata {id:"background-1-capture-1".into(),background_id:"background-1".into(),worker_run_id:"worker".into(),
                 started_ms:0,finished_ms:Some(1),status:"completed".into(),quality:"no_loss_detected".into(),row_count:count,tool_kind:"meters".into(),rx_bytes:0,fields:Vec::new(),field_stats:Default::default(),
-                min:None,max:None,avg:None,csv_path:None,csv_rows:0,error:None},
+                min:None,max:None,avg:None,csv_path:None,csv_rows:0,csv_file:None,error:None},
             samples:(1..=count).map(|i| json!({"timestamp_utc":"2026-10-27T00:00:00Z","captured":i,"elapsed_s":i as f64/1000.0,"value":10.600000000000001_f64,"unit":"V"})).collect(),
         });
         {

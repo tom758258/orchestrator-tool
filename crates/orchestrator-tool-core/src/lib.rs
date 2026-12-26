@@ -24,6 +24,7 @@ pub mod live_run;
 pub mod manifest;
 pub mod manifest_probe;
 pub mod meters_setup;
+pub mod output_file;
 pub mod output_time;
 pub mod powers_setup;
 pub mod process;
