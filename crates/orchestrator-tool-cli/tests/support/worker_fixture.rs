@@ -623,7 +623,11 @@ pub(super) fn cli_failure_reports() {
     );
     fs::write(dir.join("lab.toml"), config).unwrap();
     let marker = dir.join("actions");
-    let call = |scenario: &str, command: &str, approval: Option<&str>, limit: bool| {
+    let invoke = |scenario: &str,
+                  command: &str,
+                  approval: Option<&str>,
+                  limit: bool,
+                  output: Option<(&str, &Path)>| {
         let mut cli = if limit {
             let mut child = process::Command::new("sh");
             child.args([
@@ -663,7 +667,9 @@ pub(super) fn cli_failure_reports() {
         if let Some(code) = approval {
             cli.args(["--confirm-live", code]);
         }
-        if command == "run"
+        if let Some((format, root)) = output {
+            cli.args(["--format", format, "--output-dir"]).arg(root);
+        } else if command == "run"
             && (!scenario.starts_with("scopes-") || scenario.starts_with("scopes-reject-"))
         {
             cli.args(["--format", "stream-csv"]);
@@ -675,6 +681,9 @@ pub(super) fn cli_failure_reports() {
             "{output:?}"
         );
         serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let call = |scenario: &str, command: &str, approval: Option<&str>, limit| {
+        invoke(scenario, command, approval, limit, None)
     };
     let stages = |report: &serde_json::Value| {
         report["errors"]
@@ -721,6 +730,26 @@ pub(super) fn cli_failure_reports() {
     let exit = call("serial-exit", "run", None, false);
     assert_eq!(stages(&exit), ["shutdown"], "{exit}");
     assert!(marker.exists());
+    for automatic in [true, false] {
+        let mut drain = input.clone();
+        let steps = drain["workflow"]["steps"].as_array_mut().unwrap();
+        steps.remove(1); // No Wait Next. The only RX event arrives during stop.
+        if automatic {
+            steps.pop();
+        }
+        fs::write(dir.join("input.json"), drain.to_string()).unwrap();
+        let report = call("serial-drain", "run", None, true);
+        assert_eq!(stages(&report), ["stream"], "{report}");
+        assert_eq!(report["status"], "failed");
+        assert_eq!(
+            report["workflow_status"],
+            if automatic { "succeeded" } else { "failed" },
+            "{report}"
+        );
+        assert_eq!(report["backgrounds"][0]["rows"], 1);
+        assert_eq!(report["files"][0]["rows"], 0);
+        assert_eq!(report["files"][0]["complete"], false);
+    }
     let mut meters = input.clone();
     meters["tool_instances"][0]["tool"] = json!("meters");
     meters["tool_instances"][0]["setup"] = json!(MetersSetup {
@@ -763,11 +792,37 @@ pub(super) fn cli_failure_reports() {
         assert_eq!(report["files"][0]["rows"], 0);
         assert_eq!(report["files"][0]["complete"], false);
     }
+    // Both directory levels fit, but appending the output name exceeds PATH_MAX.
+    let run_name = Path::new(header["output_dir"].as_str().unwrap())
+        .file_name()
+        .unwrap();
+    let too_long = |format: &str, available: usize| {
+        let length = nix::libc::PATH_MAX as usize - run_name.len() - 3 - available;
+        let mut root = dir.to_owned();
+        while length - root.as_os_str().len() > 240 {
+            root.push("x".repeat(199));
+        }
+        root.push("x".repeat(length - root.as_os_str().len() - 1));
+        let report = invoke("scopes-files", "run", None, false, Some((format, &root)));
+        assert_eq!(stages(&report), ["output"], "{report}");
+        assert_eq!(report["workflow_status"], "not_started");
+        let folder = Path::new(report["output_dir"].as_str().unwrap());
+        assert!(folder.read_dir().unwrap().next().is_none());
+    };
+    let mut page = input.clone();
+    page["tool_instances"] = json!([]);
+    page["backgrounds"] = json!([]);
+    page["workflow"]["steps"] = json!([{"type":"output","id":"out","name":"v","page":"Data",
+        "value":{"source":"literal","value":7}}]);
+    fs::write(dir.join("input.json"), page.to_string()).unwrap();
+    too_long("csv", "Data.csv".len() - 1);
+    too_long("xlsx", "Results.xlsx".len() - 1);
     fs::copy(
         "tests/fixtures/scopes/capture-screenshot.json",
         dir.join("input.json"),
     )
     .unwrap();
+    too_long("csv", 32);
     for scenario in [
         "scopes-files",
         "scopes-files-replaced",

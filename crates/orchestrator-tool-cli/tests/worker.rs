@@ -140,8 +140,10 @@ fn main() {
             "worker" => {
                 if scenario.starts_with("serial-") {
                     fs::File::create(env::var_os(CLEANUP_MARKER_ENV).unwrap()).unwrap();
-                    serial_background_fixture("serial-ok");
-                    process::exit(9);
+                    serial_background_fixture(&scenario);
+                    if scenario == "serial-exit" {
+                        process::exit(9);
+                    }
                 } else if scenario.starts_with("scopes-reject-") {
                     background_fixture(&scenario);
                 } else if scenario.starts_with("scopes-") {

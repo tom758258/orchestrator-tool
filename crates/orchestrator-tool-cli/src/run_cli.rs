@@ -3,7 +3,7 @@ mod output;
 
 use clap::{Args, ValueEnum};
 use orchestrator_tool::{
-    adapters::serial::send_files,
+    adapters::{scopes, serial::send_files},
     background::{BackgroundCsvOptions, SharedBackgroundStore},
     background_export::{BackgroundExportFormat, check_background_output_names},
     config::{Config, ConfigError},
@@ -385,6 +385,9 @@ impl Run {
         )?;
         let streaming = self.format == Format::StreamCsv;
         let pages = template.workflow().output_pages();
+        output::check_foreground(&dir, pages, self.format)?;
+        let scopes = dir.join("Scopes");
+        scopes::check_output_paths(&template, &scopes)?;
         let csv = (streaming && !pages.is_empty()).then(|| StreamCsvOptions::all_pages(&dir));
         let background_csv =
             (streaming && !template.backgrounds().is_empty()).then(|| BackgroundCsvOptions {
@@ -394,7 +397,6 @@ impl Run {
         let backgrounds = SharedBackgroundStore::default();
         let mut rows = Vec::new();
         let mut stream = None;
-        let scopes = dir.join("Scopes");
         report.init_pages(pages);
         let _ = writeln!(
             io::stderr(),

@@ -25,6 +25,17 @@ pub struct OutputWriter {
 }
 
 impl OutputFile {
+    /// Test the exact native path in a new output folder without overwriting
+    /// an existing file or keeping an empty result.
+    pub fn probe(path: &Path) -> Result<(), String> {
+        File::create_new(path)
+            .and_then(|file| {
+                drop(file);
+                std::fs::remove_file(path)
+            })
+            .map_err(|error| format!("Cannot prepare output {}: {error}", path.display()))
+    }
+
     /// Record identity from the original handle, including when a header fails.
     pub fn create(path: &Path) -> io::Result<(Self, OutputWriter)> {
         // Append prevents a later write from silently filling a truncated prefix

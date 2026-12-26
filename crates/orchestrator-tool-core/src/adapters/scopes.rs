@@ -17,7 +17,7 @@ use std::{
     ffi::OsString,
     fs,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
+    sync::atomic::{AtomicU32, AtomicU64, Ordering},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -985,6 +985,59 @@ fn file_keys(command: &str) -> &'static [&'static str] {
     }
 }
 
+/// Probe only native file actions in a fresh run directory, including actions
+/// inside branches and loops. The caller supplies the same folder used at run time.
+pub fn check_output_paths(
+    template: &crate::template::Template,
+    folder: &Path,
+) -> Result<(), String> {
+    use crate::{output_file::OutputFile, workflow::StepKind};
+    let mut outputs = std::collections::BTreeSet::new();
+    crate::template::visit_steps(template.workflow().steps(), &mut |step| {
+        if let StepKind::ToolAction {
+            target,
+            action,
+            arguments,
+            bindings,
+        } = step.kind()
+            && !file_keys(action.as_str()).is_empty()
+            && template
+                .tool_instances()
+                .iter()
+                .any(|i| &i.id == target && i.tool == ToolId::scopes())
+        {
+            // A bound screenshot format is only known at execution.
+            let extension = if action.as_str() == "screenshot" && bindings.contains_key("format") {
+                "jpeg"
+            } else {
+                output_extension(action.as_str(), arguments)?
+            };
+            outputs.insert((action.as_str().to_owned(), extension));
+        }
+        Ok::<_, String>(())
+    })?;
+    if outputs.is_empty() {
+        return Ok(());
+    }
+    fs::create_dir(folder)
+        .map_err(|e| format!("Cannot prepare Scopes folder {}: {e}", folder.display()))?;
+    let result = outputs.into_iter().try_for_each(|(command, extension)| {
+        let (output, meta) = unique_output_paths(folder, &command, extension)?;
+        OutputFile::probe(&output)?;
+        if command == "capture" {
+            OutputFile::probe(&meta)?;
+        }
+        Ok(())
+    });
+    let remove = fs::remove_dir(folder).map_err(|e| {
+        format!(
+            "Cannot remove Scopes probe folder {}: {e}",
+            folder.display()
+        )
+    });
+    result.and(remove)
+}
+
 fn prepare_file_arguments(
     command: &str,
     arguments: &mut Value,
@@ -1015,7 +1068,19 @@ fn prepare_file_arguments(
             folder.display()
         )
     })?;
-    let extension = match command {
+    let extension = output_extension(command, arguments)?;
+    let (output, meta) = unique_output_paths(&folder, command, extension)?;
+    if command == "capture" {
+        arguments["csv"] = json!(output);
+        arguments["meta"] = json!(meta);
+    } else {
+        arguments["output"] = json!(output);
+    }
+    Ok(())
+}
+
+fn output_extension(command: &str, arguments: &Value) -> Result<&'static str, String> {
+    Ok(match command {
         "capture" => "csv",
         _ => match arguments
             .get("format")
@@ -1027,15 +1092,7 @@ fn prepare_file_arguments(
             "jpeg" => "jpeg",
             other => return Err(format!("unsupported screenshot format {other}")),
         },
-    };
-    let (output, meta) = unique_output_paths(&folder, command, extension)?;
-    if command == "capture" {
-        arguments["csv"] = json!(output);
-        arguments["meta"] = json!(meta);
-    } else {
-        arguments["output"] = json!(output);
-    }
-    Ok(())
+    })
 }
 
 fn unique_output_paths(
@@ -1043,15 +1100,18 @@ fn unique_output_paths(
     command: &str,
     extension: &str,
 ) -> Result<(PathBuf, PathBuf), String> {
+    // Fixed-width seconds and file sequence keep the probed length valid
+    // across repeated captures, independent of the number of Worker jobs.
+    static NEXT_FILE: AtomicU32 = AtomicU32::new(0);
     loop {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|e| e.to_string())?
-            .as_nanos();
+            .as_secs();
         let name = format!(
-            "scopes-{command}-{stamp}-{}-{}",
+            "scopes-{command}-{stamp:010}-{}-{:010}",
             std::process::id(),
-            NEXT_JOB.fetch_add(1, Ordering::Relaxed)
+            NEXT_FILE.fetch_add(1, Ordering::Relaxed)
         );
         let output = folder.join(format!("{name}.{extension}"));
         let meta = folder.join(format!("{name}-meta.json"));

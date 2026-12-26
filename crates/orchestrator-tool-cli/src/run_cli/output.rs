@@ -20,6 +20,27 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+const WORKBOOK: &str = "Results.xlsx";
+
+fn csv_path(dir: &Path, page: &OutputPage) -> PathBuf {
+    dir.join(format!("{}.csv", page.name()))
+}
+
+pub(super) fn check_foreground(
+    dir: &Path,
+    pages: &[OutputPage],
+    format: Format,
+) -> Result<(), String> {
+    match format {
+        Format::Csv => pages
+            .iter()
+            .try_for_each(|page| OutputFile::probe(&csv_path(dir, page))),
+        Format::Xlsx if !pages.is_empty() => OutputFile::probe(&dir.join(WORKBOOK)),
+        // Streaming opens its actual writers and flushes headers before startup.
+        Format::StreamCsv | Format::Xlsx => Ok(()),
+    }
+}
+
 pub(super) fn create_dir(root: &Path) -> io::Result<PathBuf> {
     let root = std::path::absolute(root)?;
     if root.to_str().is_none() {
@@ -274,14 +295,14 @@ impl Report {
         }
         let datasets = page_datasets(template.workflow(), rows, None)?;
         if format == Format::Xlsx {
-            let path = dir.join("Results.xlsx");
+            let path = dir.join(WORKBOOK);
             let bytes = pages_xlsx(&datasets)?;
             self.write_foreground(&path, rows.len(), |mut file| {
                 file.write_all(&bytes).map_err(|e| e.to_string())
             });
         } else {
             for dataset in datasets {
-                let path = dir.join(format!("{}.csv", dataset.page.name()));
+                let path = csv_path(dir, dataset.page);
                 self.write_foreground(&path, dataset.rows.len(), |file| {
                     write_page_csv(&dataset, file)
                 });

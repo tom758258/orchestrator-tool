@@ -122,7 +122,7 @@ pub fn run_workflow_with_loop_stop(
         true,
         None,
         RunOptions::default(),
-        &mut Vec::new(),
+        &mut RunEvidence::default(),
     )? {
         RunCompletion::Full(result) => Ok(result),
         RunCompletion::Streaming(_) => unreachable!(),
@@ -227,7 +227,7 @@ pub fn run_workflow_streaming_controlled(
         false,
         scopes_output_folder,
         options,
-        &mut Vec::new(),
+        &mut RunEvidence::default(),
     )? {
         RunCompletion::Streaming(summary) => Ok(summary),
         RunCompletion::Full(_) => unreachable!(),
@@ -285,8 +285,13 @@ pub struct PreparedRunError {
     pub issues: Vec<RunIssue>,
 }
 
-/// The workflow verdict precedes the foreground writer's final flush. Preserve both
-/// so a caller can distinguish a completed workflow from an export failure.
+#[derive(Default)]
+struct RunEvidence {
+    issues: Vec<RunIssue>,
+    completed_before_cleanup: bool,
+}
+
+/// Preserve workflow completion separately from stream errors during final writes.
 #[allow(clippy::too_many_arguments)]
 pub fn run_prepared(
     template: &Template,
@@ -299,7 +304,7 @@ pub fn run_prepared(
     mut on_event: impl FnMut(WorkflowRunEvent),
     stop_loop: impl FnMut(&StepId) -> bool,
 ) -> (WorkflowStatus, Result<(), PreparedRunError>) {
-    let mut issues = Vec::new();
+    let mut evidence = RunEvidence::default();
     let mut flush_errors = Vec::new();
     let mut row_write_failed = false;
     let mut completion = StepCompletion::default();
@@ -341,7 +346,7 @@ pub fn run_prepared(
                         options
                     }),
                 },
-                &mut issues,
+                &mut evidence,
             )
             .map_err(|error| error.to_string())?
             else {
@@ -352,7 +357,9 @@ pub fn run_prepared(
             } else if summary.succeeded() {
                 if !completion.complete(template) {
                     let error = "Incomplete workflow execution";
-                    issues.push(RunIssue::new(RunStage::Execution, error));
+                    evidence
+                        .issues
+                        .push(RunIssue::new(RunStage::Execution, error));
                     return Err(error.into());
                 }
                 verdict = WorkflowStatus::Succeeded;
@@ -365,13 +372,14 @@ pub fn run_prepared(
         Some(error) => Err(error.to_owned()),
         None => Ok(()),
     });
-    // Root rows are committed only after every root step has succeeded. A failed
-    // iteration write leaves its enclosing loop incomplete. Never infer completion
-    // from the presence of a row or from the writer's final flush alone.
-    if row_write_failed
+    // A foreground root row can fail during commit, or a background writer
+    // can fail while draining after execution. Neither makes completed steps
+    // safe to repeat. An interrupted loop or explicit Worker OFF is incomplete.
+    let mut issues = evidence.issues;
+    if (row_write_failed || evidence.completed_before_cleanup)
+        && !issues.is_empty()
         && completion.complete(template)
-        && issues.len() == 1
-        && issues[0].stage == RunStage::Stream
+        && issues.iter().all(|issue| issue.stage == RunStage::Stream)
     {
         verdict = WorkflowStatus::Succeeded;
     }
@@ -446,8 +454,9 @@ fn run_workflow_internal(
     retain_results: bool,
     scopes_output_folder: Option<&Path>,
     options: RunOptions,
-    issues: &mut Vec<RunIssue>,
+    evidence: &mut RunEvidence,
 ) -> Result<RunCompletion, WorkflowRunError> {
+    let issues = &mut evidence.issues;
     if let Some(csv) = &options.background_csv
         && let Some(id) = &csv.background_id
         && !template.backgrounds().iter().any(|b| &b.id == id)
@@ -842,10 +851,10 @@ fn run_workflow_internal(
             options.failure.fail(error);
         }
     }
-    let background_cleanup = background.cleanup_after_workflow(
-        stopped || execution_failure.is_some() || options.failure.check().is_err(),
-        stopped && execution_failure.is_none() && options.failure.check().is_ok(),
-    );
+    let failed = execution_failure.is_some() || options.failure.check().is_err();
+    evidence.completed_before_cleanup = !stopped && !failed;
+    let background_cleanup =
+        background.cleanup_after_workflow(stopped || failed, stopped && !failed);
     let (cleanup, mut shutdown) = cleanup_and_shutdown_workers(
         template,
         sessions,
