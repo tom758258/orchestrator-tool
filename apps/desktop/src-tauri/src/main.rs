@@ -352,7 +352,7 @@ fn run_desktop(
         |id| consume_loop_stop(&control.loop_stop, id),
     );
     match outcome {
-        (_, Err(error)) => stored.write().unwrap().fail(error),
+        (_, Err(error)) => stored.write().unwrap().fail(error.message),
         (WorkflowStatus::Stopped, _) => stored.write().unwrap().stop(),
         (WorkflowStatus::Succeeded, _) => stored.write().unwrap().succeed(),
         _ => stored.write().unwrap().fail("workflow failed"),

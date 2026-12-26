@@ -151,6 +151,39 @@ fn usage_config_and_output_errors_do_not_start_runs() {
         fs::create_dir(&app).unwrap();
         fs::copy(dir.join("bad.toml"), app.join("orchestrator.toml")).unwrap();
         assert_eq!(run(&[], 1)["errors"][0]["stage"], "configuration");
+        for (args, code) in [(&[][..], 0), (&["--config", "bad.toml"][..], 1)] {
+            let preview = document(
+                cli(dir)
+                    .args(["validate", TEMPLATE, "--mode", "live", "--json"])
+                    .args(args)
+                    .output()
+                    .unwrap(),
+                code,
+            );
+            assert_eq!(preview["valid"], code == 0);
+        }
+        use std::os::unix::ffi::OsStrExt;
+        let invalid = std::ffi::OsStr::from_bytes(b"output-\xff");
+        let failed = document(
+            cli(dir)
+                .args([
+                    "run",
+                    TEMPLATE,
+                    "--mode",
+                    "simulation",
+                    "--config",
+                    "good.toml",
+                    "--json",
+                    "--output-dir",
+                ])
+                .arg(invalid)
+                .output()
+                .unwrap(),
+            1,
+        );
+        assert_eq!(failed["errors"][0]["stage"], "output");
+        assert_eq!(failed["workflow_status"], "not_started");
+
         assert_eq!(
             document(
                 cli(dir)

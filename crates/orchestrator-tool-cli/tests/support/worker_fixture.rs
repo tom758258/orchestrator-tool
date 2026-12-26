@@ -603,3 +603,169 @@ pub(super) fn run_stream_readiness_fixture(scenario: &str) {
         }
     }
 }
+
+// Isolate Live settings and lock files with XDG, and limit only the child CLI's
+// output file size for the real write failure cases.
+#[cfg(target_os = "linux")]
+pub(super) fn cli_failure_reports() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let exe = env::current_exe().unwrap();
+    let config = format!(
+        "[tools]\npowers='{0}'\nscopes='{0}'\n[live_resources]\nps='USB::FAKE'\n[live_resource_identities.ps]\nmodel_id='keysight-e36312a'\n",
+        exe.display()
+    );
+    fs::write(dir.join("lab.toml"), config).unwrap();
+    let marker = dir.join("actions");
+    let call = |scenario: &str, command: &str, approval: Option<&str>, limit: bool| {
+        let mut cli = if limit {
+            let mut child = process::Command::new("sh");
+            child.args([
+                "-c",
+                "trap '' XFSZ && ulimit -f 1 && exec \"$@\"",
+                "sh",
+                env!("CARGO_BIN_EXE_orchestrator-tool"),
+            ]);
+            child
+        } else {
+            process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+        };
+        let mode = if scenario.starts_with("scopes-") {
+            "simulation"
+        } else {
+            "live"
+        };
+        cli.current_dir(dir)
+            .env("XDG_DATA_HOME", dir)
+            .env("XDG_CACHE_HOME", dir)
+            .env("ORCHESTRATOR_TEST_CLI_WORKER", scenario)
+            .env(CLEANUP_MARKER_ENV, &marker)
+            .args([
+                command,
+                "input.json",
+                "--mode",
+                mode,
+                "--config",
+                "lab.toml",
+                "--json",
+            ]);
+        if let Some(code) = approval {
+            cli.args(["--confirm-live", code, "--format", "stream-csv"]);
+        }
+        let output = cli.output().unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if command == "run" { 1 } else { 0 }),
+            "{output:?}"
+        );
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let stages = |report: &serde_json::Value| {
+        report["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["stage"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    fs::copy(
+        "tests/fixtures/scopes/capture-screenshot.json",
+        dir.join("input.json"),
+    )
+    .unwrap();
+    let report = call("scopes-files", "run", None, false);
+    assert_eq!(report["workflow_status"], "succeeded", "{report}");
+    assert_eq!(stages(&report), ["export"]);
+    let files = report["files"].as_array().unwrap();
+    assert!(
+        files
+            .iter()
+            .any(|f| f["complete"] == false && f["path"].as_str().unwrap().ends_with("-meta.json"))
+    );
+    assert!(
+        files
+            .iter()
+            .any(|f| f["complete"] == true && f["path"].as_str().unwrap().ends_with(".png"))
+    );
+    assert!(files.iter().all(|file| {
+        let path = file["path"].as_str().unwrap();
+        path.starts_with("Scopes/scopes-")
+            && Path::new(report["output_dir"].as_str().unwrap())
+                .join(path)
+                .is_file()
+    }));
+    let double = call("scopes-failed", "run", None, false);
+    assert_eq!(stages(&double), ["execution", "shutdown"], "{double}");
+    for (scenario, limit, in_loop, off, expected) in [
+        (
+            "live-queue-failure",
+            false,
+            false,
+            "confirmed",
+            vec!["cleanup"],
+        ),
+        (
+            "live-readback-failure",
+            false,
+            false,
+            "unconfirmed",
+            vec!["cleanup"],
+        ),
+        (
+            "live-both-failed",
+            false,
+            false,
+            "unconfirmed",
+            vec!["execution", "cleanup"],
+        ),
+        ("live-success", true, false, "confirmed", vec!["stream"]),
+        ("live-success", true, true, "confirmed", vec!["stream"]),
+        (
+            "live-cleanup-failure",
+            true,
+            false,
+            "unconfirmed",
+            vec!["stream", "cleanup"],
+        ),
+    ] {
+        let mut out = json!({"type":"output","id":"out","name":"data","page":"A",
+            "value":{"source":"literal","value":"x".repeat(2048)}});
+        if in_loop {
+            out = json!({"type":"for","id":"loop","variable":"i","range":{"start":"0","stop":"3","step":"1"},"steps":[out]});
+        }
+        let input = json!({"name":"Run","tool_instances":[{"id":"ps","tool":"powers","setup":{}}],
+        "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+        "steps":[
+            {"type":"tool-action","id":"set","target":"ps","action":"set-output","arguments":{"channel":1,"voltage":5.0}},
+            {"type":"tool-action","id":"on","target":"ps","action":"output-on","arguments":{"channel":1}},
+            {"type":"tool-action","id":"off","target":"ps","action":"output-off","arguments":{"channel":1}},out
+        ]}});
+        fs::write(dir.join("input.json"), input.to_string()).unwrap();
+        fs::write(&marker, "").unwrap();
+        let preview = call(scenario, "validate", None, false);
+        let report = call(
+            scenario,
+            "run",
+            preview["live"]["confirmation_code"].as_str(),
+            limit,
+        );
+        assert_eq!(stages(&report), expected, "{scenario}: {report}");
+        assert_eq!(report["cleanup"][0]["off"], off);
+        assert_eq!(report["status"], "failed");
+        if limit {
+            assert_eq!(report["pages"][0]["committed_rows"], 1);
+            assert_eq!(report["files"][0]["rows"], 0);
+            assert_eq!(report["files"][0]["complete"], false);
+            assert_eq!(
+                fs::read_to_string(&marker).unwrap(),
+                "set\noutput-on\noutput-off\nsafe-off\nstop\n"
+            );
+            if scenario == "live-success" {
+                assert_eq!(
+                    report["workflow_status"],
+                    if in_loop { "failed" } else { "succeeded" }
+                );
+            }
+        }
+    }
+}

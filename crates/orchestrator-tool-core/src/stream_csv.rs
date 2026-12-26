@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    run_failure::RunFailure,
+    run_failure::{RunFailure, RunStage},
     template::Template,
     workflow::{OutputPage, WorkflowRunEvent, WorkflowRunSummary},
     workflow_csv::ResultRowsCsvWriter,
@@ -34,12 +34,14 @@ impl StreamCsvOptions {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct StreamCsvStatus {
     pub path: String,
     pub rows: usize,
     #[serde(skip)]
     pub page_rows: std::collections::BTreeMap<String, usize>,
+    #[serde(skip)]
+    pub final_errors: Vec<String>,
     pub error: Option<String>,
     pub finished: bool,
     pub workflow_succeeded: bool,
@@ -101,9 +103,15 @@ fn prepare_all_pages_with(
     Ok((path, writers))
 }
 
-fn create_page_writer(path: &Path, page: &OutputPage) -> Result<PageWriter, String> {
+fn create_page_writer(
+    path: &Path,
+    page: &OutputPage,
+    created: &mut StreamCsvStatus,
+) -> Result<PageWriter, String> {
     let file = File::create_new(path.join(format!("{}.csv", page.name())))
         .map_err(|error| error.to_string())?;
+    created.path = path.display().to_string();
+    created.page_rows.insert(page.name().to_owned(), 0);
     let writer = ResultRowsCsvWriter::new(file, page.headers().to_vec())
         .map_err(|error| error.to_string())?;
     Ok(PageWriter {
@@ -116,6 +124,7 @@ fn prepare(
     template: &Template,
     options: &StreamCsvOptions,
     application_dir: &Path,
+    on_status: &mut impl FnMut(StreamCsvStatus),
 ) -> Result<(Vec<PageWriter>, StreamCsvStatus), String> {
     let pages = template.workflow().output_pages();
     if pages.is_empty() {
@@ -157,7 +166,17 @@ fn prepare(
     let mut writers;
     let path;
     if options.all_pages {
-        (path, writers) = prepare_all_pages_with(&folder, &stem, pages, create_page_writer)?;
+        let mut created = StreamCsvStatus::default();
+        (path, writers) = prepare_all_pages_with(&folder, &stem, pages, |dir, page| {
+            create_page_writer(dir, page, &mut created)
+        })
+        .inspect_err(|error| {
+            if !created.page_rows.is_empty() {
+                created.error = Some(error.clone());
+                created.finished = true;
+                on_status(created);
+            }
+        })?;
     } else {
         writers = Vec::new();
         let page = pages.iter().find(|page| page.name() == selected).unwrap();
@@ -175,11 +194,7 @@ fn prepare(
         writers,
         StreamCsvStatus {
             path: path.display().to_string(),
-            rows: 0,
-            page_rows: Default::default(),
-            error: None,
-            finished: false,
-            workflow_succeeded: false,
+            ..Default::default()
         },
     ))
 }
@@ -189,13 +204,13 @@ pub fn run_streaming_with_stream(
     template: &Template,
     options: Option<&StreamCsvOptions>,
     application_dir: &Path,
-    on_status: impl FnMut(StreamCsvStatus),
+    mut on_status: impl FnMut(StreamCsvStatus),
     on_event: impl FnMut(WorkflowRunEvent),
     run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<WorkflowRunSummary, String>,
     is_successful: impl FnOnce(&WorkflowRunSummary) -> bool,
 ) -> Result<WorkflowRunSummary, String> {
     let stream = options
-        .map(|options| prepare(template, options, application_dir))
+        .map(|options| prepare(template, options, application_dir, &mut on_status))
         .transpose()?;
     run_prepared_stream(stream, on_status, on_event, run, is_successful, |summary| {
         summary.failure().map(str::to_owned)
@@ -224,8 +239,10 @@ fn run_prepared_stream<T, W: io::Write>(
                 match writer.writer.write_row(row) {
                     Ok(()) => status.rows += 1,
                     Err(error) => {
-                        failure
-                            .record_additional(format!("Foreground CSV {}: {error}", writer.page));
+                        failure.record(
+                            RunStage::Stream,
+                            format!("Foreground CSV {}: {error}", writer.page),
+                        );
                         status.error = Some(error.to_string());
                         on_status(status.clone());
                     }
@@ -258,6 +275,7 @@ fn run_prepared_stream<T, W: io::Write>(
                 });
             }
         }
+        status.final_errors = final_errors.clone();
         status.finished = true;
         status.workflow_succeeded =
             !prior_failed && final_errors.is_empty() && result.as_ref().is_ok_and(is_successful);
@@ -316,12 +334,12 @@ mod tests {
         template: &Template,
         options: Option<&StreamCsvOptions>,
         application_dir: &Path,
-        on_status: impl FnMut(StreamCsvStatus),
+        mut on_status: impl FnMut(StreamCsvStatus),
         on_event: impl FnMut(WorkflowRunEvent),
         run: impl FnOnce(&mut dyn FnMut(WorkflowRunEvent), RunFailure) -> Result<bool, String>,
     ) -> Result<bool, String> {
         let stream = options
-            .map(|options| prepare(template, options, application_dir))
+            .map(|options| prepare(template, options, application_dir, &mut on_status))
             .transpose()?;
         run_prepared_stream(
             stream,
@@ -389,6 +407,7 @@ mod tests {
                 path: dir.display().to_string(),
                 rows: 0,
                 page_rows: Default::default(),
+                final_errors: vec![],
                 error: None,
                 finished: false,
                 workflow_succeeded: false,
@@ -423,6 +442,7 @@ mod tests {
             }
             let last = statuses.last().unwrap();
             assert!(last.finished && !last.workflow_succeeded);
+            assert_eq!(last.final_errors.len(), 2);
             assert_eq!(last.rows, 1);
             assert_eq!(fs::read_to_string(&paths[0]).unwrap(), "value\n1\n");
             assert_eq!(fs::read_to_string(&paths[1]).unwrap(), "value\n");
@@ -556,7 +576,7 @@ mod tests {
                 if page.name() == "Two" {
                     return Err("injected header initialization failure".to_owned());
                 }
-                create_page_writer(path, page)
+                create_page_writer(path, page, &mut StreamCsvStatus::default())
             },
         )
         .map(|prepared| {

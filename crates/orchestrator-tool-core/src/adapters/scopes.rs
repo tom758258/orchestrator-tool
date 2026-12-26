@@ -765,11 +765,7 @@ fn terminal_result(event: &Value, command: &str, arguments: &Value) -> Result<Va
         let files = event["files"]
             .as_array()
             .ok_or("Scopes job_finished has no files array")?;
-        for key in if command == "capture" {
-            &["csv", "meta"][..]
-        } else {
-            &["output"][..]
-        } {
+        for key in file_keys(command) {
             let path = arguments[key]
                 .as_str()
                 .ok_or("missing Scopes output path")?;
@@ -924,6 +920,24 @@ pub fn run_action(
     output_folder: Option<&Path>,
     timeout: Duration,
 ) -> Result<Value, String> {
+    run_action_with_files(
+        session,
+        action,
+        arguments,
+        output_folder,
+        timeout,
+        &mut Vec::new(),
+    )
+}
+
+pub(crate) fn run_action_with_files(
+    session: &WorkerSession,
+    action: &ActionId,
+    arguments: &Value,
+    output_folder: Option<&Path>,
+    timeout: Duration,
+    files: &mut Vec<PathBuf>,
+) -> Result<Value, String> {
     let command = action.as_str();
     if !ACTIONS.contains(&command) {
         return Err(format!("unsupported Scopes action {action}"));
@@ -951,7 +965,24 @@ pub fn run_action(
         "autoscale" => timeout.max(Duration::from_secs(60)),
         _ => timeout,
     };
-    run_with_readback(session, command, &arguments, timeout)
+    let result = run_with_readback(session, command, &arguments, timeout);
+    // Only the paths assigned by this adapter belong to the action. Preserve
+    // any partial output on failure and every required path on success.
+    for key in file_keys(command) {
+        let path = Path::new(arguments[*key].as_str().expect("prepared file path"));
+        if result.is_ok() || path.is_file() {
+            files.push(path.to_owned());
+        }
+    }
+    result
+}
+
+fn file_keys(command: &str) -> &'static [&'static str] {
+    match command {
+        "capture" => &["csv", "meta"],
+        "screenshot" => &["output"],
+        _ => &[],
+    }
 }
 
 fn prepare_file_arguments(
@@ -974,6 +1005,9 @@ fn prepare_file_arguments(
     };
     if !folder.is_absolute() {
         return Err("Scopes File Output folder must be absolute".into());
+    }
+    if folder.to_str().is_none() {
+        return Err("Scopes File Output folder must be valid UTF-8".into());
     }
     fs::create_dir_all(&folder).map_err(|e| {
         format!(

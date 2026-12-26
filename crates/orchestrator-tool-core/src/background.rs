@@ -1,6 +1,6 @@
 //! Run-scoped streaming ownership and authoritative in-memory captures.
 use crate::{
-    run_failure::RunFailure,
+    run_failure::{RunFailure, RunStage},
     template::Template,
     tool_instance::ToolInstanceId,
     worker::{WorkerEventError, WorkerLaunchSpec, WorkerSession, start_worker},
@@ -224,6 +224,8 @@ pub struct BackgroundStatus {
 #[derive(Default)]
 pub struct BackgroundStore {
     pub datasets: Vec<Dataset>,
+    /// Files created before Capture ON could finish writing its header.
+    pub partial_csv: Vec<PathBuf>,
     pub workers: Vec<BackgroundStatus>,
     chart_query_gate: Arc<Mutex<()>>,
 }
@@ -1685,7 +1687,7 @@ impl Dispatcher {
             .and_then(|writer| writer.finish().err())
             .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
         if let Some(flush_error) = &flush_error {
-            self.failure.record_additional(flush_error.clone());
+            self.failure.record(RunStage::Stream, flush_error.clone());
             if let Some(index) = self.current {
                 let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
                 let metadata = &mut data.datasets[index].metadata;
@@ -1698,6 +1700,13 @@ impl Dispatcher {
             Some(flush_error.map_or_else(|| error.into(), |flush| format!("{error}; {flush}"))),
         );
     }
+    fn csv_error(&self, error: impl std::fmt::Display) -> String {
+        let message = format!("Background CSV: {error}");
+        self.failure
+            .record(RunStage::Stream, format!("{}: {message}", self.config.id));
+        message
+    }
+
     fn capture_on(&mut self, worker_run_id: &str) -> Result<(), String> {
         self.serial_decoder = Default::default();
         if self.ended || self.stream_state.as_deref() == Some("ended") {
@@ -1747,21 +1756,23 @@ impl Dispatcher {
                 .is_none_or(|id| id == &self.config.id)
         {
             let (path, file) =
-                unique_file(&options.output_folder, &format!("{}-{id}", now_ms()), "csv")?;
+                unique_file(&options.output_folder, &format!("{}-{id}", now_ms()), "csv")
+                    .map_err(|error| self.csv_error(error))?;
             metadata.csv_path = Some(path.display().to_string());
             #[cfg(test)]
             let file = Box::new(file) as CsvDestination;
-            self.writer = Some(
-                ResultRowsCsvWriter::new(
-                    file,
-                    if self.serial {
-                        serial_columns()
-                    } else {
-                        sample_columns(&metadata.fields, options.scopes_format)
-                    },
-                )
-                .map_err(|e| e.to_string())?,
-            );
+            let columns = if self.serial {
+                serial_columns()
+            } else {
+                sample_columns(&metadata.fields, options.scopes_format)
+            };
+            match ResultRowsCsvWriter::new(file, columns) {
+                Ok(writer) => self.writer = Some(writer),
+                Err(error) => {
+                    data.partial_csv.push(path);
+                    return Err(self.csv_error(error));
+                }
+            }
         }
         self.current = Some(data.datasets.len());
         self.auto_closed = false;
@@ -1792,7 +1803,7 @@ impl Dispatcher {
             .and_then(|writer| writer.finish().err())
             .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
         if let Some(error) = &flush_error {
-            self.failure.record_additional(error.clone());
+            self.failure.record(RunStage::Stream, error.clone());
         }
         if let Some(index) = self.current.take() {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
@@ -2161,7 +2172,7 @@ impl Dispatcher {
                                 .as_ref()
                                 .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
                         ))
-                        .map_err(|e| format!("Background CSV: {e}"))?;
+                        .map_err(|e| self.csv_error(e))?;
                 }
                 if sequence_error {
                     return Err(
@@ -2251,9 +2262,7 @@ impl Dispatcher {
                     options.serial_format
                 });
             let row = serial_sample_row(&event, format, &mut self.serial_decoder)?;
-            writer
-                .write_row(&row)
-                .map_err(|e| format!("Background CSV: {e}"))?;
+            writer.write_row(&row).map_err(|e| self.csv_error(e))?;
         }
         Ok(())
     }
@@ -2341,12 +2350,9 @@ impl Dispatcher {
                         false
                     }
                 });
-                if let Some(event_error) = event_error {
-                    self.failure
-                        .record_additional(format!("{}: {error}", self.config.id));
-                    return Err(event_error);
-                }
-                return Err(error);
+                self.failure
+                    .record(RunStage::Shutdown, format!("{}: {error}", self.config.id));
+                return Err(event_error.unwrap_or(error));
             }
         };
         // A complete process shutdown can still lack terminal stream evidence.
@@ -2356,12 +2362,12 @@ impl Dispatcher {
             if let Some(primary) = event_error.as_ref() {
                 self.failure
                     .record_additional(format!("{}: {primary}", self.config.id));
-                self.failure
-                    .record_additional(format!("{}: {terminal}", self.config.id));
-                primary.clone()
-            } else {
-                terminal.into()
             }
+            self.failure.record(
+                RunStage::Shutdown,
+                format!("{}: {terminal}", self.config.id),
+            );
+            event_error.clone().unwrap_or_else(|| terminal.to_owned())
         };
         if self.stream_state.as_deref() != Some("ended") {
             return Err(terminal_error("Background ended evidence missing"));

@@ -84,6 +84,57 @@ pub fn export_datasets_with_serial_format(
     scopes_mode: ScopesExportMode,
     serial_mode: SerialDataFormat,
 ) -> Result<Vec<PathBuf>, String> {
+    let mut files = Vec::new();
+    write_datasets(
+        store,
+        dataset_ids,
+        folder,
+        format,
+        rows_per_file,
+        scopes_mode,
+        serial_mode,
+        &mut files,
+    )?;
+    Ok(files.into_iter().map(|file| file.path).collect())
+}
+
+pub struct DatasetFile {
+    pub path: PathBuf,
+    /// Set only after the complete part was written.
+    pub rows: Option<usize>,
+}
+
+/// Retain created files on a failed export, including any completed parts.
+pub fn export_dataset_files(
+    store: &SharedBackgroundStore,
+    id: &str,
+    folder: &Path,
+    format: BackgroundExportFormat,
+    files: &mut Vec<DatasetFile>,
+) -> Result<(), String> {
+    write_datasets(
+        store,
+        &[id.to_owned()],
+        folder,
+        format,
+        DEFAULT_XLSX_ROWS,
+        ScopesExportMode::ValuesOnly,
+        SerialDataFormat::Hex,
+        files,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_datasets(
+    store: &SharedBackgroundStore,
+    dataset_ids: &[String],
+    folder: &Path,
+    format: BackgroundExportFormat,
+    rows_per_file: usize,
+    scopes_mode: ScopesExportMode,
+    serial_mode: SerialDataFormat,
+    files: &mut Vec<DatasetFile>,
+) -> Result<(), String> {
     if matches!(format, BackgroundExportFormat::Bin) {
         // Validate all selections before creating any files.
         for id in dataset_ids {
@@ -102,7 +153,6 @@ pub fn export_datasets_with_serial_format(
     {
         return Err(format!("Rows per file must be 1..={EXCEL_DATA_ROWS}"));
     }
-    let mut paths = Vec::new();
     for id in dataset_ids {
         let metadata = store
             .lock()
@@ -145,6 +195,7 @@ pub fn export_datasets_with_serial_format(
                     BackgroundExportFormat::Bin => "bin",
                 },
             )?;
+            files.push(DatasetFile { path, rows: None });
             match format {
                 BackgroundExportFormat::Csv => {
                     let mut writer = ResultRowsCsvWriter::new(file, columns.clone())
@@ -232,10 +283,10 @@ pub fn export_datasets_with_serial_format(
                     file.flush().map_err(|e| e.to_string())?;
                 }
             }
-            paths.push(path);
+            files.last_mut().unwrap().rows = Some(end - start);
         }
     }
-    Ok(paths)
+    Ok(())
 }
 
 #[cfg(test)]

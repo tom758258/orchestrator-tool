@@ -1,12 +1,35 @@
 //! A fatal run error is independent of the operator's graceful loop stop.
 use std::sync::{Arc, Mutex};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunStage {
+    Execution,
+    Stream,
+    Cleanup,
+    Shutdown,
+}
+
+#[derive(Clone, Debug)]
+pub struct RunIssue {
+    pub stage: RunStage,
+    pub message: String,
+}
+
+impl RunIssue {
+    pub(crate) fn new(stage: RunStage, message: impl Into<String>) -> Self {
+        Self {
+            stage,
+            message: message.into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct RunFailure(Arc<Mutex<FailureRecords>>);
 
 #[derive(Debug, Default)]
 struct FailureRecords {
-    errors: Vec<String>,
+    errors: Vec<RunIssue>,
     reported_count: usize,
 }
 
@@ -15,16 +38,22 @@ impl RunFailure {
     pub fn fail(&self, message: impl Into<String>) {
         let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if records.errors.is_empty() {
-            records.errors.push(message.into());
+            records
+                .errors
+                .push(RunIssue::new(RunStage::Execution, message));
         }
     }
 
     /// Preserve independent cleanup evidence without replacing the first cause.
     pub fn record_additional(&self, message: impl Into<String>) {
+        self.record(RunStage::Execution, message);
+    }
+
+    pub(crate) fn record(&self, stage: RunStage, message: impl Into<String>) {
         let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
         let message = message.into();
-        if !records.errors.contains(&message) {
-            records.errors.push(message);
+        if !records.errors.iter().any(|issue| issue.message == message) {
+            records.errors.push(RunIssue::new(stage, message));
         }
     }
 
@@ -39,9 +68,9 @@ impl RunFailure {
         let prefix = format!("{id}: ");
         let qualified = format!("{prefix}{error}");
         let details = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if details.errors.contains(&qualified) {
+        if details.errors.iter().any(|e| e.message == qualified) {
             (qualified.clone(), Some(qualified))
-        } else if error.starts_with(&prefix) && details.errors.contains(&error) {
+        } else if error.starts_with(&prefix) && details.errors.iter().any(|e| e.message == error) {
             // A Capture OFF / final-flush reply can already carry its
             // source-qualified evidence. Do not qualify or report it twice.
             (error.clone(), Some(error))
@@ -55,13 +84,15 @@ impl RunFailure {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .errors
-            .clone()
+            .iter()
+            .map(|e| e.message.clone())
+            .collect()
     }
 
     /// Core's final result incorporates all evidence currently recorded,
     /// including records already shown by the failed step. Mark that exact
     /// boundary; later Desktop CSV flushes are independent occurrences.
-    pub(crate) fn details_for_final_report(&self) -> Vec<String> {
+    pub(crate) fn details_for_final_report(&self) -> Vec<RunIssue> {
         let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
         records.reported_count = records.errors.len();
         records.errors.clone()
@@ -71,7 +102,10 @@ impl RunFailure {
     /// caller can append these without guessing from the formatted message.
     pub fn unreported_details(&self) -> Vec<String> {
         let records = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        records.errors[records.reported_count..].to_vec()
+        records.errors[records.reported_count..]
+            .iter()
+            .map(|e| e.message.clone())
+            .collect()
     }
 
     pub fn check(&self) -> Result<(), String> {
@@ -82,7 +116,7 @@ impl RunFailure {
             .errors
             .first()
         {
-            Some(message) => Err(message.clone()),
+            Some(issue) => Err(issue.message.clone()),
             None => Ok(()),
         }
     }
@@ -132,7 +166,14 @@ mod tests {
             ("bg-a: separate flush failure".into(), None)
         );
         assert_eq!(failure.unreported_details(), failure.details());
-        assert_eq!(failure.details_for_final_report(), failure.details());
+        assert_eq!(
+            failure
+                .details_for_final_report()
+                .into_iter()
+                .map(|e| e.message)
+                .collect::<Vec<_>>(),
+            failure.details()
+        );
         assert!(failure.unreported_details().is_empty());
         failure.record_additional("fg: later final flush");
         assert_eq!(failure.unreported_details(), ["fg: later final flush"]);

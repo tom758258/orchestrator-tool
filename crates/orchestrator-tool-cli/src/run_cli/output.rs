@@ -2,7 +2,7 @@ use super::{Format, Mode, Run};
 use orchestrator_tool::{
     adapters::powers::PowersSafeOffResult,
     background::{DatasetMetadata, SharedBackgroundStore},
-    background_export::{BackgroundExportFormat, DEFAULT_XLSX_ROWS, export_datasets},
+    background_export::{BackgroundExportFormat, export_dataset_files},
     run::WorkflowStatus,
     stream_csv::StreamCsvStatus,
     template::Template,
@@ -51,7 +51,7 @@ struct Page {
 
 #[derive(Serialize)]
 struct Artifact {
-    path: PathBuf,
+    path: String,
     rows: Option<usize>,
     complete: bool,
 }
@@ -67,10 +67,12 @@ pub(super) struct Report {
     status: &'static str,
     pub workflow_status: WorkflowStatus,
     mode: Mode,
-    pub output_dir: Option<PathBuf>,
+    pub output_dir: Option<String>,
     pages: Vec<Page>,
     backgrounds: Vec<Value>,
     files: Vec<Artifact>,
+    #[serde(skip)]
+    native_files: Vec<Vec<PathBuf>>,
     cleanup: Vec<Value>,
     errors: Vec<Diagnostic>,
     #[serde(skip)]
@@ -89,6 +91,7 @@ impl Report {
             pages: vec![],
             backgrounds: vec![],
             files: vec![],
+            native_files: vec![],
             cleanup: vec![],
             errors: vec![],
             stage: "validation",
@@ -112,7 +115,11 @@ impl Report {
 
     pub fn observe(&mut self, event: WorkflowRunEvent, rows: Option<&mut Vec<ResultRow>>) {
         match event {
-            WorkflowRunEvent::StepCompleted(_) => {}
+            WorkflowRunEvent::StepCompleted(step) => {
+                if !step.files().is_empty() {
+                    self.native_files.push(step.files().to_vec());
+                }
+            }
             WorkflowRunEvent::MessageEmitted(message) => {
                 let _ = write!(io::stderr(), "{}", message.text());
             }
@@ -131,7 +138,7 @@ impl Report {
             } => {
                 let state = match result {
                     Some(PowersSafeOffResult::Live(readback))
-                        if readback.output_off_confirmed == Some(true) && failure.is_none() =>
+                        if readback.output_off_confirmed == Some(true) =>
                     {
                         "confirmed"
                     }
@@ -165,17 +172,33 @@ impl Report {
     }
 
     fn artifact(&mut self, path: &Path, rows: Option<usize>, complete: bool) {
-        let root = self.output_dir.as_ref().expect("run directory");
-        if let Ok(relative) = path.strip_prefix(root)
-            && path.is_file()
-        {
-            self.files.push(Artifact {
-                path: relative.into(),
-                rows,
-                complete: complete && self.workflow_status == WorkflowStatus::Succeeded,
+        let root = self.output_dir.as_deref().expect("run directory");
+        let Some(relative) = path.strip_prefix(root).ok().and_then(Path::to_str) else {
+            self.error("export", format!("Invalid result path: {}", path.display()));
+            return;
+        };
+        self.files.push(Artifact {
+            path: relative.to_owned(),
+            rows,
+            complete: complete && self.workflow_status == WorkflowStatus::Succeeded,
+        });
+    }
+
+    fn write_foreground(
+        &mut self,
+        path: &Path,
+        rows: usize,
+        write: impl FnOnce(File) -> Result<(), String>,
+    ) {
+        let result = File::create_new(path)
+            .map_err(|error| error.to_string())
+            .and_then(|file| {
+                let result = write(file);
+                self.artifact(path, result.is_ok().then_some(rows), result.is_ok());
+                result
             });
-        } else {
-            self.error("export", format!("Missing result file: {}", path.display()));
+        if let Err(error) = result {
+            self.error("export", format!("{}: {error}", path.display()));
         }
     }
 
@@ -193,20 +216,15 @@ impl Report {
         if format == Format::Xlsx {
             let path = dir.join("Results.xlsx");
             let bytes = pages_xlsx(&datasets)?;
-            File::create_new(&path)
-                .and_then(|mut f| f.write_all(&bytes))
-                .map_err(|e| format!("Results.xlsx: {e}"))?;
-            self.artifact(&path, Some(rows.len()), true);
+            self.write_foreground(&path, rows.len(), |mut file| {
+                file.write_all(&bytes).map_err(|e| e.to_string())
+            });
         } else {
             for dataset in datasets {
                 let path = dir.join(format!("{}.csv", dataset.page.name()));
-                let result = File::create_new(&path)
-                    .map_err(|e| e.to_string())
-                    .and_then(|file| write_page_csv(&dataset, file));
-                match result {
-                    Ok(()) => self.artifact(&path, Some(dataset.rows.len()), true),
-                    Err(error) => self.error("export", format!("{}: {error}", path.display())),
-                }
+                self.write_foreground(&path, dataset.rows.len(), |file| {
+                    write_page_csv(&dataset, file)
+                });
             }
         }
         Ok(())
@@ -220,26 +238,12 @@ impl Report {
         format: BackgroundExportFormat,
     ) {
         let complete = data.status == "completed" && data.quality != "incomplete";
-        match export_datasets(
-            store,
-            std::slice::from_ref(&data.id),
-            dir,
-            format,
-            DEFAULT_XLSX_ROWS,
-        ) {
-            Ok(paths) => {
-                let mut remaining = data.row_count;
-                for path in paths {
-                    let count = if matches!(format, BackgroundExportFormat::Xlsx) {
-                        remaining.min(DEFAULT_XLSX_ROWS)
-                    } else {
-                        remaining
-                    };
-                    self.artifact(&path, Some(count), complete);
-                    remaining -= count;
-                }
-            }
-            Err(error) => self.error("export", format!("{}: {error}", data.id)),
+        let mut files = Vec::new();
+        if let Err(error) = export_dataset_files(store, &data.id, dir, format, &mut files) {
+            self.error("export", format!("{}: {error}", data.id));
+        }
+        for file in files {
+            self.artifact(&file.path, file.rows, complete && file.rows.is_some());
         }
     }
 
@@ -265,7 +269,13 @@ impl Report {
         {
             self.error("export", error);
         }
-        let datasets = store.lock().unwrap_or_else(|e| e.into_inner()).metadata();
+        let datasets = {
+            let data = store.lock().unwrap_or_else(|e| e.into_inner());
+            for path in &data.partial_csv {
+                self.artifact(path, Some(0), false);
+            }
+            data.metadata()
+        };
         for data in datasets {
             self.backgrounds.push(json!({
                 "id": data.id, "background_id": data.background_id, "tool": data.tool_kind,
@@ -292,25 +302,37 @@ impl Report {
                 self.dataset(dir, store, &data, BackgroundExportFormat::Bin);
             }
         }
-        // Native Scopes files and incomplete files left by a failed writer have no row count.
-        if let Err(e) = self.inventory(dir, dir) {
-            self.error("inventory", e.to_string());
-        }
-        self.files.sort_by(|a, b| a.path.cmp(&b.path));
-    }
-
-    fn inventory(&mut self, root: &Path, dir: &Path) -> io::Result<()> {
-        for item in fs::read_dir(dir)? {
-            let item = item?;
-            let path = item.path();
-            let kind = item.file_type()?;
-            if kind.is_dir() {
-                self.inventory(root, &path)?;
-            } else if kind.is_file() && !self.files.iter().any(|f| root.join(&f.path) == path) {
-                self.artifact(&path, None, path.starts_with(root.join("Scopes")));
+        // Recheck only this run's known outputs, after all writers have closed.
+        self.files.retain(|file| {
+            let path = dir.join(&file.path);
+            let present = is_result_file(&path);
+            if !present {
+                self.errors.push(Diagnostic {
+                    stage: "export",
+                    message: format!("Missing result file: {}", path.display()),
+                });
+            }
+            present
+        });
+        for group in std::mem::take(&mut self.native_files) {
+            // A waveform and its metadata are one capture. If either disappears,
+            // retain its companion as a partial result.
+            let expected = group.len();
+            let present: Vec<_> = group
+                .into_iter()
+                .filter(|path| {
+                    if is_result_file(path) {
+                        return true;
+                    }
+                    self.error("export", format!("Missing result file: {}", path.display()));
+                    false
+                })
+                .collect();
+            for path in &present {
+                self.artifact(path, None, present.len() == expected);
             }
         }
-        Ok(())
+        self.files.sort_by(|a, b| a.path.cmp(&b.path));
     }
 
     pub fn finish(mut self, json: bool) -> ExitCode {
@@ -327,14 +349,21 @@ impl Report {
         };
         self.status = status;
         if json {
-            println!("{}", json!(self));
+            let mut stdout = io::stdout().lock();
+            if let Err(error) = serde_json::to_writer(&mut stdout, &self) {
+                eprintln!("Could not write run summary: {error}");
+                return ExitCode::FAILURE;
+            }
+            if writeln!(stdout).is_err() {
+                return ExitCode::FAILURE;
+            }
         } else {
             println!(
                 "Run {status} (workflow: {:?}, mode: {:?})",
                 self.workflow_status, self.mode
             );
             if let Some(dir) = &self.output_dir {
-                println!("Results: {}", dir.display());
+                println!("Results: {dir}");
             }
             for page in &self.pages {
                 println!("{}: {} committed rows", page.name, page.committed_rows);
@@ -348,7 +377,7 @@ impl Report {
             for file in &self.files {
                 println!(
                     "  {}{}{}",
-                    file.path.display(),
+                    file.path,
                     file.rows.map_or(String::new(), |n| format!(" ({n} rows)")),
                     if file.complete { "" } else { " [partial]" }
                 );
@@ -362,6 +391,11 @@ impl Report {
         }
         ExitCode::from(code)
     }
+}
+
+fn is_result_file(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_file())
 }
 
 fn off_status(confirmed: bool, failed: bool) -> &'static str {

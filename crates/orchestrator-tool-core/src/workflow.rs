@@ -1416,6 +1416,7 @@ impl WhileIteration {
 /// One execution of a step; root executions have no iteration metadata.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepExecution {
+    pub(crate) files: Vec<std::path::PathBuf>,
     result: StepResult,
     for_iteration: Option<ForIteration>,
     while_iteration: Option<WhileIteration>,
@@ -1425,6 +1426,7 @@ impl StepExecution {
     pub fn in_while(result: StepResult, while_iteration: WhileIteration) -> Self {
         Self {
             result,
+            files: Vec::new(),
             for_iteration: None,
             while_iteration: Some(while_iteration),
         }
@@ -1437,9 +1439,15 @@ impl StepExecution {
     pub fn new(result: StepResult, for_iteration: Option<ForIteration>) -> Self {
         Self {
             result,
+            files: Vec::new(),
             for_iteration,
             while_iteration: None,
         }
+    }
+
+    /// Native output paths assigned by the adapter for this step.
+    pub fn files(&self) -> &[std::path::PathBuf] {
+        &self.files
     }
 
     pub fn result(&self) -> &StepResult {

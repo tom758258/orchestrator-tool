@@ -11,7 +11,8 @@ use orchestrator_tool::{
         LiveAccess, LiveTarget, LiveWarning, authorize_live, live_targets, prepare_confirmed_live,
         try_live_lock,
     },
-    run::{ExecutionMode, RunOutput, WorkflowStatus, WorkflowStop, run_prepared},
+    run::{ExecutionMode, RunOutput, WorkflowStop, run_prepared},
+    run_failure::RunStage,
     run_preparation::{prepare_worker_launch_specs, validate_run_inputs},
     stream_csv::StreamCsvOptions,
     template::Template,
@@ -229,7 +230,12 @@ impl Validate {
             validate_run_inputs(&template, mode.into())?;
         }
         if self.mode == Some(Mode::Live) {
-            return Review::new(&template, &load_config(path)?).map(Some);
+            let config = if path.is_none() && template.referenced_tool_instances().is_empty() {
+                Config::default()
+            } else {
+                load_config(path)?
+            };
+            return Review::new(&template, &config).map(Some);
         }
         if path.is_some() {
             load_config(path)?;
@@ -360,7 +366,7 @@ impl Run {
         report.stage = "output";
         let dir = output::create_dir(&self.output_dir)
             .map_err(|e| format!("{}: {e}", self.output_dir.display()))?;
-        report.output_dir = Some(dir.clone());
+        report.output_dir = Some(dir.display().to_string());
         let streaming = self.format == Format::StreamCsv;
         let pages = template.workflow().output_pages();
         let csv = (streaming && !pages.is_empty()).then(|| StreamCsvOptions::all_pages(&dir));
@@ -404,16 +410,15 @@ impl Run {
         drop(guard);
         report.workflow_status = workflow;
         if let Err(error) = result {
-            report.error(
-                if stream.as_ref().is_some_and(|s| s.error.is_some())
-                    || workflow == WorkflowStatus::NotStarted
-                {
-                    "stream"
-                } else {
-                    "execution"
-                },
-                error,
-            );
+            for issue in error.issues {
+                let stage = match issue.stage {
+                    RunStage::Execution => "execution",
+                    RunStage::Stream => "stream",
+                    RunStage::Cleanup => "cleanup",
+                    RunStage::Shutdown => "shutdown",
+                };
+                report.error(stage, issue.message);
+            }
         }
         report.export(&template, &dir, &rows, &backgrounds, stream, self);
         Ok(())

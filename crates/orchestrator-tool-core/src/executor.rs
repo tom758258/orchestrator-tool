@@ -361,6 +361,7 @@ impl Execution<'_> {
                 return Ok(ControlFlow::WorkflowStopped);
             }
             let mut observed_failure = None;
+            let mut files = Vec::new();
             let (outcome, unwind) = if let Err(message) = self.failure_signal.check() {
                 observed_failure = Some(message.clone());
                 (StepOutcome::Failed { message }, ControlFlow::Continue)
@@ -616,6 +617,7 @@ impl Execution<'_> {
                             self.execution_mode,
                             self.action_timeout,
                             self.scopes_output_folder,
+                            &mut files,
                             self.loads,
                             self.waves,
                         ),
@@ -657,11 +659,12 @@ impl Execution<'_> {
                 self.reported_failure = observed_failure;
             }
             let result = StepResult::new(step.id().clone(), outcome);
-            let completed = match iteration {
+            let mut completed = match iteration {
                 Some(Iteration::For(i)) => StepExecution::new(result, Some(i.clone())),
                 Some(Iteration::While(i)) => StepExecution::in_while(result, i.clone()),
                 None => StepExecution::new(result, None),
             };
+            completed.files = files;
             if let Some(executions) = &mut self.executions {
                 executions.push(completed.clone());
             }
@@ -863,6 +866,7 @@ fn execute_non_loop_step(
     execution_mode: ExecutionMode,
     action_timeout: Duration,
     scopes_output_folder: Option<&Path>,
+    files: &mut Vec<std::path::PathBuf>,
     loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
     waves: &mut HashMap<ToolInstanceId, ForegroundWavegen>,
 ) -> StepOutcome {
@@ -961,6 +965,7 @@ fn execute_non_loop_step(
                 execution_mode,
                 action_timeout,
                 scopes_output_folder,
+                files,
                 loads,
                 waves,
             ),
@@ -1124,6 +1129,7 @@ fn dispatch_tool_action(
     execution_mode: ExecutionMode,
     timeout: Duration,
     scopes_output_folder: Option<&Path>,
+    files: &mut Vec<std::path::PathBuf>,
     loads: &mut HashMap<ToolInstanceId, ForegroundLoad>,
     waves: &mut HashMap<ToolInstanceId, ForegroundWavegen>,
 ) -> StepOutcome {
@@ -1193,12 +1199,13 @@ fn dispatch_tool_action(
             Err(message) => StepOutcome::Failed { message },
         }
     } else if is_scopes {
-        match crate::adapters::scopes::run_action(
+        match crate::adapters::scopes::run_action_with_files(
             session,
             action,
             arguments,
             scopes_output_folder,
             timeout,
+            files,
         ) {
             Ok(output) => StepOutcome::Succeeded { output },
             Err(message) => StepOutcome::Failed { message },

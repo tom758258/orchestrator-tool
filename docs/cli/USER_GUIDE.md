@@ -63,9 +63,9 @@ Save the Template as a standalone JSON file in Desktop. Save the tool paths and 
 ```
 
 - `validate` checks the Template without starting external programs. Simulation also checks Wavegen channels and Serial Send File dependencies. Live checks local files and saved targets. Run repeats the checks and verifies the required tools. Always specify `--mode simulation` or `--mode live` for Run.
-- Run and Live validation use Desktop's saved configuration by default. A missing default file permits workflows without tools. Repair a damaged file in Desktop. An explicit `--config` selects only that file. Relative Template, configuration and output paths start in the calling directory. Relative EXE paths start beside the TOML file. Serial Send File needs an absolute local file path.
+- Run uses Desktop's saved configuration by default. Live validation reads it only when the Template references tools. A missing default file permits workflows without tools. Repair a damaged file in Desktop. An explicit `--config` selects only that file. Relative Template, configuration and output paths start in the calling directory. Relative EXE paths start beside the TOML file. Serial Send File needs an absolute local file path.
 - Each run gets a new folder under `Results` or the chosen `--output-dir`. The default `csv` writes a file per foreground page. `xlsx` puts pages in one workbook. Background datasets have separate files. `stream-csv` writes CSV during the run. Add `--serial-bin` for raw Serial background RX bytes. Scopes captures and screenshots keep their native formats.
-- Press Ctrl+C to request a stop, then wait for device cleanup and the final summary. Check the listed files, committed rows and dataset quality. Stopped or failed runs can leave partial results. If only export failed, preserve the results and check the destination before deciding what to do. Never automatically repeat Live.
+- Press Ctrl+C to request a stop, then wait for device cleanup and the final summary. Check the listed files, committed rows and dataset quality. A Powers OFF confirmation can accompany a cleanup error. Check the error before continuing. Stopped or failed runs can leave partial results. If only export failed, preserve the results and check the destination before deciding what to do. Never automatically repeat Live.
 
 ### Review Live before starting
 
