@@ -2142,3 +2142,165 @@ fn scopes_background_column_names_are_unique_in_both_export_modes() {
         assert_conflict(&valid);
     }
 }
+
+fn d04_wavegen_wire(steps: Value) -> Value {
+    json!({"name":"D04", "tool_instances":[{"id":"fg","tool":"wavegen",
+        "simulation_model_id":"keysight-33521b","setup":{}}],
+        "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":steps}})
+}
+
+fn d04_wavegen_step(id: &str, action: &str, arguments: Value) -> Value {
+    json!({"type":"tool-action","id":id,"target":"fg","action":action,"arguments":arguments})
+}
+
+#[test]
+fn wavegen_simulation_checks_fixed_channel_choices_without_restricting_templates() {
+    let second = d04_wavegen_step(
+        "second",
+        "set-waveform",
+        json!({"waveform":"triangle","advanced_mode":"cw","channel":2,"amplitude_vpp":1,"offset_v":0,"load":"50","frequency_hz":2000}),
+    );
+    let enable = d04_wavegen_step("enable", "output-on", json!({"channel":"all"}));
+    let mut wire = d04_wavegen_wire(json!([
+        d04_wavegen_step("sine","set-waveform",json!({"waveform":"sine","advanced_mode":"cw","channel":1,"amplitude_vpp":1,"offset_v":0,"load":"50","frequency_hz":1000})),
+        second, enable,
+        d04_wavegen_step("observe","status",json!({"channel":"all"})),
+        d04_wavegen_step("disable","output-off",json!({"channel":"all"})),
+        {"type":"output","id":"channel-1","page":"Results","name":"CH1 (Hz)","value":{"source":"step-output","step_id":"observe","pointer":"/channel_status/1/frequency_hz"}},
+        {"type":"output","id":"channel-2","page":"Results","name":"CH2 (Hz)","value":{"source":"step-output","step_id":"observe","pointer":"/channel_status/2/frequency_hz"}}
+    ]));
+    let load = |wire: &Value| Template::from_json_str(&wire.to_string()).unwrap();
+    let template = load(&wire);
+    assert_eq!(
+        load(&serde_json::from_str(&template.to_json_string().unwrap()).unwrap()),
+        template
+    );
+    let conflict = template.wavegen_simulation_channel_conflict().unwrap();
+    assert_eq!(
+        (
+            conflict.instance_id.as_str(),
+            conflict.model_id,
+            conflict.step_id.as_deref(),
+            conflict.action.as_str(),
+            conflict.field,
+            conflict.value
+        ),
+        (
+            "fg",
+            "keysight-33521b",
+            Some("second"),
+            "set-waveform",
+            "channel",
+            json!(2)
+        )
+    );
+    wire["workflow"]["steps"][1]["arguments"]["channel"] = json!(1);
+    assert_eq!(
+        load(&wire)
+            .wavegen_simulation_channel_conflict()
+            .unwrap()
+            .step_id
+            .as_deref(),
+        Some("enable")
+    );
+    for (action, args, field, expected) in [
+        ("status", json!({"channel":"all"}), "channel", json!("all")),
+        (
+            "output-on",
+            json!({"channel":"all"}),
+            "channel",
+            json!("all"),
+        ),
+        (
+            "output-off",
+            json!({"channel":"all"}),
+            "channel",
+            json!("all"),
+        ),
+        (
+            "readback",
+            json!({"kind":"output","channel":2}),
+            "channel",
+            json!(2),
+        ),
+        (
+            "set-output",
+            json!({"channel":2,"load":50}),
+            "channel",
+            json!(2),
+        ),
+        (
+            "set-sync",
+            json!({"source_channel":2,"mode":"normal","polarity":"normal"}),
+            "source_channel",
+            json!(2),
+        ),
+    ] {
+        let mut wire = d04_wavegen_wire(json!([d04_wavegen_step("check", action, args)]));
+        let conflict = load(&wire).wavegen_simulation_channel_conflict().unwrap();
+        assert_eq!(
+            (conflict.action.as_str(), conflict.field, conflict.value),
+            (action, field, expected)
+        );
+        wire["workflow"]["steps"][0]["arguments"][field] = json!(1);
+        assert!(load(&wire).wavegen_simulation_channel_conflict().is_none());
+    }
+    wire = d04_wavegen_wire(json!([
+        d04_wavegen_step("single", "status", json!({"channel":1})),
+        d04_wavegen_step("sync", "readback", json!({"kind":"sync"}))
+    ]));
+    assert!(load(&wire).wavegen_simulation_channel_conflict().is_none());
+    wire["workflow"]["steps"][0]["arguments"]["channel"] = json!(2);
+    for model in [
+        json!("keysight-33510b"),
+        json!("keysight-33512b"),
+        Value::Null,
+    ] {
+        wire["tool_instances"][0]["simulation_model_id"] = model;
+        assert!(load(&wire).wavegen_simulation_channel_conflict().is_none());
+    }
+    wire["tool_instances"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("simulation_model_id");
+    assert!(load(&wire).wavegen_simulation_channel_conflict().is_none());
+    wire["tool_instances"][0]["simulation_model_id"] = json!("keysight-34461a");
+    assert!(Template::from_json_str(&wire.to_string()).is_err());
+    wire["tool_instances"][0]["simulation_model_id"] = json!("keysight-33521b");
+    wire["workflow"]["steps"][0]["arguments"]["channel"] = json!(3);
+    assert!(Template::from_json_str(&wire.to_string()).is_err());
+}
+
+#[test]
+fn wavegen_simulation_checks_referenced_setup_and_nested_fixed_channel_with_binding() {
+    let mut dual = d04_wavegen_step("dual", "status", json!({"channel":"all"}));
+    dual["target"] = json!("dual");
+    let mut nested = d04_wavegen_step(
+        "nested",
+        "set-waveform",
+        json!({"channel":2,"waveform":"sine","amplitude_vpp":1}),
+    );
+    nested["bindings"] = json!({"frequency_hz":{"source":"literal","value":1000}});
+    let mut wire = d04_wavegen_wire(json!([dual,
+        {"type":"for","id":"f","variable":"i","range":{"start":"0","stop":"1","step":"1"},"steps":[
+            {"type":"while","id":"w","max_iterations":1,"left":{"source":"literal","value":0},"operator":"less-than","right":{"source":"literal","value":1},"steps":[
+                {"type":"if","id":"branch","left":{"source":"literal","value":1},"operator":"equal","right":{"source":"literal","value":1},
+                "then_steps":[],"else_steps":[nested]}
+            ]}
+        ]}
+    ]));
+    wire["tool_instances"].as_array_mut().unwrap().push(
+        json!({"tool":"wavegen","id":"dual","simulation_model_id":"keysight-33510b","setup":{}}),
+    );
+    wire["tool_instances"].as_array_mut().unwrap().push(json!({"tool":"wavegen","id":"unused","simulation_model_id":"keysight-33521b","setup":{"output":{"channels":[{"channel":2,"load":50}]}}}));
+    let load = |wire: &Value| Template::from_json_str(&wire.to_string()).unwrap();
+    let conflict = load(&wire).wavegen_simulation_channel_conflict().unwrap();
+    assert_eq!(conflict.step_id.as_deref(), Some("nested"));
+    assert_eq!(conflict.instance_id, "fg");
+    wire["tool_instances"][0]["setup"] = json!({"output":{"channels":[{"channel":2,"load":50}]}});
+    let conflict = load(&wire).wavegen_simulation_channel_conflict().unwrap();
+    assert!(conflict.step_id.is_none());
+    assert_eq!((conflict.field, conflict.value), ("channel", json!(2)));
+    wire["tool_instances"][0]["simulation_model_id"] = json!("keysight-33510b");
+    assert!(load(&wire).wavegen_simulation_channel_conflict().is_none());
+}

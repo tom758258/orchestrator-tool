@@ -1,4 +1,10 @@
 export default {
+  "wave.validationSyncSource": "同步來源 CH2",
+  "wave.validationAll": "全部通道（All）",
+  "wave.validationStep": "步驟 {id}（{action}）",
+  "wave.validationConflict": "Wavegen 實例 {instance} 的 {model} 僅支援 CH1。{location} 指定 {requested}。請改用 CH1，或選擇支援雙通道的型號。",
+  "wave.validationRuntimeConflict": "Wavegen 型號不支援指定的通道。",
+  "wave.validationRuntimeGuidance": "請檢查選用型號與通道（包含 All 與同步來源），改用 CH1 或選擇支援雙通道的型號。",
   "wave.title": "波形產生器",
   "wave.selectOutputSettings": "選擇要修改的設定",
   "wave.checkedOnly": "只套用已勾選的設定，未勾選的設定不會寫入。",

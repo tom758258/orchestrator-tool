@@ -1,4 +1,4 @@
-use orchestrator_tool::template::{Template, TemplateError};
+use orchestrator_tool::template::{Template, TemplateError, WavegenChannelConflict};
 use orchestrator_tool::workflow::Workflow;
 use serde::Serialize;
 
@@ -14,6 +14,8 @@ pub(super) fn create_workflow_draft() -> Result<String, String> {
 pub(super) struct DraftValidationError {
     message: String,
     step_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wavegen_channel: Option<Box<WavegenChannelConflict>>,
 }
 
 impl From<TemplateError> for DraftValidationError {
@@ -25,6 +27,7 @@ impl From<TemplateError> for DraftValidationError {
         Self {
             message: error.to_string(),
             step_id,
+            wavegen_channel: None,
         }
     }
 }
@@ -32,9 +35,20 @@ impl From<TemplateError> for DraftValidationError {
 #[tauri::command]
 pub(super) fn validate_workflow_draft(
     template_json: String,
+    check_simulation: Option<bool>,
 ) -> Result<String, DraftValidationError> {
-    Template::from_json_str(&template_json)
-        .and_then(|template| template.to_json_string())
+    let template = Template::from_json_str(&template_json).map_err(DraftValidationError::from)?;
+    if check_simulation == Some(true)
+        && let Some(conflict) = template.wavegen_simulation_channel_conflict()
+    {
+        return Err(DraftValidationError {
+            message: conflict.to_string(),
+            step_id: conflict.step_id.clone(),
+            wavegen_channel: Some(Box::new(conflict)),
+        });
+    }
+    template
+        .to_json_string()
         .map_err(DraftValidationError::from)
 }
 
@@ -92,7 +106,7 @@ mod tests {
                 { "type": "wait", "id": "Wait-1", "duration_ms": 1 }
             ] }
         }"#;
-        let error = validate_workflow_draft(invalid.to_owned()).unwrap_err();
+        let error = validate_workflow_draft(invalid.to_owned(), None).unwrap_err();
         assert!(error.message.contains("invalid step ID"));
         assert!(error.step_id.is_none());
         let invalid_reference = r#"{
@@ -102,11 +116,41 @@ mod tests {
                   "value": { "source": "variable", "variable": "missing" } }
             ] }
         }"#;
-        let error = validate_workflow_draft(invalid_reference.to_owned()).unwrap_err();
+        let error = validate_workflow_draft(invalid_reference.to_owned(), Some(true)).unwrap_err();
         assert_eq!(error.step_id.as_deref(), Some("out"));
         let wire = serde_json::to_value(error).unwrap();
         assert_eq!(wire["step_id"], "out");
+        assert!(wire.get("wavegen_channel").is_none());
         assert!(wire["message"].as_str().unwrap().contains("missing"));
+    }
+
+    #[test]
+    fn wavegen_simulation_validation_is_explicit_and_does_not_block_file_operations() {
+        let input = json!({"name":"D04","tool_instances":[{"id":"fg","tool":"wavegen",
+            "simulation_model_id":"keysight-33521b","setup":{}}],
+            "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+                "steps":[{"type":"tool-action","id":"observe","target":"fg","action":"status","arguments":{"channel":"all"}}]}}).to_string();
+        let canonical = validate_workflow_draft(input.clone(), None).unwrap();
+        assert_eq!(
+            validate_workflow_draft(input.clone(), Some(false)).unwrap(),
+            canonical
+        );
+        let error =
+            serde_json::to_value(validate_workflow_draft(input.clone(), Some(true)).unwrap_err())
+                .unwrap();
+        assert_eq!(error["step_id"], "observe");
+        assert_eq!(error["wavegen_channel"]["instance_id"], "fg");
+        assert_eq!(error["wavegen_channel"]["field"], "channel");
+        assert_eq!(error["wavegen_channel"]["value"], "all");
+        assert!(error["message"].as_str().unwrap().contains("CH1"));
+        let dir = unique_test_dir("orchestrator-d04-round-trip");
+        let path = dir.join("template.json").display().to_string();
+        assert_eq!(
+            save_workflow_template(path.clone(), input).unwrap(),
+            canonical
+        );
+        assert_eq!(load_workflow_template(path).unwrap(), canonical);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

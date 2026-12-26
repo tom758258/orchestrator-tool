@@ -295,6 +295,7 @@ Cut、Delete 與 Paste 會停用。</p>
 <h3 id="驗證與引用範圍">驗證與引用範圍</h3>
 <ul>
 <li><strong>驗證（Validate）</strong>、<strong>執行模擬（Run Simulation）</strong> 與 <strong>執行真實硬體（Run Live）</strong> 使用相同的 Core Template 驗證。</li>
+<li>模擬模式下，驗證與執行另會檢查已知的 Wavegen 通道衝突（CH2、All、同步來源 CH2 與已引用實例的初始 CH2 輸出設定）。即使未選步驟，執行前仍會顯示第一個衝突。請改用 CH1 或雙通道型號，再次驗證以找出下一個衝突。仍可另存與重開範本，保留設定不變。真實硬體模式沿用已儲存的裝置與既有 Preflight 檢查。</li>
 <li>失敗時保留整體錯誤訊息；若錯誤能可靠定位 Step，該卡片會有紅框與警告圖示，選取後可在 Properties 查看原因。無法可靠定位的錯誤只顯示整體訊息。</li>
 <li>修改 Workflow 後會清除舊標記，下次 Validate 或 Run 才重新檢查。</li>
 <li>無效 Template 不會啟動 Worker。</li>

@@ -151,6 +151,7 @@ and Paste are disabled.
 ### Validate and check references
 
 - **Validate**, **Run Simulation**, and **Run Live** use the same Core Template validation. On failure, the overall error remains visible.
+- In Simulation, Validate and Run also check known Wavegen channel conflicts (CH2, All, Sync source CH2 and initial CH2 Output Setup for referenced instances). The first conflict is shown before the run starts, even without selecting a step. Choose CH1 or a dual-channel model; validate again to find the next conflict. You can still save and reopen the Template without changing these settings. Live uses its existing saved device and preflight checks.
 - When the error reliably identifies a step, its card has a red border and warning icon; select it to see the reason in Properties. Errors without a reliable step location remain overall errors.
 - Editing the Workflow clears old validation marks; only the next Validate or Run checks again. Invalid Templates do not start workers.
 - Use Validate after moving steps to check references and scopes: a For variable cannot be used outside its body unless a value already exists in that enclosing scope.

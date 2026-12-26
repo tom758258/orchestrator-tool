@@ -1,4 +1,10 @@
 export default {
+  "wave.validationSyncSource": "Sync source CH2",
+  "wave.validationAll": "All channels",
+  "wave.validationStep": "Step {id} ({action})",
+  "wave.validationConflict": "Wavegen instance {instance} uses {model}, which supports CH1 only. {location} requests {requested}. Select CH1 or choose a dual-channel model.",
+  "wave.validationRuntimeConflict": "The Wavegen model does not support the requested channel selection.",
+  "wave.validationRuntimeGuidance": "Check the selected model and channel (including All channels and Sync source). Select CH1 or choose a dual-channel model.",
   "wave.title": "Wavegen",
   "wave.selectOutputSettings": "Select settings to change",
   "wave.checkedOnly": "Only selected settings are applied. Unchecked settings are not written.",
