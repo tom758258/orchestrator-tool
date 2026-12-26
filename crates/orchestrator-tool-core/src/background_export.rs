@@ -2,11 +2,11 @@
 use crate::serial_text::{SerialDataFormat, SerialTextDecoder, raw_bytes, serial_cells};
 use crate::{
     background::{
-        BackgroundAction, ScopesExportMode, SharedBackgroundStore, capture_id, sample_cells,
-        sample_columns, serial_columns, stream_stem, unique_file,
+        BackgroundAction, ScopesExportMode, SharedBackgroundStore, capture_id, output_name,
+        sample_cells, sample_columns, serial_columns, stream_stem, unique_file,
     },
     output_file::OutputFile,
-    workflow::{ResultRow, Step, StepKind, WorkflowOutput},
+    workflow::{ResultRow, Step, StepKind, Workflow, WorkflowOutput},
     workflow_csv::{ResultRowsCsvWriter, export_cell},
 };
 use serde::{Deserialize, Serialize};
@@ -104,28 +104,63 @@ fn capture_numbers<'a>(
     count.saturating_add(extra)
 }
 
+// Page CSVs are written first. Look up the capture numbers named by pages,
+// including earlier loop iterations, without enumerating the captures.
+fn longest_csv_collision(workflow: &Workflow, captures: &[(&str, usize)]) -> Option<String> {
+    let pages: std::collections::HashSet<_> = workflow
+        .output_pages()
+        .iter()
+        .map(|page| format!("{}.csv", page.name().to_ascii_lowercase()))
+        .collect();
+    pages
+        .iter()
+        .filter_map(|name| {
+            let stem = name.strip_suffix(".csv")?;
+            let (id, number) = stem.strip_suffix("-part-1")?.rsplit_once("-capture-")?;
+            let index = number.parse::<usize>().ok()?;
+            if index == 0
+                || number != index.to_string()
+                || !captures
+                    .iter()
+                    .any(|(source, max)| source.eq_ignore_ascii_case(id) && index <= *max)
+            {
+                return None;
+            }
+            (1..)
+                .map(|n| output_name(stem, "csv", n))
+                .find(|candidate| !pages.contains(candidate))
+        })
+        .max_by_key(String::len)
+}
+
 /// Probe the destination before starting Workers. None selects streaming CSV.
 /// Validated IDs and suffixes are ASCII, so an equally long temporary name
 /// exercises the same component and path limits without reserving a result.
 /// An optional Serial BIN has the same length as CSV or is shorter.
 pub fn check_background_output_names(
-    steps: &[Step],
+    workflow: &Workflow,
     folder: &Path,
     format: Option<BackgroundExportFormat>,
 ) -> Result<(), String> {
     let mut names = Vec::new();
-    capture_numbers(steps, 0, 1, &mut names);
+    capture_numbers(workflow.steps(), 0, 1, &mut names);
     let Some(id) = names
-        .into_iter()
-        .map(|(id, n)| capture_id(id, n))
+        .iter()
+        .map(|&(id, n)| capture_id(id, n))
         .max_by_key(String::len)
     else {
         return Ok(());
     };
-    let name = match format {
-        Some(format) => format!("{}.{}", part_stem(&id, 1), format.extension()),
-        None => format!("{}.csv", stream_stem(&id)),
+    let mut name = match format {
+        Some(format) => output_name(&part_stem(&id, 1), format.extension(), 0),
+        None => output_name(&stream_stem(&id), "csv", 0),
     };
+    if matches!(format, Some(BackgroundExportFormat::Csv))
+        && let Some(collision) = longest_csv_collision(workflow, &names)
+        && collision.len() > name.len()
+    {
+        name = collision;
+    }
     tempfile::Builder::new()
         .prefix(".")
         .rand_bytes(name.len() - 1)
@@ -416,8 +451,9 @@ mod tests {
                         capture: false,
                     },
                 );
+                let workflow = Workflow::new(vec![step]).unwrap();
                 assert_eq!(
-                    check_background_output_names(&[step], dir.path(), format).is_ok(),
+                    check_background_output_names(&workflow, dir.path(), format).is_ok(),
                     fits
                 );
                 assert!(dir.path().read_dir().unwrap().next().is_none());

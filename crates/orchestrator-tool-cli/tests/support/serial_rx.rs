@@ -49,12 +49,18 @@ pub(super) fn serial_background_fixture(scenario: &str) {
             emit(json!({"event":"rx","rx_hex":hex,"rx_bytes":2}));
         }
     };
+    let drain_row = || emit(json!({"event":"rx","rx_hex":"ab".repeat(768),"rx_bytes":768}));
+    if scenario == "serial-load-drain" {
+        let marker = env::var_os(CLEANUP_MARKER_ENV).unwrap();
+        electronicload_tests::wait_for_file(&Path::new(&marker).with_file_name("input-off"));
+        drain_row();
+    }
     let ready_at = Instant::now();
     loop {
         if burst && !tail && count == 0 && ready_at.elapsed() >= Duration::from_millis(100) {
             emit_burst();
             count = 1025;
-        } else if !burst && scenario != "serial-drain" && count < 50 {
+        } else if !burst && !scenario.ends_with("-drain") && count < 50 {
             let hex = pieces[count % pieces.len()];
             emit(json!({
                 "event":"rx",
@@ -81,7 +87,7 @@ pub(super) fn serial_background_fixture(scenario: &str) {
             drop(stream);
             if scenario == "serial-drain" {
                 // One valid row larger than the CLI test's file limit, only after stop.
-                emit(json!({"event":"rx","rx_hex":"ab".repeat(768),"rx_bytes":768}));
+                drain_row();
             }
             if tail {
                 emit_burst();

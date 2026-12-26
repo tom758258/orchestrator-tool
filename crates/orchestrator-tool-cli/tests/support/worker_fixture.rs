@@ -617,9 +617,11 @@ pub(super) fn cli_failure_reports() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     let exe = env::current_exe().unwrap();
+    let load_exe = electronicload_tests::executable_for(dir, "drain");
     let config = format!(
-        "[tools]\npowers='{0}'\nscopes='{0}'\nserial='{0}'\nmeters='{0}'\n[live_resources]\nps='USB::FAKE'\n[live_resource_identities.ps]\nmodel_id='keysight-e36312a'\n",
-        exe.display()
+        "[tools]\nelectronicload='{1}'\npowers='{0}'\nscopes='{0}'\nserial='{0}'\nmeters='{0}'\n[live_resources]\nps='USB::FAKE'\n[live_resource_identities.ps]\nmodel_id='keysight-e36312a'\n",
+        exe.display(),
+        load_exe.display()
     );
     fs::write(dir.join("lab.toml"), config).unwrap();
     let marker = dir.join("actions");
@@ -750,6 +752,33 @@ pub(super) fn cli_failure_reports() {
         assert_eq!(report["files"][0]["rows"], 0);
         assert_eq!(report["files"][0]["complete"], false);
     }
+    // Fail the background writer during automatic Load OFF, before Serial stop.
+    let mut load = input.clone();
+    load["tool_instances"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"load","tool":"electronicload","setup":{}}));
+    load["workflow"]["steps"] = json!([input["workflow"]["steps"][0],
+        {"type":"tool-action","id":"activate","target":"load","action":"input-on","arguments":{}},
+        {"type":"output","id":"out","name":"n","page":"Page","value":{"source":"literal","value":7}}
+    ]);
+    fs::write(dir.join("input.json"), load.to_string()).unwrap();
+    let report = invoke(
+        "serial-load-drain",
+        "run",
+        None,
+        true,
+        Some(("stream-csv", &dir.join("drain"))),
+    );
+    assert_eq!(stages(&report), ["stream"], "{report}");
+    assert_eq!(report["cleanup"][0]["off"], "confirmed");
+    assert_eq!(report["backgrounds"][0]["rows"], 1);
+    assert_eq!(report["workflow_status"], "succeeded", "{report}");
+    assert!(report["files"].as_array().unwrap().iter().any(|f| {
+        f["path"].as_str().unwrap().ends_with("/Page.csv")
+            && f["rows"] == 1
+            && f["complete"] == true
+    }));
     let mut meters = input.clone();
     meters["tool_instances"][0]["tool"] = json!("meters");
     meters["tool_instances"][0]["setup"] = json!(MetersSetup {
@@ -796,14 +825,14 @@ pub(super) fn cli_failure_reports() {
     let run_name = Path::new(header["output_dir"].as_str().unwrap())
         .file_name()
         .unwrap();
-    let too_long = |format: &str, available: usize| {
+    let too_long = |scenario: &str, format: &str, available: usize| {
         let length = nix::libc::PATH_MAX as usize - run_name.len() - 3 - available;
         let mut root = dir.to_owned();
         while length - root.as_os_str().len() > 240 {
             root.push("x".repeat(199));
         }
         root.push("x".repeat(length - root.as_os_str().len() - 1));
-        let report = invoke("scopes-files", "run", None, false, Some((format, &root)));
+        let report = invoke(scenario, "run", None, false, Some((format, &root)));
         assert_eq!(stages(&report), ["output"], "{report}");
         assert_eq!(report["workflow_status"], "not_started");
         let folder = Path::new(report["output_dir"].as_str().unwrap());
@@ -815,14 +844,26 @@ pub(super) fn cli_failure_reports() {
     page["workflow"]["steps"] = json!([{"type":"output","id":"out","name":"v","page":"Data",
         "value":{"source":"literal","value":7}}]);
     fs::write(dir.join("input.json"), page.to_string()).unwrap();
-    too_long("csv", "Data.csv".len() - 1);
-    too_long("xlsx", "Results.xlsx".len() - 1);
+    too_long("scopes-files", "csv", "Data.csv".len() - 1);
+    too_long("scopes-files", "xlsx", "Results.xlsx".len() - 1);
+    // The page takes the first name. Only the extra "-1" exceeds PATH_MAX.
+    let mut collision = input.clone();
+    collision["workflow"]["steps"][2] = json!({"type":"output","id":"out","name":"n",
+        "page":"serial-rx-capture-1-part-1","value":{"source":"literal","value":7}});
+    fs::write(dir.join("input.json"), collision.to_string()).unwrap();
+    fs::remove_file(&marker).unwrap();
+    too_long(
+        "serial-exit",
+        "csv",
+        "serial-rx-capture-1-part-1.csv".len() + 1,
+    );
+    assert!(!marker.exists());
     fs::copy(
         "tests/fixtures/scopes/capture-screenshot.json",
         dir.join("input.json"),
     )
     .unwrap();
-    too_long("csv", 32);
+    too_long("scopes-files", "csv", 32);
     for scenario in [
         "scopes-files",
         "scopes-files-replaced",

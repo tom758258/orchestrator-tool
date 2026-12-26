@@ -378,11 +378,7 @@ impl Run {
         let dir = output::create_dir(&self.output_dir)
             .map_err(|e| format!("{}: {e}", self.output_dir.display()))?;
         report.output_dir = Some(dir.display().to_string());
-        check_background_output_names(
-            template.workflow().steps(),
-            &dir,
-            self.format.background_export(),
-        )?;
+        check_background_output_names(template.workflow(), &dir, self.format.background_export())?;
         let streaming = self.format == Format::StreamCsv;
         let pages = template.workflow().output_pages();
         output::check_foreground(&dir, pages, self.format)?;

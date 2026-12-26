@@ -554,6 +554,14 @@ pub(crate) fn stream_stem(id: &str) -> String {
     format!("{}-{id}", now_ms())
 }
 
+pub(crate) fn output_name(stem: &str, extension: &str, suffix: u64) -> String {
+    if suffix == 0 {
+        format!("{stem}.{extension}")
+    } else {
+        format!("{stem}-{suffix}.{extension}")
+    }
+}
+
 /// Atomically reserve an unused name. Streaming and manual exports share this rule.
 pub(crate) fn unique_file(
     folder: &Path,
@@ -565,12 +573,7 @@ pub(crate) fn unique_file(
     let mut suffix = 0_u64;
     loop {
         let stem = compact.as_deref().unwrap_or(stem);
-        let name = if suffix == 0 {
-            format!("{stem}.{extension}")
-        } else {
-            format!("{stem}-{suffix}.{extension}")
-        };
-        let path = folder.join(name);
+        let path = folder.join(output_name(stem, extension, suffix));
         match OutputFile::create(&path) {
             Ok(file) => return Ok(file),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => suffix += 1,

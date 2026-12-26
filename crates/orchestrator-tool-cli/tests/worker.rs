@@ -121,6 +121,9 @@ fn main() {
     // File checks and Command's native PATH lookup must see the same environment.
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if electronicload_tests::run_fixture_if_selected(&arguments) {
+        return;
+    }
     #[cfg(target_os = "linux")]
     if let Ok(scenario) = env::var("ORCHESTRATOR_TEST_CLI_WORKER") {
         match arguments[0].to_str().unwrap() {
@@ -173,9 +176,6 @@ fn main() {
         invalid_ready_protocol_is_rejected();
         partial_startup_failure_shuts_down_started_worker();
         shutdown_timeout_forces_cleanup();
-        return;
-    }
-    if electronicload_tests::run_fixture_if_selected(&arguments) {
         return;
     }
     if arguments

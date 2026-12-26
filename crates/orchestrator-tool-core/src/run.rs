@@ -288,7 +288,7 @@ pub struct PreparedRunError {
 #[derive(Default)]
 struct RunEvidence {
     issues: Vec<RunIssue>,
-    completed_before_cleanup: bool,
+    commands_completed: bool,
 }
 
 /// Preserve workflow completion separately from stream errors during final writes.
@@ -306,7 +306,6 @@ pub fn run_prepared(
 ) -> (WorkflowStatus, Result<(), PreparedRunError>) {
     let mut evidence = RunEvidence::default();
     let mut flush_errors = Vec::new();
-    let mut row_write_failed = false;
     let mut completion = StepCompletion::default();
     let mut verdict = WorkflowStatus::NotStarted;
     let result = run_streaming_with_stream(
@@ -314,7 +313,6 @@ pub fn run_prepared(
         output.foreground_csv,
         output.application_dir,
         |status| {
-            row_write_failed |= !status.finished && status.error.is_some();
             flush_errors.clone_from(&status.final_errors);
             on_status(status);
         },
@@ -372,11 +370,11 @@ pub fn run_prepared(
         Some(error) => Err(error.to_owned()),
         None => Ok(()),
     });
-    // A foreground root row can fail during commit, or a background writer
-    // can fail while draining after execution. Neither makes completed steps
-    // safe to repeat. An interrupted loop or explicit Worker OFF is incomplete.
+    // Step events already record whether all roots finished, including loops
+    // and explicit Worker OFF. A CSV failure at commit or during automatic
+    // cleanup must not undo that evidence or hide an unfinished command.
     let mut issues = evidence.issues;
-    if (row_write_failed || evidence.completed_before_cleanup)
+    if evidence.commands_completed
         && !issues.is_empty()
         && completion.complete(template)
         && issues.iter().all(|issue| issue.stage == RunStage::Stream)
@@ -852,7 +850,10 @@ fn run_workflow_internal(
         }
     }
     let failed = execution_failure.is_some() || options.failure.check().is_err();
-    evidence.completed_before_cleanup = !stopped && !failed;
+    // Wavegen or Load cleanup can overlap the last background writes. The
+    // shared failure flag controls shutdown, but cannot tell us whether an
+    // asynchronous command was still pending when the writer failed.
+    evidence.commands_completed = !stopped && background.interaction.commands_completed();
     let background_cleanup =
         background.cleanup_after_workflow(stopped || failed, stopped && !failed);
     let (cleanup, mut shutdown) = cleanup_and_shutdown_workers(
