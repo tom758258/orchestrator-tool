@@ -360,6 +360,11 @@ fn scopes_background_fixture(scenario: &str) {
                 "stream":{"lifecycle":"deferred_start","state":"waiting"},"status_url":format!("{base}/status"),
                 "command_url":format!("{base}/command"),"stop_url":format!("{base}/stop")}),
             ),
+            "/command" if scenario.starts_with("scopes-reject-") => (
+                409,
+                json!({"schema_version":3,"run_id":"scopes-bg","status":"rejected",
+                    "command":"measure-stream-start","kind":"control","error":{"message":"busy"}}),
+            ),
             "/command" => {
                 let command: Value = serde_json::from_slice(&request.body).unwrap();
                 assert_eq!(command["command"], "measure-stream-start");
@@ -381,7 +386,7 @@ fn scopes_background_fixture(scenario: &str) {
         write!(stream,"HTTP/1.1 {code} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
         stream.flush().unwrap();
         drop(stream);
-        if path == "/command" {
+        if path == "/command" && code == 202 {
             state("active");
             sample(1);
             if active_fault {
@@ -391,6 +396,15 @@ fn scopes_background_fixture(scenario: &str) {
         if path == "/stop" {
             break;
         }
+    }
+    if scenario.starts_with("scopes-reject-") {
+        if !scenario.ends_with("-missing-summary") {
+            emit(json!({"event":"summary","ok":true,"exit_code":0,"fatal_error":null}));
+        }
+        if scenario.ends_with("-exit") {
+            process::exit(9);
+        }
+        return;
     }
     if !active_fault {
         sample(2);

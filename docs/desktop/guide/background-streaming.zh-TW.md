@@ -107,6 +107,7 @@ Serial 的設定及通訊範例請參閱 [Serial 步驟](../steps/serial.zh-TW.m
 - 之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放來源；第二次明確 OFF 才會失敗。
 - 已結束的來源不能再 Capture ON，必須先 Worker OFF 再重新 Worker ON。
 - 所有 Run 結束路徑（包含失敗）都會清理尚在執行的 Worker，並執行適用的 Electronic Load Input OFF 安全收尾與 Powers Safe-Off。安全規則請參閱[模擬與真實硬體執行](execution.zh-TW.md)。
+- 若背景 Worker 準備失敗，後續關閉也失敗，執行結果會同時顯示兩項錯誤。再次執行 Live 前請先確認設備狀態。
 
 選用的 FG/BG Data Buffer 與 Capture、Live Monitor 獨立。固定容量、
 FIFO／Ring 模式、Overflow 與讀取規則請見
@@ -243,6 +244,7 @@ Run 結束後，在背景輸出（Background Output）的匯出設定選擇資�
 - 記憶體中的 Dataset 始終保留 `value`、`unit`、`valid` 與 `reason`。
 - XLSX 每檔預設 300,000 筆，**每個 XLSX 檔案的樣本數（Samples per XLSX file）** 可調整為 1 到 1,048,575。選取的 Dataset 超過 300,000 筆時顯示 XLSX 警告；較大的 Dataset 會分檔而不截斷。
 - 檔名避免覆寫 Streaming 或先前 Manual 檔案。
+- 若背景檔名過長，應用程式可縮短檔名前段，保留擷取序號與分檔序號。資料集 ID 維持不變。
 - Capture OFF 與 Run 結束都不會自動執行 Manual Export。
 
 ## 前景 Streaming CSV

@@ -546,6 +546,14 @@ fn sample_row(value: &Value, fields: &[String], mode: ScopesExportMode) -> Resul
     )
 }
 
+pub(crate) fn capture_id(background: &str, index: usize) -> String {
+    format!("{background}-capture-{index}")
+}
+
+pub(crate) fn stream_stem(id: &str) -> String {
+    format!("{}-{id}", now_ms())
+}
+
 /// Atomically reserve an unused name. Streaming and manual exports share this rule.
 pub(crate) fn unique_file(
     folder: &Path,
@@ -553,7 +561,10 @@ pub(crate) fn unique_file(
     extension: &str,
 ) -> Result<(OutputFile, OutputWriter), String> {
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    for suffix in 0_u64.. {
+    let mut compact = None;
+    let mut suffix = 0_u64;
+    loop {
+        let stem = compact.as_deref().unwrap_or(stem);
         let name = if suffix == 0 {
             format!("{stem}.{extension}")
         } else {
@@ -562,11 +573,18 @@ pub(crate) fn unique_file(
         let path = folder.join(name);
         match OutputFile::create(&path) {
             Ok(file) => return Ok(file),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => suffix += 1,
+            // A later XLSX part or collision suffix can outgrow the first name.
+            // Keep the capture and part numbers and still reserve atomically.
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidFilename && compact.is_none() => {
+                let Some((prefix, tail)) = stem.rsplit_once("-capture-") else {
+                    return Err(e.to_string());
+                };
+                compact = Some(format!("{prefix:.24}...-capture-{tail}"));
+            }
             Err(e) => return Err(e.to_string()),
         }
     }
-    unreachable!()
 }
 
 /// Classifies Scopes source evidence separately from Worker termination.
@@ -1158,6 +1176,7 @@ impl BackgroundManager {
             let thread = thread::Builder::new()
                 .name(format!("background-{id}"))
                 .spawn(move || {
+                    let mut rejected_session = None;
                     let prepared: Result<WorkerSession, String> = (|| {
                         if capture {
                             dispatcher.capture_on("")?;
@@ -1179,7 +1198,7 @@ impl BackgroundManager {
                                 .and_then(|s| s["lifecycle"].as_str())
                                 != Some(expected_lifecycle)
                         {
-                            let _ = session.shutdown(shutdown);
+                            rejected_session = Some(session);
                             return Err("Unsupported Background streaming lifecycle".into());
                         }
                         if let BackgroundSetup::Scopes(scopes_setup) = &setup {
@@ -1211,7 +1230,7 @@ impl BackgroundManager {
                                 )
                             });
                             if let Err(error) = result {
-                                let _ = session.shutdown(shutdown);
+                                rejected_session = Some(session);
                                 return Err(error);
                             }
                         }
@@ -1234,6 +1253,9 @@ impl BackgroundManager {
                         }
                         Err(error) => {
                             dispatcher.fail(&error);
+                            if let Some(session) = rejected_session {
+                                dispatcher.shutdown_rejected(session, shutdown);
+                            }
                             dispatcher.finish("failed", "incomplete");
                             let _ = ready_tx.send(Err(error));
                         }
@@ -1668,6 +1690,19 @@ impl Dispatcher {
         worker.state = state.into();
         worker.error = error;
     }
+
+    // Ready was received, but the stream was never adopted. Verify shutdown
+    // without requiring stream end events or sending a second stop.
+    fn shutdown_rejected(&self, session: WorkerSession, timeout: Duration) {
+        let message = match session.shutdown(timeout) {
+            Ok(status) if status.success() => return,
+            Ok(status) => format!("Worker exited with {status}"),
+            Err(source) => format!("Worker shutdown failed: {source}"),
+        };
+        self.failure
+            .record(RunStage::Shutdown, format!("{}: {message}", self.config.id));
+    }
+
     fn fail(&mut self, error: &str) {
         self.failure
             .record_additional(format!("{}: {error}", self.config.id));
@@ -1729,7 +1764,7 @@ impl Dispatcher {
             return Err("Capture already ON".into());
         }
         let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        let id = format!("{}-capture-{}", self.config.id, data.datasets.len() + 1);
+        let id = capture_id(&self.config.id, data.datasets.len() + 1);
         let mut metadata = DatasetMetadata {
             id: id.clone(),
             background_id: self.config.id.clone(),
@@ -1769,9 +1804,8 @@ impl Dispatcher {
                 .as_ref()
                 .is_none_or(|id| id == &self.config.id)
         {
-            let (output, file) =
-                unique_file(&options.output_folder, &format!("{}-{id}", now_ms()), "csv")
-                    .map_err(|error| self.csv_error(error))?;
+            let (output, file) = unique_file(&options.output_folder, &stream_stem(&id), "csv")
+                .map_err(|error| self.csv_error(error))?;
             metadata.csv_path = Some(output.path.display().to_string());
             #[cfg(test)]
             let file = Box::new(file) as CsvDestination;

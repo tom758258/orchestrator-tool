@@ -403,6 +403,12 @@ pub(super) fn fixture_manifest_json(scenario: &str) -> serde_json::Value {
             json!({"common.async_jobs":{"contract_version":1},
                 "common.streaming":{"contract_version":1,"lifecycles":["run_bound"]}}),
         ),
+        "scopes" if scenario.starts_with("scopes-reject-") => (
+            "multi_job",
+            "startup",
+            json!({"common.async_jobs":{"contract_version":1},
+                "common.streaming":{"contract_version":1,"lifecycles":["deferred_start"]}}),
+        ),
         "scopes" | "auxiliary" => (
             "multi_job",
             "startup",
@@ -657,7 +663,9 @@ pub(super) fn cli_failure_reports() {
         if let Some(code) = approval {
             cli.args(["--confirm-live", code]);
         }
-        if command == "run" && !scenario.starts_with("scopes-") {
+        if command == "run"
+            && (!scenario.starts_with("scopes-") || scenario.starts_with("scopes-reject-"))
+        {
             cli.args(["--format", "stream-csv"]);
         }
         let output = cli.output().unwrap();
@@ -692,6 +700,24 @@ pub(super) fn cli_failure_reports() {
     assert!(!marker.exists());
     assert_eq!(header["files"][0]["rows"], 0);
     assert_eq!(header["files"][0]["complete"], false);
+    // With a 255-byte component limit the first nine names fit, but the
+    // tenth does not. No Worker should have started, even for the first one.
+    let mut long = input.clone();
+    let id = "a".repeat(227);
+    long["backgrounds"][0]["id"] = json!(id);
+    let steps = &mut long["workflow"]["steps"];
+    for step in steps.as_array_mut().unwrap() {
+        step["background_id"] = json!(id);
+    }
+    *steps = json!([{"type":"for","id":"loop","variable":"i",
+        "range":{"start":"1","stop":"10","step":"1"},"steps":steps}]);
+    fs::write(dir.join("input.json"), long.to_string()).unwrap();
+    let rejected = call("serial-exit", "run", None, false);
+    assert_eq!(stages(&rejected), ["output"], "{rejected}");
+    assert_eq!(rejected["workflow_status"], "not_started");
+    assert_eq!(rejected["files"], json!([]));
+    assert!(!marker.exists());
+    fs::write(dir.join("input.json"), input.to_string()).unwrap();
     let exit = call("serial-exit", "run", None, false);
     assert_eq!(stages(&exit), ["shutdown"], "{exit}");
     assert!(marker.exists());
@@ -713,6 +739,30 @@ pub(super) fn cli_failure_reports() {
     let both = call("serial-exit", "run", None, false);
     assert_eq!(stages(&both), ["execution", "shutdown"], "{both}");
 
+    fs::copy(
+        "examples/scopes-06-background-cycles/template.json",
+        dir.join("input.json"),
+    )
+    .unwrap();
+    for (scenario, expected) in [
+        ("scopes-reject-clean", vec!["execution"]),
+        ("scopes-reject-exit", vec!["execution", "shutdown"]),
+        (
+            "scopes-reject-missing-summary",
+            vec!["execution", "shutdown"],
+        ),
+    ] {
+        let report = call(scenario, "run", None, false);
+        assert_eq!(stages(&report), expected, "{report}");
+        assert!(
+            report["errors"][0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("409")
+        );
+        assert_eq!(report["files"][0]["rows"], 0);
+        assert_eq!(report["files"][0]["complete"], false);
+    }
     fs::copy(
         "tests/fixtures/scopes/capture-screenshot.json",
         dir.join("input.json"),

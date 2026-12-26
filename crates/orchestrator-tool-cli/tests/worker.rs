@@ -142,6 +142,8 @@ fn main() {
                     fs::File::create(env::var_os(CLEANUP_MARKER_ENV).unwrap()).unwrap();
                     serial_background_fixture("serial-ok");
                     process::exit(9);
+                } else if scenario.starts_with("scopes-reject-") {
+                    background_fixture(&scenario);
                 } else if scenario.starts_with("scopes-") {
                     run_scopes_fixture(&scenario);
                     // Exercise a failed action followed by missing shutdown evidence.

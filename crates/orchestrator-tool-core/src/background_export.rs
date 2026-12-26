@@ -2,11 +2,11 @@
 use crate::serial_text::{SerialDataFormat, SerialTextDecoder, raw_bytes, serial_cells};
 use crate::{
     background::{
-        ScopesExportMode, SharedBackgroundStore, sample_cells, sample_columns, serial_columns,
-        unique_file,
+        BackgroundAction, ScopesExportMode, SharedBackgroundStore, capture_id, sample_cells,
+        sample_columns, serial_columns, stream_stem, unique_file,
     },
     output_file::OutputFile,
-    workflow::{ResultRow, WorkflowOutput},
+    workflow::{ResultRow, Step, StepKind, WorkflowOutput},
     workflow_csv::{ResultRowsCsvWriter, export_cell},
 };
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,100 @@ pub enum BackgroundExportFormat {
     Csv,
     Xlsx,
     Bin,
+}
+
+impl BackgroundExportFormat {
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Csv => "csv",
+            Self::Xlsx => "xlsx",
+            Self::Bin => "bin",
+        }
+    }
+}
+
+fn part_stem(id: &str, part: usize) -> String {
+    format!("{id}-part-{part}")
+}
+
+// Capture numbers are run-wide. Visit each step once and move the indices in
+// a loop body to its last possible iteration without expanding the loop.
+fn capture_numbers<'a>(
+    steps: &'a [Step],
+    start: usize,
+    iterations: usize,
+    names: &mut Vec<(&'a str, usize)>,
+) -> usize {
+    let first = names.len();
+    let mut count = start;
+    for step in steps {
+        match step.kind() {
+            StepKind::Background {
+                background_id,
+                action,
+                capture,
+            } if *action == BackgroundAction::CaptureOn
+                || (*action == BackgroundAction::WorkerOn && *capture) =>
+            {
+                count = count.saturating_add(1);
+                names.push((background_id, count));
+            }
+            StepKind::If {
+                then_steps,
+                else_steps,
+                ..
+            } => {
+                count = capture_numbers(then_steps, count, 1, names)
+                    .max(capture_numbers(else_steps, count, 1, names));
+            }
+            StepKind::For { body, range, .. } => {
+                count = capture_numbers(body, count, range.iteration_count(), names);
+            }
+            StepKind::While {
+                body,
+                max_iterations,
+                ..
+            } => {
+                count = capture_numbers(body, count, max_iterations.unwrap_or(usize::MAX), names);
+            }
+            _ => {}
+        }
+    }
+    let extra = (count - start).saturating_mul(iterations.saturating_sub(1));
+    for (_, number) in &mut names[first..] {
+        *number = number.saturating_add(extra);
+    }
+    count.saturating_add(extra)
+}
+
+/// Probe the destination before starting Workers. None selects streaming CSV.
+/// Validated IDs and suffixes are ASCII, so an equally long temporary name
+/// exercises the same component and path limits without reserving a result.
+/// An optional Serial BIN has the same length as CSV or is shorter.
+pub fn check_background_output_names(
+    steps: &[Step],
+    folder: &Path,
+    format: Option<BackgroundExportFormat>,
+) -> Result<(), String> {
+    let mut names = Vec::new();
+    capture_numbers(steps, 0, 1, &mut names);
+    let Some(id) = names
+        .into_iter()
+        .map(|(id, n)| capture_id(id, n))
+        .max_by_key(String::len)
+    else {
+        return Ok(());
+    };
+    let name = match format {
+        Some(format) => format!("{}.{}", part_stem(&id, 1), format.extension()),
+        None => format!("{}.csv", stream_stem(&id)),
+    };
+    tempfile::Builder::new()
+        .prefix(".")
+        .rand_bytes(name.len() - 1)
+        .tempfile_in(folder)
+        .and_then(|file| file.close())
+        .map_err(|err| format!("Cannot prepare Background output {name}: {err}"))
 }
 
 pub fn export_datasets(
@@ -189,12 +283,8 @@ fn write_datasets(
             };
             let (output, file) = unique_file(
                 folder,
-                &format!("{}-part-{}", metadata.id, part + 1),
-                match format {
-                    BackgroundExportFormat::Csv => "csv",
-                    BackgroundExportFormat::Xlsx => "xlsx",
-                    BackgroundExportFormat::Bin => "bin",
-                },
+                &part_stem(&metadata.id, part + 1),
+                format.extension(),
             )?;
             files.push(DatasetFile { output, rows: None });
             match format {
@@ -297,6 +387,69 @@ mod tests {
     use calamine::{Data, Reader, Xlsx};
     use serde_json::json;
     use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn background_name_check_matches_the_destination_and_leaves_no_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        for (format, limit, suffix) in [
+            (Some(BackgroundExportFormat::Csv), 234, "-part-1.csv"),
+            (Some(BackgroundExportFormat::Xlsx), 233, "-part-1.xlsx"),
+            (None, 227, ".csv"),
+        ] {
+            for length in [limit, limit + 1] {
+                let id = "a".repeat(length);
+                let prefix = if format.is_none() {
+                    "1700000000000-"
+                } else {
+                    ""
+                };
+                let path = dir.path().join(format!("{prefix}{id}-capture-1{suffix}"));
+                let fits = std::fs::File::create_new(&path).is_ok();
+                if fits {
+                    std::fs::remove_file(path).unwrap();
+                }
+                let step = Step::new(
+                    crate::workflow::StepId::new("on").unwrap(),
+                    StepKind::Background {
+                        background_id: id,
+                        action: BackgroundAction::CaptureOn,
+                        capture: false,
+                    },
+                );
+                assert_eq!(
+                    check_background_output_names(&[step], dir.path(), format).is_ok(),
+                    fits
+                );
+                assert!(dir.path().read_dir().unwrap().next().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn growing_part_and_collision_numbers_keep_existing_background_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = format!("{}-capture-1", "a".repeat(233));
+        let mut paths = Vec::new();
+        for part in [9, 9, 10, 10] {
+            let (output, mut writer) =
+                unique_file(dir.path(), &part_stem(&id, part), "xlsx").unwrap();
+            writer.write_all(&[part as u8]).unwrap();
+            assert!(
+                output
+                    .path
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .contains(&format!("-capture-1-part-{part}"))
+            );
+            assert!(!paths.contains(&output.path));
+            paths.push(output.path);
+        }
+        for (path, part) in paths.iter().zip([9, 9, 10, 10]) {
+            assert_eq!(std::fs::read(path).unwrap(), [part]);
+        }
+    }
 
     #[test]
     fn serial_bin_and_csv_preserve_event_rows_and_raw_bytes() {

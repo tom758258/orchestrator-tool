@@ -5,6 +5,7 @@ use clap::{Args, ValueEnum};
 use orchestrator_tool::{
     adapters::serial::send_files,
     background::{BackgroundCsvOptions, SharedBackgroundStore},
+    background_export::{BackgroundExportFormat, check_background_output_names},
     config::{Config, ConfigError},
     discovery::current_application_dir,
     live_run::{
@@ -54,6 +55,16 @@ enum Format {
     Csv,
     Xlsx,
     StreamCsv,
+}
+
+impl Format {
+    fn background_export(self) -> Option<BackgroundExportFormat> {
+        match self {
+            Self::StreamCsv => None,
+            Self::Csv => Some(BackgroundExportFormat::Csv),
+            Self::Xlsx => Some(BackgroundExportFormat::Xlsx),
+        }
+    }
 }
 
 #[derive(Debug, Args)]
@@ -367,6 +378,11 @@ impl Run {
         let dir = output::create_dir(&self.output_dir)
             .map_err(|e| format!("{}: {e}", self.output_dir.display()))?;
         report.output_dir = Some(dir.display().to_string());
+        check_background_output_names(
+            template.workflow().steps(),
+            &dir,
+            self.format.background_export(),
+        )?;
         let streaming = self.format == Format::StreamCsv;
         let pages = template.workflow().output_pages();
         let csv = (streaming && !pages.is_empty()).then(|| StreamCsvOptions::all_pages(&dir));

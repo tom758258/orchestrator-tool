@@ -43,7 +43,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 
 ### Advanced acquisition
 
-- [Background Streaming and Streaming CSV](guide/background-streaming.md)
+- [Background Streaming and Streaming CSV](guide/background-streaming.md), including Worker startup and shutdown errors
 - [Background Interaction Steps](steps/background.md), including optional Data Buffer
 
 ### Results, templates and troubleshooting

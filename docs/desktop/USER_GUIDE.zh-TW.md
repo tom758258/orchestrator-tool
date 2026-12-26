@@ -43,7 +43,7 @@ Windows 發行包提供兩個使用者操作入口：
 
 ### 進階擷取
 
-- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)
+- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)，包含 Worker 啟動與關閉錯誤
 - [前景／背景互動步驟](steps/background.zh-TW.md)，含選用 Data Buffer
 
 ### 結果、範本與疑難排解

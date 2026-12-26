@@ -353,10 +353,8 @@ impl Report {
             if data.row_count == 0 {
                 continue;
             }
-            match args.format {
-                Format::StreamCsv => {}
-                Format::Csv => self.dataset(dir, store, &data, BackgroundExportFormat::Csv),
-                Format::Xlsx => self.dataset(dir, store, &data, BackgroundExportFormat::Xlsx),
+            if let Some(format) = args.format.background_export() {
+                self.dataset(dir, store, &data, format);
             }
             if args.serial_bin && data.tool_kind == "serial" {
                 self.dataset(dir, store, &data, BackgroundExportFormat::Bin);
