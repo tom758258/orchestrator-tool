@@ -1476,8 +1476,14 @@ mod regression_tests {
     #[test]
     fn help_navigation_preserves_chapter_and_preferences() {
         let main = tauri::Url::parse("http://tauri.localhost/index.html").unwrap();
-        for tool in ["powers", "wavegen", "meters", "electronicload"] {
-            let path = format!("http://tauri.localhost/help/steps-{tool}");
+        for chapter in [
+            "steps-powers",
+            "steps-wavegen",
+            "steps-meters",
+            "steps-electronicload",
+            "guide-development-and-automation",
+        ] {
+            let path = format!("http://tauri.localhost/help/{chapter}");
             let chapter = tauri::Url::parse(&format!("{path}.html?theme=dark#section")).unwrap();
             assert!(
                 help_navigation_target(&main, &chapter, &help_url("en", "dark").unwrap())

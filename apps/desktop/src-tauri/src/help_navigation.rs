@@ -54,6 +54,7 @@ pub(super) fn help_navigation_target(
             | "guide-charts"
             | "guide-results-and-export"
             | "guide-templates-and-settings"
+            | "guide-development-and-automation"
             | "guide-troubleshooting"
             | "steps-serial"
     );

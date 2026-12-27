@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<!-- Generated file. Do not edit directly. -->
+<html lang="zh-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>開發與自動化</title>
+  <script>
+    (() => {
+      const query = new URLSearchParams(location.search).get('theme');
+      const preference = ['system', 'light', 'dark'].includes(query) ? query : 'system';
+      const media = matchMedia('(prefers-color-scheme: dark)');
+      const update = () => {
+        document.documentElement.dataset.theme = preference === 'system'
+          ? (media.matches ? 'dark' : 'light') : preference;
+      };
+      update();
+      if (preference === 'system') media.addEventListener('change', update);
+    })();
+  </script>
+  <link rel="stylesheet" href="help.css">
+</head>
+<body>
+  <aside class="help-sidebar">
+    <div class="help-sidebar-title">Orchestrator Help</div>
+    <div class="help-page-nav"><a class="help-page" href="desktop.zh-TW.html">首頁</a>
+<div class="help-page-group">第一次使用</div>
+<a class="help-page" href="guide-getting-started.zh-TW.html">快速開始</a>
+<a class="help-page" href="guide-external-tools.zh-TW.html">設定外部工具</a>
+<a class="help-page" href="guide-tool-setup.zh-TW.html">工具設定與實例</a>
+<a class="help-page" href="guide-workflow-editor.zh-TW.html">工作流程編輯器</a>
+<a class="help-page" href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>
+<div class="help-page-group">基本操作與步驟參考</div>
+<a class="help-page" href="steps-input-values.zh-TW.html">輸入值與資料流</a>
+<a class="help-page" href="steps-workflow.zh-TW.html">工作流程步驟</a>
+<a class="help-page" href="steps-meters.zh-TW.html">Meters 步驟</a>
+<a class="help-page" href="steps-powers.zh-TW.html">Powers 步驟</a>
+<a class="help-page" href="steps-scopes.zh-TW.html">Scopes 步驟</a>
+<a class="help-page" href="steps-serial.zh-TW.html">Serial 步驟</a>
+<a class="help-page" href="steps-wavegen.zh-TW.html">Wavegen 步驟</a>
+<a class="help-page" href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a>
+<div class="help-page-group">進階擷取</div>
+<a class="help-page" href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>
+<a class="help-page" href="steps-background.zh-TW.html">前景／背景互動步驟</a>
+<div class="help-page-group">結果、範本與疑難排解</div>
+<a class="help-page" href="guide-results.zh-TW.html">執行結果</a>
+<a class="help-page" href="guide-charts.zh-TW.html">圖表</a>
+<a class="help-page" href="guide-results-and-export.zh-TW.html">輸出資料與匯出</a>
+<a class="help-page" href="guide-templates-and-settings.zh-TW.html">範本與偏好設定</a>
+<a class="help-page" href="guide-development-and-automation.zh-TW.html" aria-current="page">開發與自動化</a>
+<a class="help-page" href="guide-troubleshooting.zh-TW.html">常見問題與安全</a></div>
+    <div id="toc-title">Contents</div>
+    <nav id="toc" aria-labelledby="toc-title"></nav>
+  </aside>
+  <main class="help-content" id="help-content">
+<h1>開發與自動化</h1>
+<h2 id="取得同版文件">取得同版文件</h2>
+<p>在隨附 CLI 所在目錄開啟 PowerShell。選擇可寫入的父目錄和全新的目錄名稱。不需要瀏覽器、網路或儀器。Linux 請將執行檔改為 <code>./orchestrator-tool</code>。</p>
+<pre><code class="language-powershell">.\orchestrator-tool.exe docs export --help
+.\orchestrator-tool.exe docs export .\kit
+</code></pre>
+<p>開啟 <code>kit/README.md</code> 和 <code>kit/docs/agent-guide.md</code>。若匯出失敗，保留現有資料，查看錯誤後換新路徑重試。即使是空目錄也不會覆寫。</p>
+<ul>
+<li><code>kit/docs/contracts/template-schema.md</code> 的 Tool fields 和 Workflow steps 列出 meters、powers、scopes、serial、wavegen、electronicload 的設定、動作、結果與步驟格式。</li>
+<li>在 <code>kit/examples/README.md</code> 找出範本及可封裝的單一語版。教材規則見 <code>kit/docs/contracts/example-package.md</code>，兩份 Example Schema 在同目錄的 <code>schemas/</code>。</li>
+<li><code>kit/docs/cli/README.zh-TW.md</code> 說明結束碼和 JSON 摘要。離線說明也可用 <code>orchestrator-tool user-guide --lang zh-TW</code> 開啟。</li>
+</ul>
+<h2 id="驗證範本與教材">驗證範本與教材</h2>
+<p>先複製 Serial 回送範本，再檢查繁中教材並封裝。需要修改教材時，請另複製整個語版目錄。</p>
+<pre><code class="language-powershell">Copy-Item .\kit\examples\templates\serial-01-text-loopback\template.json .\lab.json
+.\orchestrator-tool.exe validate .\lab.json --json
+.\orchestrator-tool.exe validate .\lab.json --mode simulation --json
+$lesson = &quot;.\kit\examples\packages\serial-01-text-loopback\zh-TW&quot;
+.\orchestrator-tool.exe example validate $lesson --strict --json
+.\orchestrator-tool.exe example pack $lesson .\lab.example --strict
+.\orchestrator-tool.exe example validate .\lab.example --strict --json
+</code></pre>
+<p>每步確認結束碼為 0，驗證摘要的 <code>valid</code> 為 true。備妥 Serial 工具和本機 TOML 後，再用 Simulation 檢查實際回送和匯出檔。不要自行授權 Live。</p>
+<pre><code class="language-powershell">.\orchestrator-tool.exe --config .\tools.toml tools worker-check serial
+.\orchestrator-tool.exe --config .\tools.toml run .\lab.json --mode simulation --output-dir Results --json
+</code></pre>
+  </main>
+  <script>
+    (() => {
+      if (document.documentElement.lang === 'zh-TW') {
+        document.getElementById('toc-title').textContent = '章節導覽';
+        document.querySelector('.help-sidebar-title').textContent = 'Orchestrator 使用說明';
+      }
+      const theme = new URLSearchParams(location.search).get('theme');
+      if (['system', 'light', 'dark'].includes(theme)) {
+        document.querySelectorAll('a.help-page, #help-content a[href$=".html"]').forEach(link => {
+          const url = new URL(link.getAttribute('href'), location.href);
+          url.searchParams.set('theme', theme);
+          link.href = url.href;
+        });
+      }
+      const headings = [...document.querySelectorAll('#help-content h2[id], #help-content h3[id]')];
+      const toc = document.getElementById('toc');
+      const links = headings.map(heading => {
+        const link = document.createElement('a');
+        link.href = '#' + heading.id;
+        link.textContent = heading.textContent;
+        if (heading.tagName === 'H3') link.className = 'level-3';
+        toc.appendChild(link);
+        return link;
+      });
+      let scheduled = false;
+      function updateActiveSection() {
+        scheduled = false;
+        let active = 0;
+        headings.forEach((heading, index) => {
+          if (heading.getBoundingClientRect().top <= 48) active = index;
+        });
+        if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+          active = headings.length - 1;
+        }
+        links.forEach((link, index) => {
+          link.classList.toggle('active', index === active);
+          if (index === active) link.setAttribute('aria-current', 'location');
+          else link.removeAttribute('aria-current');
+        });
+      }
+      function scheduleUpdate() {
+        if (!scheduled) {
+          scheduled = true;
+          requestAnimationFrame(updateActiveSection);
+        }
+      }
+      window.addEventListener('scroll', scheduleUpdate, { passive: true });
+      window.addEventListener('resize', scheduleUpdate);
+      window.addEventListener('load', scheduleUpdate);
+      updateActiveSection();
+    })();
+  </script>
+</body>
+</html>

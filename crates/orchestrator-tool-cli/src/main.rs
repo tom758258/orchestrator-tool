@@ -1,4 +1,5 @@
 mod cli_help;
+mod docs_cli;
 mod example_cli;
 mod run_cli;
 
@@ -45,6 +46,9 @@ enum CliCommand {
     UserGuide(cli_help::UserGuideArgs),
     /// Creates, validates and packages Example source directories.
     Example(example_cli::ExampleArgs),
+    /// Export offline authoring guides, schemas and official Examples.
+    #[command(subcommand)]
+    Docs(docs_cli::Docs),
     /// Checks the orchestrator environment.
     Doctor,
     /// Manages external tools.
@@ -99,6 +103,7 @@ fn dispatch(cli: Cli) -> io::Result<ExitCode> {
         CliCommand::Run(args) => args.execute(config.as_deref()),
         CliCommand::UserGuide(args) => args.run(),
         CliCommand::Example(args) => args.run(),
+        CliCommand::Docs(command) => command.run(),
         CliCommand::Doctor => doctor(config.as_deref()),
         CliCommand::Tools {
             command: ToolsCommand::List,

@@ -36,6 +36,7 @@ TOPICS = (
     ("guide/charts", "Charts", "圖表"),
     ("guide/results-and-export", "Output Data and Export", "輸出資料與匯出"),
     ("guide/templates-and-settings", "Templates and Preferences", "範本與偏好設定"),
+    ("guide/development-and-automation", "Development & Automation", "開發與自動化"),
     ("guide/troubleshooting", "Troubleshooting and Safety", "常見問題與安全"),
 )
 NAV_GROUPS = {

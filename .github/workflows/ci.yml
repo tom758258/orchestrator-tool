@@ -40,6 +40,9 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'examples/**'
+              - 'docs/agent-guide.md'
+              - 'docs/example-authoring-guidelines.md'
+              - 'docs/cli/**'
               - 'docs/contracts/**'
               - '.github/workflows/ci.yml'
             frontend:
@@ -114,6 +117,8 @@ jobs:
               - 'docs/testing-guidelines.md'
               - 'docs/architecture/**'
               - 'docs/cli/**'
+              - 'docs/agent-guide.md'
+              - 'docs/example-authoring-guidelines.md'
               - 'docs/contracts/**'
               - 'docs/core/**'
               - 'docs/desktop/**'

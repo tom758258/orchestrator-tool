@@ -65,6 +65,7 @@
 <tbody>
 <tr><td>--help / --version</td><td>Command syntax and version</td></tr>
 <tr><td>doctor</td><td>Environment and external EXE status</td></tr>
+<tr><td>docs export</td><td>Export offline authoring documents and official Examples</td></tr>
 <tr><td>tools list</td><td>Tool list and configured paths</td></tr>
 <tr><td>tools inspect</td><td>Tool identity and compatibility checks</td></tr>
 <tr><td>tools worker-check</td><td>Supported Worker simulation diagnostics (Meters, Powers, Scopes, Serial, Wavegen, Electronic Load)</td></tr>
@@ -166,6 +167,32 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 <p>Edit the source JSON according to the Example contracts. Add <code>--template &lt;PATH&gt;</code> to <code>init</code> to start from an existing standalone Template. If Serial Send File dependencies are found, the command lists them and requires <code>--import-resources</code> before copying. The resulting Example owns its copied files; changes to the originals do not update them.</p>
 <p>Normal validation warns about deleted teaching references; <code>--strict</code> rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Among Example commands, only <code>example validate</code> supports <code>--json</code>. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless <code>--overwrite</code> is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.</p>
 <p>HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachment paths relative to the package without embedding execution files. Choose a destination outside the source directory and separate from the input package. Use <code>--overwrite</code> only to replace an existing HTML file; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact.</p>
+<h2 id="8-development-automation">8. Development &amp; Automation</h2>
+<h3 id="get-matching-documents">Get matching documents</h3>
+<p>Open PowerShell beside the bundled CLI. Choose a new directory in an existing writable folder. No browser, network or instruments are required. On Linux use <code>./orchestrator-tool</code>.</p>
+<pre><code class="language-powershell">.\orchestrator-tool.exe docs export --help
+.\orchestrator-tool.exe docs export .\kit
+</code></pre>
+<p>Open <code>kit/README.md</code> and <code>kit/docs/agent-guide.md</code>. If export fails, keep existing data, check the error and retry with a new path. Even empty directories are protected.</p>
+<ul>
+<li>In <code>kit/docs/contracts/template-schema.md</code>, Tool fields and Workflow steps cover settings, actions, results and step shapes for meters, powers, scopes, serial, wavegen and electronicload.</li>
+<li>Find Templates and packable language editions in <code>kit/examples/README.md</code>. See <code>kit/docs/contracts/example-package.md</code> for lesson rules and the adjacent <code>schemas/</code> for both Example schemas.</li>
+<li>See <code>kit/docs/cli/README.md</code> for exit codes and JSON summaries. Open the offline guide with <code>orchestrator-tool user-guide --lang en</code>.</li>
+</ul>
+<h3 id="check-a-template-and-a-lesson">Check a Template and a lesson</h3>
+<p>Copy the Serial loopback Template, then validate and pack one language edition. Copy the entire language directory before editing a lesson.</p>
+<pre><code class="language-powershell">Copy-Item .\kit\examples\templates\serial-01-text-loopback\template.json .\lab.json
+.\orchestrator-tool.exe validate .\lab.json --json
+.\orchestrator-tool.exe validate .\lab.json --mode simulation --json
+$lesson = &quot;.\kit\examples\packages\serial-01-text-loopback\en&quot;
+.\orchestrator-tool.exe example validate $lesson --strict --json
+.\orchestrator-tool.exe example pack $lesson .\lab.example --strict
+.\orchestrator-tool.exe example validate .\lab.example --strict --json
+</code></pre>
+<p>Check for exit code 0 at every step and <code>valid</code> true on validation. Once the Serial tool and local TOML are ready, use Simulation to inspect the actual reply and exported files. Never self-authorize Live.</p>
+<pre><code class="language-powershell">.\orchestrator-tool.exe --config .\tools.toml tools worker-check serial
+.\orchestrator-tool.exe --config .\tools.toml run .\lab.json --mode simulation --output-dir Results --json
+</code></pre>
   </main>
   <script>
     (() => {

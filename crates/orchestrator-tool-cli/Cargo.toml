@@ -32,3 +32,6 @@ csv.workspace = true
 image.workspace = true
 tempfile.workspace = true
 zip.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
