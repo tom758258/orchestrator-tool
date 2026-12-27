@@ -136,6 +136,12 @@ const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
+// Send the newline with the document. Formatting directly into Rust's line
+// buffer can leave a failed write queued for another flush at process exit.
+fn write_json_line(out: &mut impl Write, data: &Value) -> io::Result<()> {
+    out.write_all(format!("{data}\n").as_bytes())
+}
+
 fn diagnostic_json(
     mut data: Value,
     stage: Option<&str>,
@@ -143,7 +149,7 @@ fn diagnostic_json(
 ) -> io::Result<ExitCode> {
     data["error_stage"] = json!(stage);
     data["diagnostics"] = json!(message.into_iter().collect::<Vec<_>>());
-    writeln!(io::stdout().lock(), "{data}")?;
+    write_json_line(&mut io::stdout().lock(), &data)?;
     Ok(if stage.is_some() {
         ExitCode::FAILURE
     } else {
@@ -689,6 +695,32 @@ mod tests {
             assert!(matches!(cli.command, CliCommand::UserGuide(_)));
         }
         assert!(Cli::try_parse_from(["orchestrator-tool", "user-guide", "--lang", "fr"]).is_err());
+    }
+
+    #[test]
+    fn failed_json_is_not_replayed_when_the_line_buffer_closes() {
+        use std::io::{self, LineWriter, Write};
+
+        #[derive(Default)]
+        struct BrokenPipe(usize);
+        impl Write for BrokenPipe {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                self.0 += 1;
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut pipe = BrokenPipe::default();
+        let result = super::write_json_line(
+            &mut LineWriter::new(&mut pipe),
+            &serde_json::json!({"tools": []}),
+        );
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::BrokenPipe);
+        assert_eq!(pipe.0, 1);
     }
 
     #[test]

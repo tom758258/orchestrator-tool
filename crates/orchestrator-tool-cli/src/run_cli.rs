@@ -301,7 +301,7 @@ impl Validate {
             {
                 data["live"] = json!(review);
             }
-            writeln!(stdout, "{data}")?;
+            crate::write_json_line(&mut stdout, &data)?;
         } else {
             match &result {
                 Ok(Validation { review, .. }) => {
