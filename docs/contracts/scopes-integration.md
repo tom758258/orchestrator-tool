@@ -228,3 +228,34 @@ the latter also requires `ORCHESTRATOR_TEST_METERS_EXE`. Both run Simulation
 only. `cargo test --locked --test worker -- --scopes-tests` selects Scopes
 protocol/setup cases and directly affected Powers/Meters lifecycle regression
 groups without executing the full Worker suite.
+
+## Authoring field notes
+
+All Workflow Actions above are foreground. Setup channel records need
+`channel` and at least one of `coupling` (ac/dc), `probe_ratio` (number),
+`bandwidth_limit` (boolean), `invert` (boolean), `units` (volt/amp).
+Choose positive integer channels. Use fixed selectors and flags. Supply
+the five numeric setpoints directly or through the restricted numeric
+bindings in [Workflow steps](template-schema.md#workflow-steps).
+Unrestricted arguments resolve before Worker validation. Use these units
+and pointers with the Action table above.
+
+- Display selects exactly one true flag. Scale is V/div, offset and trigger
+  level are volts, timebase is s/div and position is seconds. Use the
+  [settings table](#settings-readback) for the verified fields. Verification
+  compares the separate Query to the requested setting. A Workflow Set
+  retains the Set result. Do not assume it publishes the Query snapshot.
+- For Edge Trigger use a supported fixed slope such as `positive`.
+  Single Wait returns string `/outcome` and booleans `/timed_out`,
+  `/capture_allowed`. AutoScale returns the native object with no guaranteed
+  measurement. Measure again after changing settings.
+- For Capture select a nonempty array of channel numbers and a supported
+  positive sample count. For Screenshot use a supported format such as
+  `png`. The adapter assigns destinations. Both return `/files`, an array
+  of objects with string paths (for example `/files/0/path`). Inspect the
+  paths to identify files rather than relying on array order.
+- Background records need unique `id` (ASCII letters, digits and underscore,
+  excluding `value` and column collisions), positive `channel`, nonblank
+  `item`. Item-specific options are `reference_channel` (positive integer),
+  `time_s` (seconds), `level` (number), `slope` (string) and `occurrence`
+  (unsigned integer). The tool enforces item support.
