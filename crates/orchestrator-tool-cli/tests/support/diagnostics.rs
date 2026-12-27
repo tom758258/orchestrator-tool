@@ -78,6 +78,10 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
                     event["command"] = body["command"].clone();
                 }
                 print_json_line(&event.to_string());
+                if case == "serial-contradiction" {
+                    event["result"]["rx_hex"] = json!("4242");
+                    print_json_line(&event.to_string());
+                }
             }
             "/stop" => {
                 writeln!(log, "stop").unwrap();
@@ -113,6 +117,7 @@ pub(super) fn contract() {
         "serial-wrong",
         "serial-wrong-tx",
         "serial-short",
+        "serial-contradiction",
         "serial-timeout",
         "serial-conflict",
         "serial-startup",
