@@ -105,6 +105,40 @@ fn formats_use_only_committed_pages_and_leave_inputs_and_earlier_results_intact(
     assert_eq!(fs::read(dir.join("lab.toml")).unwrap(), b"");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn unwritable_terminal_returns_failure_without_panicking() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    write(dir, json!([{"type":"wait","id":"control","duration_ms":0}]));
+    for command in ["validate", "run"] {
+        for json in [false, true] {
+            let mut child = cli(dir);
+            child.args([command, TEMPLATE, "--mode", "simulation"]);
+            if json {
+                child.arg("--json");
+            }
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            let full = fs::File::options().write(true).open("/dev/full").unwrap();
+            for target in [std::process::Stdio::from(writer), full.into()] {
+                let result = child.stdout(target).output().unwrap();
+                assert_eq!(
+                    result.status.code(),
+                    Some(1),
+                    "{command} json={json}: {result:?}"
+                );
+            }
+        }
+        let result = cli(dir)
+            .args([command, "missing.json", "--mode", "simulation"])
+            .stderr(fs::File::options().write(true).open("/dev/full").unwrap())
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(1));
+    }
+}
+
 #[test]
 fn usage_config_and_output_errors_do_not_start_runs() {
     let temp = tempfile::tempdir().unwrap();
@@ -337,4 +371,34 @@ fn desktop_lock_excludes_live_across_processes_and_releases_without_deleting_the
     assert_eq!(busy["workflow_status"], "not_started");
     drop(handle);
     assert_eq!(run(0)["workflow_status"], "succeeded");
+}
+
+#[test]
+fn step_progress_stays_on_stderr_with_a_single_json_summary() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    write(
+        dir,
+        json!([{"type":"wait","id":"wait","duration_ms":300},
+        {"type":"wait","id":"next","duration_ms":1}]),
+    );
+    fs::write(dir.join("lab.toml"), "").unwrap();
+    let output = cli(dir)
+        .args([
+            "run",
+            TEMPLATE,
+            "--config",
+            "lab.toml",
+            "--mode",
+            "simulation",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    let diagnostics = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        diagnostics.contains("Progress: steps finished=1, rows committed=0"),
+        "{diagnostics}"
+    );
+    assert_eq!(document(output, 0)["status"], "succeeded");
 }

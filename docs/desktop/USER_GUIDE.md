@@ -36,7 +36,7 @@ Follow First use in order, complete a Simulation, then use the other sections as
 - [Workflow Steps](steps/workflow.md), including String Process, Byte Process fixed-string editing, and Array Process
 - [Meters Steps](steps/meters.md)
 - [Powers Steps](steps/powers.md)
-- [Scopes Steps](steps/scopes.md)
+- [Scopes Steps](steps/scopes.md), including checks for missing or empty capture files
 - [Serial Steps](steps/serial.md)
 - [Wavegen Steps](steps/wavegen.md) covers waveform and grouped output settings, applicable readback fields and output checks.
 - [Electronic Load Steps](steps/electronicload.md)

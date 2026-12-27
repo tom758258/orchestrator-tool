@@ -1,7 +1,8 @@
 //! Bundled, operator-facing CLI Help. Does not launch a Tool, Worker or Workflow.
 
 use std::{
-    env, fs, io,
+    env, fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
@@ -42,16 +43,21 @@ pub(crate) struct UserGuideArgs {
 }
 
 impl UserGuideArgs {
-    pub(crate) fn run(self) -> ExitCode {
+    pub(crate) fn run(self) -> io::Result<ExitCode> {
         let result = cache_base().and_then(|base| open_with(&base, self.lang, launch_browser));
         match result {
             Ok(()) => {
-                println!("Opened offline CLI user guide in the default browser.");
-                ExitCode::SUCCESS
+                writeln!(
+                    io::stdout(),
+                    "Opened offline CLI user guide in the default browser."
+                )?;
+                Ok(ExitCode::SUCCESS)
             }
             Err(error) => {
-                eprintln!("orchestrator-tool: cannot open offline CLI user guide: {error}");
-                ExitCode::FAILURE
+                orchestrator_tool::diagnostics::emit(&format!(
+                    "orchestrator-tool: cannot open offline CLI user guide: {error}\n"
+                ));
+                Ok(ExitCode::FAILURE)
             }
         }
     }

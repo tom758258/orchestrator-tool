@@ -154,11 +154,11 @@ pub(super) fn run_scopes_fixture(scenario: &str) {
                     for key in ["csv", "meta", "output"] {
                         if let Some(path) = command["arguments"][key].as_str() {
                             let path = Path::new(path);
-                            fs::File::create_new(path)
-                                .unwrap()
-                                .write_all(b"data")
-                                .unwrap();
-                            if key == "csv" {
+                            let mut file = fs::File::create_new(path).unwrap();
+                            if scenario.strip_prefix("scopes-files-empty-") != Some(key) {
+                                file.write_all(b"data").unwrap();
+                            }
+                            if key == "csv" && !scenario.starts_with("scopes-files-empty-") {
                                 waveform = Some(path.to_owned());
                             }
                             files.push(json!({"path":path}));

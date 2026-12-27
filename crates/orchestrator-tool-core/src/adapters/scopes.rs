@@ -769,13 +769,13 @@ fn terminal_result(event: &Value, command: &str, arguments: &Value) -> Result<Va
             let path = arguments[key]
                 .as_str()
                 .ok_or("missing Scopes output path")?;
-            if !files.iter().any(|file| file["path"].as_str() == Some(path))
-                || !Path::new(path).is_file()
-            {
+            if !files.iter().any(|file| file["path"].as_str() == Some(path)) {
                 return Err(format!(
                     "Scopes {command} did not produce the required {key} file: {path}"
                 ));
             }
+            crate::output_file::OutputFile::delivered(Path::new(path))
+                .map_err(|error| format!("Scopes {command} {key} file {path}: {error}"))?;
         }
         result.insert("files".into(), event["files"].clone());
     }

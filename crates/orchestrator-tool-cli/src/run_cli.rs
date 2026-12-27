@@ -7,6 +7,7 @@ use orchestrator_tool::{
     background::{BackgroundCsvOptions, SharedBackgroundStore},
     background_export::{BackgroundExportFormat, check_background_output_names},
     config::{Config, ConfigError},
+    diagnostics,
     discovery::current_application_dir,
     live_run::{
         LiveAccess, LiveTarget, LiveWarning, authorize_live, live_targets, prepare_confirmed_live,
@@ -213,7 +214,12 @@ impl Review {
             );
         }
         self.display(io::stderr()).map_err(|e| e.to_string())?;
-        eprint!("Type YES to run Live, or press Enter to cancel: ");
+        // The operator must see the approval prompt before any Live action.
+        write!(
+            io::stderr(),
+            "Type YES to run Live, or press Enter to cancel: "
+        )
+        .map_err(|e| e.to_string())?;
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
             let mut line = String::new();
@@ -254,13 +260,14 @@ impl Validate {
         Ok(None)
     }
 
-    pub fn execute(self, path: Option<&Path>) -> ExitCode {
+    pub fn execute(self, path: Option<&Path>) -> io::Result<ExitCode> {
         let result = self.check(path);
         let scope = match self.mode {
             None => "template",
             Some(Mode::Simulation) => "simulation",
             Some(Mode::Live) => "live",
         };
+        let mut stdout = io::stdout().lock();
         if self.json {
             let mut data = json!({
                 "valid": result.is_ok(),
@@ -270,31 +277,33 @@ impl Validate {
             if let Ok(Some(review)) = &result {
                 data["live"] = json!(review);
             }
-            println!("{data}");
+            writeln!(stdout, "{data}")?;
         } else {
             match &result {
                 Ok(review) => {
-                    println!("Valid ({scope} checks, no external tools started).");
+                    writeln!(stdout, "Valid ({scope} checks, no external tools started).")?;
                     if let Some(review) = review {
-                        if review.display(io::stdout()).is_err() {
-                            return ExitCode::FAILURE;
-                        }
-                        println!("Live confirmation code: {}", review.confirmation_code);
+                        review.display(&mut stdout)?;
+                        writeln!(
+                            stdout,
+                            "Live confirmation code: {}",
+                            review.confirmation_code
+                        )?;
                     }
                 }
-                Err(e) => eprintln!("{e}"),
+                Err(e) => diagnostics::emit(&format!("{e}\n")),
             }
         }
-        if result.is_ok() {
+        Ok(if result.is_ok() {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
-        }
+        })
     }
 }
 
 impl Run {
-    pub fn execute(self, path: Option<&Path>) -> ExitCode {
+    pub fn execute(self, path: Option<&Path>) -> io::Result<ExitCode> {
         let mut report = Report::new(self.mode);
         if let Err(error) = self.run(path, &mut report) {
             report.error(report.stage, error);
@@ -394,12 +403,11 @@ impl Run {
         let mut rows = Vec::new();
         let mut stream = None;
         report.init_pages(pages);
-        let _ = writeln!(
-            io::stderr(),
-            "Running {} in {}",
+        diagnostics::emit(&format!(
+            "Running {} in {}\n",
             template.name(),
             dir.display()
-        );
+        ));
         let (workflow, result) = run_prepared(
             &template,
             mode,

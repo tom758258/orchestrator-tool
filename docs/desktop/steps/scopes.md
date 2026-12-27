@@ -116,5 +116,5 @@ The Single Wait Result selector shows comparison types and values: Outcome is St
 - When unlocked, expand **Scopes File Output**.
 - **Select Folder** chooses a folder shared by Capture and Screenshot; **Use Default** restores **Orchestrator application folder / data**.
 - The choice is local runtime state and is never saved in a Template.
-- Capture produces CSV and metadata JSON; Screenshot produces an image in the selected format.
+- Capture produces CSV and metadata JSON. Screenshot produces an image in the selected format. The step fails if any required file is missing or empty.
 - Every execution, including loop iterations and later runs, receives new absolute file paths. Existing files are not overwritten. Job failure or missing required files fails the step. This panel is separate from CSV Export of Workflow Output rows.

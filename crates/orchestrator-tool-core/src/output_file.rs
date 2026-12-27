@@ -60,8 +60,21 @@ impl OutputFile {
         })
     }
 
-    /// Native files are already closed when the adapter reports them.
+    /// Scopes files must have content when handed off. The final identity
+    /// check must still recognize a later truncation as a partial result.
     pub fn delivered(path: &Path) -> io::Result<Self> {
+        let output = Self::snapshot(path)?;
+        if output.bytes.load(Ordering::Relaxed) == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "empty result file",
+            ));
+        }
+        Ok(output)
+    }
+
+    /// Capture file identity even for an incomplete action or a partial write.
+    pub fn snapshot(path: &Path) -> io::Result<Self> {
         if !path.symlink_metadata()?.is_file() {
             return Err(io::Error::other("not a regular result file"));
         }
@@ -71,7 +84,7 @@ impl OutputFile {
     /// A missing or replaced file is no longer ours. A size mismatch on the
     /// original file leaves a partial result with an unknown number of rows.
     pub fn intact(&self) -> io::Result<bool> {
-        let current = Self::delivered(&self.path)?;
+        let current = Self::snapshot(&self.path)?;
         if current.identity != self.identity || current.created != self.created {
             return Err(io::Error::other("result file was replaced"));
         }

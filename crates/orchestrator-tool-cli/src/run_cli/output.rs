@@ -3,11 +3,12 @@ use orchestrator_tool::{
     adapters::powers::PowersSafeOffResult,
     background::{DatasetMetadata, SharedBackgroundStore},
     background_export::{BackgroundExportFormat, export_dataset_files},
+    diagnostics,
     output_file::{OutputFile, OutputWriter},
     run::WorkflowStatus,
     stream_csv::StreamCsvStatus,
     template::Template,
-    workflow::{OutputPage, ResultRow, WorkflowRunEvent},
+    workflow::{OutputPage, ResultRow, StepOutcome, WorkflowRunEvent},
     workflow_export::{page_datasets, pages_xlsx, write_page_csv},
 };
 use serde::Serialize;
@@ -17,7 +18,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const WORKBOOK: &str = "Results.xlsx";
@@ -107,6 +108,10 @@ pub(super) struct Report {
     pub stage: &'static str,
     #[serde(skip)]
     pub cancelled: bool,
+    #[serde(skip)]
+    finished_steps: u64,
+    #[serde(skip)]
+    last_progress: Instant,
 }
 
 impl Report {
@@ -124,6 +129,8 @@ impl Report {
             errors: vec![],
             stage: "validation",
             cancelled: false,
+            finished_steps: 0,
+            last_progress: Instant::now(),
         }
     }
 
@@ -144,10 +151,26 @@ impl Report {
     pub fn observe(&mut self, event: WorkflowRunEvent, rows: Option<&mut Vec<ResultRow>>) {
         match event {
             WorkflowRunEvent::StepCompleted(step) => {
+                self.finished_steps += 1;
+                if self.last_progress.elapsed() >= Duration::from_millis(250) {
+                    let rows: usize = self.pages.iter().map(|p| p.committed_rows).sum();
+                    diagnostics::emit(&format!(
+                        "Progress: steps finished={}, rows committed={rows}\n",
+                        self.finished_steps
+                    ));
+                    self.last_progress = Instant::now();
+                }
                 if !step.files().is_empty() {
                     let mut group = Vec::new();
+                    // A failed action already reports its own delivery error.
+                    // Keep partial files visible without reporting it twice.
+                    let inspect = if matches!(step.outcome(), StepOutcome::Succeeded { .. }) {
+                        OutputFile::delivered
+                    } else {
+                        OutputFile::snapshot
+                    };
                     for path in step.files() {
-                        match OutputFile::delivered(path) {
+                        match inspect(path) {
                             Ok(output) => group.push(PendingFile {
                                 output,
                                 rows: None,
@@ -166,9 +189,7 @@ impl Report {
                     self.pending.push(group);
                 }
             }
-            WorkflowRunEvent::MessageEmitted(message) => {
-                let _ = write!(io::stderr(), "{}", message.text());
-            }
+            WorkflowRunEvent::MessageEmitted(message) => diagnostics::emit(message.text()),
             WorkflowRunEvent::ResultRowCommitted(row) => {
                 if let Some(page) = self.pages.iter_mut().find(|p| p.name == row.page()) {
                     page.committed_rows += 1;
@@ -384,7 +405,7 @@ impl Report {
         self.verify_files(dir);
     }
 
-    pub fn finish(mut self, json: bool) -> ExitCode {
+    pub fn finish(mut self, json: bool) -> io::Result<ExitCode> {
         let (status, code) = if !self.errors.is_empty() {
             ("failed", 1)
         } else if self.cancelled {
@@ -397,48 +418,50 @@ impl Report {
             ("failed", 1)
         };
         self.status = status;
+        let mut stdout = io::stdout().lock();
         if json {
-            let mut stdout = io::stdout().lock();
-            if let Err(error) = serde_json::to_writer(&mut stdout, &self) {
-                eprintln!("Could not write run summary: {error}");
-                return ExitCode::FAILURE;
-            }
-            if writeln!(stdout).is_err() {
-                return ExitCode::FAILURE;
-            }
+            serde_json::to_writer(&mut stdout, &self)?;
+            writeln!(stdout)?;
         } else {
-            println!(
+            writeln!(
+                stdout,
                 "Run {status} (workflow: {:?}, mode: {:?})",
                 self.workflow_status, self.mode
-            );
+            )?;
             if let Some(dir) = &self.output_dir {
-                println!("Results: {dir}");
+                writeln!(stdout, "Results: {dir}")?;
             }
             for page in &self.pages {
-                println!("{}: {} committed rows", page.name, page.committed_rows);
+                writeln!(
+                    stdout,
+                    "{}: {} committed rows",
+                    page.name, page.committed_rows
+                )?;
             }
             for data in &self.backgrounds {
-                println!(
+                writeln!(
+                    stdout,
                     "Dataset {}: {} rows, {} ({})",
                     data["id"], data["rows"], data["status"], data["quality"]
-                );
+                )?;
             }
             for file in &self.files {
-                println!(
+                writeln!(
+                    stdout,
                     "  {}{}{}",
                     file.path,
                     file.rows.map_or(String::new(), |n| format!(" ({n} rows)")),
                     if file.complete { "" } else { " [partial]" }
-                );
+                )?;
             }
             for item in &self.cleanup {
-                println!("Cleanup: {item}");
+                writeln!(stdout, "Cleanup: {item}")?;
             }
             for error in self.errors {
-                eprintln!("{}: {}", error.stage, error.message);
+                diagnostics::emit(&format!("{}: {}\n", error.stage, error.message));
             }
         }
-        ExitCode::from(code)
+        Ok(ExitCode::from(code))
     }
 }
 

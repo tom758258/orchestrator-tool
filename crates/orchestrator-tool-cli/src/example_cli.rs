@@ -1,7 +1,14 @@
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    io::{self, Write},
+    path::PathBuf,
+    process::ExitCode,
+};
 
 use clap::{Args, Subcommand};
-use orchestrator_tool::example::{self, Example, Mode, Report};
+use orchestrator_tool::{
+    diagnostics,
+    example::{self, Example, Mode, Report},
+};
 
 #[derive(Debug, Args)]
 pub(crate) struct ExampleArgs {
@@ -69,43 +76,46 @@ fn mode(strict: bool) -> Mode {
     if strict { Mode::Strict } else { Mode::Normal }
 }
 
-fn print_report(report: &Report, json: bool) -> ExitCode {
+fn print_report(report: &Report, json: bool) -> io::Result<ExitCode> {
+    let mut stdout = io::stdout();
     if json {
-        println!(
+        writeln!(
+            stdout,
             "{}",
             serde_json::json!({
                 "valid": report.valid(),
                 "diagnostics": report.diagnostics
             })
-        );
+        )?;
     } else {
         for diagnostic in &report.diagnostics {
-            println!("{:?}: {diagnostic}", diagnostic.severity);
+            writeln!(stdout, "{:?}: {diagnostic}", diagnostic.severity)?;
         }
-        println!(
+        writeln!(
+            stdout,
             "{}",
             if report.valid() {
                 "Example is valid."
             } else {
                 "Example is invalid."
             }
-        );
+        )?;
     }
     if report.valid() {
-        ExitCode::SUCCESS
+        Ok(ExitCode::SUCCESS)
     } else {
-        ExitCode::FAILURE
+        Ok(ExitCode::FAILURE)
     }
 }
 
 fn print_diagnostics(report: &Report) {
     for diagnostic in &report.diagnostics {
-        eprintln!("{:?}: {diagnostic}", diagnostic.severity);
+        diagnostics::emit(&format!("{:?}: {diagnostic}\n", diagnostic.severity));
     }
 }
 
 impl ExampleArgs {
-    pub(crate) fn run(self) -> ExitCode {
+    pub(crate) fn run(self) -> io::Result<ExitCode> {
         let result = match self.command {
             ExampleCommand::Init {
                 destination,
@@ -136,12 +146,12 @@ impl ExampleArgs {
                 Ok(example) => {
                     print_diagnostics(&example.report);
                     if !example.report.valid() {
-                        return ExitCode::FAILURE;
+                        return Ok(ExitCode::FAILURE);
                     }
                     // The ZIP writer may emit a diagnostic without a trailing newline.
                     if let Err(error) = example.pack(&destination, overwrite) {
-                        eprintln!("\n{error}");
-                        return ExitCode::FAILURE;
+                        diagnostics::emit(&format!("\n{error}\n"));
+                        return Ok(ExitCode::FAILURE);
                     }
                     Ok(())
                 }
@@ -157,11 +167,12 @@ impl ExampleArgs {
             ExampleCommand::Inspect { source } => {
                 return match Example::open(&source, Mode::Normal) {
                     Ok(example) => {
-                        println!(
+                        writeln!(
+                            io::stdout(),
                             "{}",
                             serde_json::to_string_pretty(&example.manifest)
                                 .expect("manifest serialization is infallible")
-                        );
+                        )?;
                         print_report(&example.report, false)
                     }
                     Err(error) => print_report(&Report::from_error(error), false),
@@ -184,10 +195,10 @@ impl ExampleArgs {
             }),
         };
         match result {
-            Ok(()) => ExitCode::SUCCESS,
+            Ok(()) => Ok(ExitCode::SUCCESS),
             Err(error) => {
-                eprintln!("{error}");
-                ExitCode::FAILURE
+                diagnostics::emit(&format!("{error}\n"));
+                Ok(ExitCode::FAILURE)
             }
         }
     }

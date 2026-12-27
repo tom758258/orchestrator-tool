@@ -224,7 +224,7 @@
 </li>
 <li><strong>選取資料夾（Select Folder）</strong> 選擇 Capture 與 Screenshot 共用的資料夾；<strong>使用預設值（Use Default）</strong> 回到 <strong>Orchestrator application folder / data</strong>。</li>
 <li>此選擇只屬於本機 runtime state，不保存至 Template。</li>
-<li>Capture 產生 CSV 與 metadata JSON；Screenshot 產生所選格式的圖片。</li>
+<li>Capture 產生 CSV 與 metadata JSON。Screenshot 產生所選格式的圖片。任一必要檔案遺失或為空檔，該步驟就會失敗。</li>
 <li>每次執行，包括 loop iteration 與後續 run，都會取得新的絕對檔案路徑，不覆蓋既有檔案。</li>
 <li>Job 失敗或缺少必要檔案會使 step 失敗。</li>
 <li>此區塊與匯出 Workflow Output rows 的 CSV Export 分開。</li>

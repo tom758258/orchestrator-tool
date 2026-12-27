@@ -119,7 +119,7 @@ TDS2024B 與 TBS1052B 的 Edge Trigger Level 採用 ±0.05 V 絕對容差，設�
 - 解鎖後可展開 **Scopes File Output**。
 - **選取資料夾（Select Folder）** 選擇 Capture 與 Screenshot 共用的資料夾；**使用預設值（Use Default）** 回到 **Orchestrator application folder / data**。
 - 此選擇只屬於本機 runtime state，不保存至 Template。
-- Capture 產生 CSV 與 metadata JSON；Screenshot 產生所選格式的圖片。
+- Capture 產生 CSV 與 metadata JSON。Screenshot 產生所選格式的圖片。任一必要檔案遺失或為空檔，該步驟就會失敗。
 - 每次執行，包括 loop iteration 與後續 run，都會取得新的絕對檔案路徑，不覆蓋既有檔案。
 - Job 失敗或缺少必要檔案會使 step 失敗。
 - 此區塊與匯出 Workflow Output rows 的 CSV Export 分開。

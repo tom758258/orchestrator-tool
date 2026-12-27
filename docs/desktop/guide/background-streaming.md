@@ -258,6 +258,8 @@ not. Choose one of these foreground modes:
 - **All Pages** — optionally choose an output folder. Desktop creates a
   timestamped destination directory and one CSV file for each Page.
 
+On Linux, Desktop may shorten the template name in a generated file or folder name to leave room for the extension and any number added to avoid overwriting earlier results. The saved template name stays unchanged.
+
 If no folder is selected, Streaming output uses the application's data
 folder:
 

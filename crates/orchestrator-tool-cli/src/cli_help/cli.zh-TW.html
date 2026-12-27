@@ -83,7 +83,8 @@
 <ul>
 <li><code>validate</code> 只驗證範本，不啟動外部程式。模擬驗證另檢查 Wavegen 通道與 Serial Send File 依賴。Live 驗證檢查本機檔案與已儲存的目標。執行時會重新驗證並檢查必要工具，必須指定 <code>--mode simulation</code> 或 <code>--mode live</code>。</li>
 <li>執行時預設讀取 Desktop 儲存的設定。Live 驗證僅在範本引用工具時才讀取預設設定。缺少預設檔仍可執行不使用工具的流程。若設定損壞，請在 Desktop 修正。指定 <code>--config</code> 後只使用該檔。範本、設定檔與輸出位置的相對路徑從呼叫目錄起算，EXE 相對路徑從 TOML 所在目錄起算。Serial Send File 須使用本機絕對檔案路徑。</li>
-<li>每次執行在 <code>Results</code> 或指定的 <code>--output-dir</code> 下建立新資料夾。預設 <code>csv</code> 每個前景頁面一檔，<code>xlsx</code> 將各頁放入同一活頁簿。背景依資料集分檔。<code>stream-csv</code> 在執行中寫入 CSV。有 Serial 背景 RX 時，可加 <code>--serial-bin</code> 匯出原始位元組。Scopes 波形與截圖保留原生格式。</li>
+<li>每次執行在 <code>Results</code> 或指定的 <code>--output-dir</code> 下建立新資料夾。預設 <code>csv</code> 每個前景頁面一檔，<code>xlsx</code> 將各頁放入同一活頁簿。背景依資料集分檔。<code>stream-csv</code> 在執行中寫入 CSV。有 Serial 背景 RX 時，可加 <code>--serial-bin</code> 匯出原始位元組。Scopes 波形與截圖保留原生格式。波形 CSV、Metadata 檔或截圖若遺失或為空檔，該步驟會失敗。</li>
+<li>在 Linux 上，範本名稱過長時，系統會縮短自動產生的串流資料夾名稱，以符合位元組上限。範本與頁面名稱維持原樣。</li>
 <li>啟動執行用 Worker 前，CLI 會檢查前景、背景與 Scopes 的預計輸出路徑。前景與背景 CSV 同名時，背景檔名會加上序號，檢查時也會預留這段空間。路徑過長時，請改用較短的輸出資料夾路徑。若背景檔名過長，請縮短背景 ID，預留擷取序號的空間。實際檔名請以最終摘要為準。</li>
 <li>請等最終摘要出現後再移動或編輯成果檔案。檔案若遺失、遭替換或大小改變，CLI 會回報匯出失敗。</li>
 <li>按 Ctrl+C 請求停止，等待設備清理及最終摘要。請核對檔案、已提交列數與資料集品質。即使 Powers 已確認 OFF，仍可能發生清理錯誤，請先檢查錯誤訊息。停止或失敗後可能仍有部分結果。若流程已完成，但匯出或自動收尾寫入背景 CSV 失敗，請保留成果並檢查目的地。切勿自動重跑 Live。</li>
@@ -97,7 +98,8 @@
 $exitCode = $LASTEXITCODE
 $result | ConvertFrom-Json
 </code></pre>
-<p>提示、進度與 Show Message 走標準錯誤，請與標準輸出分開。若 Live 顯示忙碌，請等待其他 CLI 執行或 Desktop 設備操作結束。同一帳號下採用此保護的版本即使指定不同工具或設定檔也會互斥。請自行確認其他帳號、舊版及獨立工具未占用設備。這段期間仍可模擬及驗證。</p>
+<p>請持續分開讀取標準輸出與標準錯誤。Live 提示會寫到標準錯誤。步驟結束時，CLI 也會在標準錯誤顯示已結束的步驟數與已提交的列數，更新間隔至少 250 毫秒。單一步驟執行較久時，期間可能沒有更新。若標準錯誤來不及讀取，CLI 可能略過部分進度、Show Message 文字與 Worker 診斷，讓停止與安全收尾能繼續執行。請核對標準輸出的最終摘要及結束碼。若摘要寫入失敗，CLI 會以失敗結束。重跑 Live 前請先確認設備狀態及執行成果。</p>
+<p>若 Live 顯示忙碌，請等待其他 CLI 執行或 Desktop 設備操作結束。同一帳號下採用此保護的版本即使指定不同工具或設定檔也會互斥。請自行確認其他帳號、舊版及獨立工具未占用設備。這段期間仍可模擬及驗證。</p>
 <h2 id="3-指定工具-exe">3. 指定工具 EXE</h2>
 <table>
 <thead>

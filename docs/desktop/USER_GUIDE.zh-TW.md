@@ -36,7 +36,7 @@ Windows 發行包提供兩個使用者操作入口：
 - [工作流程步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
-- [Scopes 步驟](steps/scopes.zh-TW.md)
+- [Scopes 步驟](steps/scopes.zh-TW.md)，包含擷取檔案遺失與空檔檢查
 - [Serial 步驟](steps/serial.zh-TW.md)
 - [Wavegen 步驟](steps/wavegen.zh-TW.md)說明波形與分組輸出設定、適用的讀回欄位及輸出檢查。
 - [Electronic Load 步驟](steps/electronicload.zh-TW.md)

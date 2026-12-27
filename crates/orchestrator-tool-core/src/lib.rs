@@ -11,6 +11,7 @@ pub mod common_v3;
 pub mod config;
 pub mod data_context;
 pub mod data_processing;
+pub mod diagnostics;
 pub mod discovery;
 pub mod electronicload_setup;
 pub mod error_queue;

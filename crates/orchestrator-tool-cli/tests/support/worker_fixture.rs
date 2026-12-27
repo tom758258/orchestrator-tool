@@ -627,11 +627,11 @@ pub(super) fn cli_failure_reports() {
     );
     fs::write(dir.join("lab.toml"), config).unwrap();
     let marker = dir.join("actions");
-    let invoke = |scenario: &str,
-                  command: &str,
-                  approval: Option<&str>,
-                  limit: bool,
-                  output: Option<(&str, &Path)>| {
+    let prepare = |scenario: &str,
+                   command: &str,
+                   approval: Option<&str>,
+                   limit: bool,
+                   output: Option<(&str, &Path)>| {
         let mut cli = if limit {
             let mut child = process::Command::new("sh");
             child.args([
@@ -678,7 +678,16 @@ pub(super) fn cli_failure_reports() {
         {
             cli.args(["--format", "stream-csv"]);
         }
-        let output = cli.output().unwrap();
+        cli
+    };
+    let invoke = |scenario: &str,
+                  command: &str,
+                  approval: Option<&str>,
+                  limit,
+                  output: Option<(&str, &Path)>| {
+        let output = prepare(scenario, command, approval, limit, output)
+            .output()
+            .unwrap();
         assert_eq!(
             output.status.code(),
             Some(if command == "run" { 1 } else { 0 }),
@@ -1003,6 +1012,22 @@ pub(super) fn cli_failure_reports() {
             assert_eq!(waveforms, [true], "{report}");
         }
     }
+    // Empty at job_finished, before any shutdown-time change to a file.
+    for key in ["csv", "meta", "output"] {
+        let report = call(&format!("scopes-files-empty-{key}"), "run", None, false);
+        assert_eq!(stages(&report), ["execution"], "{report}");
+        assert_eq!(report["workflow_status"], "failed");
+        let error = report["errors"][0]["message"].as_str().unwrap();
+        assert!(error.contains("empty") && error.contains(key), "{error}");
+        assert!(!report["files"].as_array().unwrap().is_empty());
+        assert!(
+            report["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|f| f["complete"] == false)
+        );
+    }
     let double = call("scopes-failed", "run", None, false);
     assert_eq!(stages(&double), ["execution", "shutdown"], "{double}");
     for (scenario, limit, in_loop, off, expected) in [
@@ -1076,5 +1101,88 @@ pub(super) fn cli_failure_reports() {
                 );
             }
         }
+    }
+
+    // Exercise both paths independently. Leave the stderr pipe open and
+    // completely unread until after the process has exited.
+    for scenario in [
+        "live-stop-success",
+        "live-stop-stderr",
+        "live-stop-cleanup-failure",
+    ] {
+        let mut steps = vec![
+            json!({"type":"tool-action","id":"set","target":"ps","action":"set-output","arguments":{"channel":1,"voltage":5.0}}),
+        ];
+        if scenario != "live-stop-stderr" {
+            steps.push(json!({"type":"for","id":"loop","variable":"i","range":{"start":"0","stop":"2048","step":"1"},
+                "steps":[{"type":"show-message","id":"show","target":"message-1",
+                    "fields":vec![json!({"kind":"text","text":"M".repeat(256),"newline":true}); 4]}]}));
+        }
+        steps.push(json!({"type":"tool-action","id":"on","target":"ps","action":"output-on","arguments":{"channel":1}}));
+        steps.push(json!({"type":"wait","id":"wait","duration_ms":15000}));
+        let input = json!({"name":"Stop","tool_instances":[{"id":"ps","tool":"powers","setup":{}}],
+            "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+            "steps":steps}});
+        fs::write(dir.join("input.json"), input.to_string()).unwrap();
+        fs::write(&marker, "").unwrap();
+        let preview = call(scenario, "validate", None, false);
+        let cli = prepare(
+            scenario,
+            "run",
+            preview["live"]["confirmation_code"].as_str(),
+            false,
+            None,
+        );
+        stop_with_unread_stderr(cli, &marker, scenario == "live-stop-cleanup-failure");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn stop_with_unread_stderr(mut cli: process::Command, marker: &Path, cleanup_failed: bool) {
+    use nix::{
+        sys::signal::{Signal, kill},
+        unistd::Pid,
+    };
+    let mut child = cli
+        .stdout(process::Stdio::piped())
+        .stderr(process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut sent = false;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while child.try_wait().unwrap().is_none() {
+        if !sent && fs::read_to_string(marker).unwrap().contains("output-on\n") {
+            let pid = Pid::from_raw(child.id() as i32);
+            kill(pid, Signal::SIGINT).unwrap();
+            thread::sleep(Duration::from_millis(5));
+            kill(pid, Signal::SIGINT).unwrap();
+            sent = true;
+        }
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            child.wait().unwrap();
+            panic!(
+                "unread stderr blocked Live: {:?}",
+                fs::read_to_string(marker)
+            );
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(sent);
+    assert_eq!(
+        fs::read_to_string(marker).unwrap(),
+        "set\noutput-on\nsafe-off\nstop\n"
+    );
+    let output = child.wait_with_output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    if cleanup_failed {
+        assert_eq!(output.status.code(), Some(1));
+        assert_eq!(report["status"], "failed");
+        assert_eq!(report["errors"][0]["stage"], "cleanup");
+        assert_eq!(report["cleanup"][0]["off"], "unconfirmed");
+    } else {
+        assert_eq!(output.status.code(), Some(3));
+        assert_eq!(report["status"], "stopped");
+        assert_eq!(report["cleanup"][0]["off"], "confirmed");
     }
 }

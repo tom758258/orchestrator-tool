@@ -52,15 +52,23 @@ struct PageWriter<W: io::Write = OutputWriter> {
     writer: ResultRowsCsvWriter<W>,
 }
 
+fn stream_name(stem: &str, suffix: u64, extension: &str) -> String {
+    let tail = if suffix == 1 {
+        extension.to_owned()
+    } else {
+        format!("-{suffix}{extension}")
+    };
+    // Unix filesystems commonly limit each component to 255 bytes. Reserve
+    // space for this attempt's suffix and keep the timestamp and valid UTF-8.
+    #[cfg(unix)]
+    let stem = &stem[..stem.floor_char_boundary(255 - tail.len())];
+    format!("{stem}{tail}")
+}
+
 fn create_unique_csv(folder: &Path, stem: &str) -> io::Result<(OutputFile, OutputWriter)> {
     fs::create_dir_all(folder)?;
     for suffix in 1_u64.. {
-        let name = if suffix == 1 {
-            format!("{stem}.csv")
-        } else {
-            format!("{stem}-{suffix}.csv")
-        };
-        let path = folder.join(name);
+        let path = folder.join(stream_name(stem, suffix, ".csv"));
         match OutputFile::create(&path) {
             Ok(file) => return Ok(file),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -79,11 +87,7 @@ fn prepare_all_pages_with(
     fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let mut suffix = 1;
     let path = loop {
-        let candidate = folder.join(if suffix == 1 {
-            stem.to_owned()
-        } else {
-            format!("{stem}-{suffix}")
-        });
+        let candidate = folder.join(stream_name(stem, suffix, ""));
         match fs::create_dir(&candidate) {
             Ok(()) => break candidate,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => suffix += 1,
@@ -523,6 +527,30 @@ mod tests {
         );
         drop(file);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn long_utf8_names_leave_room_for_stream_extensions_and_collision_suffixes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_str(&template().to_json_string().unwrap()).unwrap();
+        value["name"] = json!("測".repeat(100));
+        let template = Template::from_json_str(&value.to_string()).unwrap();
+        for all_pages in [true, false] {
+            let mut options = options();
+            options.all_pages = all_pages;
+            for suffix in ["", "-2"] {
+                let (_, status) = prepare(&template, &options, dir.path(), &mut |_| {}).unwrap();
+                let path = Path::new(&status.path);
+                let name = path.file_name().unwrap().to_str().unwrap();
+                let tail = format!("{suffix}{}", if all_pages { "" } else { ".csv" });
+                assert!(name.starts_with("2026-09-15-11-22-33_測"));
+                assert!(name.ends_with(&tail));
+                assert!(name.len() <= 255);
+                assert!(path.exists());
+            }
+        }
     }
 
     #[test]
