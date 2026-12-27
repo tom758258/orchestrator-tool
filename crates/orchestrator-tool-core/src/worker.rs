@@ -979,7 +979,7 @@ impl WorkerSession {
                     // Natural exit can close the endpoint before Stop reaches it.
                     // A received rejection or malformed reply is separate evidence.
                     if matches!(mode, ShutdownMode::Diagnostic)
-                        && !matches!(error, WorkerHttpError::Request(_))
+                        && !error.stop_endpoint_unavailable()
                     {
                         let stop = WorkerShutdownError::Stop(error);
                         return Err(match drained {

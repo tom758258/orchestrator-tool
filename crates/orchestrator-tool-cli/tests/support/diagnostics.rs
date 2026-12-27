@@ -69,9 +69,10 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
                         result["rx_bytes"] = json!(1);
                         result["rx_hex"] = json!("4f");
                     }
-                    "serial-wrong" | "serial-wrong-exit" | "serial-wrong-stop500" => {
-                        result["rx_hex"] = json!("4f4c")
-                    }
+                    "serial-wrong"
+                    | "serial-wrong-exit"
+                    | "serial-wrong-stop500"
+                    | "serial-wrong-short-stop" => result["rx_hex"] = json!("4f4c"),
                     "serial-wrong-tx" => result["tx_hex"] = json!("0000"),
                     "serial-conflict" => result["timed_out"] = json!(true),
                     _ => {}
@@ -110,7 +111,15 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
             }
             "/stop" => {
                 writeln!(log, "stop").unwrap();
-                if case.ends_with("-stop500") {
+                if case.ends_with("-short-stop") {
+                    // A successful status line followed by EOF inside the body.
+                    let mut stream = req.stream;
+                    stream
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\n{}",
+                        )
+                        .unwrap();
+                } else if case.ends_with("-stop500") {
                     write_response(
                         req.stream,
                         500,
@@ -146,6 +155,9 @@ pub(super) fn contract() {
         "scopes-ok",
         "scopes-late-code",
         "scopes-stop500",
+        "scopes-short-stop",
+        "serial-short-stop",
+        "serial-wrong-short-stop",
         "serial-late-code",
         "serial-ready-identity",
         "serial-status-identity",
@@ -230,10 +242,15 @@ pub(super) fn contract() {
         }
         assert_eq!(trace.next(), Some("stop"), "{case}: {out:?}");
         assert_eq!(trace.next(), None);
-        if case.ends_with("-stop500") {
+        if case.ends_with("-stop500") || case.ends_with("-short-stop") {
+            let status = if case.ends_with("-stop500") {
+                "500"
+            } else {
+                "200"
+            };
             let err = String::from_utf8_lossy(&out.stderr);
             assert!(
-                err.contains("500") && (!case.contains("wrong") || err.contains("loopback")),
+                err.contains(status) && (!case.contains("wrong") || err.contains("loopback")),
                 "{err}"
             );
         }
