@@ -67,7 +67,7 @@
 <tr><td>doctor</td><td>Environment and external EXE status</td></tr>
 <tr><td>tools list</td><td>Tool list and configured paths</td></tr>
 <tr><td>tools inspect</td><td>Tool identity and compatibility checks</td></tr>
-<tr><td>tools worker-check</td><td>Supported Worker simulation diagnostics (Meters, Powers, Wavegen, Electronic Load)</td></tr>
+<tr><td>tools worker-check</td><td>Supported Worker simulation diagnostics (Meters, Powers, Scopes, Serial, Wavegen, Electronic Load)</td></tr>
 <tr><td>validate</td><td>Check a saved Template without starting tools</td></tr>
 <tr><td>run</td><td>Run a saved Template in Simulation or Live and export results</td></tr>
 </tbody>
@@ -134,8 +134,10 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 </code></pre>
-<p>These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. <code>worker-check</code> currently does <strong>not</strong> support Scopes or Serial. Do not interpret a passed Worker simulation as physical device verification.</p>
+<p>These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. Scopes reads acquisition settings. Serial checks both bytes of OK in each direction using foreground loopback-v1. Both require a successful job and shutdown. Use <code>run</code> to test the full workflow. Do not interpret a passed Worker simulation as physical device verification.</p>
 <h2 id="6-common-problems-and-limits">6. Common problems and limits</h2>
 <table>
 <thead>
@@ -146,7 +148,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <tr><td><code>missing</code> or <code>not-file</code></td><td>Correct the configured EXE path or point it to a regular file</td></tr>
 <tr><td>Manifest <code>not-probed</code></td><td>The EXE was not available; fix its status before inspecting the manifest</td></tr>
 <tr><td>Manifest probe or Worker check fails</td><td>Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract</td></tr>
-<tr><td><code>worker check is not supported</code></td><td>Only <code>meters</code>, <code>powers</code>, <code>wavegen</code> and <code>electronicload</code> are accepted</td></tr>
+<tr><td><code>worker check is not supported</code></td><td>Only <code>meters</code>, <code>powers</code>, <code>scopes</code>, <code>serial</code>, <code>wavegen</code> and <code>electronicload</code> are accepted</td></tr>
 <tr><td>Invalid configuration or Tool ID</td><td>Check TOML syntax, registered IDs and the command spelling</td></tr>
 </tbody>
 </table>

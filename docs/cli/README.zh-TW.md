@@ -95,6 +95,8 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool tools worker-check powers` | 執行有界的 Powers Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check scopes` | 執行有界的 Scopes 擷取設定查詢 Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check serial` | 執行有界的 Serial 前景 OK 回送 Worker Simulation 診斷 |
 
 ## 已儲存範本指令
 
@@ -129,7 +131,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 - **Registry：** 內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。
 - **語言：** 語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。
 - **設定檔：** 全域 `--config` 由診斷命令、`validate` 和 `run` 讀取，不是所有子命令都會使用。
-- **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`wavegen` 與 `electronicload`。
+- **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`scopes`、`serial`、`wavegen` 與 `electronicload`。
 
 ## 設定檔
 
@@ -172,8 +174,8 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 | --- | --- | --- |
 | `meters` | 是 | 是 |
 | `powers` | 是 | 是 |
-| `scopes` | 是 | — |
-| `serial` | 是 | — |
+| `scopes` | 是 | 是 |
+| `serial` | 是 | 是 |
 | `wavegen` | 是 | 是 |
 | `electronicload` | 是 | 是 |
 
@@ -294,7 +296,7 @@ cargo run --locked -p orchestrator-tool-cli -- example --help
 | 執行檔缺失／非檔案／未設定 | 使用 tools list 並修正所選設定的 [tools]。 |
 | EXE 存在但無法啟動／探測錯誤 | 檢查檔案、權限、Manifest 身分／Schema 與 stderr。 |
 | Manifest 不相容 | 檢查 Worker v3-only 與 Adapter 所需命令，不僅產品版本。 |
-| 不支援 Worker Check | 使用四個支援的診斷 ID；Scopes／Serial 已登錄但此項不支援。 |
+| 不支援 Worker Check | 請從 `tools list` 選用內建工具 ID。 |
 | Worker Timeout | 分開查看啟動／操作／關閉診斷，重試前確認 Tool 狀態。 |
 | Example／Strict 驗證失敗 | 檢查診斷、資源路徑、參照與 Normal／Strict 差異。 |
 | 目的地存在／HTML 覆蓋被拒 | 使用新目的地或已記載允許的覆蓋；不得以 HTML 取代任意非 HTML。 |

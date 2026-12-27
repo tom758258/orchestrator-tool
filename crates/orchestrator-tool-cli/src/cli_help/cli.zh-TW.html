@@ -67,7 +67,7 @@
 <tr><td>doctor</td><td>環境及外部執行檔狀態</td></tr>
 <tr><td>tools list</td><td>列出工具及設定路徑</td></tr>
 <tr><td>tools inspect</td><td>檢查工具識別資訊與相容性</td></tr>
-<tr><td>tools worker-check</td><td>支援工具的模擬診斷（Meters、Powers、Wavegen、Electronic Load）</td></tr>
+<tr><td>tools worker-check</td><td>支援工具的模擬診斷（Meters、Powers、Scopes、Serial、Wavegen、Electronic Load）</td></tr>
 <tr><td>validate</td><td>驗證已儲存的範本，不啟動外部程式</td></tr>
 <tr><td>run</td><td>以 Simulation 或 Live 執行已儲存的範本並匯出結果</td></tr>
 </tbody>
@@ -134,8 +134,10 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 </code></pre>
-<p>上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 <code>worker-check</code> <strong>不支援</strong> Scopes 或 Serial。Simulation 通過不可視為已完成實體設備驗證。</p>
+<p>上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。Scopes 只查詢擷取設定，Serial 用前景 loopback-v1 比對 OK 的收發位元組。兩者都須確認工作成功與正常關閉。完整流程另用 <code>run</code> 驗證。Simulation 通過不可視為已完成實體設備驗證。</p>
 <h2 id="6-常見問題與限制">6. 常見問題與限制</h2>
 <table>
 <thead>
@@ -146,7 +148,7 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 <tr><td><code>missing</code> 或 <code>not-file</code></td><td>修正 EXE 路徑，確認指向一般檔案</td></tr>
 <tr><td>Manifest <code>not-probed</code></td><td>EXE 不可用，先處理其狀態再檢查 Manifest</td></tr>
 <tr><td>Manifest 或 Worker 檢查失敗</td><td>確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract</td></tr>
-<tr><td><code>worker check is not supported</code></td><td>僅接受 <code>meters</code>、<code>powers</code>、<code>wavegen</code> 與 <code>electronicload</code></td></tr>
+<tr><td><code>worker check is not supported</code></td><td>僅接受 <code>meters</code>、<code>powers</code>、<code>scopes</code>、<code>serial</code>、<code>wavegen</code> 與 <code>electronicload</code></td></tr>
 <tr><td>設定或 Tool ID 錯誤</td><td>檢查 TOML 語法、已註冊 ID 與指令拼字</td></tr>
 </tbody>
 </table>

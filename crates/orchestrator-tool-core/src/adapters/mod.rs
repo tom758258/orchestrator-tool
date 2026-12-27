@@ -14,6 +14,25 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn check_simulated_session(
+    spec: &crate::worker::WorkerLaunchSpec,
+    startup: Duration,
+    shutdown: Duration,
+    check: impl FnOnce(&WorkerSession) -> Result<(), String>,
+) -> Result<(), String> {
+    let session = crate::worker::start_worker(spec, startup).map_err(|e| e.to_string())?;
+    let result = check(&session);
+    let failure = match session.shutdown(shutdown) {
+        Ok(exit) if exit.success() => return result,
+        Ok(exit) => format!("Worker exited with {exit}"),
+        Err(e) => format!("Worker shutdown failed: {e}"),
+    };
+    Err(match result {
+        Ok(()) => failure,
+        Err(error) => format!("{error}. {failure}"),
+    })
+}
+
 // Async Tools must wait for the matching idle snapshot before submitting another job.
 fn wait_idle(
     session: &WorkerSession,

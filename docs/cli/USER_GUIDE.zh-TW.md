@@ -46,7 +46,7 @@ Windows 發行版包含兩個 EXE：
 | doctor | 環境及外部執行檔狀態 |
 | tools list | 列出工具及設定路徑 |
 | tools inspect | 檢查工具識別資訊與相容性 |
-| tools worker-check | 支援工具的模擬診斷（Meters、Powers、Wavegen、Electronic Load） |
+| tools worker-check | 支援工具的模擬診斷（Meters、Powers、Scopes、Serial、Wavegen、Electronic Load） |
 | validate | 驗證已儲存的範本，不啟動外部程式 |
 | run | 以 Simulation 或 Live 執行已儲存的範本並匯出結果 |
 
@@ -134,9 +134,11 @@ powers = "C:/Example/Powers/powers-tool.exe"
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 ```
 
-上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 `worker-check` **不支援** Scopes 或 Serial。Simulation 通過不可視為已完成實體設備驗證。
+上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。Scopes 只查詢擷取設定，Serial 用前景 loopback-v1 比對 OK 的收發位元組。兩者都須確認工作成功與正常關閉。完整流程另用 `run` 驗證。Simulation 通過不可視為已完成實體設備驗證。
 
 ## 6. 常見問題與限制
 
@@ -146,7 +148,7 @@ powers = "C:/Example/Powers/powers-tool.exe"
 | `missing` 或 `not-file` | 修正 EXE 路徑，確認指向一般檔案 |
 | Manifest `not-probed` | EXE 不可用，先處理其狀態再檢查 Manifest |
 | Manifest 或 Worker 檢查失敗 | 確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract |
-| `worker check is not supported` | 僅接受 `meters`、`powers`、`wavegen` 與 `electronicload` |
+| `worker check is not supported` | 僅接受 `meters`、`powers`、`scopes`、`serial`、`wavegen` 與 `electronicload` |
 | 設定或 Tool ID 錯誤 | 檢查 TOML 語法、已註冊 ID 與指令拼字 |
 
 完整語法與結束狀態請參閱 CLI README 及 `--help`。

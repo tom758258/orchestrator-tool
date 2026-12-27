@@ -46,7 +46,7 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 | doctor | Environment and external EXE status |
 | tools list | Tool list and configured paths |
 | tools inspect | Tool identity and compatibility checks |
-| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Wavegen, Electronic Load) |
+| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Scopes, Serial, Wavegen, Electronic Load) |
 | validate | Check a saved Template without starting tools |
 | run | Run a saved Template in Simulation or Live and export results |
 
@@ -134,9 +134,11 @@ If the configured EXE exists, inspection runs a manifest probe and reports its W
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 ```
 
-These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. `worker-check` currently does **not** support Scopes or Serial. Do not interpret a passed Worker simulation as physical device verification.
+These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. Scopes reads acquisition settings. Serial checks both bytes of OK in each direction using foreground loopback-v1. Both require a successful job and shutdown. Use `run` to test the full workflow. Do not interpret a passed Worker simulation as physical device verification.
 
 ## 6. Common problems and limits
 
@@ -146,7 +148,7 @@ These checks launch the configured external executable in a bounded Worker simul
 | `missing` or `not-file` | Correct the configured EXE path or point it to a regular file |
 | Manifest `not-probed` | The EXE was not available; fix its status before inspecting the manifest |
 | Manifest probe or Worker check fails | Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract |
-| `worker check is not supported` | Only `meters`, `powers`, `wavegen` and `electronicload` are accepted |
+| `worker check is not supported` | Only `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload` are accepted |
 | Invalid configuration or Tool ID | Check TOML syntax, registered IDs and the command spelling |
 
 See the CLI README and `--help` for complete syntax and exit behavior.

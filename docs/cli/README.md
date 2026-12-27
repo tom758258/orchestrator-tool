@@ -95,6 +95,8 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool tools worker-check powers` | Run the bounded Powers Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check scopes` | Run the bounded Scopes acquisition query Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check serial` | Run the bounded Serial foreground OK loopback Worker simulation diagnostic |
 
 ## Saved Template commands
 
@@ -129,7 +131,7 @@ After parsing, `--json` writes one UTF-8 object on stdout. Keep stderr separate.
 - **Registry:** The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool.
 - **Language:** The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`).
 - **Configuration:** Global `--config` is read by diagnostics, `validate` and `run`, not consumed by every subcommand.
-- **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
+- **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`.
 
 ## Configuration
 
@@ -172,8 +174,8 @@ From the distribution directory, the first two commands use empty defaults. The 
 | --- | --- | --- |
 | `meters` | Yes | Yes |
 | `powers` | Yes | Yes |
-| `scopes` | Yes | — |
-| `serial` | Yes | — |
+| `scopes` | Yes | Yes |
+| `serial` | Yes | Yes |
 | `wavegen` | Yes | Yes |
 | `electronicload` | Yes | Yes |
 
@@ -297,7 +299,7 @@ Apply [Testing Guidelines](../testing-guidelines.md). Ordinary CLI tests include
 | Executable missing/not-file/not-configured | Use tools list and correct [tools] in the chosen config. |
 | Executable exists but cannot launch / probe error | Check file validity, permissions, manifest identity/schema and stderr. |
 | Manifest incompatible | Check Worker v3-only and required tool adapter commands, not just product version. |
-| Unsupported Worker check | Use the four supported diagnostic IDs; Scopes/Serial remain registered but unsupported here. |
+| Unsupported Worker check | Select a built-in ID from `tools list`. |
 | Worker timeout | Inspect startup/operation/shutdown diagnostic separately; verify tool state before retry. |
 | Example invalid/Strict failure | Review diagnostics, resource paths, references and Normal/Strict difference. |
 | Destination exists / HTML overwrite rejected | Use a new destination or documented overwrite only; never replace arbitrary non-HTML with HTML. |
