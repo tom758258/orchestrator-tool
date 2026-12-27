@@ -141,6 +141,20 @@ If the configured EXE exists, inspection runs a manifest probe and reports its W
 
 These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. Scopes reads acquisition settings. Serial checks both bytes of OK in each direction using foreground loopback-v1. Both require a successful job and shutdown. Use `run` to test the full workflow. Do not interpret a passed Worker simulation as physical device verification.
 
+### Check the tools a Template references
+
+If lab.json references Serial, use the same tools.toml throughout and check each result before continuing.
+
+```powershell
+.\orchestrator-tool.exe validate lab.json --mode simulation --json
+.\orchestrator-tool.exe --config tools.toml tools list --json
+.\orchestrator-tool.exe --config tools.toml doctor --json
+.\orchestrator-tool.exe --config tools.toml tools inspect serial --json
+.\orchestrator-tool.exe --config tools.toml tools worker-check serial --json
+```
+
+Capture stdout, stderr and exit code separately. Require successful validation and a `referenced_tools` array. `[]` means no references. Stop on null or a missing field. Check only referenced IDs. Doctor gives an overview and exit 0 alone cannot establish compatibility. Require 0 at every step and check `available`, `manifest_status="success"`, `compatible=true` and `passed=true`. Successful Simulation gives no Live safety assurance or authorization.
+
 ## 6. Common problems and limits
 
 | Symptom | What to check |

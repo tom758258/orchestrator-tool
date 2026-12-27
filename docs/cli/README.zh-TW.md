@@ -84,20 +84,53 @@ orchestrator-tool user-guide --lang zh-TW
 
 | 指令 | 功能 |
 | --- | --- |
-| `orchestrator-tool validate <TEMPLATE>` | 驗證已儲存的獨立範本 |
+| `orchestrator-tool validate <TEMPLATE> [--json]` | 驗證已儲存的獨立範本 |
 | `orchestrator-tool run <TEMPLATE> --mode <MODE>` | 執行範本並匯出結果 |
 | `orchestrator-tool --help`／`--version` | 顯示指令說明或產品版本 |
 | `orchestrator-tool user-guide [--lang en\|zh-TW]` | 不需要網路連線，以預設瀏覽器開啟內建離線 CLI 使用指南 |
-| `orchestrator-tool doctor` | 彙整外部工具 EXE 的設定與可用性 |
-| `orchestrator-tool tools list` | 列出註冊的 Tool ID、EXE 路徑、來源與狀態 |
-| `orchestrator-tool tools inspect <TOOL_ID>` | 檢查單一工具；EXE 可用時探測 Manifest |
+| `orchestrator-tool doctor [--json]` | 彙整外部工具 EXE 的設定與可用性 |
+| `orchestrator-tool tools list [--json]` | 列出註冊的 Tool ID、EXE 路徑、來源與狀態 |
+| `orchestrator-tool tools inspect <TOOL_ID> [--json]` | 檢查單一工具；EXE 可用時探測 Manifest |
 | `orchestrator-tool docs export <NEW_DIR>` | 匯出離線文件、Schema 及官方範例至新目錄 |
-| `orchestrator-tool tools worker-check meters` | 執行有界的 Meters Worker Simulation 診斷 |
-| `orchestrator-tool tools worker-check powers` | 執行有界的 Powers Worker Simulation 診斷 |
-| `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
-| `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
-| `orchestrator-tool tools worker-check scopes` | 執行有界的 Scopes 擷取設定查詢 Worker Simulation 診斷 |
-| `orchestrator-tool tools worker-check serial` | 執行有界的 Serial 前景 OK 回送 Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check meters [--json]` | 執行有界的 Meters Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check powers [--json]` | 執行有界的 Powers Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check electronicload [--json]` | 執行有界的 Electronic Load Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check wavegen [--json]` | 執行有界的 Wavegen Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check scopes [--json]` | 執行有界的 Scopes 擷取設定查詢 Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check serial [--json]` | 執行有界的 Serial 前景 OK 回送 Worker Simulation 診斷 |
+
+## 診斷 JSON
+
+準備已儲存的範本和一份可信任的 TOML。以下假設範本引用 Serial。請逐步確認結果後再執行下一個指令。
+
+```text
+orchestrator-tool validate lab.json --mode simulation --json
+orchestrator-tool --config tools.toml tools list --json
+orchestrator-tool --config tools.toml doctor --json
+orchestrator-tool --config tools.toml tools inspect serial --json
+orchestrator-tool --config tools.toml tools worker-check serial --json
+```
+
+四項診斷各自接受 `--json`。全域 `--config` 可放在指令前後，省略時這四項診斷使用空設定。參數解析成功後，即使診斷失敗，標準輸出也應只有一個 UTF-8 物件和結尾換行。請分開收集標準錯誤。結束碼 0 表示指令完成，1 表示失敗，2 表示用法錯誤且不保證 JSON。寫入或 flush 失敗回傳 1，輸出可能不完整。若結果缺失、無法解析、截斷或互相矛盾，請停止判讀。
+
+四項診斷都回傳 `error_stage`（完成時為 null）與 `diagnostics`（字串陣列，無訊息時為空，失敗時至少一條）。程式依欄位和結束碼判斷。訊息可包含整合檢查拒絕原因。
+
+| 指令 | 結果與判讀 |
+| --- | --- |
+| `tools list` | `tools` 每個註冊 ID 一筆，按 `tool` 字串比對。`executable_status` 為 `available`、`missing`、`not-file` 或 `not-configured`。`source` 為 `configured` 或 `not-configured`。`path` 為解析後的路徑字串，缺檔時仍保留，未設定才是 null。相對路徑以 TOML 目錄為準。 |
+| `doctor` | `version`、`application_dir` 為字串，無法取得目錄時為 null。`config_path` 為指定的路徑字串或 null。`tools` 每筆只有 `tool` 和 `executable_status`。`summary` 使用四種狀態作鍵，統計同一批資料，包含零值。兩項清單指令都不啟動工具，缺檔仍可回傳 0。失敗時 `tools` 和 doctor 的統計均為 null。 |
+| `tools inspect` | 清單的單筆欄位位於最外層。錯誤時保留輸入 ID，未完成檔案檢查時其餘三欄為 null。有效 Manifest 提供字串 `tool_version`、整數 `manifest_schema_version`。只有單一 Worker schema 時 `worker_protocol` 才是該整數，否則為 null。沒有有效 Manifest 時三欄均為 null。 |
+| `tools worker-check` | `tool` 為輸入字串，`mode` 固定為 `simulation`。布林值 `passed` 只有在收尾成功且結束碼為 0 時為 true。失敗時請同時檢查操作與收尾錯誤。 |
+
+| Inspect 結果 | `manifest_status` | `compatible` | 結束碼 |
+| --- | --- | --- | --- |
+| 檔案不可用／更早發生錯誤 | `not-probed` | null | 0／1 |
+| 探測失敗或 Manifest 無效 | `error` | null | 1 |
+| Manifest 有效 | `success` | Worker 及適用的 Wavegen 或 Electronic Load 整合檢查均通過才是 true，否則為 false | 0 |
+
+失敗階段包括 `tool`（ID 無效、未知或不支援）、`context`（設定或應用程式目錄）、`inspection`（檔案系統）、`manifest`（inspect 探測）、`executable`（Worker 執行檔不可用）及 `worker-check`（診斷內部錯誤，含 Manifest 檢查與收尾）。`example inspect` 仍混合輸出 Manifest JSON 與診斷。
+
+三種驗證範圍的 `referenced_tools` 都依首次引用順序列出不重複的工具 ID 字串，涵蓋兩側分支與迴圈，再補入背景設定，排除未使用的宣告。嚴格解析器須允許此新增欄位。請確認結束碼為 0、`valid=true` 且清單為陣列。`[]` 表示沒有引用，null 表示驗證失敗，缺欄表示舊版或非預期輸出。後兩者都應停止自動篩選。只對引用的工具逐一確認各項檢查結束碼為 0、`available`、`success`、`compatible=true` 和 `passed=true`。其他工具缺檔不影響篩選。模擬診斷無法保證流程成功，也不授權 Live。
 
 ## 已儲存範本指令
 
@@ -186,7 +219,7 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 .\orchestrator-tool.exe --config .\tools.toml tools worker-check meters
 ```
 
-`worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷成功回傳 0，不支援的 Tool ID、Worker 失敗或設定錯誤回傳 1。一般 Tool 診斷是人類可讀文字，不是穩定的機器介面；`validate`、`run` 和 `example validate` 提供 `--json` 輸出選項（`example inspect` 會顯示 Manifest JSON 與診斷，非單一 JSON 輸出契約）。
+`worker-check` 需要已設定且可用的 EXE，執行有時間界線的 Worker Simulation 診斷；不支援的 Tool ID 或診斷失敗時會回傳失敗。Simulation 通過**不代表**實體硬體 Live 測試通過。診斷成功回傳 0，不支援的 Tool ID、Worker 失敗或設定錯誤回傳 1。
 
 ### Worker Check 階段
 
@@ -264,11 +297,11 @@ CLI 不提供 Example Run 或視覺化編輯器。Validate 不代表外部 Tool 
 - **相容性：** Electronic Load 與 Wavegen 另檢查 Adapter 所需命令與離線 Capability，相容性不足時顯示 `incompatible`，適用時附原因。若 Manifest 成功取得，即使不相容，inspect 仍回傳 0；未探測也回傳 0。
 - **Exit Code：** 未知或無效 Tool ID、設定錯誤，以及 Manifest 探測失敗則回傳 1；Clap 參數用法錯誤為 2。
 
-`example validate --json` 提供結構化驗證診斷物件：`diagnostics` 中每個項目包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`。上述 Tool 診斷為人類可讀文字，不採此 JSON 格式。
+`example validate --json` 提供結構化驗證診斷物件：`diagnostics` 中每個項目包含 `severity`（`error` 或 `warning`）、`code`、`location` 及 `message`。Tool JSON 的診斷項目則是字串。
 
 ## 自動化與整合
 
-使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。驗證 Example 時將 `example validate --json` 的結構化欄位與退出碼搭配使用；驗證失敗（含無法讀取來源）回傳 `valid: false` 與 `diagnostics`、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。Inspect 輸出 Manifest JSON 加診斷，並非單一機器文件。
+使用 Process Exit Code 判斷命令是否依定義完成，不以翻譯或顯示文字解析。診斷回傳 0 不代表所有 Tool 可用或相容。驗證 Example 時將 `example validate --json` 的結構化欄位與退出碼搭配使用；驗證失敗（含無法讀取來源）回傳 `valid: false` 與 `diagnostics`、Exit 1；Parser 用法錯誤發生於 Dispatch 前，不承諾此 JSON 格式。`example inspect` 輸出 Manifest JSON 加診斷，並非單一機器文件。
 
 從 Windows 解壓發行版目錄對既有 Example 輸入執行 PowerShell：
 

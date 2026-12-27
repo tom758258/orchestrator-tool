@@ -417,3 +417,48 @@ fn example_cli_round_trip_and_json_error_status() {
         assert!(!Path::new(strict_archive).exists());
     }
 }
+
+#[test]
+fn diagnostic_inventory_and_inspection_distinguish_missing_from_failure() {
+    use serde_json::{Value, json};
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("tools.toml"),
+        "[tools]\nmeters='missing'\npowers='.'\n",
+    )
+    .unwrap();
+    let call = |args: &[&str], config: &str, code| {
+        let out = Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .current_dir(root.path())
+            .args(args)
+            .args(["--json", "--config", config])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+    };
+    let list = call(&["tools", "list"], "tools.toml", 0);
+    let tools = list["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 6);
+    let meter = tools.iter().find(|t| t["tool"] == "meters").unwrap();
+    assert_eq!(meter["source"], "configured");
+    assert_eq!(meter["executable_status"], "missing");
+    assert!(Path::new(meter["path"].as_str().unwrap()).ends_with("missing"));
+    let doctor = call(&["doctor"], "tools.toml", 0);
+    assert_eq!(
+        doctor["summary"],
+        json!({"available":0,"missing":1,"not-file":1,"not-configured":4})
+    );
+    let inspect = call(&["tools", "inspect", "meters"], "tools.toml", 0);
+    assert_eq!(inspect["path"], meter["path"]);
+    assert_eq!(inspect["manifest_status"], "not-probed");
+    assert_eq!(inspect.get("compatible"), Some(&Value::Null));
+    let failed = call(&["doctor"], "absent.toml", 1);
+    assert_eq!(failed["error_stage"], "context");
+    assert_eq!(failed.get("summary"), Some(&Value::Null));
+    assert_eq!(failed.get("tools"), Some(&Value::Null));
+    assert_eq!(
+        call(&["tools", "inspect", "Bad_ID"], "absent.toml", 1)["error_stage"],
+        "tool"
+    );
+}

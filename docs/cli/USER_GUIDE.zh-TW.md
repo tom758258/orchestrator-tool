@@ -141,6 +141,20 @@ powers = "C:/Example/Powers/powers-tool.exe"
 
 上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。Scopes 只查詢擷取設定，Serial 用前景 loopback-v1 比對 OK 的收發位元組。兩者都須確認工作成功與正常關閉。完整流程另用 `run` 驗證。Simulation 通過不可視為已完成實體設備驗證。
 
+### 依範本檢查工具
+
+若 lab.json 引用 Serial，請使用同一份 tools.toml，逐步核對結果。
+
+```powershell
+.\orchestrator-tool.exe validate lab.json --mode simulation --json
+.\orchestrator-tool.exe --config tools.toml tools list --json
+.\orchestrator-tool.exe --config tools.toml doctor --json
+.\orchestrator-tool.exe --config tools.toml tools inspect serial --json
+.\orchestrator-tool.exe --config tools.toml tools worker-check serial --json
+```
+
+分開擷取標準輸出、標準錯誤與結束碼。要求驗證成功且 `referenced_tools` 為陣列。`[]` 表示沒有引用，null 或缺欄時請停止。只檢查引用的 ID。doctor 提供概覽，結束碼 0 仍可能不相容。每步都要回傳 0，並確認 `available`、`manifest_status="success"`、`compatible=true` 和 `passed=true`。Simulation 通過不代表 Live 安全或已授權。
+
 ## 6. 常見問題與限制
 
 | 現象 | 檢查方式 |

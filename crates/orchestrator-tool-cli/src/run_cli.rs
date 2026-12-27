@@ -242,24 +242,41 @@ impl Review {
     }
 }
 
+struct Validation {
+    review: Option<Review>,
+    referenced_tools: Vec<String>,
+}
+
 impl Validate {
-    fn check(&self, path: Option<&Path>) -> Result<Option<Review>, String> {
+    fn check(&self, path: Option<&Path>) -> Result<Validation, String> {
         let template = Template::load_from_file(&self.template).map_err(|e| e.to_string())?;
         if let Some(mode) = self.mode {
             validate_run_inputs(&template, mode.into())?;
         }
-        if self.mode == Some(Mode::Live) {
-            let config = if path.is_none() && template.referenced_tool_instances().is_empty() {
+        let mut referenced_tools = Vec::new();
+        for instance in template.referenced_tool_instances() {
+            let tool = instance.tool.as_str();
+            if !referenced_tools.iter().any(|id| id == tool) {
+                referenced_tools.push(tool.to_owned());
+            }
+        }
+        let review = if self.mode == Some(Mode::Live) {
+            let config = if path.is_none() && referenced_tools.is_empty() {
                 Config::default()
             } else {
                 load_config(path)?
             };
-            return Review::new(&template, &config).map(Some);
-        }
-        if path.is_some() {
-            load_config(path)?;
-        }
-        Ok(None)
+            Some(Review::new(&template, &config)?)
+        } else {
+            if path.is_some() {
+                load_config(path)?;
+            }
+            None
+        };
+        Ok(Validation {
+            review,
+            referenced_tools,
+        })
     }
 
     pub fn execute(self, path: Option<&Path>) -> io::Result<ExitCode> {
@@ -273,16 +290,21 @@ impl Validate {
         if self.json {
             let mut data = json!({
                 "valid": result.is_ok(),
+                "referenced_tools": result.as_ref().ok().map(|v| &v.referenced_tools),
                 "scope": scope,
                 "diagnostics": result.as_ref().err().into_iter().collect::<Vec<_>>()
             });
-            if let Ok(Some(review)) = &result {
+            if let Ok(Validation {
+                review: Some(review),
+                ..
+            }) = &result
+            {
                 data["live"] = json!(review);
             }
             writeln!(stdout, "{data}")?;
         } else {
             match &result {
-                Ok(review) => {
+                Ok(Validation { review, .. }) => {
                     writeln!(stdout, "Valid ({scope} checks, no external tools started).")?;
                     if let Some(review) = review {
                         review.display(&mut stdout)?;

@@ -19,11 +19,12 @@ use orchestrator_tool::{
     discovery::{
         ExecutablePathSource, ExecutableStatus, built_in_tool_definitions, current_application_dir,
     },
-    inspection::{inspect_built_in_tools, inspect_tool},
+    inspection::{ToolInspection, inspect_built_in_tools, inspect_tool},
     manifest::WorkerCompatibility,
     manifest_probe::probe_manifest,
     tool::ToolId,
 };
+use serde_json::{Value, json};
 
 /// Coordinates external tools.
 #[derive(Debug, Parser)]
@@ -50,7 +51,11 @@ enum CliCommand {
     #[command(subcommand)]
     Docs(docs_cli::Docs),
     /// Checks the orchestrator environment.
-    Doctor,
+    Doctor {
+        /// Print one JSON document on stdout.
+        #[arg(long)]
+        json: bool,
+    },
     /// Manages external tools.
     Tools {
         #[command(subcommand)]
@@ -61,16 +66,26 @@ enum CliCommand {
 #[derive(Debug, Subcommand)]
 enum ToolsCommand {
     /// Lists external tools.
-    List,
+    List {
+        /// Print one JSON document on stdout.
+        #[arg(long)]
+        json: bool,
+    },
     /// Inspects a single external tool.
     Inspect {
         /// Tool ID to inspect.
         tool_id: String,
+        /// Print one JSON document on stdout.
+        #[arg(long)]
+        json: bool,
     },
     /// Runs a Worker diagnostic for one external tool.
     WorkerCheck {
         /// Simulation tool ID: meters, powers, scopes, serial, wavegen or electronicload.
         tool_id: String,
+        /// Print one JSON document on stdout.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -104,16 +119,16 @@ fn dispatch(cli: Cli) -> io::Result<ExitCode> {
         CliCommand::UserGuide(args) => args.run(),
         CliCommand::Example(args) => args.run(),
         CliCommand::Docs(command) => command.run(),
-        CliCommand::Doctor => doctor(config.as_deref()),
+        CliCommand::Doctor { json } => inventory(config.as_deref(), json, Inventory::Doctor),
         CliCommand::Tools {
-            command: ToolsCommand::List,
-        } => tools_list(config.as_deref()),
+            command: ToolsCommand::List { json },
+        } => inventory(config.as_deref(), json, Inventory::List),
         CliCommand::Tools {
-            command: ToolsCommand::Inspect { tool_id },
-        } => tools_inspect(config.as_deref(), &tool_id),
+            command: ToolsCommand::Inspect { tool_id, json },
+        } => tools_inspect(config.as_deref(), &tool_id, json),
         CliCommand::Tools {
-            command: ToolsCommand::WorkerCheck { tool_id },
-        } => tools_worker_check(config.as_deref(), &tool_id),
+            command: ToolsCommand::WorkerCheck { tool_id, json },
+        } => tools_worker_check(config.as_deref(), &tool_id, json),
     }
 }
 
@@ -121,8 +136,42 @@ const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<ExitCode> {
-    let mut stdout = io::stdout();
+fn diagnostic_json(
+    mut data: Value,
+    stage: Option<&str>,
+    message: Option<String>,
+) -> io::Result<ExitCode> {
+    data["error_stage"] = json!(stage);
+    data["diagnostics"] = json!(message.into_iter().collect::<Vec<_>>());
+    writeln!(io::stdout().lock(), "{data}")?;
+    Ok(if stage.is_some() {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn failure(json: bool, data: Value, stage: &str, message: String) -> io::Result<ExitCode> {
+    if json {
+        return diagnostic_json(data, Some(stage), Some(message));
+    }
+    diagnostics::emit(&format!("{PRODUCT_NAME}: {message}\n"));
+    Ok(ExitCode::FAILURE)
+}
+
+fn tools_worker_check(
+    config_path: Option<&Path>,
+    raw_tool_id: &str,
+    json: bool,
+) -> io::Result<ExitCode> {
+    let failed = |stage, message| {
+        failure(
+            json,
+            json!({"tool": raw_tool_id, "mode": "simulation", "passed": false}),
+            stage,
+            message,
+        )
+    };
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
         "powers" => ToolId::powers(),
@@ -131,10 +180,10 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
         "wavegen" => ToolId::wavegen(),
         "electronicload" => ToolId::electronicload(),
         _ => {
-            diagnostics::emit(&format!(
-                "{PRODUCT_NAME}: worker check is not supported for tool {raw_tool_id:?}\n"
-            ));
-            return Ok(ExitCode::FAILURE);
+            return failed(
+                "tool",
+                format!("worker check is not supported for tool {raw_tool_id:?}"),
+            );
         }
     };
     let definition = built_in_tool_definitions()
@@ -143,30 +192,26 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
         .expect("Worker check tool must be built in");
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failed("context", error),
     };
     let inspection = match inspect_tool(&application_dir, &config, &definition) {
         Ok(inspection) => inspection,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failed("inspection", error.to_string()),
     };
 
     if inspection.status() != ExecutableStatus::Available {
-        diagnostics::emit(&format!(
-            "{PRODUCT_NAME}: {tool_id} executable is {}: {}\n",
-            executable_status_label(inspection.status()),
-            inspection
-                .resolved()
-                .path()
-                .map(|path| path.display().to_string())
-                .unwrap_or_else(|| "not configured".to_owned())
-        ));
-        return Ok(ExitCode::FAILURE);
+        return failed(
+            "executable",
+            format!(
+                "{tool_id} executable is {}: {}",
+                executable_status_label(inspection.status()),
+                inspection
+                    .resolved()
+                    .path()
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_else(|| "not configured".to_owned())
+            ),
+        );
     }
 
     let path = inspection.resolved().path().expect("available executable");
@@ -218,10 +263,16 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
         _ => unreachable!(),
     };
     if let Some(error) = smoke_error {
-        diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-        return Ok(ExitCode::FAILURE);
+        return failed("worker-check", error);
     }
-
+    if json {
+        return diagnostic_json(
+            json!({"tool": raw_tool_id, "mode": "simulation", "passed": true}),
+            None,
+            None,
+        );
+    }
+    let mut stdout = io::stdout();
     writeln!(stdout, "{tool_id}\n")?;
     writeln!(stdout, "  executable: available")?;
     writeln!(stdout, "  manifest: compatible")?;
@@ -230,32 +281,59 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
     Ok(ExitCode::SUCCESS)
 }
 
-fn doctor(config_path: Option<&Path>) -> io::Result<ExitCode> {
+fn executable_fields(tool: &str, inspection: Option<&ToolInspection>) -> Value {
+    json!({
+        "tool": tool,
+        "executable_status": inspection.map(|i| executable_status_label(i.status())),
+        "source": inspection.map(|i| executable_source_label(i.resolved().source())),
+        "path": inspection.and_then(|i| i.resolved().path()).map(|p| p.display().to_string()),
+    })
+}
+
+enum Inventory {
+    Doctor,
+    List,
+}
+
+fn inventory(config_path: Option<&Path>, json: bool, command: Inventory) -> io::Result<ExitCode> {
+    let doctor = matches!(command, Inventory::Doctor);
     let mut stdout = io::stdout();
+    let mut data = if doctor {
+        json!({
+            "version": VERSION,
+            "application_dir": null,
+            "config_path": config_path.map(|p| p.display().to_string()),
+            "tools": null,
+            "summary": null,
+        })
+    } else {
+        json!({"tools":null})
+    };
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failure(json, data, "context", error),
     };
-
-    writeln!(stdout, "{PRODUCT_NAME} {VERSION}\n")?;
-
-    writeln!(stdout, "Application")?;
-    writeln!(stdout, "  directory: {}", application_dir.display())?;
-    writeln!(stdout, "  status: ok\n")?;
-
-    writeln!(stdout, "Configuration")?;
-    match config_path {
-        Some(path) => {
-            writeln!(stdout, "  path: {}", path.display())?;
-            writeln!(stdout, "  status: ok\n")?;
-        }
-        None => writeln!(stdout, "  status: not specified\n")?,
+    if doctor && json {
+        data["application_dir"] = json!(application_dir.display().to_string());
     }
+    if doctor && !json {
+        writeln!(stdout, "{PRODUCT_NAME} {VERSION}\n")?;
 
-    writeln!(stdout, "External tools")?;
+        writeln!(stdout, "Application")?;
+        writeln!(stdout, "  directory: {}", application_dir.display())?;
+        writeln!(stdout, "  status: ok\n")?;
+
+        writeln!(stdout, "Configuration")?;
+        match config_path {
+            Some(path) => {
+                writeln!(stdout, "  path: {}", path.display())?;
+                writeln!(stdout, "  status: ok\n")?;
+            }
+            None => writeln!(stdout, "  status: not specified\n")?,
+        }
+
+        writeln!(stdout, "External tools")?;
+    }
     let mut available = 0;
     let mut missing = 0;
     let mut not_file = 0;
@@ -263,12 +341,21 @@ fn doctor(config_path: Option<&Path>) -> io::Result<ExitCode> {
 
     let inspections = match inspect_built_in_tools(&application_dir, &config) {
         Ok(inspections) => inspections,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failure(json, data, "inspection", error.to_string()),
     };
-
+    if !doctor {
+        if json {
+            data["tools"] = Value::Array(
+                inspections
+                    .iter()
+                    .map(|i| executable_fields(i.resolved().tool_id().as_str(), Some(i)))
+                    .collect(),
+            );
+            return diagnostic_json(data, None, None);
+        }
+        return print_tools(&inspections);
+    }
+    let mut tools = Vec::new();
     for inspection in &inspections {
         let status = inspection.status();
 
@@ -278,6 +365,13 @@ fn doctor(config_path: Option<&Path>) -> io::Result<ExitCode> {
             ExecutableStatus::Missing => missing += 1,
             ExecutableStatus::NotFile => not_file += 1,
         }
+        if json {
+            tools.push(json!({
+                "tool": inspection.resolved().tool_id().as_str(),
+                "executable_status": executable_status_label(status),
+            }));
+            continue;
+        }
         writeln!(
             stdout,
             "  {:<11}{}",
@@ -286,6 +380,14 @@ fn doctor(config_path: Option<&Path>) -> io::Result<ExitCode> {
         )?;
     }
 
+    if json {
+        data["tools"] = Value::Array(tools);
+        data["summary"] = json!({
+            "available": available, "missing": missing,
+            "not-file": not_file, "not-configured": not_configured,
+        });
+        return diagnostic_json(data, None, None);
+    }
     writeln!(stdout, "\nSummary")?;
     writeln!(stdout, "  available: {available}")?;
     writeln!(stdout, "  missing: {missing}")?;
@@ -309,25 +411,9 @@ fn load_config(config_path: Option<&Path>) -> Result<Config, ConfigError> {
     }
 }
 
-fn tools_list(config_path: Option<&Path>) -> io::Result<ExitCode> {
+fn print_tools(inspections: &[ToolInspection]) -> io::Result<ExitCode> {
     let mut stdout = io::stdout();
-    let (config, application_dir) = match diagnostic_context(config_path) {
-        Ok(context) => context,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
-    };
-
-    let inspections = match inspect_built_in_tools(&application_dir, &config) {
-        Ok(inspections) => inspections,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
-    };
-
-    for inspection in &inspections {
+    for inspection in inspections {
         writeln!(
             stdout,
             "{}\n  status: {}\n  source: {}\n  path: {}\n",
@@ -345,16 +431,26 @@ fn tools_list(config_path: Option<&Path>) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<ExitCode> {
+fn inspect_fields(tool: &str, inspection: Option<&ToolInspection>) -> Value {
+    let mut data = executable_fields(tool, inspection);
+    data["manifest_status"] = json!("not-probed");
+    data["tool_version"] = Value::Null;
+    data["manifest_schema_version"] = Value::Null;
+    data["worker_protocol"] = Value::Null;
+    data["compatible"] = Value::Null;
+    data
+}
+
+fn tools_inspect(
+    config_path: Option<&Path>,
+    raw_tool_id: &str,
+    json: bool,
+) -> io::Result<ExitCode> {
     let mut stdout = io::stdout();
+    let failed = |stage, message| failure(json, inspect_fields(raw_tool_id, None), stage, message);
     let tool_id = match ToolId::new(raw_tool_id) {
         Ok(id) => id,
-        Err(error) => {
-            diagnostics::emit(&format!(
-                "{PRODUCT_NAME}: invalid tool ID {raw_tool_id:?}: {error}\n"
-            ));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failed("tool", format!("invalid tool ID {raw_tool_id:?}: {error}")),
     };
 
     let definition = match built_in_tool_definitions()
@@ -362,53 +458,49 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<Ex
         .find(|definition| definition.id() == &tool_id)
     {
         Some(definition) => definition,
-        None => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: unknown tool ID {tool_id}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        None => return failed("tool", format!("unknown tool ID {tool_id}")),
     };
 
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failed("context", error),
     };
 
     let inspection = match inspect_tool(&application_dir, &config, &definition) {
         Ok(inspection) => inspection,
-        Err(error) => {
-            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
-            return Ok(ExitCode::FAILURE);
-        }
+        Err(error) => return failed("inspection", error.to_string()),
     };
 
-    writeln!(stdout, "{}", inspection.resolved().tool_id())?;
-    writeln!(stdout)?;
-    writeln!(stdout, "  executable")?;
-    writeln!(
-        stdout,
-        "    status: {}",
-        executable_status_label(inspection.status())
-    )?;
-    writeln!(
-        stdout,
-        "    source: {}",
-        executable_source_label(inspection.resolved().source())
-    )?;
-    writeln!(
-        stdout,
-        "    path: {}",
-        inspection
-            .resolved()
-            .path()
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "not configured".to_owned())
-    )?;
-    writeln!(stdout)?;
-
+    if !json {
+        writeln!(stdout, "{}", inspection.resolved().tool_id())?;
+        writeln!(stdout)?;
+        writeln!(stdout, "  executable")?;
+        writeln!(
+            stdout,
+            "    status: {}",
+            executable_status_label(inspection.status())
+        )?;
+        writeln!(
+            stdout,
+            "    source: {}",
+            executable_source_label(inspection.resolved().source())
+        )?;
+        writeln!(
+            stdout,
+            "    path: {}",
+            inspection
+                .resolved()
+                .path()
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|| "not configured".to_owned())
+        )?;
+        writeln!(stdout)?;
+    }
+    let fields = || inspect_fields(raw_tool_id, Some(&inspection));
     if inspection.status() != ExecutableStatus::Available {
+        if json {
+            return diagnostic_json(fields(), None, None);
+        }
         writeln!(stdout, "  manifest")?;
         writeln!(stdout, "    status: not-probed")?;
         return Ok(ExitCode::SUCCESS);
@@ -422,35 +514,37 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<Ex
         &tool_id,
     ) {
         Ok(probe) => {
-            writeln!(stdout, "  manifest")?;
-            writeln!(stdout, "    tool-id: {}", probe.manifest().tool_id())?;
-            writeln!(
-                stdout,
-                "    tool-version: {}",
-                probe.manifest().tool_version()
-            )?;
-            writeln!(
-                stdout,
-                "    schema-version: {}",
-                probe.manifest().schema_version()
-            )?;
-            writeln!(stdout)?;
-            writeln!(stdout, "  worker-protocol")?;
-            writeln!(
-                stdout,
-                "    policy: {}",
-                probe.manifest().worker_protocol().compatibility_policy()
-            )?;
-            let versions = probe
-                .manifest()
-                .worker_protocol()
-                .schema_versions()
-                .iter()
-                .map(|version| version.to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            writeln!(stdout, "    schema-versions: {versions}")?;
-            writeln!(stdout)?;
+            if !json {
+                writeln!(stdout, "  manifest")?;
+                writeln!(stdout, "    tool-id: {}", probe.manifest().tool_id())?;
+                writeln!(
+                    stdout,
+                    "    tool-version: {}",
+                    probe.manifest().tool_version()
+                )?;
+                writeln!(
+                    stdout,
+                    "    schema-version: {}",
+                    probe.manifest().schema_version()
+                )?;
+                writeln!(stdout)?;
+                writeln!(stdout, "  worker-protocol")?;
+                writeln!(
+                    stdout,
+                    "    policy: {}",
+                    probe.manifest().worker_protocol().compatibility_policy()
+                )?;
+                let versions = probe
+                    .manifest()
+                    .worker_protocol()
+                    .schema_versions()
+                    .iter()
+                    .map(|version| version.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                writeln!(stdout, "    schema-versions: {versions}")?;
+                writeln!(stdout)?;
+            }
             let compatibility = probe.manifest().worker_compatibility();
             let integration_issue = if matches!(tool_id.as_str(), "electronicload" | "wavegen")
                 && compatibility == WorkerCompatibility::Compatible
@@ -470,9 +564,25 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<Ex
             } else {
                 None
             };
-            let label = if compatibility == WorkerCompatibility::Compatible
-                && integration_issue.is_none()
-            {
+            let compatible =
+                compatibility == WorkerCompatibility::Compatible && integration_issue.is_none();
+            if json {
+                let mut data = fields();
+                let manifest = probe.manifest();
+                data["manifest_status"] = json!("success");
+                data["tool_version"] = json!(manifest.tool_version());
+                data["manifest_schema_version"] = json!(manifest.schema_version());
+                data["worker_protocol"] = match manifest.worker_protocol().schema_versions() {
+                    [version] => json!(version),
+                    _ => Value::Null,
+                };
+                data["compatible"] = json!(compatible);
+                if !probe.stderr().trim().is_empty() {
+                    diagnostics::emit(probe.stderr());
+                }
+                return diagnostic_json(data, None, integration_issue);
+            }
+            let label = if compatible {
                 "compatible"
             } else {
                 "incompatible"
@@ -492,6 +602,11 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<Ex
             Ok(ExitCode::SUCCESS)
         }
         Err(error) => {
+            if json {
+                let mut data = fields();
+                data["manifest_status"] = json!("error");
+                return diagnostic_json(data, Some("manifest"), Some(error.to_string()));
+            }
             writeln!(stdout, "  manifest")?;
             writeln!(stdout, "    status: error")?;
             writeln!(stdout, "    reason: {error}")?;
@@ -577,11 +692,35 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_json_is_local_to_the_subcommand() {
+        for args in [
+            vec!["doctor"],
+            vec!["tools", "list"],
+            vec!["tools", "inspect", "serial"],
+            vec!["tools", "worker-check", "serial"],
+        ] {
+            assert!(
+                Cli::try_parse_from(
+                    ["orchestrator-tool"]
+                        .into_iter()
+                        .chain(args.iter().copied())
+                        .chain(["--json"])
+                )
+                .is_ok()
+            );
+            assert!(
+                Cli::try_parse_from(["orchestrator-tool", "--json"].into_iter().chain(args))
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
     fn doctor_command_parses() {
         let cli = Cli::try_parse_from(["orchestrator-tool", "doctor"]).unwrap();
 
         assert!(cli.config.is_none());
-        assert!(matches!(cli.command, CliCommand::Doctor));
+        assert!(matches!(cli.command, CliCommand::Doctor { json: false }));
     }
 
     #[test]
@@ -590,7 +729,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(cli.config.as_deref(), Some(Path::new("example.toml")));
-        assert!(matches!(cli.command, CliCommand::Doctor));
+        assert!(matches!(cli.command, CliCommand::Doctor { json: false }));
     }
 
     #[test]
@@ -601,7 +740,7 @@ mod tests {
         assert!(matches!(
             cli.command,
             CliCommand::Tools {
-                command: ToolsCommand::List
+                command: ToolsCommand::List { json: false }
             }
         ));
     }
@@ -621,7 +760,7 @@ mod tests {
         assert!(matches!(
             cli.command,
             CliCommand::Tools {
-                command: ToolsCommand::List
+                command: ToolsCommand::List { json: false }
             }
         ));
     }
@@ -633,7 +772,11 @@ mod tests {
         assert!(cli.config.is_none());
         match cli.command {
             CliCommand::Tools {
-                command: ToolsCommand::Inspect { tool_id },
+                command:
+                    ToolsCommand::Inspect {
+                        tool_id,
+                        json: false,
+                    },
             } => assert_eq!(tool_id, "meters"),
             _ => panic!("unexpected command"),
         }
@@ -655,7 +798,11 @@ mod tests {
             assert!(cli.config.is_none());
             match cli.command {
                 CliCommand::Tools {
-                    command: ToolsCommand::WorkerCheck { tool_id },
+                    command:
+                        ToolsCommand::WorkerCheck {
+                            tool_id,
+                            json: false,
+                        },
                 } => assert_eq!(tool_id, expected),
                 _ => panic!("unexpected command"),
             }
