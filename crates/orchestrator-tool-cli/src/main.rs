@@ -1,7 +1,9 @@
 mod cli_help;
 mod example_cli;
+mod run_cli;
 
 use std::{
+    io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
@@ -12,6 +14,7 @@ use orchestrator_tool::{
     PRODUCT_NAME, VERSION,
     adapters::{electronicload, meters, powers, wavegen},
     config::{Config, ConfigError},
+    diagnostics,
     discovery::{
         ExecutablePathSource, ExecutableStatus, built_in_tool_definitions, current_application_dir,
     },
@@ -34,6 +37,10 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum CliCommand {
+    /// Validate an existing Template without starting external programs.
+    Validate(run_cli::Validate),
+    /// Run a saved Template without opening Desktop.
+    Run(run_cli::Run),
     /// Open the bundled offline CLI user guide.
     UserGuide(cli_help::UserGuideArgs),
     /// Creates, validates and packages Example source directories.
@@ -63,10 +70,33 @@ enum ToolsCommand {
     },
 }
 
-fn dispatch(cli: Cli) -> ExitCode {
+// Rust's standard streams can treat EBADF as a successful write. Check the
+// access mode without writing a probe byte or waiting on a full pipe.
+#[cfg(unix)]
+fn require_writable(fd: impl std::os::fd::AsFd) -> io::Result<()> {
+    use nix::fcntl::{FcntlArg::F_GETFL, OFlag, fcntl};
+
+    let mode = fcntl(fd, F_GETFL)? & OFlag::O_ACCMODE.bits();
+    if mode != OFlag::O_WRONLY.bits() && mode != OFlag::O_RDWR.bits() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "output descriptor is not writable",
+        ));
+    }
+    Ok(())
+}
+
+fn dispatch(cli: Cli) -> io::Result<ExitCode> {
     let Cli { config, command } = cli;
 
+    #[cfg(unix)]
+    if !matches!(&command, CliCommand::Example(args) if !args.writes_stdout()) {
+        require_writable(io::stdout())?;
+    }
+
     match command {
+        CliCommand::Validate(args) => args.execute(config.as_deref()),
+        CliCommand::Run(args) => args.execute(config.as_deref()),
         CliCommand::UserGuide(args) => args.run(),
         CliCommand::Example(args) => args.run(),
         CliCommand::Doctor => doctor(config.as_deref()),
@@ -86,15 +116,18 @@ const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 
-fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
+fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<ExitCode> {
+    let mut stdout = io::stdout();
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
         "powers" => ToolId::powers(),
         "wavegen" => ToolId::wavegen(),
         "electronicload" => ToolId::electronicload(),
         _ => {
-            eprintln!("{PRODUCT_NAME}: worker check is not supported for tool {raw_tool_id:?}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!(
+                "{PRODUCT_NAME}: worker check is not supported for tool {raw_tool_id:?}\n"
+            ));
+            return Ok(ExitCode::FAILURE);
         }
     };
     let definition = built_in_tool_definitions()
@@ -104,29 +137,29 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
     let inspection = match inspect_tool(&application_dir, &config, &definition) {
         Ok(inspection) => inspection,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
     if inspection.status() != ExecutableStatus::Available {
-        eprintln!(
-            "{PRODUCT_NAME}: {tool_id} executable is {}: {}",
+        diagnostics::emit(&format!(
+            "{PRODUCT_NAME}: {tool_id} executable is {}: {}\n",
             executable_status_label(inspection.status()),
             inspection
                 .resolved()
                 .path()
                 .map(|path| path.display().to_string())
                 .unwrap_or_else(|| "not configured".to_owned())
-        );
-        return ExitCode::FAILURE;
+        ));
+        return Ok(ExitCode::FAILURE);
     }
 
     let smoke_error = match raw_tool_id {
@@ -172,43 +205,44 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode
         _ => unreachable!(),
     };
     if let Some(error) = smoke_error {
-        eprintln!("{PRODUCT_NAME}: {error}");
-        return ExitCode::FAILURE;
+        diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+        return Ok(ExitCode::FAILURE);
     }
 
-    println!("{tool_id}\n");
-    println!("  executable: available");
-    println!("  manifest: compatible");
-    println!("  worker-check: passed\n");
-    println!("Worker check passed.");
-    ExitCode::SUCCESS
+    writeln!(stdout, "{tool_id}\n")?;
+    writeln!(stdout, "  executable: available")?;
+    writeln!(stdout, "  manifest: compatible")?;
+    writeln!(stdout, "  worker-check: passed\n")?;
+    writeln!(stdout, "Worker check passed.")?;
+    Ok(ExitCode::SUCCESS)
 }
 
-fn doctor(config_path: Option<&Path>) -> ExitCode {
+fn doctor(config_path: Option<&Path>) -> io::Result<ExitCode> {
+    let mut stdout = io::stdout();
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
-    println!("{PRODUCT_NAME} {VERSION}\n");
+    writeln!(stdout, "{PRODUCT_NAME} {VERSION}\n")?;
 
-    println!("Application");
-    println!("  directory: {}", application_dir.display());
-    println!("  status: ok\n");
+    writeln!(stdout, "Application")?;
+    writeln!(stdout, "  directory: {}", application_dir.display())?;
+    writeln!(stdout, "  status: ok\n")?;
 
-    println!("Configuration");
+    writeln!(stdout, "Configuration")?;
     match config_path {
         Some(path) => {
-            println!("  path: {}", path.display());
-            println!("  status: ok\n");
+            writeln!(stdout, "  path: {}", path.display())?;
+            writeln!(stdout, "  status: ok\n")?;
         }
-        None => println!("  status: not specified\n"),
+        None => writeln!(stdout, "  status: not specified\n")?,
     }
 
-    println!("External tools");
+    writeln!(stdout, "External tools")?;
     let mut available = 0;
     let mut missing = 0;
     let mut not_file = 0;
@@ -217,8 +251,8 @@ fn doctor(config_path: Option<&Path>) -> ExitCode {
     let inspections = match inspect_built_in_tools(&application_dir, &config) {
         Ok(inspections) => inspections,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
@@ -231,20 +265,21 @@ fn doctor(config_path: Option<&Path>) -> ExitCode {
             ExecutableStatus::Missing => missing += 1,
             ExecutableStatus::NotFile => not_file += 1,
         }
-        println!(
+        writeln!(
+            stdout,
             "  {:<11}{}",
             doctor_status_label(status),
             inspection.resolved().tool_id()
-        );
+        )?;
     }
 
-    println!("\nSummary");
-    println!("  available: {available}");
-    println!("  missing: {missing}");
-    println!("  not-file: {not_file}");
-    println!("  not-configured: {not_configured}");
+    writeln!(stdout, "\nSummary")?;
+    writeln!(stdout, "  available: {available}")?;
+    writeln!(stdout, "  missing: {missing}")?;
+    writeln!(stdout, "  not-file: {not_file}")?;
+    writeln!(stdout, "  not-configured: {not_configured}")?;
 
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
 fn diagnostic_context(config_path: Option<&Path>) -> Result<(Config, std::path::PathBuf), String> {
@@ -261,25 +296,27 @@ fn load_config(config_path: Option<&Path>) -> Result<Config, ConfigError> {
     }
 }
 
-fn tools_list(config_path: Option<&Path>) -> ExitCode {
+fn tools_list(config_path: Option<&Path>) -> io::Result<ExitCode> {
+    let mut stdout = io::stdout();
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
     let inspections = match inspect_built_in_tools(&application_dir, &config) {
         Ok(inspections) => inspections,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
     for inspection in &inspections {
-        println!(
+        writeln!(
+            stdout,
             "{}\n  status: {}\n  source: {}\n  path: {}\n",
             inspection.resolved().tool_id(),
             executable_status_label(inspection.status()),
@@ -289,18 +326,21 @@ fn tools_list(config_path: Option<&Path>) -> ExitCode {
                 .path()
                 .map(|path| path.display().to_string())
                 .unwrap_or_else(|| "not configured".to_owned())
-        );
+        )?;
     }
 
-    ExitCode::SUCCESS
+    Ok(ExitCode::SUCCESS)
 }
 
-fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
+fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> io::Result<ExitCode> {
+    let mut stdout = io::stdout();
     let tool_id = match ToolId::new(raw_tool_id) {
         Ok(id) => id,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: invalid tool ID {raw_tool_id:?}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!(
+                "{PRODUCT_NAME}: invalid tool ID {raw_tool_id:?}: {error}\n"
+            ));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
@@ -310,52 +350,55 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
     {
         Some(definition) => definition,
         None => {
-            eprintln!("{PRODUCT_NAME}: unknown tool ID {tool_id}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: unknown tool ID {tool_id}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
     let (config, application_dir) = match diagnostic_context(config_path) {
         Ok(context) => context,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
     let inspection = match inspect_tool(&application_dir, &config, &definition) {
         Ok(inspection) => inspection,
         Err(error) => {
-            eprintln!("{PRODUCT_NAME}: {error}");
-            return ExitCode::FAILURE;
+            diagnostics::emit(&format!("{PRODUCT_NAME}: {error}\n"));
+            return Ok(ExitCode::FAILURE);
         }
     };
 
-    println!("{}", inspection.resolved().tool_id());
-    println!();
-    println!("  executable");
-    println!(
+    writeln!(stdout, "{}", inspection.resolved().tool_id())?;
+    writeln!(stdout)?;
+    writeln!(stdout, "  executable")?;
+    writeln!(
+        stdout,
         "    status: {}",
         executable_status_label(inspection.status())
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "    source: {}",
         executable_source_label(inspection.resolved().source())
-    );
-    println!(
+    )?;
+    writeln!(
+        stdout,
         "    path: {}",
         inspection
             .resolved()
             .path()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|| "not configured".to_owned())
-    );
-    println!();
+    )?;
+    writeln!(stdout)?;
 
     if inspection.status() != ExecutableStatus::Available {
-        println!("  manifest");
-        println!("    status: not-probed");
-        return ExitCode::SUCCESS;
+        writeln!(stdout, "  manifest")?;
+        writeln!(stdout, "    status: not-probed")?;
+        return Ok(ExitCode::SUCCESS);
     }
 
     match probe_manifest(
@@ -366,16 +409,25 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
         &tool_id,
     ) {
         Ok(probe) => {
-            println!("  manifest");
-            println!("    tool-id: {}", probe.manifest().tool_id());
-            println!("    tool-version: {}", probe.manifest().tool_version());
-            println!("    schema-version: {}", probe.manifest().schema_version());
-            println!();
-            println!("  worker-protocol");
-            println!(
+            writeln!(stdout, "  manifest")?;
+            writeln!(stdout, "    tool-id: {}", probe.manifest().tool_id())?;
+            writeln!(
+                stdout,
+                "    tool-version: {}",
+                probe.manifest().tool_version()
+            )?;
+            writeln!(
+                stdout,
+                "    schema-version: {}",
+                probe.manifest().schema_version()
+            )?;
+            writeln!(stdout)?;
+            writeln!(stdout, "  worker-protocol")?;
+            writeln!(
+                stdout,
                 "    policy: {}",
                 probe.manifest().worker_protocol().compatibility_policy()
-            );
+            )?;
             let versions = probe
                 .manifest()
                 .worker_protocol()
@@ -384,8 +436,8 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
                 .map(|version| version.to_string())
                 .collect::<Vec<_>>()
                 .join(", ");
-            println!("    schema-versions: {versions}");
-            println!();
+            writeln!(stdout, "    schema-versions: {versions}")?;
+            writeln!(stdout)?;
             let compatibility = probe.manifest().worker_compatibility();
             let integration_issue = if matches!(tool_id.as_str(), "electronicload" | "wavegen")
                 && compatibility == WorkerCompatibility::Compatible
@@ -412,25 +464,25 @@ fn tools_inspect(config_path: Option<&Path>, raw_tool_id: &str) -> ExitCode {
             } else {
                 "incompatible"
             };
-            println!("  compatibility: {label}");
+            writeln!(stdout, "  compatibility: {label}")?;
             if let Some(reason) = integration_issue {
-                println!("  reason: {reason}");
+                writeln!(stdout, "  reason: {reason}")?;
             }
 
             let stderr = probe.stderr().trim();
             if !stderr.is_empty() {
-                println!();
-                println!("  manifest stderr:");
-                println!("    {stderr}");
+                writeln!(stdout)?;
+                writeln!(stdout, "  manifest stderr:")?;
+                writeln!(stdout, "    {stderr}")?;
             }
 
-            ExitCode::SUCCESS
+            Ok(ExitCode::SUCCESS)
         }
         Err(error) => {
-            println!("  manifest");
-            println!("    status: error");
-            println!("    reason: {error}");
-            ExitCode::FAILURE
+            writeln!(stdout, "  manifest")?;
+            writeln!(stdout, "    status: error")?;
+            writeln!(stdout, "    reason: {error}")?;
+            Ok(ExitCode::FAILURE)
         }
     }
 }
@@ -460,8 +512,34 @@ fn doctor_status_label(status: ExecutableStatus) -> &'static str {
     }
 }
 
+fn execute() -> io::Result<ExitCode> {
+    match Cli::try_parse() {
+        Ok(cli) => dispatch(cli),
+        Err(error) if error.use_stderr() => {
+            diagnostics::emit(&error.to_string());
+            Ok(ExitCode::from(error.exit_code() as u8))
+        }
+        // Help and version text are the requested output.
+        Err(error) => {
+            #[cfg(unix)]
+            require_writable(io::stdout())?;
+            error.print()?;
+            Ok(ExitCode::from(error.exit_code() as u8))
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    dispatch(Cli::parse())
+    let result = execute().and_then(|code| {
+        io::stdout().flush()?;
+        Ok(code)
+    });
+    if let Err(error) = &result {
+        diagnostics::emit(&format!("Could not write CLI output: {error}\n"));
+    }
+    // Cleanup is finished. Allow a short drain without depending on stderr.
+    diagnostics::drain(Duration::from_millis(100));
+    result.unwrap_or(ExitCode::FAILURE)
 }
 
 #[cfg(test)]

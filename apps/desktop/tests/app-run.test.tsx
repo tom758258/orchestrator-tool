@@ -5114,6 +5114,8 @@ function d04Draft() {
     switch (command) {
       case 'get_tool_status': return [{ tool_id:'wavegen', executable_status:'available', compatibility:'compatible',
         path:'wavegen.exe', source:'configured', tool_version:'1.0', worker_schema_versions:[3], reason:null }]
+      case 'preview_live_run': return [{ id: 'fg', tool: 'wavegen', resource: 'TCPIP0::example::INSTR',
+        backend: 'system', identity: { model_id: 'keysight-33510b' }, warnings: ['wavegen_on'] }]
       case 'get_live_resources': return { fg: 'TCPIP0::example::INSTR' }
       case 'get_live_resource_identities': return { fg: { model_id: 'keysight-33510b', model: '33510B', manufacturer: 'Keysight' } }
       case 'simulation_models': return [
@@ -5235,7 +5237,8 @@ test('D04 Wavegen Live Run uses saved target and omits the Simulation check', as
   expect(runCalls()[0][0]).toBe('run_workflow_live')
   const calls = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'validate_workflow_draft')
   expect(calls.at(-1)![1]).not.toHaveProperty('checkSimulation')
-  expect(confirm).toHaveBeenCalled()
+  expect(vi.mocked(confirm).mock.calls.at(-1)?.[0]).toContain('Wavegen signal or Sync')
+  expect(runCalls()[0][1]).toMatchObject({ confirmedTargets: [{ id: 'fg', resource: 'TCPIP0::example::INSTR' }] })
   await finish(9)
 })
 

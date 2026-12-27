@@ -11,6 +11,8 @@ use std::{
     time::Duration,
 };
 
+use crate::run_failure::{RunIssue, RunStage};
+use crate::stream_csv::{StreamCsvOptions, StreamCsvStatus, run_streaming_with_stream};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -120,6 +122,7 @@ pub fn run_workflow_with_loop_stop(
         true,
         None,
         RunOptions::default(),
+        &mut RunEvidence::default(),
     )? {
         RunCompletion::Full(result) => Ok(result),
         RunCompletion::Streaming(_) => unreachable!(),
@@ -224,10 +227,177 @@ pub fn run_workflow_streaming_controlled(
         false,
         scopes_output_folder,
         options,
+        &mut RunEvidence::default(),
     )? {
         RunCompletion::Streaming(summary) => Ok(summary),
         RunCompletion::Full(_) => unreachable!(),
     }
+}
+
+pub const RUN_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
+pub const RUN_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
+pub const RUN_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Only bounded step evidence is needed for the final verdict, even in an unbounded loop.
+#[derive(Default)]
+pub struct StepCompletion {
+    failed: bool,
+    roots: std::collections::HashSet<StepId>,
+}
+
+impl StepCompletion {
+    pub fn observe(&mut self, step: &crate::workflow::StepExecution) {
+        self.failed |= !matches!(step.outcome(), StepOutcome::Succeeded { .. });
+        if step.for_iteration().is_none() && step.while_iteration().is_none() {
+            self.roots.insert(step.step_id().clone());
+        }
+    }
+
+    pub fn complete(&self, template: &Template) -> bool {
+        !self.failed
+            && template
+                .workflow()
+                .steps()
+                .iter()
+                .all(|step| self.roots.contains(step.id()))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkflowStatus {
+    NotStarted,
+    Succeeded,
+    Stopped,
+    Failed,
+}
+
+pub struct RunOutput<'a> {
+    pub application_dir: &'a Path,
+    pub scopes_folder: Option<&'a Path>,
+    pub foreground_csv: Option<&'a StreamCsvOptions>,
+    pub background_csv: Option<crate::background::BackgroundCsvOptions>,
+}
+
+#[derive(Debug)]
+pub struct PreparedRunError {
+    pub message: String,
+    pub issues: Vec<RunIssue>,
+}
+
+#[derive(Default)]
+struct RunEvidence {
+    issues: Vec<RunIssue>,
+    commands_completed: bool,
+}
+
+/// Preserve workflow completion separately from stream errors during final writes.
+#[allow(clippy::too_many_arguments)]
+pub fn run_prepared(
+    template: &Template,
+    mode: ExecutionMode,
+    specs: &HashMap<ToolInstanceId, WorkerLaunchSpec>,
+    output: RunOutput<'_>,
+    backgrounds: crate::background::SharedBackgroundStore,
+    stop: WorkflowStop,
+    mut on_status: impl FnMut(StreamCsvStatus),
+    mut on_event: impl FnMut(WorkflowRunEvent),
+    stop_loop: impl FnMut(&StepId) -> bool,
+) -> (WorkflowStatus, Result<(), PreparedRunError>) {
+    let mut evidence = RunEvidence::default();
+    let mut flush_errors = Vec::new();
+    let mut completion = StepCompletion::default();
+    let mut verdict = WorkflowStatus::NotStarted;
+    let result = run_streaming_with_stream(
+        template,
+        output.foreground_csv,
+        output.application_dir,
+        |status| {
+            flush_errors.clone_from(&status.final_errors);
+            on_status(status);
+        },
+        &mut on_event,
+        |emit, failure| {
+            verdict = WorkflowStatus::Failed;
+            let RunCompletion::Streaming(summary) = run_workflow_internal(
+                template,
+                mode,
+                specs,
+                RUN_STARTUP_TIMEOUT,
+                RUN_ACTION_TIMEOUT,
+                RUN_SHUTDOWN_TIMEOUT,
+                |event| {
+                    if let WorkflowRunEvent::StepCompleted(step) = &event {
+                        completion.observe(step);
+                    }
+                    emit(event);
+                },
+                stop_loop,
+                false,
+                output.scopes_folder,
+                RunOptions {
+                    backgrounds,
+                    failure,
+                    workflow_stop: stop,
+                    background_csv: output.background_csv.map(|mut options| {
+                        options.output_folder = output.application_dir.join(options.output_folder);
+                        options
+                    }),
+                },
+                &mut evidence,
+            )
+            .map_err(|error| error.to_string())?
+            else {
+                unreachable!()
+            };
+            if summary.stopped() {
+                verdict = WorkflowStatus::Stopped;
+            } else if summary.succeeded() {
+                if !completion.complete(template) {
+                    let error = "Incomplete workflow execution";
+                    evidence
+                        .issues
+                        .push(RunIssue::new(RunStage::Execution, error));
+                    return Err(error.into());
+                }
+                verdict = WorkflowStatus::Succeeded;
+            }
+            Ok(summary)
+        },
+        WorkflowRunSummary::succeeded,
+    )
+    .and_then(|summary| match summary.failure() {
+        Some(error) => Err(error.to_owned()),
+        None => Ok(()),
+    });
+    // Step events already record whether all roots finished, including loops
+    // and explicit Worker OFF. A CSV failure at commit or during automatic
+    // cleanup must not undo that evidence or hide an unfinished command.
+    let mut issues = evidence.issues;
+    if evidence.commands_completed
+        && !issues.is_empty()
+        && completion.complete(template)
+        && issues.iter().all(|issue| issue.stage == RunStage::Stream)
+    {
+        verdict = WorkflowStatus::Succeeded;
+    }
+    issues.extend(
+        flush_errors
+            .into_iter()
+            .map(|error| RunIssue::new(RunStage::Stream, error)),
+    );
+    let result = result.map_err(|message| {
+        if issues.is_empty() {
+            let stage = if verdict == WorkflowStatus::NotStarted {
+                RunStage::Stream
+            } else {
+                RunStage::Execution
+            };
+            issues.push(RunIssue::new(stage, &message));
+        }
+        PreparedRunError { message, issues }
+    });
+    (verdict, result)
 }
 
 enum RunCompletion {
@@ -282,7 +452,9 @@ fn run_workflow_internal(
     retain_results: bool,
     scopes_output_folder: Option<&Path>,
     options: RunOptions,
+    evidence: &mut RunEvidence,
 ) -> Result<RunCompletion, WorkflowRunError> {
+    let issues = &mut evidence.issues;
     if let Some(csv) = &options.background_csv
         && let Some(id) = &csv.background_id
         && !template.backgrounds().iter().any(|b| &b.id == id)
@@ -411,6 +583,8 @@ fn run_workflow_internal(
         match launch_result {
             Ok(session) => sessions.push((instance, session)),
             Err(source) => {
+                let startup = WorkflowRunError::WorkerStartup { instance, source };
+                issues.push(RunIssue::new(RunStage::Execution, startup.to_string()));
                 let (cleanup, shutdown) = cleanup_and_shutdown_workers(
                     template,
                     sessions,
@@ -418,8 +592,8 @@ fn run_workflow_internal(
                     action_timeout,
                     shutdown_timeout,
                     &mut on_event,
+                    issues,
                 );
-                let startup = WorkflowRunError::WorkerStartup { instance, source };
                 let error = match cleanup {
                     Some((instance, source)) => WorkflowRunError::SafetyCleanup {
                         instance,
@@ -552,6 +726,7 @@ fn run_workflow_internal(
         Ok(())
     })();
     if let Err(error) = setup_result {
+        issues.push(RunIssue::new(RunStage::Execution, error.to_string()));
         drop(session_refs);
         let pending = sessions
             .iter()
@@ -568,8 +743,9 @@ fn run_workflow_internal(
             action_timeout,
             shutdown_timeout,
             &mut on_event,
+            issues,
         );
-        shutdown.finish_waves(pending, &mut on_event);
+        shutdown.finish_waves(pending, &mut on_event, issues);
         let error = match cleanup {
             Some((instance, source)) => WorkflowRunError::SafetyCleanup {
                 instance,
@@ -639,9 +815,9 @@ fn run_workflow_internal(
         let (off_confirmed, failure) = match load.cleanup(session, action_timeout) {
             Ok(confirmed) => (confirmed, None),
             Err(error) => {
-                output_failures.push(format!(
-                    "{id} Electronic Load safety cleanup failed: {error}"
-                ));
+                let message = format!("{id} Electronic Load safety cleanup failed: {error}");
+                issues.push(RunIssue::new(RunStage::Cleanup, &message));
+                output_failures.push(message);
                 (false, Some(error))
             }
         };
@@ -673,10 +849,13 @@ fn run_workflow_internal(
             options.failure.fail(error);
         }
     }
-    let background_cleanup = background.cleanup_after_workflow(
-        stopped || execution_failure.is_some() || options.failure.check().is_err(),
-        stopped && execution_failure.is_none() && options.failure.check().is_ok(),
-    );
+    let failed = execution_failure.is_some() || options.failure.check().is_err();
+    // Wavegen or Load cleanup can overlap the last background writes. The
+    // shared failure flag controls shutdown, but cannot tell us whether an
+    // asynchronous command was still pending when the writer failed.
+    evidence.commands_completed = !stopped && background.interaction.commands_completed();
+    let background_cleanup =
+        background.cleanup_after_workflow(stopped || failed, stopped && !failed);
     let (cleanup, mut shutdown) = cleanup_and_shutdown_workers(
         template,
         sessions,
@@ -684,31 +863,36 @@ fn run_workflow_internal(
         action_timeout,
         shutdown_timeout,
         &mut on_event,
+        issues,
     );
-    shutdown.finish_waves(pending, &mut on_event);
+    shutdown.finish_waves(pending, &mut on_event, issues);
     let shutdown_error = shutdown.other;
-    let mut prior = Vec::new();
-    for error in execution_failure
-        .clone()
-        .into_iter()
-        .chain(options.failure.details_for_final_report())
-        .chain(
-            background_cleanup
-                .as_ref()
-                .err()
-                .into_iter()
-                .flatten()
-                .cloned(),
-        )
-    {
-        // Dispatcher errors are also reported through RunFailure. Keep the
-        // first exact source-qualified message rather than reporting it twice.
-        if !(prior.contains(&error)
-            || execution_failure.is_some() && reported_failure.as_ref() == Some(&error))
-        {
-            prior.push(error);
+    // A failed step may already include its dispatcher's error. Keep the step
+    // context and the original stage, without parsing the formatted message.
+    let mut causes = options.failure.details_for_final_report();
+    if let Some(message) = execution_failure {
+        let stage = causes
+            .iter()
+            .find(|issue| {
+                issue.message == message || reported_failure.as_ref() == Some(&issue.message)
+            })
+            .map_or(RunStage::Execution, |issue| issue.stage);
+        causes.retain(|issue| {
+            issue.message != message && reported_failure.as_ref() != Some(&issue.message)
+        });
+        causes.insert(0, RunIssue::new(stage, message));
+    }
+    if let Err(errors) = &background_cleanup {
+        for error in errors {
+            if !causes.iter().any(|issue| &issue.message == error)
+                && reported_failure.as_ref() != Some(error)
+            {
+                causes.push(RunIssue::new(RunStage::Cleanup, error));
+            }
         }
     }
+    let mut prior: Vec<_> = causes.iter().map(|issue| issue.message.clone()).collect();
+    issues.splice(..0, causes);
     if !output_failures.is_empty() || !shutdown.outputs.is_empty() {
         let mut failures = prior;
         failures.extend(output_failures);
@@ -805,6 +989,7 @@ impl WorkerShutdownFailures {
         &mut self,
         pending: Vec<crate::adapters::wavegen::PendingCleanup>,
         on_event: &mut impl FnMut(WorkflowRunEvent),
+        issues: &mut Vec<RunIssue>,
     ) {
         for report in pending {
             for event in report.finish() {
@@ -813,6 +998,7 @@ impl WorkerShutdownFailures {
                     ..
                 } = &event
                 {
+                    issues.push(RunIssue::new(RunStage::Cleanup, error));
                     self.wavegen_failed = true;
                     self.outputs.push(error.clone());
                 }
@@ -856,6 +1042,7 @@ fn cleanup_and_shutdown_workers(
     action_timeout: Duration,
     shutdown_timeout: Duration,
     on_event: &mut impl FnMut(WorkflowRunEvent),
+    issues: &mut Vec<RunIssue>,
 ) -> (Option<PowersCleanupFailure>, WorkerShutdownFailures) {
     let mut first_error = None;
     let mut additional_errors = Vec::new();
@@ -872,6 +1059,10 @@ fn cleanup_and_shutdown_workers(
             Ok(result) => (Some(result), None),
             Err(error) => {
                 let failure = error.to_string();
+                issues.push(RunIssue::new(
+                    RunStage::Cleanup,
+                    format!("{id} Power safety cleanup failed: {failure}"),
+                ));
                 let result = match &error {
                     PowersActionError::SafeOffFailed {
                         readback: Some(readback),
@@ -893,7 +1084,7 @@ fn cleanup_and_shutdown_workers(
             failure,
         });
     }
-    let mut shutdown_error = shutdown_workers(template, sessions, shutdown_timeout);
+    let mut shutdown_error = shutdown_workers(template, sessions, shutdown_timeout, issues);
     if !additional_errors.is_empty() {
         additional_errors.extend(shutdown_error.other.take().map(|error| error.to_string()));
         shutdown_error.other = Some(WorkflowRunError::Multiple(additional_errors));
@@ -908,6 +1099,7 @@ fn shutdown_workers(
     template: &Template,
     sessions: Vec<(ToolInstanceId, WorkerSession)>,
     shutdown_timeout: Duration,
+    issues: &mut Vec<RunIssue>,
 ) -> WorkerShutdownFailures {
     let mut failures = WorkerShutdownFailures::default();
     for (instance, session) in sessions {
@@ -921,6 +1113,7 @@ fn shutdown_workers(
             Ok(status) => WorkflowRunError::WorkerExit { instance, status },
             Err(source) => WorkflowRunError::WorkerShutdown { instance, source },
         };
+        issues.push(RunIssue::new(RunStage::Shutdown, error.to_string()));
         if matches!(tool, Some("electronicload" | "wavegen")) {
             failures.wavegen_failed |= tool == Some("wavegen");
             failures.outputs.push(error.to_string());

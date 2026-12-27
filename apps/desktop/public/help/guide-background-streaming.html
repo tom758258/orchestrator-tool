@@ -227,6 +227,7 @@ Simulation does not verify physical trigger timing.</p>
 <li>The first subsequent Capture OFF acknowledges that automatic finish; the first Worker OFF releases the source. A second explicit OFF fails.</li>
 <li>An ended source cannot Capture ON again until Worker OFF and a new Worker ON.</li>
 <li>Every run also cleans up remaining Workers, including on failure, with applicable Electronic Load Input OFF safety cleanup and Powers Safe-Off. See <a href="guide-execution.html">Run Simulation and Live</a> for the safety rules.</li>
+<li>If a background Worker fails during preparation and then fails to shut down, the run reports both errors. Check the device state before another Live run.</li>
 </ul>
 <p>The optional FG/BG Data Buffer is independent of Capture and Live Monitor. See
 <a href="steps-background.html">Background Interaction Steps</a> for its fixed capacity,
@@ -428,6 +429,7 @@ FIFO/Ring modes, overflow and read rules.</p>
 <li>When a Scopes Dataset is present in the run, <strong>Scopes export columns</strong> lets each manual export choose the same two formats independently of streaming; captured memory data always retains <code>value</code>, <code>unit</code>, <code>valid</code> and <code>reason</code>.</li>
 <li>XLSX defaults to 300,000 samples per file; edit <strong>Samples per XLSX file</strong> from 1 to 1,048,575. A selected dataset above 300,000 samples shows an XLSX warning. Larger datasets split into new files without truncation.</li>
 <li>Export names avoid overwriting streaming or previous manual files.</li>
+<li>If a background filename is too long, the application can shorten its prefix while keeping the capture number and any part number. The Dataset ID stays unchanged.</li>
 <li>No Capture OFF or run completion automatically performs manual export.</li>
 </ul>
 <h2 id="foreground-streaming-csv">Foreground Streaming CSV</h2>
@@ -444,6 +446,7 @@ not. Choose one of these foreground modes:</p>
 <li><strong>All Pages</strong> — optionally choose an output folder. Desktop creates a
   timestamped destination directory and one CSV file for each Page.</li>
 </ul>
+<p>On Linux, Desktop may shorten the template name in a generated file or folder name to leave room for the extension and any number added to avoid overwriting earlier results. The saved template name stays unchanged.</p>
 <p>If no folder is selected, Streaming output uses the application's data
 folder:</p>
 <p>Default output folder: <code>&lt;application folder&gt;/data</code></p>

@@ -711,6 +711,15 @@ impl InteractionCore {
         })
     }
 
+    pub(crate) fn commands_completed(&self) -> bool {
+        let state = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
+        state.failure.is_none()
+            && state
+                .commands
+                .values()
+                .all(|command| command.state == CommandState::Completed)
+    }
+
     pub fn snapshot(&self) -> StatusSnapshot {
         let s = self.0.0.lock().unwrap_or_else(|e| e.into_inner());
         StatusSnapshot {

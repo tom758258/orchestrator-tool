@@ -13,7 +13,7 @@ The current Core crate is under `crates/orchestrator-tool-core/src/`:
 | Module | Responsibility |
 | --- | --- |
 | `template.rs`, `workflow.rs`, `executor.rs` | **Definitions and execution:** Template structure, validation, expressions and ordered execution |
-| `run_preparation.rs`, `run.rs`, `run_failure.rs` | **Run lifecycle:** Resolve run requirements, launch Workers and coordinate completion and failure |
+| `live_run.rs`, `stream_csv.rs`, `run_preparation.rs`, `run.rs`, `run_failure.rs` | **Run lifecycle:** Resolve run requirements, launch Workers and coordinate completion and failure |
 | `tool.rs`, `tool_instance.rs`, `config.rs`, `discovery.rs`, `inspection.rs` | **Tool identity and configuration:** Registered types, logical instances, local settings and executable status |
 | `manifest.rs`, `manifest_probe.rs` | **Compatibility:** Manifest decoding, probing and protocol compatibility |
 | `worker.rs`, `worker_http.rs`, `common_job.rs`, `common_v3.rs`, `process.rs` | **Worker and process:** Common protocol, job tracking, HTTP/JSONL transport and bounded process lifecycle |
@@ -40,6 +40,8 @@ Selected public Rust entry points (abbreviated, not complete signatures). Use th
 | `run::run_workflow_with_events` | Retaining path plus callback for WorkflowRunEvent; use for observers that need full result too. |
 | `run::run_workflow_with_loop_stop` | Adds per-StepId loop-stop predicate to events and retaining run; not global process cancellation. |
 | `run::run_simulated_workflow` | Retaining run with ExecutionMode::Simulate; caller supplies launch specs, not hardware. |
+| `live_run::live_targets`, `live_run::prepare_confirmed_live`, `live_run::authorize_live` | Shared targets, warnings, recheck, preflight and scoped authorization. |
+| `run::run_prepared` | Shared CLI and Desktop timeouts, events, stop, CSV streaming and completion checks. |
 | `run::run_workflow_streaming_controlled` | Adds scopes output folder, RunOptions, event callback and loop-stop predicate; caller retains committed data and receives lightweight WorkflowRunSummary or error. |
 | `run::RunOptions` | Run-scoped background store, RunFailure, optional background CSV and WorkflowStop. Create separate state per run. |
 | `run::WorkflowStop` | Shared cooperative stop signal, request() and is_requested(); create fresh for each run. |

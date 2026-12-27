@@ -1,6 +1,7 @@
 //! Run-scoped streaming ownership and authoritative in-memory captures.
 use crate::{
-    run_failure::RunFailure,
+    output_file::{OutputFile, OutputWriter},
+    run_failure::{RunFailure, RunStage},
     template::Template,
     tool_instance::ToolInstanceId,
     worker::{WorkerEventError, WorkerLaunchSpec, WorkerSession, start_worker},
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::{
     collections::{HashMap, VecDeque},
-    fs::{self, File, OpenOptions},
+    fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
     thread::{self, JoinHandle},
@@ -199,6 +200,10 @@ pub struct DatasetMetadata {
     pub max: Option<f64>,
     pub avg: Option<f64>,
     pub csv_path: Option<String>,
+    #[serde(skip)]
+    pub csv_rows: usize,
+    #[serde(skip)]
+    pub csv_file: Option<OutputFile>,
     pub error: Option<String>,
 }
 
@@ -222,6 +227,8 @@ pub struct BackgroundStatus {
 #[derive(Default)]
 pub struct BackgroundStore {
     pub datasets: Vec<Dataset>,
+    /// Files created before Capture ON could finish writing its header.
+    pub partial_csv: Vec<OutputFile>,
     pub workers: Vec<BackgroundStatus>,
     chart_query_gate: Arc<Mutex<()>>,
 }
@@ -229,8 +236,8 @@ pub struct BackgroundStore {
 pub type SharedBackgroundStore = Arc<Mutex<BackgroundStore>>;
 
 #[cfg(not(test))]
-type CsvDestination = File;
-// Keep fault injection private to unit tests; production continues to write File directly.
+type CsvDestination = OutputWriter;
+// Keep fault injection private to unit tests; production uses the file writer directly.
 #[cfg(test)]
 type CsvDestination = Box<dyn std::io::Write + Send>;
 
@@ -539,27 +546,48 @@ fn sample_row(value: &Value, fields: &[String], mode: ScopesExportMode) -> Resul
     )
 }
 
+pub(crate) fn capture_id(background: &str, index: usize) -> String {
+    format!("{background}-capture-{index}")
+}
+
+pub(crate) fn stream_stem(id: &str) -> String {
+    format!("{}-{id}", now_ms())
+}
+
+pub(crate) fn output_name(stem: &str, extension: &str, suffix: u64) -> String {
+    if suffix == 0 {
+        format!("{stem}.{extension}")
+    } else {
+        format!("{stem}-{suffix}.{extension}")
+    }
+}
+
 /// Atomically reserve an unused name. Streaming and manual exports share this rule.
 pub(crate) fn unique_file(
     folder: &Path,
     stem: &str,
     extension: &str,
-) -> Result<(PathBuf, File), String> {
+) -> Result<(OutputFile, OutputWriter), String> {
     fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    for suffix in 0_u64.. {
-        let name = if suffix == 0 {
-            format!("{stem}.{extension}")
-        } else {
-            format!("{stem}-{suffix}.{extension}")
-        };
-        let path = folder.join(name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => return Ok((path, file)),
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+    let mut compact = None;
+    let mut suffix = 0_u64;
+    loop {
+        let stem = compact.as_deref().unwrap_or(stem);
+        let path = folder.join(output_name(stem, extension, suffix));
+        match OutputFile::create(&path) {
+            Ok(file) => return Ok(file),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => suffix += 1,
+            // A later XLSX part or collision suffix can outgrow the first name.
+            // Keep the capture and part numbers and still reserve atomically.
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidFilename && compact.is_none() => {
+                let Some((prefix, tail)) = stem.rsplit_once("-capture-") else {
+                    return Err(e.to_string());
+                };
+                compact = Some(format!("{prefix:.24}...-capture-{tail}"));
+            }
             Err(e) => return Err(e.to_string()),
         }
     }
-    unreachable!()
 }
 
 /// Classifies Scopes source evidence separately from Worker termination.
@@ -1111,7 +1139,8 @@ impl BackgroundManager {
             let (ready_tx, ready_rx) = mpsc::sync_channel(1);
             let generation = self.interaction.worker_on(id)?;
             let mut dispatcher = Dispatcher {
-                buffer_fail_run: self.buffer_fail_run,
+                event_errors: Vec::new(),
+                report_buffer_overflow: self.buffer_fail_run,
                 stopping: false,
                 interaction: self.interaction.clone(),
                 generation,
@@ -1151,6 +1180,7 @@ impl BackgroundManager {
             let thread = thread::Builder::new()
                 .name(format!("background-{id}"))
                 .spawn(move || {
+                    let mut rejected_session = None;
                     let prepared: Result<WorkerSession, String> = (|| {
                         if capture {
                             dispatcher.capture_on("")?;
@@ -1172,7 +1202,7 @@ impl BackgroundManager {
                                 .and_then(|s| s["lifecycle"].as_str())
                                 != Some(expected_lifecycle)
                         {
-                            let _ = session.shutdown(shutdown);
+                            rejected_session = Some(session);
                             return Err("Unsupported Background streaming lifecycle".into());
                         }
                         if let BackgroundSetup::Scopes(scopes_setup) = &setup {
@@ -1204,7 +1234,7 @@ impl BackgroundManager {
                                 )
                             });
                             if let Err(error) = result {
-                                let _ = session.shutdown(shutdown);
+                                rejected_session = Some(session);
                                 return Err(error);
                             }
                         }
@@ -1227,22 +1257,35 @@ impl BackgroundManager {
                         }
                         Err(error) => {
                             dispatcher.fail(&error);
+                            if let Some(session) = rejected_session {
+                                dispatcher.shutdown_rejected(session, shutdown);
+                            }
                             dispatcher.finish("failed", "incomplete");
                             let _ = ready_tx.send(Err(error));
                         }
                     }
                 })
                 .map_err(|e| e.to_string())?;
-            self.runtimes.insert(id.into(), Runtime { sender, thread });
-            if scopes {
-                // Scopes preparation already bounds startup, status, each
-                // Setup job, and stream start. Wait for its result so the
-                // dispatcher cannot start the stream after an outer timeout.
-                return ready_rx.recv().map_err(|e| e.to_string())?;
+            let ready = if scopes {
+                // Scopes bounds startup, status, each Setup job and stream start.
+                ready_rx.recv().map_err(|e| e.to_string())
+            } else {
+                ready_rx
+                    .recv_timeout(self.startup + self.shutdown + Duration::from_secs(1))
+                    .map_err(|e| e.to_string())
+            };
+            if matches!(ready, Ok(Err(_))) {
+                // An explicit startup failure is terminal. The dispatcher will
+                // never read a Cleanup command, even if its receiver is still alive.
+                if thread.join().is_err() {
+                    self.failure
+                        .record(RunStage::Cleanup, format!("{id}: dispatcher panicked"));
+                }
+            } else {
+                // A timeout leaves the worker state unknown. Retain it for cleanup.
+                self.runtimes.insert(id.into(), Runtime { sender, thread });
             }
-            return ready_rx
-                .recv_timeout(self.startup + self.shutdown + Duration::from_secs(1))
-                .map_err(|e| e.to_string())?;
+            return ready?;
         }
         let deadline = Instant::now() + self.action_timeout;
         if action == BackgroundAction::WorkerOff {
@@ -1386,6 +1429,7 @@ impl SoftwareTimer {
 
 fn append_error(target: &mut Option<String>, error: &str) {
     match target {
+        Some(prior) if prior == error => {}
         Some(prior) => {
             prior.push_str("; ");
             prior.push_str(error);
@@ -1395,11 +1439,12 @@ fn append_error(target: &mut Option<String>, error: &str) {
 }
 
 struct Dispatcher {
+    event_errors: Vec<String>,
     stopping: bool,
     interaction: crate::interaction::InteractionCore,
     generation: u64,
     pending_command: Option<u64>,
-    buffer_fail_run: bool,
+    report_buffer_overflow: bool,
     command_source_active: bool,
     safety_key: Option<String>,
     runtime_key: String,
@@ -1645,19 +1690,53 @@ impl Dispatcher {
             .find(|w| w.id == self.config.id)
             .unwrap();
         worker.stream_state = self.stream_state.clone();
-        if worker.error.is_some() && error.is_none() {
+        if let Some(error) = error {
+            worker.error = Some(error);
+        } else if worker.error.is_some() {
             return;
         }
         worker.state = state.into();
-        worker.error = error;
     }
-    fn fail(&mut self, error: &str) {
+
+    // Ready was received, but the stream was never adopted. Verify shutdown
+    // without requiring stream end events or sending a second stop.
+    fn shutdown_rejected(&self, session: WorkerSession, timeout: Duration) {
+        let message = match session.shutdown(timeout) {
+            Ok(status) if status.success() => return,
+            Ok(status) => format!("Worker exited with {status}"),
+            Err(source) => format!("Worker shutdown failed: {source}"),
+        };
         self.failure
-            .record_additional(format!("{}: {error}", self.config.id));
+            .record(RunStage::Shutdown, format!("{}: {message}", self.config.id));
+    }
+
+    // A sample can fail both validation and export, and the same failure
+    // can recur during shutdown. Keep distinct causes until this Worker ends.
+    fn remember_error(&mut self, error: &str) -> bool {
+        if self.event_errors.iter().any(|prior| prior == error) {
+            return false;
+        }
+        self.event_errors.push(error.to_owned());
+        true
+    }
+
+    fn record_event_error(&mut self, error: &str) {
+        if self.remember_error(error) {
+            // A fatal event takes precedence over loss in this Worker's buffer,
+            // including events drained later during shutdown.
+            self.report_buffer_overflow = false;
+            self.failure
+                .record_additional(format!("{}: {error}", self.config.id));
+        }
+    }
+
+    fn fail(&mut self, error: &str) {
+        self.record_event_error(error);
         self.finish_recorded_failure(error);
     }
 
     fn finish_recorded_failure(&mut self, error: &str) {
+        self.remember_error(error);
         if let Some(id) = self.pending_command.take() {
             self.interaction.observe(
                 id,
@@ -1666,33 +1745,42 @@ impl Dispatcher {
                 Some(error.into()),
             );
         }
+        if let Some(writer) = &mut self.writer
+            && let Err(error) = writer.finish()
+        {
+            let message = format!("{}: Background CSV final flush: {error}", self.config.id);
+            self.failure.record(RunStage::Stream, message.clone());
+            self.remember_error(&message);
+        }
+        let message = self.event_errors.join("; ");
         // Keep accepting valid tail samples until bounded shutdown completes.
         if let Some(index) = self.current {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
             let metadata = &mut data.datasets[index].metadata;
+            if let Some(writer) = &self.writer {
+                metadata.csv_rows = writer.rows_written();
+            }
             metadata.status = "failed".into();
             metadata.quality = "incomplete".into();
-            append_error(&mut metadata.error, error);
-        }
-        let flush_error = self
-            .writer
-            .as_mut()
-            .and_then(|writer| writer.finish().err())
-            .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
-        if let Some(flush_error) = &flush_error {
-            self.failure.record_additional(flush_error.clone());
-            if let Some(index) = self.current {
-                let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-                let metadata = &mut data.datasets[index].metadata;
-                append_error(&mut metadata.error, flush_error);
-            }
+            metadata.error = Some(message.clone());
         }
         self.writer = None;
-        self.state(
-            "failed",
-            Some(flush_error.map_or_else(|| error.into(), |flush| format!("{error}; {flush}"))),
-        );
+        self.state("failed", Some(message));
     }
+    fn csv_error(&self, error: impl std::fmt::Display) -> String {
+        let message = format!("Background CSV: {error}");
+        self.failure
+            .record(RunStage::Stream, format!("{}: {message}", self.config.id));
+        message
+    }
+
+    fn row_write_error(&mut self, error: impl std::fmt::Display) -> String {
+        // Retain the Capture error without treating it as an invalid event.
+        let message = self.csv_error(error);
+        self.remember_error(&message);
+        message
+    }
+
     fn capture_on(&mut self, worker_run_id: &str) -> Result<(), String> {
         self.serial_decoder = Default::default();
         if self.ended || self.stream_state.as_deref() == Some("ended") {
@@ -1702,7 +1790,7 @@ impl Dispatcher {
             return Err("Capture already ON".into());
         }
         let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        let id = format!("{}-capture-{}", self.config.id, data.datasets.len() + 1);
+        let id = capture_id(&self.config.id, data.datasets.len() + 1);
         let mut metadata = DatasetMetadata {
             id: id.clone(),
             background_id: self.config.id.clone(),
@@ -1732,6 +1820,8 @@ impl Dispatcher {
             max: None,
             avg: None,
             csv_path: None,
+            csv_rows: 0,
+            csv_file: None,
             error: None,
         };
         if let Some(options) = &self.csv
@@ -1740,22 +1830,24 @@ impl Dispatcher {
                 .as_ref()
                 .is_none_or(|id| id == &self.config.id)
         {
-            let (path, file) =
-                unique_file(&options.output_folder, &format!("{}-{id}", now_ms()), "csv")?;
-            metadata.csv_path = Some(path.display().to_string());
+            let (output, file) = unique_file(&options.output_folder, &stream_stem(&id), "csv")
+                .map_err(|error| self.csv_error(error))?;
+            metadata.csv_path = Some(output.path.display().to_string());
             #[cfg(test)]
             let file = Box::new(file) as CsvDestination;
-            self.writer = Some(
-                ResultRowsCsvWriter::new(
-                    file,
-                    if self.serial {
-                        serial_columns()
-                    } else {
-                        sample_columns(&metadata.fields, options.scopes_format)
-                    },
-                )
-                .map_err(|e| e.to_string())?,
-            );
+            let columns = if self.serial {
+                serial_columns()
+            } else {
+                sample_columns(&metadata.fields, options.scopes_format)
+            };
+            match ResultRowsCsvWriter::new(file, columns) {
+                Ok(writer) => self.writer = Some(writer),
+                Err(error) => {
+                    data.partial_csv.push(output);
+                    return Err(self.csv_error(error));
+                }
+            }
+            metadata.csv_file = Some(output);
         }
         self.current = Some(data.datasets.len());
         self.auto_closed = false;
@@ -1786,11 +1878,14 @@ impl Dispatcher {
             .and_then(|writer| writer.finish().err())
             .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
         if let Some(error) = &flush_error {
-            self.failure.record_additional(error.clone());
+            self.failure.record(RunStage::Stream, error.clone());
         }
         if let Some(index) = self.current.take() {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
             let metadata = &mut data.datasets[index].metadata;
+            if let Some(writer) = &self.writer {
+                metadata.csv_rows = writer.rows_written();
+            }
             if metadata.status != "failed" {
                 metadata.status = if flush_error.is_some() {
                     "failed"
@@ -1838,74 +1933,73 @@ impl Dispatcher {
         }
     }
 
-    fn event(&mut self, event: Value) -> Result<bool, String> {
-        self.event_inner(event, false)
+    fn event(&mut self, native: Value) -> Result<bool, String> {
+        // Capture adds derived columns. Interaction must see the original Worker event.
+        let captured = match native["event"].as_str() {
+            Some("sample") => self.record_sample(native.clone()),
+            Some("rx") if self.serial => self.serial_rx(native.clone()),
+            Some("rx") => Err("Serial RX event from a non-Serial worker".into()),
+            _ => return self.control_event(native),
+        };
+        let (validation, correlation, write) = match captured {
+            Ok(row) => {
+                let write = self.write_capture_row(&row);
+                let validation = self.validate_sample_sequence(&row);
+                let correlation = self.validate_sample_command(&row);
+                (validation, correlation, write)
+            }
+            Err(error) => (Err(error), Ok(()), Ok(())),
+        };
+
+        // Record every independent failure before waking interaction observers.
+        for check in [&validation, &correlation] {
+            if let Err(reason) = check {
+                self.record_event_error(reason);
+            }
+        }
+        let write = write.map_err(|error| self.row_write_error(error));
+        let valid = validation.and(correlation);
+        self.publish_data(&native, &valid);
+
+        // A failed write still fails the run and cannot complete a pending command.
+        valid?;
+        write?;
+        if self.config.command_trigger {
+            let id = self.pending_command.unwrap(); // Validated before publication.
+            self.interaction.result(id, self.generation, Ok(native));
+            self.interaction.observe(
+                id,
+                self.generation,
+                crate::interaction::CommandState::Completed,
+                None,
+            );
+            self.pending_command = None;
+        }
+        Ok(true)
     }
 
-    fn event_inner(&mut self, event: Value, draining: bool) -> Result<bool, String> {
-        if self.serial && !self.serial_job_event(&event)? {
-            return Ok(false);
+    fn publish_data(&mut self, native: &Value, valid: &Result<(), String>) {
+        let quality = valid.clone().and_then(|()| {
+            if self.scopes
+                && native["values"]
+                    .as_object()
+                    .is_some_and(|v| v.values().any(|v| v["valid"] != true))
+            {
+                Err("Latest Scopes event contains invalid measurements".into())
+            } else {
+                Ok(native.clone())
+            }
+        });
+        let overflow = self
+            .interaction
+            .data(&self.config.id, self.generation, quality);
+        if overflow && self.report_buffer_overflow {
+            self.report_buffer_overflow = false;
+            self.failure.record_additional(format!(
+                "{}: Data Buffer overflow (data lost)",
+                self.config.id
+            ));
         }
-        let native = event.clone();
-        let is_data = native["event"] == "sample" || native["event"] == "rx";
-        let mut result = self.record_event(event);
-        if is_data {
-            if self.config.command_trigger && result.is_ok() {
-                result = match self.pending_command {
-                    None => Err("Uncorrelated Meters sample without a pending BG Command".into()),
-                    Some(id) => {
-                        let expected_id = id.to_string();
-                        if native["trigger_metadata"]["orchestrator_command_id"].as_str()
-                            == Some(expected_id.as_str())
-                        {
-                            Ok(())
-                        } else {
-                            Err("Meters result Command ID mismatch; result was not assigned".into())
-                        }
-                    }
-                };
-            }
-            // Active interaction observers may read the error immediately.
-            // During shutdown, stop_inner owns first-tail-error collection.
-            if !draining && let Err(error) = &result {
-                self.failure
-                    .record_additional(format!("{}: {error}", self.config.id));
-            }
-            let quality = result.clone().and_then(|()| {
-                if self.scopes
-                    && native["values"]
-                        .as_object()
-                        .is_some_and(|v| v.values().any(|v| v["valid"] != true))
-                {
-                    Err("Latest Scopes event contains invalid measurements".into())
-                } else {
-                    Ok(native.clone())
-                }
-            });
-            let overflow = self
-                .interaction
-                .data(&self.config.id, self.generation, quality);
-            // An existing event-processing error must reach the normal failure path
-            // instead of being replaced by the overflow from that same event.
-            if overflow && self.buffer_fail_run && result.is_ok() {
-                self.failure.fail(format!(
-                    "{}: Data Buffer overflow (data lost)",
-                    self.config.id
-                ));
-            }
-            if self.config.command_trigger && result.is_ok() {
-                let id = self.pending_command.unwrap(); // Correlation was validated before publication.
-                self.interaction.result(id, self.generation, Ok(native));
-                self.interaction.observe(
-                    id,
-                    self.generation,
-                    crate::interaction::CommandState::Completed,
-                    None,
-                );
-                self.pending_command = None;
-            }
-        }
-        result.map(|()| true)
     }
 
     fn serial_job_event(&mut self, event: &Value) -> Result<bool, String> {
@@ -2036,7 +2130,25 @@ impl Dispatcher {
         }
     }
 
-    fn record_event(&mut self, mut event: Value) -> Result<(), String> {
+    fn validate_sample_command(&self, sample: &Value) -> Result<(), String> {
+        if !self.config.command_trigger {
+            return Ok(());
+        }
+        let id = self
+            .pending_command
+            .ok_or("Uncorrelated Meters sample without a pending BG Command")?;
+        if sample["trigger_metadata"]["orchestrator_command_id"].as_str()
+            != Some(id.to_string().as_str())
+        {
+            return Err("Meters result Command ID mismatch; result was not assigned".into());
+        }
+        Ok(())
+    }
+
+    fn control_event(&mut self, event: Value) -> Result<bool, String> {
+        if self.serial && !self.serial_job_event(&event)? {
+            return Ok(false);
+        }
         match event["event"].as_str().unwrap_or("") {
             "status" => {
                 self.stream_state = event["stream"]["state"].as_str().map(str::to_owned);
@@ -2062,123 +2174,114 @@ impl Dispatcher {
                     return Err(format!("Worker failed: {event}"));
                 }
             }
-            "rx" if self.serial => return self.serial_rx(event),
-            "rx" => return Err("Serial RX event from a non-Serial worker".into()),
-            "sample" => {
-                if self.serial {
-                    return Err("Serial worker emitted numeric sample".into());
-                }
-                if self.stream_state.as_deref() != Some("active") {
-                    return Err("Sample outside active stream".into());
-                }
-                if self.scopes {
-                    crate::adapters::scopes::validate_background_sample(
-                        &event,
-                        &self.config.scopes_measurements,
-                    )?;
-                    event["captured"] = event["index"].clone();
-                    event["elapsed_s"] = event["elapsed_seconds"].clone();
-                } else {
-                    crate::adapters::meters::validate_background_sample(&event)?;
-                }
-                let sequence_error = event["captured"].as_u64() != Some((self.total + 1) as u64);
-                let timestamp =
-                    chrono::DateTime::parse_from_rfc3339(event["timestamp_utc"].as_str().unwrap())
-                        .map_err(|e| e.to_string())?
-                        .timestamp_millis();
-                if !self.scopes {
-                    let first = *self.first_sample_ms.get_or_insert(timestamp);
-                    event["elapsed_s"] = json!((timestamp - first) as f64 / 1000.0);
-                }
-                self.total += 1;
-                {
-                    let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-                    if self.config.live_monitor {
-                        let monitor = &mut data
-                            .workers
-                            .iter_mut()
-                            .find(|w| w.id == self.config.id)
-                            .unwrap()
-                            .monitor;
-                        if monitor.len() == MONITOR_POINTS {
-                            monitor.pop_front();
-                        }
-                        monitor.push_back(event.clone());
-                    }
-                    if let Some(index) = self.current {
-                        let dataset = &mut data.datasets[index];
-                        let m = &mut dataset.metadata;
-                        m.row_count += 1;
-                        if self.scopes {
-                            for field in &m.fields {
-                                let result = &event["values"][field];
-                                let stats = m.field_stats.entry(field.clone()).or_default();
-                                if result["valid"] == true {
-                                    let value =
-                                        result["value"].as_f64().expect("validated Scopes Sample");
-                                    stats.valid += 1;
-                                    stats.min = Some(stats.min.map_or(value, |v| v.min(value)));
-                                    stats.max = Some(stats.max.map_or(value, |v| v.max(value)));
-                                    stats.avg = Some(stats.avg.map_or(value, |avg| {
-                                        avg + (value - avg) / stats.valid as f64
-                                    }));
-                                } else {
-                                    stats.invalid += 1;
-                                }
-                            }
-                        } else {
-                            let value = event["value"].as_f64().unwrap();
-                            m.min = Some(m.min.map_or(value, |v| v.min(value)));
-                            m.max = Some(m.max.map_or(value, |v| v.max(value)));
-                            m.avg = Some(
-                                m.avg
-                                    .map_or(value, |avg| avg + (value - avg) / m.row_count as f64),
-                            );
-                        }
-                        dataset.samples.push(event.clone());
-                    }
-                }
-                if let Some(writer) = &mut self.writer {
-                    writer
-                        .write_row(&sample_row(
-                            &event,
-                            &self
-                                .config
-                                .scopes_measurements
-                                .iter()
-                                .map(|m| m.id.clone())
-                                .collect::<Vec<_>>(),
-                            self.csv
-                                .as_ref()
-                                .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
-                        ))
-                        .map_err(|e| format!("Background CSV: {e}"))?;
-                }
-                if sequence_error {
-                    return Err(
-                        "Background sample sequence gap or duplicate; received values retained"
-                            .into(),
-                    );
-                }
-                if self
-                    .expected_readings
-                    .is_some_and(|count| self.total > count)
-                {
-                    return Err("Background produced more samples than configured".into());
-                }
-                if let Some(timer) = &mut self.timer {
-                    timer.sample(Instant::now())?;
-                }
-            }
             "summary" => self.summary = Some(event),
             "error" => {
                 return Err(format!("Worker fatal error: {event}"));
             }
             _ => {}
         }
+        Ok(true)
+    }
+
+    fn record_sample(&mut self, mut event: Value) -> Result<Value, String> {
+        if self.serial {
+            return Err("Serial worker emitted numeric sample".into());
+        }
+        if self.stream_state.as_deref() != Some("active") {
+            return Err("Sample outside active stream".into());
+        }
+        if self.scopes {
+            crate::adapters::scopes::validate_background_sample(
+                &event,
+                &self.config.scopes_measurements,
+            )?;
+            event["captured"] = event["index"].clone();
+            event["elapsed_s"] = event["elapsed_seconds"].clone();
+        } else {
+            crate::adapters::meters::validate_background_sample(&event)?;
+        }
+        let timestamp =
+            chrono::DateTime::parse_from_rfc3339(event["timestamp_utc"].as_str().unwrap())
+                .map_err(|e| e.to_string())?
+                .timestamp_millis();
+        if !self.scopes {
+            let first = *self.first_sample_ms.get_or_insert(timestamp);
+            event["elapsed_s"] = json!((timestamp - first) as f64 / 1000.0);
+        }
+        self.total += 1;
+        {
+            let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            if self.config.live_monitor {
+                let monitor = &mut data
+                    .workers
+                    .iter_mut()
+                    .find(|w| w.id == self.config.id)
+                    .unwrap()
+                    .monitor;
+                if monitor.len() == MONITOR_POINTS {
+                    monitor.pop_front();
+                }
+                monitor.push_back(event.clone());
+            }
+            if let Some(index) = self.current {
+                let dataset = &mut data.datasets[index];
+                let m = &mut dataset.metadata;
+                m.row_count += 1;
+                if self.scopes {
+                    for field in &m.fields {
+                        let result = &event["values"][field];
+                        let stats = m.field_stats.entry(field.clone()).or_default();
+                        if result["valid"] == true {
+                            let value = result["value"].as_f64().expect("validated Scopes Sample");
+                            stats.valid += 1;
+                            stats.min = Some(stats.min.map_or(value, |v| v.min(value)));
+                            stats.max = Some(stats.max.map_or(value, |v| v.max(value)));
+                            stats.avg = Some(
+                                stats
+                                    .avg
+                                    .map_or(value, |avg| avg + (value - avg) / stats.valid as f64),
+                            );
+                        } else {
+                            stats.invalid += 1;
+                        }
+                    }
+                } else {
+                    let value = event["value"].as_f64().unwrap();
+                    m.min = Some(m.min.map_or(value, |v| v.min(value)));
+                    m.max = Some(m.max.map_or(value, |v| v.max(value)));
+                    m.avg = Some(
+                        m.avg
+                            .map_or(value, |avg| avg + (value - avg) / m.row_count as f64),
+                    );
+                }
+                dataset.samples.push(event.clone());
+            }
+        }
+        Ok(event)
+    }
+
+    fn validate_sample_sequence(&mut self, event: &Value) -> Result<(), String> {
+        if self.serial {
+            return Ok(());
+        }
+        if event["captured"].as_u64() != Some(self.total as u64) {
+            return Err(
+                "Background sample sequence gap or duplicate; received values retained".into(),
+            );
+        }
+        if self
+            .expected_readings
+            .is_some_and(|count| self.total > count)
+        {
+            return Err("Background produced more samples than configured".into());
+        }
+        if let Some(timer) = &mut self.timer {
+            timer.sample(Instant::now())?;
+        }
         Ok(())
     }
-    fn serial_rx(&mut self, mut event: Value) -> Result<(), String> {
+
+    fn serial_rx(&mut self, mut event: Value) -> Result<Value, String> {
         if self.stream_state.as_deref() != Some("active") {
             return Err("Serial RX outside active stream".into());
         }
@@ -2234,19 +2337,36 @@ impl Dispatcher {
                 dataset.samples.push(event.clone());
             }
         }
-        if let Some(writer) = &mut self.writer {
+        Ok(event)
+    }
+
+    fn write_capture_row(&mut self, event: &Value) -> Result<(), String> {
+        let Some(writer) = &mut self.writer else {
+            return Ok(());
+        };
+        let row = if self.serial {
             let format = self
                 .csv
                 .as_ref()
                 .map_or(crate::serial_text::SerialDataFormat::Hex, |options| {
                     options.serial_format
                 });
-            let row = serial_sample_row(&event, format, &mut self.serial_decoder)?;
-            writer
-                .write_row(&row)
-                .map_err(|e| format!("Background CSV: {e}"))?;
-        }
-        Ok(())
+            serial_sample_row(event, format, &mut self.serial_decoder)?
+        } else {
+            sample_row(
+                event,
+                &self
+                    .config
+                    .scopes_measurements
+                    .iter()
+                    .map(|m| m.id.clone())
+                    .collect::<Vec<_>>(),
+                self.csv
+                    .as_ref()
+                    .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
+            )
+        };
+        writer.write_row(&row).map_err(|error| error.to_string())
     }
 
     fn stop(
@@ -2274,9 +2394,10 @@ impl Dispatcher {
                 keys.insert(key.clone());
             }
         }
-        if result.is_err() {
+        if let Err(primary) = &result {
             self.interaction
                 .worker_off(&self.config.id, self.generation, false);
+            self.finish_recorded_failure(primary);
         }
         result
     }
@@ -2296,25 +2417,14 @@ impl Dispatcher {
         let worker_run_id = session.ready().run_id().to_owned();
         let mut event_error = None;
         let result = session.shutdown_background_with_events(shutdown, |event| {
-            if let Err(error) = self.event_inner(event, true) {
-                // Shutdown still drains tail events. Latch the first error before
-                // a later valid event can overflow the Buffer and mask it.
-                if self.buffer_fail_run {
-                    self.failure.fail(format!("{}: {error}", self.config.id));
-                }
+            if let Err(error) = self.event(event) {
+                self.record_event_error(&error);
                 event_error.get_or_insert(error);
             }
         });
         let (status, stop_accepted) = match result {
             Ok(evidence) => evidence,
             Err(error) => {
-                // If the drain itself observed the first fatal event, retain
-                // its exact source-qualified record before comparing the
-                // Worker shutdown's separate copy of that JSONL event.
-                if let Some(event_error) = &event_error {
-                    self.failure
-                        .record_additional(format!("{}: {event_error}", self.config.id));
-                }
                 let mut recorded = self.failure.details();
                 let error = error.background_report(|event| {
                     let context = match event["event"].as_str() {
@@ -2332,27 +2442,20 @@ impl Dispatcher {
                         false
                     }
                 });
-                if let Some(event_error) = event_error {
-                    self.failure
-                        .record_additional(format!("{}: {error}", self.config.id));
-                    return Err(event_error);
-                }
-                return Err(error);
+                self.failure
+                    .record(RunStage::Shutdown, format!("{}: {error}", self.config.id));
+                return Err(event_error.unwrap_or(error));
             }
         };
         // A complete process shutdown can still lack terminal stream evidence.
         // Preserve an earlier drain error and the independent terminal defect
         // without weakening the terminal checks or confirming shutdown.
         let terminal_error = |terminal: &str| {
-            if let Some(primary) = event_error.as_ref() {
-                self.failure
-                    .record_additional(format!("{}: {primary}", self.config.id));
-                self.failure
-                    .record_additional(format!("{}: {terminal}", self.config.id));
-                primary.clone()
-            } else {
-                terminal.into()
-            }
+            self.failure.record(
+                RunStage::Shutdown,
+                format!("{}: {terminal}", self.config.id),
+            );
+            event_error.clone().unwrap_or_else(|| terminal.to_owned())
         };
         if self.stream_state.as_deref() != Some("ended") {
             return Err(terminal_error("Background ended evidence missing"));
@@ -2393,12 +2496,8 @@ impl Dispatcher {
         {
             *shutdown_confirmed = true;
         }
-        if let Some(error) = event_error {
-            return Err(error);
-        }
         let incomplete = if self.serial {
-            crate::adapters::serial::validate_stop_summary(summary, status.success())?;
-            false
+            crate::adapters::serial::validate_stop_summary(summary, status.success()).map(|()| false)
         } else if self.scopes {
             scopes_completion(
                 source_summary,
@@ -2406,7 +2505,7 @@ impl Dispatcher {
                 self.expected_readings,
                 status.success(),
                 stopped && stop_accepted && self.failure.check().is_ok(),
-            )?
+            )
         } else if stopped && stop_accepted && self.failure.check().is_ok() {
             crate::adapters::meters::validate_stopped_background_summary(
                 summary,
@@ -2414,20 +2513,20 @@ impl Dispatcher {
                 status.code(),
                 self.expected_readings,
                 self.custom,
-            )?
+            )
+        } else if !status.success() {
+            Err(format!("Background Worker exit {status}"))
         } else {
-            if !status.success() {
-                return Err(format!("Background Worker exit {status}"));
-            }
-            crate::adapters::meters::validate_background_summary(summary, self.total)?;
-            if self
-                .expected_readings
-                .is_some_and(|count| count != self.total)
-            {
-                return Err("Meters ended before the configured sample count; use Stop Workflow to retain partial data".into());
-            }
-            false
-        };
+            crate::adapters::meters::validate_background_summary(summary, self.total).and_then(|()| {
+                if self.expected_readings.is_some_and(|count| count != self.total) {
+                    return Err("Meters ended before the configured sample count; use Stop Workflow to retain partial data".into());
+                }
+                Ok(false)
+            })
+        }.map_err(|error| terminal_error(&error))?;
+        if let Some(error) = event_error {
+            return Err(error);
+        }
         let quality = if self.serial {
             Some("unknown")
         } else if self.scopes {
@@ -2554,8 +2653,9 @@ impl Dispatcher {
                                         false,
                                     )
                                 {
-                                    self.fail(&e);
                                     self.finish("failed", "incomplete");
+                                    // No further commands can be serviced after this exit.
+                                    drop(receiver);
                                     let _ = reply.send(Err(e));
                                     return;
                                 }
@@ -2585,8 +2685,7 @@ impl Dispatcher {
                         .take()
                         .map(|s| self.stop(s, shutdown, stopping, stopped))
                         .unwrap_or(Ok(false));
-                    if let Err(e) = &result {
-                        self.fail(e);
+                    if result.is_err() {
                         self.finish("failed", "incomplete");
                     } else {
                         let quality = if self.serial {
@@ -2635,13 +2734,8 @@ impl Dispatcher {
                             }
                         });
                         if self.active_event_failed(result) {
-                            if let Some(s) = session.take()
-                                && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                            {
-                                self.failure.record_additional(format!(
-                                    "{}: {shutdown_error}",
-                                    self.config.id
-                                ));
+                            if let Some(s) = session.take() {
+                                let _ = self.stop(s, shutdown, false, false);
                             }
                             self.finish("failed", "incomplete");
                         }
@@ -2664,19 +2758,13 @@ impl Dispatcher {
                                 self.finish("completed", quality);
                                 self.state("pending-release", None);
                             }
-                            Err(e) => {
-                                self.fail(&e);
-                                self.finish("failed", "incomplete");
-                            }
+                            Err(_) => self.finish("failed", "incomplete"),
                         }
                     }
                     Err(error) => {
                         self.fail(&error.to_string());
-                        if let Some(s) = session.take()
-                            && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                        {
-                            self.failure
-                                .record_additional(format!("{}: {shutdown_error}", self.config.id));
+                        if let Some(s) = session.take() {
+                            let _ = self.stop(s, shutdown, false, false);
                         }
                         self.finish("failed", "incomplete");
                     }
@@ -2685,11 +2773,8 @@ impl Dispatcher {
             if let Some(active) = &session {
                 let result = self.tick(active, true);
                 if self.active_event_failed(result) {
-                    if let Some(s) = session.take()
-                        && let Err(shutdown_error) = self.stop(s, shutdown, false, false)
-                    {
-                        self.failure
-                            .record_additional(format!("{}: {shutdown_error}", self.config.id));
+                    if let Some(s) = session.take() {
+                        let _ = self.stop(s, shutdown, false, false);
                     }
                     self.finish("failed", "incomplete");
                 }
@@ -2704,6 +2789,7 @@ impl Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::File;
     #[test]
     fn reported_serial_ack_conflict_does_not_become_a_new_active_or_draining_error() {
         use crate::common_job::{JobObservation, JobTracker};
@@ -2739,7 +2825,8 @@ mod tests {
         let jobs = Arc::new(Mutex::new(tracker));
         let failure = RunFailure::default();
         let mut dispatcher = Dispatcher {
-            buffer_fail_run: false,
+            event_errors: Vec::new(),
+            report_buffer_overflow: false,
             stopping: false,
             interaction,
             generation,
@@ -2794,14 +2881,14 @@ mod tests {
         assert_eq!(failure.details(), [original]);
         assert_eq!(store.lock().unwrap().workers[0].state, "failed");
         assert_eq!(store.lock().unwrap().datasets[0].metadata.status, "failed");
-        assert!(!dispatcher.event_inner(valid.clone(), true).unwrap());
-        assert!(!dispatcher.event_inner(terminal.clone(), true).unwrap());
+        assert!(!dispatcher.event(valid.clone()).unwrap());
+        assert!(!dispatcher.event(terminal.clone()).unwrap());
         assert_eq!(failure.details(), [original]);
         let mut new_conflict = valid;
         new_conflict["last_job"] = terminal;
         new_conflict["last_job"]["worker_job_id"] = json!("different");
         assert!(
-            dispatcher.event_inner(new_conflict, true).is_err(),
+            dispatcher.event(new_conflict).is_err(),
             "a new conflicting snapshot must not be treated as sticky"
         );
         let tracked = jobs.lock().unwrap();
@@ -2997,6 +3084,8 @@ mod tests {
                 max: None,
                 avg: None,
                 csv_path: None,
+                csv_rows: 0,
+                csv_file: None,
                 error: None,
             },
             samples: (0..count)
@@ -3095,6 +3184,8 @@ mod tests {
 
     #[test]
     fn csv_write_and_final_flush_failures_keep_samples_and_fail_the_workflow() {
+        use crate::interaction::{BufferMode, BufferReadMode, InteractionCore};
+
         for flush_failure in [false, true] {
             let folder = std::env::temp_dir().join(format!(
                 "orchestrator-bg-csv-fault-{}-{flush_failure}",
@@ -3120,11 +3211,15 @@ mod tests {
                 error: None,
                 monitor: VecDeque::new(),
             });
+            let interaction = InteractionCore::with_buffer(4096, Some(BufferMode::Fifo)).unwrap();
+            let source = config.id.clone();
+            let generation = interaction.worker_on(&source).unwrap();
             let mut dispatcher = Dispatcher {
-                buffer_fail_run: false,
+                event_errors: Vec::new(),
+                report_buffer_overflow: false,
                 stopping: false,
-                interaction: crate::interaction::InteractionCore::new(4096).unwrap(),
-                generation: 1,
+                interaction: interaction.clone(),
+                generation,
                 pending_command: None,
                 command_source_active: false,
                 safety_key: None,
@@ -3176,7 +3271,8 @@ mod tests {
             );
             let sample = |captured| {
                 json!({"event":"sample", "captured":captured, "value":captured as f64, "unit":"V",
-                "status":"ok", "timestamp_utc":"2026-10-27T00:00:00Z"})
+                "status":"ok", "timestamp_utc":"2026-10-27T00:00:00Z",
+                "trigger_metadata":{"note":"數據"}})
             };
             dispatcher.event(sample(1)).unwrap();
             let partial = fs::read_to_string(&path).unwrap();
@@ -3190,6 +3286,8 @@ mod tests {
                 "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[{"type":"for","id":"loop","variable":"i","range":{"start":"0","stop":"2","step":"1"},
                     "steps":[{"type":"output","id":"out","name":"value","page":"Results","value":{"source":"literal","value":1}}]},
                     {"type":"wait","id":"after-loop","duration_ms":0}]}}).to_string()).unwrap();
+            let next = interaction.next(&source).unwrap();
+            let mut latest_on_failure = None;
             let mut committed = Vec::new();
             let mut completed = Vec::new();
             let mut graceful_stop_called = false;
@@ -3222,8 +3320,9 @@ mod tests {
                         } else {
                             let error = dispatcher.event(sample(2)).unwrap_err();
                             assert!(error.contains("injected CSV write failure"));
+                            latest_on_failure = Some(interaction.latest(&source));
                             dispatcher.fail(&error);
-                            // The normal dispatcher retains valid tail data during shutdown.
+                            // Shutdown can deliver more data before the foreground reads Next.
                             dispatcher.event(sample(3)).unwrap();
                             dispatcher.finish("failed", "incomplete");
                         }
@@ -3243,6 +3342,23 @@ mod tests {
             assert_eq!(completed.iter().filter(|id| *id == "out").count(), 1);
             assert!(!completed.iter().any(|id| id == "after-loop"));
             assert!(!graceful_stop_called);
+            if !flush_failure {
+                assert_eq!(latest_on_failure, Some(Ok(sample(2))));
+                assert_eq!(next.poll().unwrap(), Some(sample(2)));
+                assert_eq!(interaction.latest(&source).unwrap(), sample(3));
+                let batch = interaction
+                    .buffer_data(&source, BufferReadMode::Peek, None)
+                    .unwrap();
+                let expected = [sample(1), sample(2), sample(3)];
+                let bytes: usize = expected
+                    .iter()
+                    .map(|event| serde_json::to_vec(event).unwrap().len())
+                    .sum();
+                assert_eq!(batch["data"], json!(expected));
+                assert_eq!(batch["status"]["buffered_bytes"], bytes);
+                assert_eq!(batch["status"]["dropped_count"], 0);
+                assert_eq!(failure.details().len(), 1);
+            }
             let data = store.lock().unwrap();
             let metadata = &data.metadata()[0];
             assert_eq!(metadata.status, "failed");

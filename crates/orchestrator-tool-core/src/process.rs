@@ -82,6 +82,13 @@ where
         use std::os::windows::process::CommandExt;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    // A console interrupt belongs to the orchestrator. Managed Workers must
+    // remain available for cooperative stop, safety commands and shutdown.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
     let child = command.spawn()?;
     let mut process = ManagedProcess { child };
     let stdout = process

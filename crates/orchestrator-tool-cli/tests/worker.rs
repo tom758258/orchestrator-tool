@@ -121,6 +121,55 @@ fn main() {
     // File checks and Command's native PATH lookup must see the same environment.
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if electronicload_tests::run_fixture_if_selected(&arguments) {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Ok(scenario) = env::var("ORCHESTRATOR_TEST_CLI_WORKER") {
+        match arguments[0].to_str().unwrap() {
+            "manifest" => println!("{}", fixture_manifest_json(&scenario)),
+            "capabilities" => println!(
+                "{}",
+                json!({
+                    "schema_version":2,"ok":true,"status":"ok","command":{"name":"capabilities"},
+                    "data":{"model_id":"keysight-e36312a","model_name":"fixture","channels":[1,2,3],
+                        "protection_features":{"ovp_voltage":true,"ocp":true,"ocp_delay":true,"ocp_delay_triggers":[]}}
+                })
+            ),
+            "start-trigger-record" if scenario.starts_with("meters-command-") => {
+                interaction_tests::fixture(&scenario);
+            }
+            "start-trigger-record" if scenario == "meters-duplicate-drain" => {
+                background_fixture(&scenario);
+            }
+            "start-trigger-record" if scenario == "meters-exit" => {
+                background_fixture("rolling");
+                process::exit(9);
+            }
+            "worker" => {
+                if scenario.starts_with("serial-") {
+                    fs::File::create(env::var_os(CLEANUP_MARKER_ENV).unwrap()).unwrap();
+                    serial_background_fixture(&scenario);
+                    if scenario == "serial-exit" {
+                        process::exit(9);
+                    }
+                } else if scenario.starts_with("scopes-reject-") {
+                    background_fixture(&scenario);
+                } else if scenario.starts_with("scopes-") {
+                    run_scopes_fixture(&scenario);
+                    // Exercise a failed action followed by missing shutdown evidence.
+                    if scenario != "scopes-failed" {
+                        fixture_summary();
+                    }
+                } else {
+                    run_powers_workflow_fixture(&scenario);
+                    fixture_summary();
+                }
+            }
+            _ => panic!("unexpected fixture invocation"),
+        }
+        return;
+    }
     if wavegen_tests::fixture(&arguments) {
         return;
     }
@@ -133,9 +182,6 @@ fn main() {
         invalid_ready_protocol_is_rejected();
         partial_startup_failure_shuts_down_started_worker();
         shutdown_timeout_forces_cleanup();
-        return;
-    }
-    if electronicload_tests::run_fixture_if_selected(&arguments) {
         return;
     }
     if arguments
@@ -277,6 +323,18 @@ fn main() {
         return;
     }
 
+    #[cfg(target_os = "linux")]
+    if arguments.is_empty()
+        || arguments
+            .first()
+            .is_some_and(|arg| arg == "--cli-report-tests")
+    {
+        cli_failure_reports();
+        println!("CLI file inventory, stream failure, shutdown and OFF evidence passed");
+        if !arguments.is_empty() {
+            return;
+        }
+    }
     if arguments.first().is_some_and(|arg| arg == "--scopes-tests") {
         scopes_worker_protocol_cases();
         scopes_single_wait_timeout_branches_and_instrument_error_fails();

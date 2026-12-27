@@ -701,6 +701,11 @@ pub(super) fn run_powers_workflow_fixture(scenario: &str) {
             })
         );
         record_event_if_requested(command);
+        if scenario == "live-stop-stderr" && command == "output-on" {
+            for _ in 0..512 {
+                io::stderr().write_all(&[b'W'; 4096]).unwrap();
+            }
+        }
         if scenario.contains("-stop-") && command == "output-on" {
             thread::sleep(Duration::from_millis(100));
         }

@@ -64,6 +64,10 @@ export function createToolConfigurationFixture() {
         }, reading_memory_limit: 1000, measurements: [
           { measurement_name: 'voltage-dc', range_values: params.model === 'Saved Meter' ? [30] : [10] },
         ] }
+        case 'preview_live_run': return state.newDraft.tool_instances
+          .filter(item => state.newDraft.workflow.steps.some(step => step.type === 'tool-action' && step.target === item.id))
+          .map(({ id, tool }) => ({ id, tool, resource: state.resources[id], backend: state.backends[id] ?? 'system',
+            identity: state.identities[id], warnings: [] }))
         case 'check_live_preflight': return []
         case 'check_serial_send_files': return []
         case 'refresh_powers_status': return { protection_tripped: params.executionMode === 'live', over_voltage_tripped: params.executionMode === 'live',

@@ -33,7 +33,7 @@ Desktop 是以 Windows 為優先的 Tauri 2／React／TypeScript／Vite 應用�
 | Core | Template 驗證、Registry／Adapter、執行、排程、Worker 通訊及清理。 |
 | 外部工具 | 設備／協定專屬行為及實體 I/O。 |
 
-CLI 是平行診斷 Adapter，不是 Desktop 相依。使用 Core，避免在 Frontend 建立第二套 Workflow Engine。Tauri State 及序列化 DTO 是應用內部邊界，非公開 HTTP API。
+CLI 與 Desktop 直接呼叫 Core 的 `run_prepared`。Desktop 取得共用鎖後才能接觸實機，並保留原有的執行中檢查。使用 Core，避免在 Frontend 建立第二套 Workflow Engine。Tauri State 及序列化 DTO 是應用內部邊界，非公開 HTTP API。
 
 ## 開發環境與安裝
 
@@ -119,7 +119,7 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 | `powers_commands.rs` | 手動電源 Protection／Status 與受防護 Clear。 |
 | `template_commands.rs` | 建立／驗證 Draft、Template 檔案 I/O、Send File Preflight。 |
 | `stored_run.rs` | 記憶體快照、已提交資料列、分頁查詢及圖表／統計 DTO。 |
-| `stream_csv.rs` | CSV Streaming 生命週期／Status 與寫入失敗處理。 |
+| `orchestrator-tool-core/src/stream_csv.rs` | CSV Streaming 生命週期／Status 與寫入失敗處理。 |
 | `example_library.rs / examples.rs` | 內建／Library 掃描、版本控管 Editor Session 及視窗／資源／剪貼簿操作。 |
 
 
@@ -296,7 +296,7 @@ Workflow 的 Native Simulation／Live 命令使用 `Channel<WorkflowRunEventDto>
 | HistogramDto／BoxPlotDto | Page／Run ID 與數值分布資料；指定 Output。 |
 | DraftValidationError | 有型別的 Draft 驗證回饋，非通用成功文字。 |
 
-來源：`src-tauri/src/main.rs`、`stored_run.rs`、`stream_csv.rs`、`template_commands.rs`，Frontend `src/workflow.ts`、`src/runLifecycle.ts`、`src/App.tsx`。查詢限制及選取決定實際資料；避免複製 Wire Type 成新契約。
+來源：`src-tauri/src/main.rs`、`stored_run.rs`、`orchestrator-tool-core/src/stream_csv.rs`、`template_commands.rs`，Frontend `src/workflow.ts`、`src/runLifecycle.ts`、`src/App.tsx`。查詢限制及選取決定實際資料；避免複製 Wire Type 成新契約。
 
 ## 設定與保存
 

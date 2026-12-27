@@ -292,6 +292,46 @@ pub(crate) fn validate_live_resource_instances(
     validate_unique_live_resources(instances, config)
 }
 
+pub(crate) fn validate_live_model(
+    instance: &crate::tool_instance::ToolInstance,
+    config: &Config,
+) -> Result<(), String> {
+    let name = match instance.tool.as_str() {
+        "powers" => "Powers",
+        "scopes" => "Scopes",
+        _ => return Ok(()),
+    };
+    if config
+        .live_resource_identities()
+        .get(instance.id.as_str())
+        .and_then(|identity| identity.model_id.as_deref())
+        .is_none_or(|id| id.trim().is_empty())
+    {
+        return Err(format!(
+            "{} {name} canonical model ID is missing; select or refresh the Live Resource",
+            instance.id
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_run_inputs(template: &Template, mode: ExecutionMode) -> Result<(), String> {
+    if mode == ExecutionMode::Simulate
+        && let Some(conflict) = template.wavegen_simulation_channel_conflict()
+    {
+        return Err(conflict.to_string());
+    }
+    let invalid = serial::send_file_path_errors(template);
+    if invalid.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Serial Send File preflight failed:\n{}",
+            invalid.join("\n")
+        ))
+    }
+}
+
 pub fn prepare_worker_launch_specs(
     template: &Template,
     execution_mode: ExecutionMode,
@@ -307,17 +347,8 @@ pub fn prepare_worker_launch_specs(
     if execution_mode == ExecutionMode::Live {
         validate_live_resources(template, config)?;
         for instance in &instances {
-            if instance.tool == ToolId::scopes()
-                && config
-                    .live_resource_identities()
-                    .get(instance.id.as_str())
-                    .and_then(|identity| identity.model_id.as_deref())
-                    .is_none_or(|id| id.trim().is_empty())
-            {
-                return Err(format!(
-                    "{} Scopes canonical model ID is missing; select or refresh the Live Resource",
-                    instance.id
-                ));
+            if instance.tool == ToolId::scopes() {
+                validate_live_model(instance, config)?;
             }
         }
     }

@@ -195,6 +195,7 @@ pub(super) async fn identify_and_save_wavegen_resource(
     let path = desktop_config_path(&app)?;
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, orchestrator_tool::run::ExecutionMode::Live)?;
         let config = load_desktop_config_from_path(&path)?;
         let exe = config
             .executable_path(&ToolId::wavegen())
@@ -229,6 +230,7 @@ pub(super) async fn identify_and_save_electronicload_resource(
     let config_path = desktop_config_path(&app)?;
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, orchestrator_tool::run::ExecutionMode::Live)?;
         let config = load_desktop_config_from_path(&config_path)?;
         let identity =
             orchestrator_tool::adapters::electronicload::identify_resource(&config, &resource)?;

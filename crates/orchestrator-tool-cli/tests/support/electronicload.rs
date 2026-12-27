@@ -160,6 +160,24 @@ fn serve(scenario: &str, log: &Path) {
                         json!({"input_state":"ON"})
                     }
                     "input-off" => {
+                        if scenario == "drain" {
+                            // Hold automatic OFF until the Serial row reaches the file limit.
+                            let root = log.parent().unwrap().join("drain");
+                            let run = root.read_dir().unwrap().next().unwrap().unwrap().path();
+                            let csv = run
+                                .read_dir()
+                                .unwrap()
+                                .flatten()
+                                .find(|file| file.path().is_file())
+                                .unwrap()
+                                .path();
+                            fs::write(log.with_file_name("input-off"), "").unwrap();
+                            let deadline = Instant::now() + Duration::from_secs(5);
+                            while csv.metadata().unwrap().len() < 512 {
+                                assert!(Instant::now() < deadline, "missing Serial row");
+                                thread::sleep(Duration::from_millis(5));
+                            }
+                        }
                         if matches!(scenario, "off-unconfirmed" | "off-only-unconfirmed") {
                             fault = json!({"category":"execution","code":"query_failed","message":"OFF read failed",
                                 "details":{"input_off_attempted":true,"observed_input_state":"ON"}});
@@ -224,7 +242,7 @@ fn serve(scenario: &str, log: &Path) {
     }
 }
 
-fn wait_for_file(path: &Path) {
+pub(super) fn wait_for_file(path: &Path) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !path.is_file() {
         assert!(Instant::now() < deadline, "missing {}", path.display());
@@ -232,7 +250,7 @@ fn wait_for_file(path: &Path) {
     }
 }
 
-fn executable_for(root: &Path, scenario: &str) -> std::path::PathBuf {
+pub(super) fn executable_for(root: &Path, scenario: &str) -> std::path::PathBuf {
     let executable = root.join(format!("{PREFIX}{scenario}{}", env::consts::EXE_SUFFIX));
     let own = env::current_exe().unwrap();
     if fs::hard_link(&own, &executable).is_err() {

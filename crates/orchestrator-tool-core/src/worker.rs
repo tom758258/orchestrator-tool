@@ -3,7 +3,7 @@ use std::{
     error::Error,
     ffi::OsString,
     fmt,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read},
     path::{Path, PathBuf},
     process::{ChildStderr, ChildStdout, ExitStatus},
     sync::{
@@ -85,7 +85,7 @@ impl WorkerLaunchSpec {
         self.per_command_context.as_ref()
     }
 
-    pub(crate) fn add_argument(&mut self, argument: &str) {
+    pub(crate) fn add_argument(&mut self, argument: impl Into<OsString>) {
         self.arguments.push(argument.into());
     }
 
@@ -1051,11 +1051,10 @@ impl WorkerSession {
                 .is_some_and(|actual| *intended != i64::from(actual))
         });
         if let (Some(intended), Some(actual)) = (exit_mismatch, status.code()) {
-            let _ = writeln!(
-                io::stderr(),
-                "Worker {} Summary intended exit {intended}, actual exit {actual}",
+            crate::diagnostics::emit(&format!(
+                "Worker {} Summary intended exit {intended}, actual exit {actual}\n",
                 self.ready.run_id()
-            );
+            ));
         }
         let protocol_errors: Vec<_> = evidence
             .protocol_errors
@@ -1553,21 +1552,19 @@ impl StderrTail {
     }
 }
 
-/// Continuously drains piped stderr while keeping a bounded recent tail and
-/// passing output through to the parent stderr.
-///
-/// Stderr is best-effort diagnostics: read or passthrough failures only end
-/// this thread and never fail the Worker itself.
+/// Keep draining the Worker even when the parent cannot accept diagnostics.
+/// The startup error tail is independent of best-effort forwarding.
 fn drain_stderr(stderr: ChildStderr, tail: Arc<StderrTail>) {
     let mut pipe = stderr;
-    let mut chunk = [0_u8; 4096];
+    let mut chunk = [0_u8; crate::diagnostics::CHUNK];
     loop {
         match pipe.read(&mut chunk) {
             Ok(0) => break,
             Ok(read) => {
                 tail.push(&chunk[..read]);
-                let _ = io::stderr().write_all(&chunk[..read]);
+                crate::diagnostics::forward(&chunk[..read]);
             }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }

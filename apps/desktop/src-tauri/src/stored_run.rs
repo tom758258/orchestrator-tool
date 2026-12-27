@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     io::{self, Write},
     sync::{
         Arc, Mutex, RwLock,
@@ -320,8 +320,7 @@ pub struct StoredRun {
     status: RunStatus,
     executions: Vec<CompactExecutionDto>,
     execution_revision: u64,
-    all_executions_succeeded: bool,
-    root_steps_completed: HashSet<String>,
+    completion: orchestrator_tool::run::StepCompletion,
     step_summaries: BTreeMap<String, StepSummary>,
     pages: BTreeMap<String, StoredPage>,
     messages: [StoredMessages; 3],
@@ -443,8 +442,7 @@ impl StoredRun {
             status: RunStatus::Running,
             executions: Vec::new(),
             execution_revision: 0,
-            all_executions_succeeded: true,
-            root_steps_completed: HashSet::new(),
+            completion: Default::default(),
             step_summaries: BTreeMap::new(),
             pages,
             messages: std::array::from_fn(|_| StoredMessages::new()),
@@ -528,10 +526,7 @@ impl StoredRun {
         let succeeded = compact.status == "succeeded";
         let failed = compact.status == "failed";
         let cancelled = compact.status == "cancelled";
-        self.all_executions_succeeded &= succeeded;
-        if compact.for_iteration.is_none() && compact.while_iteration.is_none() {
-            self.root_steps_completed.insert(compact.step_id.clone());
-        }
+        self.completion.observe(execution);
         self.step_summaries
             .entry(compact.step_id.clone())
             .and_modify(|summary| {
@@ -591,13 +586,7 @@ impl StoredRun {
 
     pub fn completed_successfully(&self) -> bool {
         !matches!(self.status, RunStatus::Stopped | RunStatus::Failed(_))
-            && self.all_executions_succeeded
-            && self
-                .template
-                .workflow()
-                .steps()
-                .iter()
-                .all(|step| self.root_steps_completed.contains(step.id().as_str()))
+            && self.completion.complete(&self.template)
     }
 
     pub fn manual_exportable(&self) -> bool {

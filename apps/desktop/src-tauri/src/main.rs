@@ -7,35 +7,40 @@ mod help_navigation;
 use help_navigation::{help_navigation_target, help_url};
 mod powers_commands;
 mod stored_run;
-mod stream_csv;
 mod template_commands;
 mod tool_commands;
 #[cfg(windows)]
 mod webview2;
 
 use desktop_config::load_desktop_config;
+use orchestrator_tool::stream_csv::{StreamCsvOptions, StreamCsvStatus};
 use stored_run::{
     BoxPlotDto, ChartSeriesDto, ExecutionRowsDto, HistogramDto, MessageRowsDto, PageRowsDto,
     RunMetadataDto, StoredRun, StoredRuns,
 };
-use stream_csv::{StreamCsvOptions, StreamCsvStatus, run_streaming_with_stream};
 
 use std::{
     collections::{BTreeSet, HashMap},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Condvar, Mutex, RwLock},
     thread,
     time::{Duration, Instant},
 };
 
 use orchestrator_tool::{
-    config::{Config, VisaBackend},
+    config::Config,
     discovery::current_application_dir,
-    live_preflight::{validate_live_preflight, validate_live_preflight_draft},
-    run::{ExecutionMode, RunOptions, WorkflowStop, run_workflow_streaming_controlled},
-    run_preparation::{prepare_worker_launch_specs, validate_confirmed_live_resources},
+    live_preflight::validate_live_preflight_draft,
+    live_run::{
+        LiveAccess, LiveTarget, PowersWorkerConfig, authorize_live, live_targets,
+        prepare_confirmed_live, try_live_lock,
+    },
+    run::{
+        ExecutionMode, RUN_ACTION_TIMEOUT, RUN_SHUTDOWN_TIMEOUT, RUN_STARTUP_TIMEOUT, RunOutput,
+        WorkflowStatus, WorkflowStop, run_prepared,
+    },
+    run_preparation::{prepare_worker_launch_specs, validate_run_inputs},
     template::Template,
-    tool::ToolId,
     tool_instance::ToolInstanceId,
     worker::WorkerLaunchSpec,
     workflow::{StepId, WorkflowRunEvent},
@@ -62,9 +67,20 @@ pub(crate) fn unique_test_dir(prefix: &str) -> std::path::PathBuf {
     dir
 }
 
-const RUN_STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
-const RUN_ACTION_TIMEOUT: Duration = Duration::from_secs(10);
-const RUN_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+fn live_guard(app: &AppHandle, mode: ExecutionMode) -> Result<Option<std::fs::File>, String> {
+    if mode == ExecutionMode::Simulate {
+        return Ok(None);
+    }
+    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    try_live_lock(&dir, LiveAccess::Shared).map(Some)
+}
+
+#[tauri::command]
+fn preview_live_run(app: AppHandle, template_json: String) -> Result<Vec<LiveTarget>, String> {
+    let template = Template::from_json_str(&template_json).map_err(|error| error.to_string())?;
+    validate_run_inputs(&template, ExecutionMode::Live)?;
+    live_targets(&template, &load_desktop_config(&app)?)
+}
 
 #[derive(Default)]
 struct WorkflowControl {
@@ -198,13 +214,7 @@ async fn run_workflow_simulation(
         let _workspace = lease;
         let template =
             Template::from_json_str(&template_json).map_err(|error| error.to_string())?;
-        let invalid_files = orchestrator_tool::adapters::serial::send_file_path_errors(&template);
-        if !invalid_files.is_empty() {
-            return Err(format!(
-                "Serial Send File preflight failed:\n{}",
-                invalid_files.join("\n")
-            ));
-        }
+        validate_run_inputs(&template, ExecutionMode::Simulate)?;
         runs.clear_current();
         let stored = runs.begin_with_mode(template.clone(), ExecutionMode::Simulate);
         *control.run_id.lock().unwrap() = Some(stored.read().unwrap().run_id);
@@ -212,65 +222,38 @@ async fn run_workflow_simulation(
             run: Box::new(stored.read().unwrap().metadata()),
             completed_step_ids: Vec::new(),
         });
-        let mut batcher = DesktopProgressBatcher::new(&on_progress, stored.clone());
-        let outcome = (|| {
-            let application_dir = current_application_dir()
-                .map_err(|error| format!("could not determine application directory: {error}"))?;
+        let prepared = (|| {
+            let application_dir = current_application_dir().map_err(|error| error.to_string())?;
             let config = load_desktop_config(&app)?;
-            let launch_specs = prepare_worker_launch_specs(
+            let specs = prepare_worker_launch_specs(
                 &template,
                 ExecutionMode::Simulate,
                 &application_dir,
                 &config,
             )?;
-            run_streaming_with_stream(
-                &template,
-                stream_csv.as_ref(),
-                &application_dir,
-                |status| {
-                    let _ = on_progress.send(WorkflowRunEventDto::CsvStream { status });
-                },
-                |event| batcher.push(&event),
-                |on_event, failure| {
-                    let backgrounds = stored.read().unwrap().backgrounds.clone();
-                    let background_csv = background_csv.map(|mut options| {
-                        options.output_folder = application_dir.join(options.output_folder);
-                        options
-                    });
-                    run_workflow_streaming_controlled(
-                        &template,
-                        ExecutionMode::Simulate,
-                        &launch_specs,
-                        RUN_STARTUP_TIMEOUT,
-                        RUN_ACTION_TIMEOUT,
-                        RUN_SHUTDOWN_TIMEOUT,
-                        scopes_output_folder.as_deref().map(Path::new),
-                        RunOptions {
-                            backgrounds,
-                            failure,
-                            background_csv,
-                            workflow_stop: control.workflow_stop.clone(),
-                        },
-                        on_event,
-                        |step_id| consume_loop_stop(&control.loop_stop, step_id),
-                    )
-                    .map_err(|error| error.to_string())
-                },
-                |summary| summary.succeeded() && stored.read().unwrap().completed_successfully(),
-            )
+            Ok::<_, String>((application_dir, specs))
         })();
-        match outcome {
-            Ok(summary) if summary.succeeded() => stored.write().unwrap().succeed(),
-            Ok(summary) if summary.stopped() => stored.write().unwrap().stop(),
-            Ok(summary) => stored
-                .write()
-                .unwrap()
-                .fail(summary.failure().unwrap_or("workflow failed")),
-            Err(error) => stored.write().unwrap().fail(error.clone()),
-        }
-        batcher.flush();
-        let metadata = stored.read().unwrap().metadata();
-        Ok(metadata)
+        let (application_dir, specs) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                stored.write().unwrap().fail(error);
+                return Ok(stored.read().unwrap().metadata());
+            }
+        };
+        Ok(run_desktop(
+            &template,
+            ExecutionMode::Simulate,
+            &specs,
+            &control,
+            stored,
+            &on_progress,
+            RunOutput {
+                application_dir: &application_dir,
+                foreground_csv: stream_csv.as_ref(),
+                scopes_folder: scopes_output_folder.as_deref().map(Path::new),
+                background_csv,
+            },
+        ))
     })
     .await
     .map_err(|error| error.to_string());
@@ -287,8 +270,7 @@ async fn run_workflow_live(
     sessions: tauri::State<'_, examples::Sessions>,
     example_version: Option<examples::Version>,
     template_json: String,
-    confirmed_resources: HashMap<String, String>,
-    confirmed_backends: HashMap<String, VisaBackend>,
+    confirmed_targets: Vec<LiveTarget>,
     on_progress: Channel<WorkflowRunEventDto>,
     stream_csv: Option<StreamCsvOptions>,
     scopes_output_folder: Option<String>,
@@ -302,13 +284,8 @@ async fn run_workflow_live(
         let _workspace = lease;
         let template =
             Template::from_json_str(&template_json).map_err(|error| error.to_string())?;
-        let invalid_files = orchestrator_tool::adapters::serial::send_file_path_errors(&template);
-        if !invalid_files.is_empty() {
-            return Err(format!(
-                "Serial Send File preflight failed:\n{}",
-                invalid_files.join("\n")
-            ));
-        }
+        validate_run_inputs(&template, ExecutionMode::Live)?;
+        let _guard = live_guard(&app, ExecutionMode::Live)?;
         let application_dir = current_application_dir().map_err(|error| error.to_string())?;
         let config = load_desktop_config(&app)?;
         let (stored, mut launch_specs) = begin_live_run(
@@ -316,97 +293,33 @@ async fn run_workflow_live(
             &template,
             &application_dir,
             &config,
-            &confirmed_resources,
-            &confirmed_backends,
+            &confirmed_targets,
             &on_progress,
             &control,
         )?;
-        let mut batcher = DesktopProgressBatcher::new(&on_progress, stored.clone());
-        let outcome = (|| {
-            let mut authorizations = Vec::new();
-            for instance in template.referenced_tool_instances() {
-                if instance.tool == ToolId::wavegen() {
-                    orchestrator_tool::adapters::wavegen::authorize_live_writes(
-                        launch_specs
-                            .get_mut(&instance.id)
-                            .expect("referenced instance was prepared"),
-                        instance,
-                        template.workflow().steps(),
-                    );
-                }
-                if instance.tool == ToolId::electronicload() {
-                    orchestrator_tool::adapters::electronicload::authorize_live_input_on(
-                        launch_specs
-                            .get_mut(&instance.id)
-                            .expect("referenced instance was prepared"),
-                        template.workflow().steps(),
-                        &instance.id,
-                    );
-                }
-                if instance.tool == ToolId::powers() {
-                    let dir = app
-                        .path()
-                        .app_cache_dir()
-                        .map_err(|error| error.to_string())?;
-                    let spec = launch_specs
-                        .get_mut(&instance.id)
-                        .expect("referenced instance was prepared");
-                    authorizations.push(PowersWorkerConfig::prepare(
-                        &dir,
-                        spec,
-                        config.live_backend(&instance.id),
-                        true,
-                    )?);
-                }
+        let _authorizations = match authorize_live(&template, &config, &mut launch_specs, || {
+            app.path().app_cache_dir().map_err(|e| e.to_string())
+        }) {
+            Ok(files) => files,
+            Err(error) => {
+                stored.write().unwrap().fail(error);
+                return Ok(stored.read().unwrap().metadata());
             }
-            run_streaming_with_stream(
-                &template,
-                stream_csv.as_ref(),
-                &application_dir,
-                |status| {
-                    let _ = on_progress.send(WorkflowRunEventDto::CsvStream { status });
-                },
-                |event| batcher.push(&event),
-                |on_event, failure| {
-                    let backgrounds = stored.read().unwrap().backgrounds.clone();
-                    let background_csv = background_csv.map(|mut options| {
-                        options.output_folder = application_dir.join(options.output_folder);
-                        options
-                    });
-                    run_workflow_streaming_controlled(
-                        &template,
-                        ExecutionMode::Live,
-                        &launch_specs,
-                        RUN_STARTUP_TIMEOUT,
-                        RUN_ACTION_TIMEOUT,
-                        RUN_SHUTDOWN_TIMEOUT,
-                        scopes_output_folder.as_deref().map(Path::new),
-                        RunOptions {
-                            backgrounds,
-                            failure,
-                            background_csv,
-                            workflow_stop: control.workflow_stop.clone(),
-                        },
-                        on_event,
-                        |step_id| consume_loop_stop(&control.loop_stop, step_id),
-                    )
-                    .map_err(|error| error.to_string())
-                },
-                |summary| summary.succeeded() && stored.read().unwrap().completed_successfully(),
-            )
-        })();
-        match outcome {
-            Ok(summary) if summary.succeeded() => stored.write().unwrap().succeed(),
-            Ok(summary) if summary.stopped() => stored.write().unwrap().stop(),
-            Ok(summary) => stored
-                .write()
-                .unwrap()
-                .fail(summary.failure().unwrap_or("workflow failed")),
-            Err(error) => stored.write().unwrap().fail(error.clone()),
-        }
-        batcher.flush();
-        let metadata = stored.read().unwrap().metadata();
-        Ok(metadata)
+        };
+        Ok(run_desktop(
+            &template,
+            ExecutionMode::Live,
+            &launch_specs,
+            &control,
+            stored,
+            &on_progress,
+            RunOutput {
+                application_dir: &application_dir,
+                foreground_csv: stream_csv.as_ref(),
+                scopes_folder: scopes_output_folder.as_deref().map(Path::new),
+                background_csv,
+            },
+        ))
     })
     .await
     .map_err(|error| error.to_string());
@@ -414,7 +327,39 @@ async fn run_workflow_live(
     result?
 }
 
-struct PowersWorkerConfig(PathBuf);
+fn run_desktop(
+    template: &Template,
+    mode: ExecutionMode,
+    specs: &HashMap<ToolInstanceId, WorkerLaunchSpec>,
+    control: &WorkflowControl,
+    stored: Arc<RwLock<StoredRun>>,
+    on_progress: &Channel<WorkflowRunEventDto>,
+    output: RunOutput<'_>,
+) -> RunMetadataDto {
+    let mut batcher = DesktopProgressBatcher::new(on_progress, stored.clone());
+    let backgrounds = stored.read().unwrap().backgrounds.clone();
+    let outcome = run_prepared(
+        template,
+        mode,
+        specs,
+        output,
+        backgrounds,
+        control.workflow_stop.clone(),
+        |status| {
+            let _ = on_progress.send(WorkflowRunEventDto::CsvStream { status });
+        },
+        |event| batcher.push(&event),
+        |id| consume_loop_stop(&control.loop_stop, id),
+    );
+    match outcome {
+        (_, Err(error)) => stored.write().unwrap().fail(error.message),
+        (WorkflowStatus::Stopped, _) => stored.write().unwrap().stop(),
+        (WorkflowStatus::Succeeded, _) => stored.write().unwrap().succeed(),
+        _ => stored.write().unwrap().fail("workflow failed"),
+    }
+    batcher.flush();
+    stored.read().unwrap().metadata()
+}
 
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn begin_live_run(
@@ -422,8 +367,7 @@ fn begin_live_run(
     template: &Template,
     application_dir: &Path,
     config: &Config,
-    confirmed_resources: &HashMap<String, String>,
-    confirmed_backends: &HashMap<String, VisaBackend>,
+    confirmed_targets: &[LiveTarget],
     on_progress: &Channel<WorkflowRunEventDto>,
     control: &WorkflowControl,
 ) -> Result<
@@ -433,13 +377,7 @@ fn begin_live_run(
     ),
     String,
 > {
-    validate_confirmed_live_resources(template, config, confirmed_resources, confirmed_backends)?;
-    let errors = validate_live_preflight(template, application_dir, config);
-    if !errors.is_empty() {
-        return Err(format!("Live Preflight failed:\n{}", errors.join("\n")));
-    }
-    let specs =
-        prepare_worker_launch_specs(template, ExecutionMode::Live, application_dir, config)?;
+    let specs = prepare_confirmed_live(template, application_dir, config, confirmed_targets)?;
     let stored = runs.begin_with_mode(template.clone(), ExecutionMode::Live);
     *control.run_id.lock().unwrap() = Some(stored.read().unwrap().run_id);
     // Notify Desktop before authorization, Worker startup, or the first Step completes.
@@ -448,61 +386,6 @@ fn begin_live_run(
         completed_step_ids: Vec::new(),
     });
     Ok((stored, specs))
-}
-
-impl PowersWorkerConfig {
-    fn prepare(
-        dir: &Path,
-        spec: &mut WorkerLaunchSpec,
-        backend: VisaBackend,
-        allow_output_writes: bool,
-    ) -> Result<Self, String> {
-        use std::{
-            fs::{self, OpenOptions},
-            io::Write,
-            sync::atomic::{AtomicU64, Ordering},
-        };
-        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
-        fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|error| error.to_string())?
-            .as_nanos();
-        let path = dir.join(format!(
-            "powers-write-{}-{timestamp}-{}.json",
-            std::process::id(),
-            NEXT_ID.fetch_add(1, Ordering::Relaxed)
-        ));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-            .map_err(|error| format!("could not create Powers write authorization: {error}"))?;
-        let authorization = Self(path);
-        let mut settings = serde_json::json!({"allow_output_writes": allow_output_writes});
-        if backend == VisaBackend::Py {
-            settings["backend"] = serde_json::json!("@py");
-        }
-        let contents = serde_json::json!({"settings": settings}).to_string();
-        let written = file.write_all(contents.as_bytes());
-        drop(file);
-        written.map_err(|error| format!("could not write Powers authorization: {error}"))?;
-        let mut arguments = spec.arguments().to_vec();
-        arguments.push("--config".into());
-        arguments.push(authorization.0.as_os_str().to_owned());
-        let manifest = spec.manifest().cloned();
-        *spec = WorkerLaunchSpec::new(spec.executable(), arguments);
-        if let Some(manifest) = manifest {
-            *spec = spec.clone().with_manifest(manifest);
-        }
-        Ok(authorization)
-    }
-}
-
-impl Drop for PowersWorkerConfig {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
 }
 
 const PROGRESS_BATCH_INTERVAL: Duration = Duration::from_millis(100);
@@ -963,6 +846,7 @@ fn main() {
         get_background_output,
         get_background_chart_series,
         export_background_datasets,
+        preview_live_run,
         run_workflow_live,
         request_workflow_stop,
         request_global_workflow_stop,
@@ -1075,8 +959,9 @@ mod tests {
 
     #[test]
     fn live_preflight_backend_rechecks_saved_models_before_replacing_last_run() {
-        use super::{Config, ToolId, ToolInstanceId, VisaBackend, begin_live_run};
+        use super::{Config, ToolInstanceId, begin_live_run, live_targets};
         use orchestrator_tool::config::ResourceIdentity;
+        use orchestrator_tool::tool::ToolId;
         let dir = unique_test_dir("live-preflight");
         let marker = dir.join("invocations.txt");
         let capabilities = |model: &str, channels| {
@@ -1122,16 +1007,7 @@ mod tests {
         };
         config.set_live_resource_with_identity(&first, "USB::FIRST", identity("three-channel"));
         config.set_live_resource_with_identity(&second, "USB::SECOND", identity("two-channel"));
-        let confirmed_backends = template
-            .referenced_tool_instances()
-            .into_iter()
-            .map(|instance| (instance.id.as_str().to_owned(), VisaBackend::System))
-            .collect();
-        let confirmed = config
-            .live_resources()
-            .iter()
-            .map(|(id, resource)| (id.clone(), resource.clone()))
-            .collect();
+        let confirmed = live_targets(&template, &config).unwrap();
         let messages = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let received = messages.clone();
         let channel = tauri::ipc::Channel::new(move |body| {
@@ -1170,7 +1046,6 @@ mod tests {
             &dir,
             &config,
             &confirmed,
-            &confirmed_backends,
             &channel,
             &super::WorkflowControl::default(),
         ) {
@@ -1210,15 +1085,15 @@ mod tests {
             queries.contains("--model three-channel") && queries.contains("--model two-channel")
         );
 
-        // The same confirmed resources now use the newly saved model, never the UI's old pass.
+        // A refreshed model requires a new confirmation.
         config.set_live_resource_with_identity(&second, "USB::SECOND", identity("three-channel"));
+        let confirmed = live_targets(&template, &config).unwrap();
         let (accepted, specs) = begin_live_run(
             &runs,
             &template,
             &dir,
             &config,
             &confirmed,
-            &confirmed_backends,
             &channel,
             &super::WorkflowControl::default(),
         )
@@ -1249,7 +1124,6 @@ mod tests {
                 &dir,
                 &config,
                 &confirmed,
-                &confirmed_backends,
                 &channel,
                 &super::WorkflowControl::default(),
             )
@@ -1268,7 +1142,6 @@ mod tests {
                 &dir,
                 &config,
                 &confirmed,
-                &confirmed_backends,
                 &channel,
                 &super::WorkflowControl::default(),
             )
@@ -1286,7 +1159,6 @@ mod tests {
                 &dir,
                 &config,
                 &confirmed,
-                &confirmed_backends,
                 &channel,
                 &super::WorkflowControl::default(),
             )
@@ -1521,7 +1393,6 @@ mod regression_tests {
     use super::stored_run::StoredRuns;
     use super::{help_navigation_target, help_url, save_chart_png};
     use crate::unique_test_dir;
-    use orchestrator_tool::config::VisaBackend;
     use orchestrator_tool::{
         template::Template,
         workflow::{
@@ -1819,57 +1690,6 @@ mod regression_tests {
         assert_eq!(metadata.execution_count, 1);
         assert_eq!(metadata.pages[0].row_count, 1);
         assert_eq!(metadata.status, "running");
-    }
-
-    #[test]
-    fn powers_live_launch_authorization_is_scoped_to_run() {
-        use std::ffi::OsString;
-        let dir = unique_test_dir("orchestrator-powers-authorization-test");
-        let resource = " USB0::Power Serial::INSTR ";
-        for (backend, allow_writes) in [
-            (VisaBackend::System, true),
-            (VisaBackend::Py, true),
-            (VisaBackend::Py, false),
-        ] {
-            let mut spec = orchestrator_tool::adapters::powers::live_worker_launch_spec(
-                "powers-tool.exe",
-                resource,
-            );
-            let authorization =
-                super::PowersWorkerConfig::prepare(&dir, &mut spec, backend, allow_writes).unwrap();
-            let path = authorization.0.clone();
-            let settings =
-                serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap())
-                    .unwrap();
-            assert_eq!(settings["settings"]["allow_output_writes"], allow_writes);
-            assert_eq!(
-                settings["settings"]["backend"],
-                if backend == VisaBackend::Py {
-                    json!("@py")
-                } else {
-                    serde_json::Value::Null
-                }
-            );
-            assert_eq!(
-                spec.arguments(),
-                [
-                    OsString::from("worker"),
-                    OsString::from("--mode"),
-                    OsString::from("live"),
-                    OsString::from("--resource"),
-                    OsString::from(resource),
-                    OsString::from("--control-port"),
-                    OsString::from("0"),
-                    OsString::from("--artifact-mode"),
-                    OsString::from("memory"),
-                    OsString::from("--config"),
-                    path.as_os_str().to_owned(),
-                ]
-            );
-            drop(authorization);
-            assert!(!path.exists());
-        }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

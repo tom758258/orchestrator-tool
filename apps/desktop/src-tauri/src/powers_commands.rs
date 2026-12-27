@@ -94,6 +94,7 @@ pub(super) async fn refresh_powers_status(
 ) -> Result<orchestrator_tool::adapters::powers::PowersProtectionStatus, String> {
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, execution_mode)?;
         let (mut spec, backend) =
             powers_worker_spec(&app, &instance_id, execution_mode, simulation_model_id)?;
         let _worker_config = if execution_mode == ExecutionMode::Live && backend == VisaBackend::Py
@@ -152,6 +153,7 @@ pub(super) async fn clear_powers_protection(
     }
     state.register_manual()?;
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let _guard = super::live_guard(&app, execution_mode)?;
         let (mut spec, backend) =
             powers_worker_spec(&app, &instance_id, execution_mode, simulation_model_id)?;
         let _authorization = if execution_mode == ExecutionMode::Live {

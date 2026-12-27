@@ -219,7 +219,7 @@ and Slope must still match exactly.</p>
 </li>
 <li><strong>Select Folder</strong> chooses a folder shared by Capture and Screenshot; <strong>Use Default</strong> restores <strong>Orchestrator application folder / data</strong>.</li>
 <li>The choice is local runtime state and is never saved in a Template.</li>
-<li>Capture produces CSV and metadata JSON; Screenshot produces an image in the selected format.</li>
+<li>Capture produces CSV and metadata JSON. Screenshot produces an image in the selected format. The step fails if any required file is missing or empty.</li>
 <li>Every execution, including loop iterations and later runs, receives new absolute file paths. Existing files are not overwritten. Job failure or missing required files fails the step. This panel is separate from CSV Export of Workflow Output rows.</li>
 </ul>
   </main>

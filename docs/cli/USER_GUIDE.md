@@ -1,6 +1,6 @@
 # Orchestrator Tool CLI User Guide
 
-Use the CLI to diagnose the Orchestrator environment and configured external tool executables. Workflow editing and Simulation/Live workflow runs belong to the Desktop, not the CLI.
+Use the CLI to check tools, validate and run saved Templates, and export results. Edit workflows in Desktop.
 
 ## Choose Your Interface
 
@@ -8,7 +8,7 @@ The Windows release contains two EXEs:
 
 | Program | Purpose |
 | --- | --- |
-| `orchestrator-tool.exe` | CLI: external-tool configuration, manifest and Worker diagnostics. |
+| `orchestrator-tool.exe` | Use the CLI for diagnostics, validation and runs of saved Templates. |
 | `Orchestrator Tool.exe` | Desktop: Workflow authoring, Simulation/Live runs and result export. |
 
 This guide covers the CLI; use **Help** in the upper-right corner of `Orchestrator Tool.exe` for Desktop operation.
@@ -47,8 +47,49 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 | tools list | Tool list and configured paths |
 | tools inspect | Tool identity and compatibility checks |
 | tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Wavegen, Electronic Load) |
+| validate | Check a saved Template without starting tools |
+| run | Run a saved Template in Simulation or Live and export results |
 
-## 2. Point the CLI to tool executables
+## 2. Run a saved Template
+
+Save the Template as a standalone JSON file in Desktop. Save the tool paths and Live Resources you intend to use. For a packaged Example, first use `example extract-template` as shown below. The CLI reads the file without changing it. Unsaved drafts and Last Run stay in Desktop. The CLI accepts saved chart definitions but does not draw charts.
+
+```powershell
+.\orchestrator-tool.exe validate .\test.json
+.\orchestrator-tool.exe validate .\test.json --mode simulation --json
+.\orchestrator-tool.exe run .\test.json --mode simulation
+.\orchestrator-tool.exe run .\test.json --mode simulation --format xlsx --output-dir .\Results --json
+.\orchestrator-tool.exe --config .\lab.toml run .\test.json --mode simulation --format stream-csv
+```
+
+- `validate` checks the Template without starting external programs. Simulation also checks Wavegen channels and Serial Send File dependencies. Live checks local files and saved targets. Run repeats the checks and verifies the required tools. Always specify `--mode simulation` or `--mode live` for Run.
+- Run uses Desktop's saved configuration by default. Live validation reads it only when the Template references tools. A missing default file permits workflows without tools. Repair a damaged file in Desktop. An explicit `--config` selects only that file. Relative Template, configuration and output paths start in the calling directory. Relative EXE paths start beside the TOML file. Serial Send File needs an absolute local file path.
+- Each run gets a new folder under `Results` or the chosen `--output-dir`. The default `csv` writes a file per foreground page. `xlsx` puts pages in one workbook. Background datasets have separate files. `stream-csv` writes CSV during the run. Add `--serial-bin` for raw Serial background RX bytes. Scopes captures and screenshots keep their native formats. A missing or empty waveform CSV, metadata file or screenshot fails the step.
+- For long template names on Linux, the generated streaming folder name may be shortened to fit the byte limit. The template and page names stay unchanged.
+- Before starting Workers for execution, Run checks the planned foreground, background and Scopes output paths. If a foreground and background CSV share a name, the check allows room for the number added to the background filename. If a path is too long, choose a shorter output folder path. For a long background filename, shorten the Background ID to leave room for the capture number. Check the final summary for the actual filenames.
+- Wait for the final summary before moving or editing result files. If a file disappears, is replaced or changes size, the CLI reports an export failure.
+- Press Ctrl+C to request a stop, then wait for device cleanup and the final summary. Check the listed files, committed rows and dataset quality. A Powers OFF confirmation can accompany a cleanup error. Check the error before continuing. Stopped or failed runs can leave partial results. If the workflow finished but export or a background CSV write failed during automatic shutdown, preserve the results and check the destination. Never automatically repeat Live.
+
+### Review Live before starting
+
+```powershell
+.\orchestrator-tool.exe validate .\test.json --mode live
+.\orchestrator-tool.exe run .\test.json --mode live --output-dir .\Results
+```
+
+Check each target, backend, saved identity, warning and the wiring. Type `YES` to approve in a terminal. Enter cancels. For automation, review the workflow and Live validation separately, then supply the approved code with `--confirm-live`. Never have a script generate and accept a new code automatically. A changed workflow, referenced target, tool path or Send File content requires review. The code cannot verify the physical device or prevent subsequent file changes.
+
+```powershell
+$result = .\orchestrator-tool.exe run .\test.json --mode live --confirm-live $approvedCode --json
+$exitCode = $LASTEXITCODE
+$result | ConvertFrom-Json
+```
+
+Read stdout and stderr separately throughout the run. The CLI writes the Live prompt to stderr. As steps finish, it reports step and committed row counts on stderr at most once every 250 ms. A long step may produce no updates. If stderr falls behind, the CLI may skip progress, Show Message text and Worker diagnostics so stopping and safety cleanup can continue. Check the final stdout summary and exit code. If the summary cannot be written, the CLI exits with a failure. Check the equipment and results before repeating any Live actions.
+
+If Live is busy, wait for the other CLI run or Desktop device operation to finish. This guard covers cooperating versions on the same account, including runs with different tools or configuration files. Check for other accounts, older versions and standalone tools yourself. Simulation and validation remain available.
+
+## 3. Point the CLI to tool executables
 
 | Tool | EXE to select |
 | --- | --- |
@@ -61,7 +102,7 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 
 Select the CLI/Worker, not the Desktop EXE with spaces in its name, WebUI Launcher, or private Host. Extract Meters, Powers and Scopes onedir packages completely and retain the adjacent `_internal` directory and other files. Serial's Windows package instead contains two standalone EXEs. Use the Wavegen CLI installed with the external tool. Run `tools inspect wavegen` to verify the command table and offline capabilities. Worker Check uses simulated 33512B identity and channel status.
 
-Without a `--config` option, the CLI uses an empty configuration. Create a TOML file if you want to check installed tools, for example `orchestrator.toml`:
+Without a `--config` option, diagnostic commands use an empty configuration. Create a TOML file if you want to check installed tools, for example `orchestrator.toml`:
 
 ```toml
 [tools]
@@ -76,9 +117,9 @@ Replace the example paths with actual installed EXEs. Run:
 .\orchestrator-tool.exe --config .\orchestrator.toml tools list
 ```
 
-The CLI does not automatically inherit the Desktop's saved EXE paths. A missing or unconfigured EXE is reported as a status; `doctor` and `tools list` can still complete successfully.
+A diagnostic command does not automatically inherit the Desktop's saved EXE paths. A missing or unconfigured EXE is reported as a status; `doctor` and `tools list` can still complete successfully.
 
-## 3. Inspect a tool
+## 4. Inspect a tool
 
 ```powershell
 .\orchestrator-tool.exe --config .\orchestrator.toml tools inspect meters
@@ -86,7 +127,7 @@ The CLI does not automatically inherit the Desktop's saved EXE paths. A missing 
 
 If the configured EXE exists, inspection runs a manifest probe and reports its Worker compatibility information. If not, the manifest is `not-probed`. Inspecting an EXE is not a hardware Live test.
 
-## 4. Check a supported Worker
+## 5. Check a supported Worker
 
 ```powershell
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
@@ -97,20 +138,20 @@ If the configured EXE exists, inspection runs a manifest probe and reports its W
 
 These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. `worker-check` currently does **not** support Scopes or Serial. Do not interpret a passed Worker simulation as physical device verification.
 
-## 5. Common problems and limits
+## 6. Common problems and limits
 
 | Symptom | What to check |
 | --- | --- |
-| `not-configured` | Supply `--config` with a TOML `[tools]` entry; the CLI does not load Desktop settings automatically |
+| `not-configured` | Supply `--config` with a TOML `[tools]` entry; a diagnostic command does not load Desktop settings automatically |
 | `missing` or `not-file` | Correct the configured EXE path or point it to a regular file |
 | Manifest `not-probed` | The EXE was not available; fix its status before inspecting the manifest |
 | Manifest probe or Worker check fails | Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract |
 | `worker check is not supported` | Only `meters`, `powers`, `wavegen` and `electronicload` are accepted |
 | Invalid configuration or Tool ID | Check TOML syntax, registered IDs and the command spelling |
 
-The CLI has no `run` or visual workflow editor. For complete command syntax and exit behavior, use the CLI README and built-in `--help`.
+See the CLI README and `--help` for complete syntax and exit behavior.
 
-## 6. Prepare an Example package
+## 7. Prepare an Example package
 
 The engineering commands below create and validate Example source directories and portable `.example` archives. They do not run a Workflow or start a Tool.
 
@@ -126,6 +167,6 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 
 Edit the source JSON according to the Example contracts. Add `--template <PATH>` to `init` to start from an existing standalone Template. If Serial Send File dependencies are found, the command lists them and requires `--import-resources` before copying. The resulting Example owns its copied files; changes to the originals do not update them.
 
-Normal validation warns about deleted teaching references; `--strict` rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Only `example validate` supports `--json`. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless `--overwrite` is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.
+Normal validation warns about deleted teaching references; `--strict` rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Among Example commands, only `example validate` supports `--json`. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless `--overwrite` is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.
 
 HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachment paths relative to the package without embedding execution files. Choose a destination outside the source directory and separate from the input package. Use `--overwrite` only to replace an existing HTML file; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact.

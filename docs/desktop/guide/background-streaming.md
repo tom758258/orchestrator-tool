@@ -110,6 +110,7 @@ Add these Workflow steps and select the Background in Step Properties:
 - The first subsequent Capture OFF acknowledges that automatic finish; the first Worker OFF releases the source. A second explicit OFF fails.
 - An ended source cannot Capture ON again until Worker OFF and a new Worker ON.
 - Every run also cleans up remaining Workers, including on failure, with applicable Electronic Load Input OFF safety cleanup and Powers Safe-Off. See [Run Simulation and Live](execution.md) for the safety rules.
+- If a background Worker fails during preparation and then fails to shut down, the run reports both errors. Check the device state before another Live run.
 
 The optional FG/BG Data Buffer is independent of Capture and Live Monitor. See
 [Background Interaction Steps](../steps/background.md) for its fixed capacity,
@@ -238,6 +239,7 @@ After the run, use Export settings in Background Output to choose datasets and a
 - When a Scopes Dataset is present in the run, **Scopes export columns** lets each manual export choose the same two formats independently of streaming; captured memory data always retains `value`, `unit`, `valid` and `reason`.
 - XLSX defaults to 300,000 samples per file; edit **Samples per XLSX file** from 1 to 1,048,575. A selected dataset above 300,000 samples shows an XLSX warning. Larger datasets split into new files without truncation.
 - Export names avoid overwriting streaming or previous manual files.
+- If a background filename is too long, the application can shorten its prefix while keeping the capture number and any part number. The Dataset ID stays unchanged.
 - No Capture OFF or run completion automatically performs manual export.
 
 ## Foreground Streaming CSV
@@ -255,6 +257,8 @@ not. Choose one of these foreground modes:
   selected Page is fixed once the run starts.
 - **All Pages** — optionally choose an output folder. Desktop creates a
   timestamped destination directory and one CSV file for each Page.
+
+On Linux, Desktop may shorten the template name in a generated file or folder name to leave room for the extension and any number added to avoid overwriting earlier results. The saved template name stays unchanged.
 
 If no folder is selected, Streaming output uses the application's data
 folder:

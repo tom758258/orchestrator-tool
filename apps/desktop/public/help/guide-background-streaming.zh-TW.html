@@ -233,6 +233,7 @@
 <li>之後第一次 Capture OFF 是確認自動收尾，第一次 Worker OFF 是釋放來源；第二次明確 OFF 才會失敗。</li>
 <li>已結束的來源不能再 Capture ON，必須先 Worker OFF 再重新 Worker ON。</li>
 <li>所有 Run 結束路徑（包含失敗）都會清理尚在執行的 Worker，並執行適用的 Electronic Load Input OFF 安全收尾與 Powers Safe-Off。安全規則請參閱<a href="guide-execution.zh-TW.html">模擬與真實硬體執行</a>。</li>
+<li>若背景 Worker 準備失敗，後續關閉也失敗，執行結果會同時顯示兩項錯誤。再次執行 Live 前請先確認設備狀態。</li>
 </ul>
 <p>選用的 FG/BG Data Buffer 與 Capture、Live Monitor 獨立。固定容量、
 FIFO／Ring 模式、Overflow 與讀取規則請見
@@ -457,6 +458,7 @@ FIFO／Ring 模式、Overflow 與讀取規則請見
 <li>記憶體中的 Dataset 始終保留 <code>value</code>、<code>unit</code>、<code>valid</code> 與 <code>reason</code>。</li>
 <li>XLSX 每檔預設 300,000 筆，<strong>每個 XLSX 檔案的樣本數（Samples per XLSX file）</strong> 可調整為 1 到 1,048,575。選取的 Dataset 超過 300,000 筆時顯示 XLSX 警告；較大的 Dataset 會分檔而不截斷。</li>
 <li>檔名避免覆寫 Streaming 或先前 Manual 檔案。</li>
+<li>若背景檔名過長，應用程式可縮短檔名前段，保留擷取序號與分檔序號。資料集 ID 維持不變。</li>
 <li>Capture OFF 與 Run 結束都不會自動執行 Manual Export。</li>
 </ul>
 <h2 id="前景-streaming-csv">前景 Streaming CSV</h2>
@@ -471,6 +473,7 @@ manual export 不同。此區塊在程式啟動時預設收合，點擊標題可
 <li><strong>所有頁面（All Pages）</strong> — 可選擇是否指定輸出資料夾。Desktop 會建立 timestamped
   destination directory，並為每個 Page 建立一份 CSV。</li>
 </ul>
+<p>在 Linux 上，Desktop 可能會縮短自動產生的檔名或資料夾名稱中的範本名稱，為副檔名與避免覆寫所需的序號預留空間。已儲存的範本名稱維持原樣。</p>
 <p>若未指定輸出資料夾，Streaming 資料會儲存在應用程式所在目錄的 data 資料夾。</p>
 <p>預設輸出資料夾：<code>&lt;application folder&gt;/data</code></p>
 <p>Streaming behavior：</p>

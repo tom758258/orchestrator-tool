@@ -7,6 +7,7 @@ pub(super) fn run_scopes_fixture(scenario: &str) {
     let edge_readback = scenario.starts_with("scopes-readback-");
     let setup_mismatch = scenario == "scopes-setup-readback-mismatch";
     let mut jobs = 0;
+    let mut waveform = None;
     let mut status_reads = 0;
     let model = match scenario {
         "scopes-wrong-model" => "unknown",
@@ -148,15 +149,50 @@ pub(super) fn run_scopes_fixture(scenario: &str) {
                 } else {
                     json!(null)
                 };
+                let mut files = Vec::new();
+                if scenario.starts_with("scopes-files") {
+                    for key in ["csv", "meta", "output"] {
+                        if let Some(path) = command["arguments"][key].as_str() {
+                            let path = Path::new(path);
+                            let mut file = fs::File::create_new(path).unwrap();
+                            if scenario.strip_prefix("scopes-files-empty-") != Some(key) {
+                                file.write_all(b"data").unwrap();
+                            }
+                            if key == "csv" && !scenario.starts_with("scopes-files-empty-") {
+                                waveform = Some(path.to_owned());
+                            }
+                            files.push(json!({"path":path}));
+                        }
+                    }
+                }
                 print_json_line(&json!({"schema_version":3,"event":"job_finished","run_id":if scenario == "scopes-event-mismatch" {"other-run"} else {run_id},
                     "command":command["command"],"job_id":command["job_id"],
                     "worker_job_id":if scenario == "scopes-mismatch" {"wrong-job"} else {&worker_job_id},
                     "state":if cancelled {"cancelled"} else if failed {"failed"} else {"succeeded"},
                     "ok":!failed && !cancelled,
                     "exit_code":if single_wait || measure_invalid {1} else if failed || cancelled {3} else {0},
-                    "error":error, "result":result,"files":[]}).to_string());
+                    "error":error, "result":result,"files":files}).to_string());
             }
             "/stop" => {
+                // The adapter already accepted the capture. Change its CSV
+                // before the final inventory and leave unrelated files nearby.
+                if let Some(path) = waveform {
+                    match scenario {
+                        "scopes-files-replaced" => {
+                            fs::rename(&path, path.with_extension("old")).unwrap();
+                            fs::write(&path, b"fake").unwrap();
+                        }
+                        "scopes-files-truncated" => fs::write(&path, b"").unwrap(),
+                        _ => fs::remove_file(&path).unwrap(),
+                    }
+                    fs::File::create_new(path.with_file_name("extra.txt")).unwrap();
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::ffi::OsStrExt;
+                        fs::File::create_new(path.with_file_name(OsStr::from_bytes(b"extra-\xff")))
+                            .unwrap();
+                    }
+                }
                 write_response(request.stream, 200, r#"{"ok":true}"#);
                 return;
             }

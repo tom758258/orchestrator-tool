@@ -10,10 +10,11 @@ Windows 發行包提供兩個使用者操作入口：
 
 | 程式 | 用途 |
 | --- | --- |
-| `orchestrator-tool.exe` | CLI 工程診斷：環境、外部工具 EXE、Manifest 與支援的 Worker 檢查。 |
+| `orchestrator-tool.exe` | CLI 可診斷工具、驗證與執行已儲存的範本，並匯出結果。 |
 | `Orchestrator Tool.exe` | Desktop：建立及執行 Workflow、查看與匯出結果。 |
 
 - Desktop：直接開啟 `Orchestrator Tool.exe`，不需要先啟動 CLI。按右上角 **使用說明（Help）** 開啟離線指南。
+- 若 Live 顯示忙碌，請等同帳號的 CLI Live 執行完成並關閉工具，再重試執行、搜尋、識別或手動設備操作。仍可編輯範本、驗證或模擬。舊版及獨立工具可能不受此保護。
 - CLI 說明：在 Windows PowerShell 執行 `.\orchestrator-tool.exe user-guide --lang zh-TW`。
 - Windows 建置將兩個 EXE 放在 `dist/windows-x64/`；外部工具 EXE 須另外安裝。
 
@@ -35,14 +36,14 @@ Windows 發行包提供兩個使用者操作入口：
 - [工作流程步驟](steps/workflow.zh-TW.md)，含 String Process、Byte Process 固定字串編輯及 Array Process
 - [Meters 步驟](steps/meters.zh-TW.md)
 - [Powers 步驟](steps/powers.zh-TW.md)
-- [Scopes 步驟](steps/scopes.zh-TW.md)
+- [Scopes 步驟](steps/scopes.zh-TW.md)，包含擷取檔案遺失與空檔檢查
 - [Serial 步驟](steps/serial.zh-TW.md)
 - [Wavegen 步驟](steps/wavegen.zh-TW.md)說明波形與分組輸出設定、適用的讀回欄位及輸出檢查。
 - [Electronic Load 步驟](steps/electronicload.zh-TW.md)
 
 ### 進階擷取
 
-- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)
+- [背景擷取與 CSV](guide/background-streaming.zh-TW.md)，包含 Worker 啟動與關閉錯誤
 - [前景／背景互動步驟](steps/background.zh-TW.md)，含選用 Data Buffer
 
 ### 結果、範本與疑難排解

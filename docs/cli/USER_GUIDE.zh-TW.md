@@ -1,6 +1,6 @@
 # Orchestrator Tool CLI 使用者指南
 
-CLI 用於診斷 Orchestrator 環境及已設定的外部工具 EXE。Workflow 編輯與 Simulation／Live Workflow 執行由 Desktop 負責，不是 CLI 功能。
+使用 CLI 診斷工具、驗證與執行已儲存的範本，並匯出結果。需要編輯流程時請開啟 Desktop。
 
 ## 選擇操作介面
 
@@ -8,7 +8,7 @@ Windows 發行版包含兩個 EXE：
 
 | 程式 | 用途 |
 | --- | --- |
-| `orchestrator-tool.exe` | CLI：外部工具設定、Manifest、Worker 診斷。 |
+| `orchestrator-tool.exe` | 使用 CLI 診斷工具、驗證與執行已儲存的範本。 |
 | `Orchestrator Tool.exe` | Desktop：Workflow 編輯、Simulation／Live 執行及結果匯出。 |
 
 本指南介紹 CLI；Desktop 的操作說明由 `Orchestrator Tool.exe` 右上角 **Help** 開啟。
@@ -47,8 +47,49 @@ Windows 發行版包含兩個 EXE：
 | tools list | 列出工具及設定路徑 |
 | tools inspect | 檢查工具識別資訊與相容性 |
 | tools worker-check | 支援工具的模擬診斷（Meters、Powers、Wavegen、Electronic Load） |
+| validate | 驗證已儲存的範本，不啟動外部程式 |
+| run | 以 Simulation 或 Live 執行已儲存的範本並匯出結果 |
 
-## 2. 指定工具 EXE
+## 2. 執行已儲存的範本
+
+先在 Desktop 將範本另存為獨立 JSON 檔，儲存要使用的工具路徑與 Live 資源。若使用範例封裝，先依下方說明用 `example extract-template` 提取範本。CLI 只讀取檔案，保留原始內容。未儲存的草稿與上次結果留在 Desktop。CLI 可讀取含圖表定義的範本，但不繪圖。
+
+```powershell
+.\orchestrator-tool.exe validate .\test.json
+.\orchestrator-tool.exe validate .\test.json --mode simulation --json
+.\orchestrator-tool.exe run .\test.json --mode simulation
+.\orchestrator-tool.exe run .\test.json --mode simulation --format xlsx --output-dir .\Results --json
+.\orchestrator-tool.exe --config .\lab.toml run .\test.json --mode simulation --format stream-csv
+```
+
+- `validate` 只驗證範本，不啟動外部程式。模擬驗證另檢查 Wavegen 通道與 Serial Send File 依賴。Live 驗證檢查本機檔案與已儲存的目標。執行時會重新驗證並檢查必要工具，必須指定 `--mode simulation` 或 `--mode live`。
+- 執行時預設讀取 Desktop 儲存的設定。Live 驗證僅在範本引用工具時才讀取預設設定。缺少預設檔仍可執行不使用工具的流程。若設定損壞，請在 Desktop 修正。指定 `--config` 後只使用該檔。範本、設定檔與輸出位置的相對路徑從呼叫目錄起算，EXE 相對路徑從 TOML 所在目錄起算。Serial Send File 須使用本機絕對檔案路徑。
+- 每次執行在 `Results` 或指定的 `--output-dir` 下建立新資料夾。預設 `csv` 每個前景頁面一檔，`xlsx` 將各頁放入同一活頁簿。背景依資料集分檔。`stream-csv` 在執行中寫入 CSV。有 Serial 背景 RX 時，可加 `--serial-bin` 匯出原始位元組。Scopes 波形與截圖保留原生格式。波形 CSV、Metadata 檔或截圖若遺失或為空檔，該步驟會失敗。
+- 在 Linux 上，範本名稱過長時，系統會縮短自動產生的串流資料夾名稱，以符合位元組上限。範本與頁面名稱維持原樣。
+- 啟動執行用 Worker 前，CLI 會檢查前景、背景與 Scopes 的預計輸出路徑。前景與背景 CSV 同名時，背景檔名會加上序號，檢查時也會預留這段空間。路徑過長時，請改用較短的輸出資料夾路徑。若背景檔名過長，請縮短背景 ID，預留擷取序號的空間。實際檔名請以最終摘要為準。
+- 請等最終摘要出現後再移動或編輯成果檔案。檔案若遺失、遭替換或大小改變，CLI 會回報匯出失敗。
+- 按 Ctrl+C 請求停止，等待設備清理及最終摘要。請核對檔案、已提交列數與資料集品質。即使 Powers 已確認 OFF，仍可能發生清理錯誤，請先檢查錯誤訊息。停止或失敗後可能仍有部分結果。若流程已完成，但匯出或自動收尾寫入背景 CSV 失敗，請保留成果並檢查目的地。切勿自動重跑 Live。
+
+### 執行 Live 前先核對
+
+```powershell
+.\orchestrator-tool.exe validate .\test.json --mode live
+.\orchestrator-tool.exe run .\test.json --mode live --output-dir .\Results
+```
+
+逐一確認目標、後端、已儲存的識別、警告與接線。在終端輸入 `YES` 同意，直接按 Enter 取消。自動化時，先由操作者另行審閱流程及 Live 驗證內容，再用 `--confirm-live` 提交已核准的核對碼。切勿讓腳本即時產生新碼並自行核准。流程、引用目標、工具路徑或 Send File 內容變更後須重新審閱。核對碼無法驗證實體設備，也無法防止之後有人更換檔案。
+
+```powershell
+$result = .\orchestrator-tool.exe run .\test.json --mode live --confirm-live $approvedCode --json
+$exitCode = $LASTEXITCODE
+$result | ConvertFrom-Json
+```
+
+請持續分開讀取標準輸出與標準錯誤。Live 提示會寫到標準錯誤。步驟結束時，CLI 也會在標準錯誤顯示已結束的步驟數與已提交的列數，更新間隔至少 250 毫秒。單一步驟執行較久時，期間可能沒有更新。若標準錯誤來不及讀取，CLI 可能略過部分進度、Show Message 文字與 Worker 診斷，讓停止與安全收尾能繼續執行。請核對標準輸出的最終摘要及結束碼。若摘要寫入失敗，CLI 會以失敗結束。重跑 Live 前請先確認設備狀態及執行成果。
+
+若 Live 顯示忙碌，請等待其他 CLI 執行或 Desktop 設備操作結束。同一帳號下採用此保護的版本即使指定不同工具或設定檔也會互斥。請自行確認其他帳號、舊版及獨立工具未占用設備。這段期間仍可模擬及驗證。
+
+## 3. 指定工具 EXE
 
 | 工具 | 選擇的執行檔 |
 | --- | --- |
@@ -61,7 +102,7 @@ Windows 發行版包含兩個 EXE：
 
 選擇 CLI／Worker，而不是名稱含空格的 Desktop EXE、WebUI Launcher 或私用 Host。Meters、Powers、Scopes 的 onedir 發行包請完整解壓縮並保留 EXE 旁的 `_internal` 及其他檔案。Serial 的 Windows 發行包則提供兩個獨立 EXE。請選擇外部 Wavegen 工具安裝的 CLI。執行 `tools inspect wavegen` 核對命令表及離線能力。Worker Check 使用模擬 33512B 的識別與通道狀態。
 
-沒有 `--config` 時，CLI 使用空設定。若要檢查已安裝工具，可以建立 `orchestrator.toml`，例如：
+沒有 `--config` 時，診斷指令使用空設定。若要檢查已安裝工具，可以建立 `orchestrator.toml`，例如：
 
 ```toml
 [tools]
@@ -76,9 +117,9 @@ powers = "C:/Example/Powers/powers-tool.exe"
 .\orchestrator-tool.exe --config .\orchestrator.toml tools list
 ```
 
-CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 EXE 時會回報其狀態，但 `doctor` 和 `tools list` 仍可能成功結束。
+診斷指令不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 EXE 時會回報其狀態，但 `doctor` 和 `tools list` 仍可能成功結束。
 
-## 3. 檢查單一工具
+## 4. 檢查單一工具
 
 ```powershell
 .\orchestrator-tool.exe --config .\orchestrator.toml tools inspect meters
@@ -86,7 +127,7 @@ CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 E
 
 如果 EXE 可用，指令會執行 Manifest 探測並顯示 Worker 相容性資訊；不可用時則顯示 `not-probed`。Inspect EXE 不等於實體硬體 Live 測試。
 
-## 4. 檢查支援的 Worker
+## 5. 檢查支援的 Worker
 
 ```powershell
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check meters
@@ -97,20 +138,20 @@ CLI 不會自動繼承 Desktop 已保存的 EXE 路徑。缺少或尚未設定 E
 
 上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 `worker-check` **不支援** Scopes 或 Serial。Simulation 通過不可視為已完成實體設備驗證。
 
-## 5. 常見問題與限制
+## 6. 常見問題與限制
 
 | 現象 | 檢查方式 |
 | --- | --- |
-| `not-configured` | 用 `--config` 指定含 `[tools]` 的 TOML；CLI 不會自動讀取 Desktop 設定 |
+| `not-configured` | 用 `--config` 指定含 `[tools]` 的 TOML；診斷指令不會自動讀取 Desktop 設定 |
 | `missing` 或 `not-file` | 修正 EXE 路徑，確認指向一般檔案 |
 | Manifest `not-probed` | EXE 不可用，先處理其狀態再檢查 Manifest |
 | Manifest 或 Worker 檢查失敗 | 確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract |
 | `worker check is not supported` | 僅接受 `meters`、`powers`、`wavegen` 與 `electronicload` |
 | 設定或 Tool ID 錯誤 | 檢查 TOML 語法、已註冊 ID 與指令拼字 |
 
-CLI 沒有 `run` 或視覺化 Workflow Editor。完整語法與結束狀態請參閱 CLI README 及 `--help`。
+完整語法與結束狀態請參閱 CLI README 及 `--help`。
 
-## 6. 準備 Example 封裝
+## 7. 準備 Example 封裝
 
 下列工程指令可建立及驗證 Example 原始資料夾與可攜式 `.example` 封裝，不會執行 Workflow 或啟動 Tool。
 
@@ -126,6 +167,6 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 
 依 Example 契約編輯原始 JSON。`init` 可加上 `--template <PATH>` 從既有獨立 Template 開始。若找到 Serial Send File 依賴，指令會列出來源，須明確加上 `--import-resources` 才複製。Example 保存自己的檔案快照，原始檔案的變更不會自動更新快照。
 
-Normal 驗證會警告已刪除的教學引用；`--strict` 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。僅 `example validate` 支援 `--json`。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 `--overwrite` 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。
+Normal 驗證會警告已刪除的教學引用；`--strict` 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。Example 指令中僅 `example validate` 支援 `--json`。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 `--overwrite` 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。
 
 HTML 匯出可將原始資料夾或封裝轉成單一離線閱讀文件，包含可見內容、內嵌繪圖與圖片。文件會列出附件在封裝內的相對路徑，不會內嵌執行檔案。請將 HTML 存在來源資料夾外，並選擇與來源封裝不同的路徑。`--overwrite` 僅用於取代既有 HTML 檔案；若目的地是範例封裝或其他非 HTML 檔案（包括 XML、SVG 與只有註解的檔案），匯出會拒絕並保留原檔。

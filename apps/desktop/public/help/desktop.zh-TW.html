@@ -61,12 +61,13 @@
 <tr><th>程式</th><th>用途</th></tr>
 </thead>
 <tbody>
-<tr><td><code>orchestrator-tool.exe</code></td><td>CLI 工程診斷：環境、外部工具 EXE、Manifest 與支援的 Worker 檢查。</td></tr>
+<tr><td><code>orchestrator-tool.exe</code></td><td>CLI 可診斷工具、驗證與執行已儲存的範本，並匯出結果。</td></tr>
 <tr><td><code>Orchestrator Tool.exe</code></td><td>Desktop：建立及執行 Workflow、查看與匯出結果。</td></tr>
 </tbody>
 </table>
 <ul>
 <li>Desktop：直接開啟 <code>Orchestrator Tool.exe</code>，不需要先啟動 CLI。按右上角 <strong>使用說明（Help）</strong> 開啟離線指南。</li>
+<li>若 Live 顯示忙碌，請等同帳號的 CLI Live 執行完成並關閉工具，再重試執行、搜尋、識別或手動設備操作。仍可編輯範本、驗證或模擬。舊版及獨立工具可能不受此保護。</li>
 <li>CLI 說明：在 Windows PowerShell 執行 <code>.\orchestrator-tool.exe user-guide --lang zh-TW</code>。</li>
 <li>Windows 建置將兩個 EXE 放在 <code>dist/windows-x64/</code>；外部工具 EXE 須另外安裝。</li>
 </ul>
@@ -86,14 +87,14 @@
 <li><a href="steps-workflow.zh-TW.html">工作流程步驟</a>，含 String Process、Byte Process 固定字串編輯及 Array Process</li>
 <li><a href="steps-meters.zh-TW.html">Meters 步驟</a></li>
 <li><a href="steps-powers.zh-TW.html">Powers 步驟</a></li>
-<li><a href="steps-scopes.zh-TW.html">Scopes 步驟</a></li>
+<li><a href="steps-scopes.zh-TW.html">Scopes 步驟</a>，包含擷取檔案遺失與空檔檢查</li>
 <li><a href="steps-serial.zh-TW.html">Serial 步驟</a></li>
 <li><a href="steps-wavegen.zh-TW.html">Wavegen 步驟</a>說明波形與分組輸出設定、適用的讀回欄位及輸出檢查。</li>
 <li><a href="steps-electronicload.zh-TW.html">Electronic Load 步驟</a></li>
 </ul>
 <h3 id="進階擷取">進階擷取</h3>
 <ul>
-<li><a href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a></li>
+<li><a href="guide-background-streaming.zh-TW.html">背景擷取與 CSV</a>，包含 Worker 啟動與關閉錯誤</li>
 <li><a href="steps-background.zh-TW.html">前景／背景互動步驟</a>，含選用 Data Buffer</li>
 </ul>
 <h3 id="結果範本與疑難排解">結果、範本與疑難排解</h3>

@@ -125,6 +125,16 @@ function backgroundCsvOptions(enabled: boolean, hasBackgrounds: boolean, folder:
   return enabled && hasBackgrounds ? { output_folder: folder ?? 'data', background_id: target === 'all' ? null : target, scopes_format: scopesFormat, serial_format: serialFormat } : null
 }
 
+type LiveTarget = {
+  id: string
+  tool: ToolInstance['tool']
+  executable: string
+  resource: string
+  backend: VisaBackend
+  identity: ResourceIdentity | null
+  warnings: ('powers_output' | 'wavegen_on' | 'load_input_on' | 'meters10_a')[]
+}
+
 function readLiveBindings() {
   return Promise.all([
     invoke<Record<string, string>>('get_live_resources'),
@@ -1920,42 +1930,21 @@ function App() {
       const chartSampling = chartSamplingOptions.enabled
         ? chartSamplingSnapshot(chartSamplingOptions) : null
       const fitData = chartFitData
-      const statuses = await invoke<ToolStatus[]>('get_tool_status')
-      setTools(statuses)
-      const [bindings, persistedIdentities, persistedBackends] = await readLiveBindings()
-      const referenced = workflowDraft.tool_instances.filter(instance =>
-        workflowDraft.backgrounds?.some(background => background.tool_instance_id === instance.id) ||
-        allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.target === instance.id))
-      const confirmedResources: Record<string, string> = {}
-      const confirmedBackends: Record<string, VisaBackend> = {}
-      const resources = referenced.map(instance => {
-        const draftResource = resourceDrafts[instance.id]
-        const persistedResource = bindings[instance.id]
-        if ((draftResource ?? '') !== (persistedResource ?? '') ||
-          (backendDrafts[instance.id] ?? 'system') !== (persistedBackends[instance.id] ?? 'system')) {
-          throw new Error(`${instance.id} has unsaved Live Resource or backend changes. Save Resource before running Live.`)
+      const templateJson = JSON.stringify(workflowDraft)
+      const confirmedTargets = await invoke<LiveTarget[]>('preview_live_run', { templateJson })
+      const resources = confirmedTargets.map(({ id, tool, resource, backend, identity }) => {
+        const instance = workflowDraft.tool_instances.find(item => item.id === id && item.tool === tool)
+        if (!instance || resourceDrafts[id] !== resource || (backendDrafts[id] ?? 'system') !== backend) {
+          throw new Error(t('preflight.unsaved', { id, tool }))
         }
-        const resource = bindings[instance.id]
-        if (!resource?.trim()) throw new Error(`${instance.id} (${instance.tool}) live resource is not configured.`)
-        confirmedResources[instance.id] = resource
-        const backend = persistedBackends[instance.id] ?? 'system'
-        confirmedBackends[instance.id] = backend
-        return formatLiveResourceConfirmation(instance, resource, backend, persistedIdentities[instance.id], t)
+        return formatLiveResourceConfirmation(instance, resource, backend, identity, t)
       })
       const confirmation = [...resources, t("app.thisWorkflowWillRunExternalToolsInLiveMode")]
-      if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action'
-        && ['output-on', 'sync-on'].includes(step.action)
-        && referenced.some(instance => instance.id === step.target && instance.tool === 'wavegen'))) {
-        confirmation.push(t('wave.liveOnConfirm'))
-      }
-      if (allWorkflowSteps(workflowDraft.workflow.steps).some(step => step.type === 'tool-action' && step.action === 'input-on'
-        && referenced.some(instance => instance.id === step.target && instance.tool === 'electronicload'))) {
-        confirmation.push(t('load.liveOnConfirm'))
-      }
-      for (const instance of referenced) {
-        if (instance.tool === 'meters' && instance.setup.measurement === 'current-dc' && instance.setup.current_terminal === 10) {
-          confirmation.push(t("app.currentTerminalWarning", { value1: instance.id }))
-        }
+      if (confirmedTargets.some(item => item.warnings.includes('powers_output'))) confirmation.push(t('app.livePowerWarning'))
+      if (confirmedTargets.some(item => item.warnings.includes('wavegen_on'))) confirmation.push(t('wave.liveOnConfirm'))
+      if (confirmedTargets.some(item => item.warnings.includes('load_input_on'))) confirmation.push(t('load.liveOnConfirm'))
+      for (const { id, warnings } of confirmedTargets) {
+        if (warnings.includes('meters10_a')) confirmation.push(t("app.currentTerminalWarning", { value1: id }))
       }
       const approved = await confirm(
         confirmation.join('\n\n'),
@@ -2000,17 +1989,16 @@ function App() {
       // After approval, Run setup/actions may change the device even when IPC or Run fails.
       // Include other cards observing the same device, even if they were not
       // referenced by this Workflow. Use the confirmed addresses for dispatch.
-      const loadIds = referenced.filter(instance => instance.tool === 'electronicload').map(instance => instance.id)
-      invalidateLoadReadbacks([...loadIds, ...loadReadbackPeers(savedResources, loadIds.map(id => confirmedResources[id]))])
+      const loads = confirmedTargets.filter(item => item.tool === 'electronicload')
+      invalidateLoadReadbacks([...loads.map(item => item.id), ...loadReadbackPeers(savedResources, loads.map(item => item.resource))])
       const results = await invoke<RunMetadataDto>('run_workflow_live', {
-        templateJson: JSON.stringify(workflowDraft),
+        templateJson,
         ...(examples.runVersion ? { exampleVersion: examples.runVersion } : {}),
         onProgress,
         streamCsv: streamOptions,
         scopesOutputFolder,
         backgroundCsv: backgroundCsvOptions(backgroundCsvEnabled, Boolean(workflowDraft.backgrounds?.length), backgroundCsvFolder, backgroundCsvTarget, backgroundCsvMode, serialCsvMode),
-        confirmedResources,
-        confirmedBackends,
+        confirmedTargets,
       })
       if (isCurrentRunGeneration(generation, runGenerationRef.current)) {
         acceptRun()

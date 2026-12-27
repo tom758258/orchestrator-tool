@@ -2,7 +2,7 @@
 
 This is the engineering and command-reference README for `crates/orchestrator-tool-cli`. For a practical sequence of operations, use the [CLI User Guide](USER_GUIDE.md). For precise machine fields and lifecycle guarantees, use the [contracts](../contracts/); do not treat prose examples as replacements for the published schemas.
 
-The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engineering and diagnostic interface over the shared Rust Core. It checks local tool configuration, executable status, external-tool manifests and selected Worker startup paths. The CLI does **not** edit or execute workflow Templates. The root workspace package `orchestrator-tool-cli` uses Clap and depends directly on Core, not Desktop. Its entry point is `crates/orchestrator-tool-cli/src/main.rs`.
+The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engineering and diagnostic interface over the shared Rust Core. It checks local tool configuration, executable status, external-tool manifests and selected Worker startup paths. It validates and runs saved Templates without modifying them. The root workspace package `orchestrator-tool-cli` uses Clap and depends directly on Core, not Desktop. Its entry point is `crates/orchestrator-tool-cli/src/main.rs`.
 
 ## Quick Navigation
 
@@ -10,6 +10,7 @@ The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engine
 - [Package and entry point](#package-and-entry-point)
 - [Requirements](#requirements)
 - [Development and build](#development-and-build)
+- [Saved Template commands](#saved-template-commands)
 - [Documentation set](#documentation-set)
 - [Command reference](#command-reference)
 - [Global options](#global-options)
@@ -25,7 +26,7 @@ The `orchestrator-tool` binary (`orchestrator-tool.exe` on Windows) is an engine
 
 ## Purpose and current scope
 
-The CLI is a diagnostic and Example engineering adapter. It does not provide a headless Workflow Run, a graphical editor, a general Worker client API or direct instrument commands. The Core crate owns orchestration; Desktop is the Workflow application.
+The CLI supports tool diagnostics, Example operations and standalone Template runs. Core owns orchestration. Desktop provides the visual editor.
 
 ## Package and entry point
 
@@ -83,6 +84,8 @@ orchestrator-tool user-guide --lang zh-TW
 
 | Command | Behavior |
 | --- | --- |
+| `orchestrator-tool validate <TEMPLATE>` | Check a standalone Template |
+| `orchestrator-tool run <TEMPLATE> --mode <MODE>` | Run and export a saved Template |
 | `orchestrator-tool --help` / `--version` | Show command help or product version |
 | `orchestrator-tool user-guide [--lang en\|zh-TW]` | Open the bundled offline CLI user guide in the default browser without internet access |
 | `orchestrator-tool doctor` | Summarize configured external-tool executable availability |
@@ -93,17 +96,44 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
 
+## Saved Template commands
+
+```text
+validate <TEMPLATE> [--mode simulation|live] [--config PATH] [--json]
+run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
+    [--format csv|xlsx|stream-csv] [--serial-bin] [--confirm-live CODE] [--json]
+```
+
+Run and Live validation that requires tool bindings default to `orchestrator.toml` in the user configuration directory under `io.github.tom758258.orchestrator-tool` (Windows roaming AppData). Only a missing default means empty configuration. Explicit configuration is always checked. Plain and Simulation validation otherwise need no configuration. Core handles all six tools according to their supported roles. CLI `simulation` selects Core `simulate`. The default output is CSV under a unique subdirectory of `./Results`. Background exports use Values Only for Scopes and Hex for Serial. Only background Serial RX permits extra BIN output.
+
+After parsing, `--json` writes one UTF-8 object on stdout. Keep stderr separate. Check the exit code and these fields together.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Validation passed or workflow, required cleanup and exports succeeded. Review dataset quality separately. |
+| 1 | Validation, preparation, approval, workflow, cleanup or export failed. Failure takes precedence over stop. |
+| 2 | Argument error before dispatch. JSON is not guaranteed. |
+| 3 | Operator cancelled before startup or the run stopped cooperatively without a failure. |
+
+- Validation returns `valid`, `scope` (`template`, `simulation`, `live`) and `diagnostics` (strings). A valid Live preview adds `live.targets` and `live.confirmation_code`. The SHA-256 code covers the parsed Template, referenced EXE paths, bindings, identities, warnings and Send File content digests in document order. It does not authenticate hardware. Run checks the saved settings again before capability and Manifest probes.
+- Run returns `status` (`succeeded`, `failed`, `stopped`, `cancelled`), `workflow_status` (`not_started`, `succeeded`, `failed`, `stopped`), `mode` and absolute `output_dir` (null before creation). If only export fails, the overall status is `failed` and `workflow_status` remains `succeeded`. This includes errors committing a foreground row or writing background CSV during automatic shutdown after all root steps and background commands completed. A write error that interrupts a step, loop or explicit Worker OFF leaves the workflow `failed`. Do not automatically repeat the workflow.
+- Before starting Workers for execution, Run probes the full paths for planned page CSV exports or `Results.xlsx` and any Scopes waveforms, metadata and screenshots in the run folder. Foreground streaming opens the actual CSV files and writes their headers. For background files, Run probes the longest potential filename. It counts captures across sources, uses the longer branch and the loop limit, and reserves the full counter width for unbounded loops. For `csv`, the probe includes the first available numeric suffix (such as `-1`) when a foreground page could take a background filename. A failed path probe returns 1 with stage `output` and `workflow_status=not_started`. Stream initialization errors use stage `stream`. A later part or collision suffix can cause the file prefix to be shortened. Dataset IDs stay unchanged.
+- `pages[]` reports `name` and `committed_rows`. `backgrounds[]` reports dataset `id`, `background_id`, `tool`, `status`, `quality`, `rows` and `error`. `files[]` gives a relative `path`, written `rows` (null for native or unknown counts) and `complete`. Before reporting results, the CLI checks each file's identity and byte count against the writer's record or the file delivered by Scopes. Missing or replaced files are excluded. A truncated or extended file is partial with `rows: null`. If either half of a Scopes waveform and metadata pair fails verification, the other is partial too. These failures add an `export` error and return 1 without changing `workflow_status`. Partial results can include header-only files. Streaming retains counters and writes committed rows once.
+- `cleanup[]` records instance, tool, optional output, failure and `off` evidence (`confirmed`, `unconfirmed`, `not_requested` or `simulated`). Powers can confirm OFF while cleanup fails because the instrument error queue could not be verified. Check both `off` and `failure`. An empty array makes no claim about equipment state.
+- `errors[]` gives each failure its own `stage` and `message`. During and after execution, stages include `execution`, `stream`, `cleanup`, `shutdown` (Worker termination) and `export`. Missing collections are represented by empty arrays. If a background Worker reaches Ready but fails preparation, a subsequent shutdown failure gets its own `shutdown` entry alongside the original `execution` error.
+- CLI Live holds an exclusive file lock in the per-user application local data directory through Worker shutdown. Desktop Live, discovery, identification and manual device operations use shared access. Contention fails immediately. Configuration selection and working directory do not change the lock.
+
 ## Global options
 
 - **Arguments:** `--config <PATH>` is a global option accepted with the commands above. Use `orchestrator-tool <command> --help` for the current parser syntax.
 - **Registry:** The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool.
 - **Language:** The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`).
-- **Configuration:** Global `--config` is read by diagnostic commands, not consumed by every subcommand.
+- **Configuration:** Global `--config` is read by diagnostics, `validate` and `run`, not consumed by every subcommand.
 - **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
 
 ## Configuration
 
-Without `--config`, the CLI uses an empty in-memory configuration, **not** an automatically discovered Desktop settings file. To inspect specific external EXEs, supply an existing TOML file:
+Without `--config`, diagnostic commands use an empty in-memory configuration, **not** an automatically discovered Desktop settings file. To inspect specific external EXEs, supply an existing TOML file:
 
 ```toml
 [tools]
@@ -153,7 +183,7 @@ From the distribution directory (first configure an available Meters EXE):
 .\orchestrator-tool.exe --config .\tools.toml tools worker-check meters
 ```
 
-`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1. Ordinary Tool diagnostics are human-readable, not a stable machine interface. Only `example validate` offers a JSON output flag (`example inspect` displays manifest JSON plus diagnostics, not a single JSON output contract).
+`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1. Ordinary Tool diagnostics are human-readable, not a stable machine interface. `validate`, `run` and `example validate` offer a JSON output flag (`example inspect` displays manifest JSON plus diagnostics, not a single JSON output contract).
 
 ### Worker check phases
 
@@ -177,7 +207,7 @@ These are diagnostic constants passed to the four adapters, not user-configurabl
 
 | Setting / option | Purpose and boundary |
 | --- | --- |
-| `--config <PATH>` | Optional TOML path for diagnostics; global option placement before or after command; does not load Desktop configuration automatically. |
+| `--config <PATH>` | Select a TOML file before or after the command. Diagnostics default to empty settings. |
 | `[tools]` | Map of supported Tool IDs to EXE path strings; unknown keys rejected. |
 | Absolute path | Used as configured (Windows example uses forward slash). |
 | Relative path | Resolved from the configuration file's directory, not invocation working directory. |
@@ -232,11 +262,11 @@ of external Tool executables, Simulation success or hardware communication.
 - **Compatibility:** Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0.
 - **Exit code:** Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
 
-Only `example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool diagnostics above are human-readable text, not this JSON format.
+`example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool diagnostics above are human-readable text, not this JSON format.
 
 ## Automation and integration
 
-Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For machine handling, combine the exit status with the structured fields from `example validate --json` only; validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
+Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For Example validation, combine the exit status with the fields from `example validate --json`. A validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
 
 In Windows PowerShell from extracted distribution, for an existing Example input:
 
@@ -271,4 +301,4 @@ Apply [Testing Guidelines](../testing-guidelines.md). Ordinary CLI tests include
 | Worker timeout | Inspect startup/operation/shutdown diagnostic separately; verify tool state before retry. |
 | Example invalid/Strict failure | Review diagnostics, resource paths, references and Normal/Strict difference. |
 | Destination exists / HTML overwrite rejected | Use a new destination or documented overwrite only; never replace arbitrary non-HTML with HTML. |
-| CLI differs from Desktop | Pass --config explicitly; no automatic Desktop configuration load. |
+| CLI differs from Desktop | Compare the chosen TOML with saved settings. Diagnostics require explicit --config. |

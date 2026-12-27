@@ -58,6 +58,10 @@ pub struct ResultRowsCsvWriter<W: Write> {
 }
 
 impl<W: Write> ResultRowsCsvWriter<W> {
+    pub(crate) fn rows_written(&self) -> usize {
+        self.row_index
+    }
+
     /// Confirm the final flush while the run can still report failure.
     pub fn finish(&mut self) -> Result<(), CsvSerializationError> {
         self.destination

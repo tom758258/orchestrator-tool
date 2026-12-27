@@ -33,7 +33,7 @@ The Windows-first Desktop uses Tauri 2, React, TypeScript and Vite for Tool Inst
 | Core | Template validation, tool registry/adapters, execution, scheduling, Worker communication and cleanup. |
 | External Tools | Device/protocol-specific behavior and actual hardware I/O. |
 
-The CLI is a parallel diagnostic adapter, not a Desktop dependency. Use Core rather than adding another Workflow engine to the front end. Tauri state and serialized DTOs form an internal app boundary, not a public HTTP API.
+Desktop and CLI call Core’s `run_prepared` directly. Desktop takes a shared lock for device access and retains its own active operation guard. Use Core rather than adding another Workflow engine to the front end. Tauri state and serialized DTOs form an internal app boundary, not a public HTTP API.
 
 ## Environment and installation
 
@@ -117,7 +117,7 @@ Chart definitions are only persisted with a Template when the opt-in is enabled;
 | `powers_commands.rs` | Manual power protection/status and guarded clear. |
 | `template_commands.rs` | Draft create/validate and Template file IO, Send File preflight. |
 | `stored_run.rs` | In-memory snapshots, committed rows, paged queries and chart/statistics DTOs. |
-| `stream_csv.rs` | CSV streaming lifecycle/status and write failure handling. |
+| `orchestrator-tool-core/src/stream_csv.rs` | CSV streaming lifecycle/status and write failure handling. |
 | `example_library.rs / examples.rs` | Built-in/library scans, versioned editor sessions and window/resource/clipboard operations. |
 
 
@@ -294,7 +294,7 @@ Workflow uses `Channel<WorkflowRunEventDto>` in the native simulation/live comma
 | HistogramDto / BoxPlotDto | page/run ID and numeric distribution data; selected output(s). |
 | DraftValidationError | Typed draft validation feedback rather than a generic success string. |
 
-Source: `src-tauri/src/main.rs`, `stored_run.rs`, `stream_csv.rs`, `template_commands.rs`, frontend `src/workflow.ts`, `src/runLifecycle.ts` and `src/App.tsx`. Query limits and selection determine actual returned data; avoid copying wire types into a new contract.
+Source: `src-tauri/src/main.rs`, `stored_run.rs`, `orchestrator-tool-core/src/stream_csv.rs`, `template_commands.rs`, frontend `src/workflow.ts`, `src/runLifecycle.ts` and `src/App.tsx`. Query limits and selection determine actual returned data; avoid copying wire types into a new contract.
 
 ## Settings and persistence
 
