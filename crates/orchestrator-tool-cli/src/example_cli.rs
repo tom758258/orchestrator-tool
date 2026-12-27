@@ -115,6 +115,14 @@ fn print_diagnostics(report: &Report) {
 }
 
 impl ExampleArgs {
+    #[cfg(unix)]
+    pub(crate) fn writes_stdout(&self) -> bool {
+        matches!(
+            self.command,
+            ExampleCommand::Validate { .. } | ExampleCommand::Inspect { .. }
+        )
+    }
+
     pub(crate) fn run(self) -> io::Result<ExitCode> {
         let result = match self.command {
             ExampleCommand::Init {

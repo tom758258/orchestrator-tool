@@ -24,7 +24,7 @@ serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.32", features = ["signal"] }
+nix = { version = "0.32", features = ["fs", "signal"] }
 
 [dev-dependencies]
 calamine.workspace = true

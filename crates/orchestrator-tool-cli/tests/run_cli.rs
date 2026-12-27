@@ -121,7 +121,12 @@ fn unwritable_terminal_returns_failure_without_panicking() {
             let (reader, writer) = std::io::pipe().unwrap();
             drop(reader);
             let full = fs::File::options().write(true).open("/dev/full").unwrap();
-            for target in [std::process::Stdio::from(writer), full.into()] {
+            let read_only = fs::File::open(dir.join(TEMPLATE)).unwrap();
+            for target in [
+                std::process::Stdio::from(writer),
+                full.into(),
+                read_only.into(),
+            ] {
                 let result = child.stdout(target).output().unwrap();
                 assert_eq!(
                     result.status.code(),

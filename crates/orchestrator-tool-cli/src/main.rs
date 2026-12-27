@@ -70,8 +70,29 @@ enum ToolsCommand {
     },
 }
 
+// Rust's standard streams can treat EBADF as a successful write. Check the
+// access mode without writing a probe byte or waiting on a full pipe.
+#[cfg(unix)]
+fn require_writable(fd: impl std::os::fd::AsFd) -> io::Result<()> {
+    use nix::fcntl::{FcntlArg::F_GETFL, OFlag, fcntl};
+
+    let mode = fcntl(fd, F_GETFL)? & OFlag::O_ACCMODE.bits();
+    if mode != OFlag::O_WRONLY.bits() && mode != OFlag::O_RDWR.bits() {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "output descriptor is not writable",
+        ));
+    }
+    Ok(())
+}
+
 fn dispatch(cli: Cli) -> io::Result<ExitCode> {
     let Cli { config, command } = cli;
+
+    #[cfg(unix)]
+    if !matches!(&command, CliCommand::Example(args) if !args.writes_stdout()) {
+        require_writable(io::stdout())?;
+    }
 
     match command {
         CliCommand::Validate(args) => args.execute(config.as_deref()),
@@ -491,19 +512,25 @@ fn doctor_status_label(status: ExecutableStatus) -> &'static str {
     }
 }
 
-fn main() -> ExitCode {
-    let result = match Cli::try_parse() {
+fn execute() -> io::Result<ExitCode> {
+    match Cli::try_parse() {
         Ok(cli) => dispatch(cli),
         Err(error) if error.use_stderr() => {
             diagnostics::emit(&error.to_string());
             Ok(ExitCode::from(error.exit_code() as u8))
         }
         // Help and version text are the requested output.
-        Err(error) => error
-            .print()
-            .map(|()| ExitCode::from(error.exit_code() as u8)),
+        Err(error) => {
+            #[cfg(unix)]
+            require_writable(io::stdout())?;
+            error.print()?;
+            Ok(ExitCode::from(error.exit_code() as u8))
+        }
     }
-    .and_then(|code| {
+}
+
+fn main() -> ExitCode {
+    let result = execute().and_then(|code| {
         io::stdout().flush()?;
         Ok(code)
     });

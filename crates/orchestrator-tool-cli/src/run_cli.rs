@@ -213,6 +213,8 @@ impl Review {
                     .into(),
             );
         }
+        #[cfg(unix)]
+        crate::require_writable(io::stderr()).map_err(|e| e.to_string())?;
         self.display(io::stderr()).map_err(|e| e.to_string())?;
         // The operator must see the approval prompt before any Live action.
         write!(
