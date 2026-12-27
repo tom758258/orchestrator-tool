@@ -153,7 +153,9 @@ powers = "C:/Example/Powers/powers-tool.exe"
 .\orchestrator-tool.exe --config tools.toml tools worker-check serial --json
 ```
 
-分開擷取標準輸出、標準錯誤與結束碼。要求驗證成功且 `referenced_tools` 為陣列。`[]` 表示沒有引用，null 或缺欄時請停止。只檢查引用的 ID。doctor 提供概覽，結束碼 0 仍可能不相容。每步都要回傳 0，並確認 `available`、`manifest_status="success"`、`compatible=true` 和 `passed=true`。Simulation 通過不代表 Live 安全或已授權。
+分開擷取標準輸出、標準錯誤與結束碼。CLI 偵測到標準輸出預檢、寫入或 flush 失敗時會回傳 1。在 Linux 上，若啟動前標準輸出已關閉，Rust 可能用 `/dev/null` 補上。與主動重新導向到 `/dev/null` 一樣，可能收到結束碼 0 卻沒有 JSON。只有結束碼為 0、收到單一完整 JSON 物件且必要狀態欄位均符合成功條件，才可繼續。輸出缺失或不完整時無法確認結果，請勿自動重試。
+
+要求驗證成功且 `referenced_tools` 為陣列。`[]` 表示沒有引用，null 或缺欄時請停止。只檢查引用的 ID。doctor 提供概覽，結束碼 0 仍可能不相容。每步都要回傳 0，並確認 `available`、`manifest_status="success"`、`compatible=true` 和 `passed=true`。Simulation 通過不代表 Live 安全或已授權。
 
 ## 6. 常見問題與限制
 

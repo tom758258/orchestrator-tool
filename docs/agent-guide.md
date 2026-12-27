@@ -74,8 +74,15 @@ orchestrator-tool --config tools.toml tools inspect serial --json
 orchestrator-tool --config tools.toml tools worker-check serial --json
 ```
 
-Check each exit code and parse one stdout object before proceeding. Require
-0, `valid=true` and an array of `referenced_tools`. Accept the new field in
+For these five commands, a stdout precheck, write or flush failure detected
+by the CLI returns 1. On Linux, Rust may reopen stdout as `/dev/null` if it
+was closed before startup. Like an explicit redirect to `/dev/null`, this
+can yield exit 0 without any JSON. Require exit 0, exactly one complete JSON
+object and all required status fields confirming success. Missing or partial
+output leaves the outcome unknown. Do not automatically repeat the operation,
+even if no bytes arrived. A Worker may already have run and stopped.
+
+For validation, require `valid=true` and an array of `referenced_tools`. Accept the new field in
 strict readers. Stop on null (failed), missing (older or unexpected output),
 malformed results or inconsistent status. An empty array means no external
 tools are referenced. The array includes both branches, loops and background

@@ -111,7 +111,9 @@ orchestrator-tool --config tools.toml tools inspect serial --json
 orchestrator-tool --config tools.toml tools worker-check serial --json
 ```
 
-Each diagnostic accepts its own `--json`. The global `--config` can go before or after the command. Without it these four diagnostics start with empty settings. After parsing, expect one UTF-8 object and a newline on stdout, including on diagnostic failure. Capture stderr separately. Exit 0 means the command completed, 1 means failure, and 2 means usage error with no JSON guarantee. A write or flush failure returns 1 and may leave incomplete output. Stop on missing, invalid, truncated or contradictory results.
+Each diagnostic accepts its own `--json`. The global `--config` can go before or after the command. Without it these four diagnostics start with empty settings. After parsing, expect one UTF-8 object and a newline on stdout, including on diagnostic failure. Capture stderr separately. Exit 0 means the command completed, 1 means failure, and 2 means usage error with no JSON guarantee. For these diagnostics and `validate --json`, a stdout precheck, write or flush failure detected by the CLI returns 1.
+
+On Linux, if stdout is already closed before the process starts, the Rust runtime may attach `/dev/null` before the CLI checks it. As with an explicit redirect to `/dev/null`, writes can succeed and the command can exit 0 without delivering JSON. Require exit 0, one complete JSON object and all required status fields indicating success before proceeding. Treat missing, invalid, truncated or contradictory results as unconfirmed. Never retry automatically because output is missing or incomplete. The operation may already have finished.
 
 All four return `error_stage` (null on completion) and `diagnostics` (array of strings, empty when there are no messages, nonempty on failure). Use fields and exit status for decisions. Messages may include reasons for rejecting an integration.
 
@@ -142,7 +144,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 
 Run and Live validation that requires tool bindings default to `orchestrator.toml` in the user configuration directory under `io.github.tom758258.orchestrator-tool` (Windows roaming AppData). Only a missing default means empty configuration. Explicit configuration is always checked. Plain and Simulation validation otherwise need no configuration. Core handles all six tools according to their supported roles. CLI `simulation` selects Core `simulate`. The default output is CSV under a unique subdirectory of `./Results`. Background exports use Values Only for Scopes and Hex for Serial. Only background Serial RX permits extra BIN output.
 
-After parsing, `--json` writes one UTF-8 object on stdout. Keep stderr separate. Check the exit code and these fields together.
+Capture one complete UTF-8 JSON object from stdout and keep stderr separate. Check the exit code and required fields together. The [stdout limitations](#diagnostic-json) also apply to validation.
 
 | Exit | Meaning |
 | --- | --- |

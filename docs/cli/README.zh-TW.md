@@ -111,7 +111,9 @@ orchestrator-tool --config tools.toml tools inspect serial --json
 orchestrator-tool --config tools.toml tools worker-check serial --json
 ```
 
-四項診斷各自接受 `--json`。全域 `--config` 可放在指令前後，省略時這四項診斷使用空設定。參數解析成功後，即使診斷失敗，標準輸出也應只有一個 UTF-8 物件和結尾換行。請分開收集標準錯誤。結束碼 0 表示指令完成，1 表示失敗，2 表示用法錯誤且不保證 JSON。寫入或 flush 失敗回傳 1，輸出可能不完整。若結果缺失、無法解析、截斷或互相矛盾，請停止判讀。
+四項診斷各自接受 `--json`。全域 `--config` 可放在指令前後，省略時這四項診斷使用空設定。參數解析成功後，即使診斷失敗，標準輸出也應只有一個 UTF-8 物件和結尾換行。請分開收集標準錯誤。結束碼 0 表示指令完成，1 表示失敗，2 表示用法錯誤且不保證 JSON。這四項診斷及 `validate --json` 在 CLI 偵測到標準輸出預檢、寫入或 flush 失敗時均回傳 1。
+
+在 Linux 上，若程序啟動前標準輸出已關閉，Rust 執行期可能在 CLI 預檢前用 `/dev/null` 補上。與明確重新導向到 `/dev/null` 一樣，寫入可能成功且結束碼為 0，但呼叫端收不到 JSON。請確認結束碼為 0、收到單一完整 JSON 物件，且必要狀態欄位均符合成功條件後再繼續。若輸出缺失、截斷、無法解析或結果矛盾，應視為無法確認。操作可能已完成，請勿因輸出缺失或不完整而自動重試。
 
 四項診斷都回傳 `error_stage`（完成時為 null）與 `diagnostics`（字串陣列，無訊息時為空，失敗時至少一條）。程式依欄位和結束碼判斷。訊息可包含整合檢查拒絕原因。
 
@@ -142,7 +144,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 
 執行和需要工具綁定的 Live 驗證預設讀取使用者設定目錄（Windows 漫遊 AppData）下的 `io.github.tom758258.orchestrator-tool/orchestrator.toml`。只有缺少預設檔才採空設定。明確指定的檔案一律檢查。一般與模擬驗證未指定時不需設定。六套工具沿用 Core 支援的角色。CLI 的 `simulation` 對應 Core 的 `simulate`。預設以 CSV 輸出到 `./Results` 下的新子目錄。背景匯出使用 Scopes 純數值、Serial 十六進位。只有 Serial 背景 RX 可額外匯出 BIN。
 
-參數解析後，`--json` 在標準輸出寫入單一 UTF-8 物件。請分開接收標準錯誤，搭配結束碼與欄位判斷。
+請從標準輸出擷取單一完整的 UTF-8 JSON 物件，分開接收標準錯誤，搭配結束碼與必要欄位判斷。驗證也適用上述[標準輸出限制](#診斷-json)。
 
 | 結束碼 | 意義 |
 | --- | --- |

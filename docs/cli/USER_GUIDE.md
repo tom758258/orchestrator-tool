@@ -153,7 +153,9 @@ If lab.json references Serial, use the same tools.toml throughout and check each
 .\orchestrator-tool.exe --config tools.toml tools worker-check serial --json
 ```
 
-Capture stdout, stderr and exit code separately. Require successful validation and a `referenced_tools` array. `[]` means no references. Stop on null or a missing field. Check only referenced IDs. Doctor gives an overview and exit 0 alone cannot establish compatibility. Require 0 at every step and check `available`, `manifest_status="success"`, `compatible=true` and `passed=true`. Successful Simulation gives no Live safety assurance or authorization.
+Capture stdout, stderr and exit code separately. The CLI returns 1 if it detects a stdout precheck, write or flush failure. On Linux, if stdout was closed before startup, Rust may reopen it as `/dev/null`. As with an intentional redirect to `/dev/null`, you may get exit 0 without any JSON. Proceed only with exit 0, one complete JSON object and the required status fields confirming success. Missing or incomplete output leaves the outcome unknown. Do not retry automatically.
+
+Require successful validation and a `referenced_tools` array. `[]` means no references. Stop on null or a missing field. Check only referenced IDs. Doctor gives an overview and exit 0 alone cannot establish compatibility. Require 0 at every step and check `available`, `manifest_status="success"`, `compatible=true` and `passed=true`. Successful Simulation gives no Live safety assurance or authorization.
 
 ## 6. Common problems and limits
 

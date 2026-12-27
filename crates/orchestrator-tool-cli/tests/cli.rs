@@ -462,3 +462,36 @@ fn diagnostic_inventory_and_inspection_distinguish_missing_from_failure() {
         "tool"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn diagnostic_stdout_distinguishes_io_errors_from_discarded_output() {
+    use std::process::Stdio;
+
+    let exe = env!("CARGO_BIN_EXE_orchestrator-tool");
+    let doctor = |stdout: Stdio| {
+        Command::new(exe)
+            .args(["doctor", "--json"])
+            .stdout(stdout)
+            .output()
+            .unwrap()
+    };
+    let read_only = fs::File::open("/dev/null").unwrap();
+    let full = fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/full")
+        .unwrap();
+    for target in [read_only, full] {
+        assert_eq!(doctor(target.into()).status.code(), Some(1));
+    }
+
+    // Rust can fill a descriptor closed before exec with a writable /dev/null.
+    let closed = Command::new("/bin/sh")
+        .args(["-c", r#"exec "$0" doctor --json 1>&-"#, exe])
+        .output()
+        .unwrap();
+    for discarded in [doctor(Stdio::null()), closed] {
+        assert_eq!(discarded.status.code(), Some(0), "{discarded:?}");
+        assert!(discarded.stdout.is_empty());
+    }
+}
