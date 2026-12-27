@@ -128,6 +128,8 @@ struct RawWorkerReady {
 /// Validated Common Worker ready information.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WorkerReady {
+    /// Original observation for domain adapters to check tool-specific fields.
+    pub(crate) original: Arc<Value>,
     schema_version: u32,
     run_id: String,
     status_url: String,
@@ -178,6 +180,12 @@ impl WorkerReady {
     pub fn stream(&self) -> Option<&Value> {
         self.stream.as_ref()
     }
+}
+
+enum ShutdownMode {
+    Foreground,
+    Background,
+    Diagnostic,
 }
 
 /// An active Worker process with validated ready information.
@@ -869,7 +877,7 @@ impl WorkerSession {
         timeout: Duration,
         on_event: impl FnMut(Value),
     ) -> Result<ExitStatus, WorkerShutdownError> {
-        self.shutdown_events(timeout, on_event, false)
+        self.shutdown_events(timeout, on_event, ShutdownMode::Foreground)
             .map(|(status, _)| status)
     }
 
@@ -880,15 +888,24 @@ impl WorkerSession {
         timeout: Duration,
         on_event: impl FnMut(Value),
     ) -> Result<(ExitStatus, bool), WorkerShutdownError> {
-        self.shutdown_events(timeout, on_event, true)
+        self.shutdown_events(timeout, on_event, ShutdownMode::Background)
+    }
+
+    pub(crate) fn shutdown_diagnostic(
+        self,
+        timeout: Duration,
+    ) -> Result<ExitStatus, WorkerShutdownError> {
+        self.shutdown_events(timeout, |_| {}, ShutdownMode::Diagnostic)
+            .map(|(status, _)| status)
     }
 
     fn shutdown_events(
         mut self,
         timeout: Duration,
         mut on_event: impl FnMut(Value),
-        check_nonzero_evidence: bool,
+        mode: ShutdownMode,
     ) -> Result<(ExitStatus, bool), WorkerShutdownError> {
+        let check_nonzero_evidence = matches!(mode, ShutdownMode::Background);
         if let Some(status) = self
             .process_mut()
             .try_wait()
@@ -953,14 +970,27 @@ impl WorkerSession {
                     .try_wait()
                     .map_err(WorkerShutdownError::ProcessIo)?
                 {
-                    return self
-                        .finish_exited_process(
-                            status,
-                            timeout,
-                            &mut on_event,
-                            check_nonzero_evidence,
-                        )
-                        .map(|status| (status, false));
+                    let drained = self.finish_exited_process(
+                        status,
+                        timeout,
+                        &mut on_event,
+                        check_nonzero_evidence,
+                    );
+                    // Natural exit can close the endpoint before Stop reaches it.
+                    // A received rejection or malformed reply is separate evidence.
+                    if matches!(mode, ShutdownMode::Diagnostic)
+                        && !matches!(error, WorkerHttpError::Request(_))
+                    {
+                        let stop = WorkerShutdownError::Stop(error);
+                        return Err(match drained {
+                            Ok(exit) if exit.success() => stop,
+                            Ok(exit) => WorkerShutdownError::Contract(format!(
+                                "{stop}. Worker exited with {exit}"
+                            )),
+                            Err(other) => WorkerShutdownError::Contract(format!("{stop}. {other}")),
+                        });
+                    }
+                    return drained.map(|status| (status, false));
                 }
 
                 let now = Instant::now();
@@ -1462,6 +1492,7 @@ fn parse_ready(line: &[u8]) -> Result<Option<WorkerReady>, WorkerStartError> {
     }
 
     Ok(Some(WorkerReady {
+        original: Arc::new(parsed),
         schema_version: raw.schema_version,
         run_id: raw.run_id,
         status_url: raw.status_url,

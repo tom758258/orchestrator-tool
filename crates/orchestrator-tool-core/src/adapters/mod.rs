@@ -26,10 +26,10 @@ fn check_simulated_session(
     let result = session
         .job_tracker()
         .lock()
-        .map(|mut jobs| jobs.require_matching_job_evidence())
+        .map(|mut jobs| jobs.require_diagnostic_evidence())
         .map_err(|_| "poisoned diagnostic job tracker".to_owned())
         .and_then(|()| check(&session));
-    let failure = match session.shutdown(shutdown) {
+    let failure = match session.shutdown_diagnostic(shutdown) {
         Ok(exit) if exit.success() => return result,
         Ok(exit) => format!("Worker exited with {exit}"),
         Err(e) => format!("Worker shutdown failed: {e}"),

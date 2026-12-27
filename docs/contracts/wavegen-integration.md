@@ -32,7 +32,7 @@ Empty setup is `{}`. Optional initial settings use this form.
 {"output":{"channels":[{"channel":1,"load":"high-z","polarity":"normal"}]}}
 ```
 
-Use one nonempty record per selected channel. The same options apply to set-output. Load accepts 1–10000 Ω or high-z. Polarity accepts normal or inverted. The optional booleans are autorange_enabled and voltage_limits_enabled. Supply voltage_limit_low and voltage_limit_high together. Enabling limits requires both. When changing load and both bounds together, supply voltage_limits_enabled explicitly. Setup runs once before workflow actions. A failed setup stops execution.
+Use one nonempty record per selected channel. The same options apply to set-output. Use a numeric `load` from 1 through 10000 Ω, or the exact string `"50"` or `"high-z"`. For example, use the number `51` for 51 Ω. The string `"51"` fails validation. Polarity accepts normal or inverted. The optional booleans are autorange_enabled and voltage_limits_enabled. Supply voltage_limit_low and voltage_limit_high together. Enabling limits requires both. When changing load and both bounds together, supply voltage_limits_enabled explicitly. Setup runs once before workflow actions. A failed setup stops execution.
 
 Waveform fields use native names, flat in arguments and bindings. Channel, waveform, advanced_mode, load and structural choices are fixed. Numeric values support the existing InputValue sources. Resolve all bindings before converting to Worker arguments. For example, the following configuration moves depth_percent and modulation_frequency_hz into the am object.
 
@@ -44,7 +44,7 @@ Waveform fields use native names, flat in arguments and bindings. Channel, wavef
 - Use frequency_hz for periodic signals outside sweeps, bandwidth_hz for noise and bit_rate_bps for PRBS. Square supports duty_cycle_percent and ramp supports symmetry_percent. Pulse requires pulse_width_s and allows edge_time_s or paired leading_edge_s and trailing_edge_s. PRBS supports pattern and edge_time_s.
 - Default advanced_mode is cw. Internal modulation uses am, fm, pm, fsk, bpsk, sum or pwm. Counted and gated modes become a burst object with that mode and optional start_phase_deg. Omit ordinary phase_deg for bursts.
 - For counted and sweep, timer requires trigger_timer_s and external alone accepts trigger_slope. Counted immediate requires period_s. Preserve an explicit zero trigger_delay_s, omit absent delay and nest it only for counted burst. Gated and list-sweep reject delay.
-- Sweep uses start_frequency_hz, stop_frequency_hz, spacing, sweep_time_s and optional hold_time_s and return_time_s. List Sweep accepts frequencies_hz as 1–128 finite numeric points, literal or supplied by a visible variable or earlier result. Preserve order and duplicates. Immediate requires dwell_s and bus omits it.
+- Sweep uses start_frequency_hz, stop_frequency_hz, spacing, sweep_time_s and optional hold_time_s and return_time_s. List Sweep accepts `frequencies_hz` as 1–128 finite numeric points, each at least 0.000001 Hz (1e-6 Hz). Core checks literal arrays when loading the Template. For a binding from a visible variable or earlier result, Core checks the resolved array at execution before sending the command. Preserve order and duplicates. Immediate requires dwell_s and bus omits it.
 - Advanced writes automatically request verify_readback and require boolean readback_verified true. Sync writes require native confirmation. Independent readback needs no write flag. Preserve native types, nulls, objects and arrays in successful results. See [operator examples and result paths](../desktop/steps/wavegen.md).
 
 ## Output responsibility
@@ -83,7 +83,10 @@ Units follow each suffix (Hz, seconds, degrees, percent, V, Vpp, bits/s).
 | `sync-on`, `sync-off` | {} | `/sync_state` on/off |
 | `trigger`, `phase-sync` | {} | trigger `/identity/model_supported` true, phase `/phase_settings_preserved` true |
 
-For `set-output`, load is numeric 1–10000 Ω or fixed `"high-z"`.
+For Setup and `set-output`, Core checks a literal `load` at Template load time.
+Use a number from 1 through 10000 Ω or a fixed string `"50"` or `"high-z"`.
+For `set-output` a numeric binding can replace the literal. Core checks the
+resolved value at execution.
 Optional fixed `polarity` is normal/inverted. Fixed `autorange_enabled`
 and `voltage_limits_enabled` are booleans. Supply `voltage_limit_low` and
 `voltage_limit_high` together (V), required when enabling limits. See the

@@ -22,18 +22,33 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
     }
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    print_json_line(&json!({"event":"ready","run_id":"diagnostic","command_url":format!("{base}/command"),"status_url":format!("{base}/status"),"stop_url":format!("{base}/stop")}).to_string());
+    let mut identity = if scopes {
+        json!({"service":"scopes-tool","mode":"simulate","model":"keysight-dsox4024a"})
+    } else {
+        json!({"service":"serial-tool","mode":"simulate","transport":"serial",
+            "simulation_profile_id":"loopback-v1","serial_settings":{"baud_rate":115200,
+            "data_bits":8,"parity":"none","stop_bits":1,"flow_control":"none","timeout_ms":1000}})
+    };
+    let mut ready = identity.clone();
+    ready["event"] = json!("ready");
+    ready["run_id"] = json!("diagnostic");
+    for endpoint in ["command", "status", "stop"] {
+        ready[format!("{endpoint}_url")] = json!(format!("{base}/{endpoint}"));
+    }
+    match case.as_str() {
+        "serial-ready-identity" => ready["simulation_profile_id"] = json!("periodic-rx-v1"),
+        "serial-status-identity" => identity["serial_settings"]["baud_rate"] = json!(9600),
+        "scopes-identity" => identity["model"] = json!("other"),
+        _ => {}
+    }
+    print_json_line(&ready.to_string());
+    let mut late = None;
     loop {
         let req = accept_request(&listener);
         match req.path.as_str() {
             "/status" => {
-                let model = if case.ends_with("-identity") {
-                    "other"
-                } else {
-                    "keysight-dsox4024a"
-                };
-                let status = json!({"service":"scopes-tool","mode":"simulate","model":model});
-                write_response(req.stream, 200, &status.to_string());
+                identity["status"] = json!("ready");
+                write_response(req.stream, 200, &identity.to_string());
             }
             "/command" => {
                 let body: Value = serde_json::from_slice(&req.body).unwrap();
@@ -54,7 +69,9 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
                         result["rx_bytes"] = json!(1);
                         result["rx_hex"] = json!("4f");
                     }
-                    "serial-wrong" | "serial-wrong-exit" => result["rx_hex"] = json!("4f4c"),
+                    "serial-wrong" | "serial-wrong-exit" | "serial-wrong-stop500" => {
+                        result["rx_hex"] = json!("4f4c")
+                    }
                     "serial-wrong-tx" => result["tx_hex"] = json!("0000"),
                     "serial-conflict" => result["timed_out"] = json!(true),
                     _ => {}
@@ -77,7 +94,15 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
                     event["job_id"] = body["job_id"].clone();
                     event["command"] = body["command"].clone();
                 }
+                if case == "serial-ok" {
+                    // Serial success can omit the optional exit code.
+                    event.as_object_mut().unwrap().remove("exit_code");
+                }
                 print_json_line(&event.to_string());
+                if case.ends_with("-late-code") {
+                    event["exit_code"] = json!(7);
+                    late = Some(event.to_string());
+                }
                 if case == "serial-contradiction" {
                     event["result"]["rx_hex"] = json!("4242");
                     print_json_line(&event.to_string());
@@ -85,7 +110,18 @@ pub(super) fn fixture(args: &[OsString]) -> bool {
             }
             "/stop" => {
                 writeln!(log, "stop").unwrap();
-                write_response(req.stream, 200, r#"{"ok":true}"#);
+                if case.ends_with("-stop500") {
+                    write_response(
+                        req.stream,
+                        500,
+                        r#"{"schema_version":3,"run_id":"diagnostic","status":"error","error":{"category":"worker","code":"stop_failed","message":"denied","details":{}}}"#,
+                    );
+                } else {
+                    write_response(req.stream, 200, r#"{"ok":true}"#);
+                }
+                if let Some(event) = late {
+                    print_json_line(&event);
+                }
                 fixture_summary();
                 if case.ends_with("-exit") {
                     process::exit(7)
@@ -108,6 +144,12 @@ pub(super) fn contract() {
     .unwrap();
     for case in [
         "scopes-ok",
+        "scopes-late-code",
+        "scopes-stop500",
+        "serial-late-code",
+        "serial-ready-identity",
+        "serial-status-identity",
+        "serial-wrong-stop500",
         "scopes-set",
         "scopes-invalid",
         "scopes-identity",
@@ -172,7 +214,7 @@ pub(super) fn contract() {
             assert_eq!(trace.next(), None);
             continue;
         }
-        if case != "scopes-identity" {
+        if !case.ends_with("-identity") {
             let body: Value = serde_json::from_str(trace.next().unwrap()).unwrap();
             assert!(body.get("context").is_none());
             if tool == "serial" {
@@ -188,6 +230,13 @@ pub(super) fn contract() {
         }
         assert_eq!(trace.next(), Some("stop"), "{case}: {out:?}");
         assert_eq!(trace.next(), None);
+        if case.ends_with("-stop500") {
+            let err = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                err.contains("500") && (!case.contains("wrong") || err.contains("loopback")),
+                "{err}"
+            );
+        }
         if case == "serial-wrong-exit" {
             let err = String::from_utf8_lossy(&out.stderr);
             assert!(err.contains("loopback") && err.contains("7"), "{err}");

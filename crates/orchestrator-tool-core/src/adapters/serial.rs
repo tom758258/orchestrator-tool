@@ -533,6 +533,25 @@ fn submit_action(
     session.run_async_job(action.as_str(), &worker_args, None, &id, timeout)
 }
 
+fn check_loopback_identity(value: &Value, setup: &SerialSetup, source: &str) -> Result<(), String> {
+    let settings = &value["serial_settings"];
+    if value["service"] != "serial-tool"
+        || value["mode"] != "simulate"
+        || value["transport"] != "serial"
+        || value["simulation_profile_id"] != "loopback-v1"
+        || settings["baud_rate"] != setup.baud
+        || settings["data_bits"] != setup.data_bits
+        || settings["parity"] != setup.parity
+        || settings["stop_bits"] != setup.stop_bits
+        || settings["flow_control"] != setup.flow_control
+        || settings["timeout_ms"] != setup.timeout_ms
+        || value.get("port").is_some_and(|port| !port.is_null())
+    {
+        return Err(format!("Unexpected Serial loopback identity in {source}"));
+    }
+    Ok(())
+}
+
 pub fn run_worker_smoke(
     executable: &Path,
     startup: Duration,
@@ -541,14 +560,22 @@ pub fn run_worker_smoke(
 ) -> Result<(), String> {
     let manifest =
         super::probe_existing_worker_integration(executable, &crate::tool::ToolId::serial())?;
-    let spec = foreground_worker_launch_spec(
-        executable,
-        ExecutionMode::Simulate,
-        None,
-        &SerialSetup::default(),
-    )?
-    .with_manifest(manifest);
+    let setup = SerialSetup::default();
+    let spec = foreground_worker_launch_spec(executable, ExecutionMode::Simulate, None, &setup)?
+        .with_manifest(manifest);
     super::check_simulated_session(&spec, startup, shutdown, |session| {
+        check_loopback_identity(&session.ready().original, &setup, "ready")?;
+        let status = crate::worker_http::WorkerClient::new(session.ready())
+            .status_with_timeout(operation)
+            .map_err(|e| e.to_string())?;
+        check_loopback_identity(&status, &setup, "status")?;
+        if status["worker_state"] != "running"
+            || status["status"] != "ready"
+            || !status["fatal_error"].is_null()
+            || !status["active_job"].is_null()
+        {
+            return Err("Serial loopback Worker is not ready for a query".into());
+        }
         let args = serde_json::json!({"tx_format":"text","tx_value":"OK","receive_mode":"fixed","expected_bytes":2,"fail_on_read_timeout":true});
         let action = crate::workflow::ActionId::new("query").expect("valid action");
         let terminal = submit_action(session, &action, &args, operation)?;

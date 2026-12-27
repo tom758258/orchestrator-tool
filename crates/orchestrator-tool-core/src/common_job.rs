@@ -122,6 +122,7 @@ pub struct JobTracker {
     jobs: HashMap<String, TrackedJob>,
     worker_ids: HashMap<String, String>,
     check_job_evidence: bool,
+    check_exit_code: bool,
 }
 
 impl JobTracker {
@@ -134,12 +135,18 @@ impl JobTracker {
             jobs: HashMap::new(),
             worker_ids: HashMap::new(),
             check_job_evidence: false,
+            check_exit_code: false,
         })
     }
 
     /// Opt in for adapters with correlated admission events and full domain snapshots.
     pub(crate) fn require_matching_job_evidence(&mut self) {
         self.check_job_evidence = true;
+    }
+
+    pub(crate) fn require_diagnostic_evidence(&mut self) {
+        self.require_matching_job_evidence();
+        self.check_exit_code = true;
     }
 
     pub(crate) fn rejected(&mut self, job_id: &str) -> Result<(), String> {
@@ -371,7 +378,14 @@ impl JobTracker {
             return Ok(JobObservation::Conflict);
         }
         if let Some(existing) = &job.terminal {
+            // Some successful terminals omit the optional domain exit code.
+            // Treat that as zero, but never discard an explicit conflicting code.
+            let code = |t: &Terminal| match t.original.get("exit_code") {
+                None if t.ok => Some(0),
+                value => value.and_then(Value::as_i64),
+            };
             if existing.common_equivalent(&terminal)
+                && (!self.check_exit_code || code(existing) == code(&terminal))
                 && (!self.check_job_evidence
                     || existing.result == terminal.result && existing.error == terminal.error)
             {
@@ -423,6 +437,33 @@ mod tests {
             "state":"succeeded","ok":true,"result":{"value":42},"error":null})
     }
 
+    #[test]
+    fn diagnostic_terminal_exit_conflict_keeps_the_first_result() {
+        let mut tracker = tracker();
+        tracker.require_diagnostic_evidence();
+        assert_eq!(
+            tracker.event(&terminal()).unwrap(),
+            JobObservation::Confirmed
+        );
+        let mut repeated = terminal();
+        repeated["exit_code"] = json!(0);
+        assert_eq!(tracker.event(&repeated).unwrap(), JobObservation::Duplicate);
+        repeated["exit_code"] = json!(7);
+        let snapshot = json!({"schema_version":3,"run_id":"run","last_job":repeated});
+        assert_eq!(
+            tracker.snapshot(&snapshot).unwrap(),
+            JobObservation::Conflict
+        );
+        assert_eq!(
+            tracker
+                .job("client-1")
+                .unwrap()
+                .terminal()
+                .unwrap()
+                .original,
+            terminal()
+        );
+    }
     #[test]
     fn terminal_before_accepted_or_lost_response() {
         let mut tracker = tracker();
