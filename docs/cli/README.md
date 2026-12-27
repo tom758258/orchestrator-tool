@@ -84,20 +84,55 @@ orchestrator-tool user-guide --lang zh-TW
 
 | Command | Behavior |
 | --- | --- |
-| `orchestrator-tool validate <TEMPLATE>` | Check a standalone Template |
+| `orchestrator-tool validate <TEMPLATE> [--json]` | Check a standalone Template |
 | `orchestrator-tool run <TEMPLATE> --mode <MODE>` | Run and export a saved Template |
 | `orchestrator-tool --help` / `--version` | Show command help or product version |
 | `orchestrator-tool user-guide [--lang en\|zh-TW]` | Open the bundled offline CLI user guide in the default browser without internet access |
-| `orchestrator-tool doctor` | Summarize configured external-tool executable availability |
-| `orchestrator-tool tools list` | List registered tool IDs and executable path, source and status |
-| `orchestrator-tool tools inspect <TOOL_ID>` | Inspect one tool; probe its manifest if the executable is available |
+| `orchestrator-tool doctor [--json]` | Summarize configured external-tool executable availability |
+| `orchestrator-tool tools list [--json]` | List registered tool IDs and executable path, source and status |
+| `orchestrator-tool tools inspect <TOOL_ID> [--json]` | Inspect one tool; probe its manifest if the executable is available |
 | `orchestrator-tool docs export <NEW_DIR>` | Export offline documentation, schemas and official Examples to a new directory |
-| `orchestrator-tool tools worker-check meters` | Run the bounded Meters Worker simulation diagnostic |
-| `orchestrator-tool tools worker-check powers` | Run the bounded Powers Worker simulation diagnostic |
-| `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
-| `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
-| `orchestrator-tool tools worker-check scopes` | Run the bounded Scopes acquisition query Worker simulation diagnostic |
-| `orchestrator-tool tools worker-check serial` | Run the bounded Serial foreground OK loopback Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check meters [--json]` | Run the bounded Meters Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check powers [--json]` | Run the bounded Powers Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check electronicload [--json]` | Run the bounded Electronic Load Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check wavegen [--json]` | Run the bounded Wavegen Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check scopes [--json]` | Run the bounded Scopes acquisition query Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check serial [--json]` | Run the bounded Serial foreground OK loopback Worker simulation diagnostic |
+
+## Diagnostic JSON
+
+Use a saved Template and one trusted TOML file. This example assumes the Template references Serial. Check each result before issuing the next command.
+
+```text
+orchestrator-tool validate lab.json --mode simulation --json
+orchestrator-tool --config tools.toml tools list --json
+orchestrator-tool --config tools.toml doctor --json
+orchestrator-tool --config tools.toml tools inspect serial --json
+orchestrator-tool --config tools.toml tools worker-check serial --json
+```
+
+Each diagnostic accepts its own `--json`. The global `--config` can go before or after the command. Without it these four diagnostics start with empty settings. After parsing, expect one UTF-8 object and a newline on stdout, including on diagnostic failure. Capture stderr separately. Exit 0 means the command completed, 1 means failure, and 2 means usage error with no JSON guarantee. For these diagnostics and `validate --json`, a stdout precheck, write or flush failure detected by the CLI returns 1.
+
+On Linux, if stdout is already closed before the process starts, the Rust runtime may attach `/dev/null` before the CLI checks it. As with an explicit redirect to `/dev/null`, writes can succeed and the command can exit 0 without delivering JSON. Require exit 0, one complete JSON object and all required status fields indicating success before proceeding. Treat missing, invalid, truncated or contradictory results as unconfirmed. Never retry automatically because output is missing or incomplete. The operation may already have finished.
+
+All four return `error_stage` (null on completion) and `diagnostics` (array of strings, empty when there are no messages, nonempty on failure). Use fields and exit status for decisions. Messages may include reasons for rejecting an integration.
+
+| Command | Result and interpretation |
+| --- | --- |
+| `tools list` | `tools` has one entry per registered ID. Match by `tool` (string). `executable_status` is `available`, `missing`, `not-file` or `not-configured`. `source` is `configured` or `not-configured`. `path` is the resolved string even for a missing file, null when unconfigured. Relative paths resolve against the TOML directory. |
+| `doctor` | `version` and `application_dir` are strings, with null for an unavailable directory. `config_path` is the supplied string or null. Each entry in `tools` has only `tool` and `executable_status`. The four status keys in `summary` count the same entries, including zero counts. Neither inventory command starts a tool. Missing files allow exit 0. On failure `tools` and the doctor summary are null. |
+| `tools inspect` | The list fields are at the top level. The input ID survives errors. Before file inspection completes the other three fields are null. A valid Manifest provides string `tool_version`, integer `manifest_schema_version` and integer `worker_protocol` only for exactly one declared Worker schema (otherwise null). All three are null without a valid Manifest. |
+| `tools worker-check` | `tool` is the input string and `mode` is `simulation`. Boolean `passed` is true only on exit 0 after successful cleanup. Check failure messages for both operation and shutdown errors. |
+
+| Inspect result | `manifest_status` | `compatible` | Exit |
+| --- | --- | --- | --- |
+| No available file / earlier error | `not-probed` | null | 0 / 1 |
+| Failed probe or invalid Manifest | `error` | null | 1 |
+| Valid Manifest | `success` | true only if Worker and applicable Wavegen or Electronic Load integration checks pass, otherwise false | 0 |
+
+Failure stages are `tool` (invalid, unknown or unsupported ID), `context` (configuration or application directory), `inspection` (filesystem), `manifest` (inspect probe), `executable` (unavailable Worker executable) and `worker-check` (any failure inside the diagnostic, including its Manifest check and shutdown). `example inspect` still mixes Manifest JSON and diagnostics.
+
+For all three validation scopes, `referenced_tools` lists distinct Tool ID strings in first-reference order across both branches and loop bodies, then background configurations. Unused declarations are excluded. Allow this extra field in strict readers. Require exit 0, `valid=true` and an array. `[]` means no references, null means validation failed, and an absent field indicates older or unexpected output. Stop automatic selection for the latter two. For each referenced tool require exit 0 at every check, `available`, `success`, `compatible=true` and `passed=true`. Ignore unrelated missing tools. Simulation diagnostics cannot guarantee workflow success or authorize Live.
 
 ## Saved Template commands
 
@@ -109,7 +144,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 
 Run and Live validation that requires tool bindings default to `orchestrator.toml` in the user configuration directory under `io.github.tom758258.orchestrator-tool` (Windows roaming AppData). Only a missing default means empty configuration. Explicit configuration is always checked. Plain and Simulation validation otherwise need no configuration. Core handles all six tools according to their supported roles. CLI `simulation` selects Core `simulate`. The default output is CSV under a unique subdirectory of `./Results`. Background exports use Values Only for Scopes and Hex for Serial. Only background Serial RX permits extra BIN output.
 
-After parsing, `--json` writes one UTF-8 object on stdout. Keep stderr separate. Check the exit code and these fields together.
+Capture one complete UTF-8 JSON object from stdout and keep stderr separate. Check the exit code and required fields together. The [stdout limitations](#diagnostic-json) also apply to validation.
 
 | Exit | Meaning |
 | --- | --- |
@@ -186,7 +221,7 @@ From the distribution directory (first configure an available Meters EXE):
 .\orchestrator-tool.exe --config .\tools.toml tools worker-check meters
 ```
 
-`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1. Ordinary Tool diagnostics are human-readable, not a stable machine interface. `validate`, `run` and `example validate` offer a JSON output flag (`example inspect` displays manifest JSON plus diagnostics, not a single JSON output contract).
+`worker-check` requires a configured, available executable, performs a bounded simulation Worker check, and returns failure for an unsupported ID or unsuccessful check. A successful simulation diagnostic is **not** evidence of Live hardware operation. A successful diagnostic returns 0; an unsupported tool ID, Worker failure or configuration error returns 1.
 
 ### Worker check phases
 
@@ -267,11 +302,11 @@ of external Tool executables, Simulation success or hardware communication.
 - **Compatibility:** Electronic Load and Wavegen inspections also check required adapter commands and offline Capability, reporting incompatible with a reason when those requirements fail. A successful manifest probe exits 0 even when compatibility is reported as incompatible; not-probed also exits 0.
 - **Exit code:** Unknown/invalid tool IDs, configuration errors and manifest probe failures return 1; Clap argument usage errors return 2.
 
-`example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool diagnostics above are human-readable text, not this JSON format.
+`example validate --json` provides structured validation diagnostic objects: each entry in `diagnostics` includes `severity` (`error` or `warning`), `code`, `location` and `message`. Tool JSON diagnostics are strings.
 
 ## Automation and integration
 
-Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For Example validation, combine the exit status with the fields from `example validate --json`. A validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. Inspect produces manifest JSON plus diagnostics, not a single machine document.
+Use process exit status, not translated or display text, to decide whether a command completed as defined. For diagnostics a zero exit does not imply every tool is available or compatible. For Example validation, combine the exit status with the fields from `example validate --json`. A validation failure (including unreadable source) returns `valid: false` and `diagnostics` with exit 1; parser usage errors occur before dispatch and do not promise this JSON shape. `example inspect` produces manifest JSON plus diagnostics, not a single machine document.
 
 In Windows PowerShell from extracted distribution, for an existing Example input:
 

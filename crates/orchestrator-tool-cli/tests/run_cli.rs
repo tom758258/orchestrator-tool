@@ -305,6 +305,7 @@ fn live_review_binds_external_file_contents_and_saved_targets_without_starting_p
         )
     };
     let preview = call("validate", &[], 0);
+    assert_eq!(preview["referenced_tools"], json!(["serial"]));
     let code = preview["live"]["confirmation_code"].as_str().unwrap();
     assert_eq!(code.len(), 64);
     assert_eq!(call("run", &[], 1)["errors"][0]["stage"], "confirmation");
@@ -406,4 +407,51 @@ fn step_progress_stays_on_stderr_with_a_single_json_summary() {
         "{diagnostics}"
     );
     assert_eq!(document(output, 0)["status"], "succeeded");
+}
+
+#[test]
+fn validation_reports_first_reference_per_tool_and_no_partial_list_on_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let validate = |wire: &Value, code| {
+        fs::write(dir.join(TEMPLATE), wire.to_string()).unwrap();
+        document(
+            cli(dir)
+                .args(["validate", TEMPLATE, "--json"])
+                .output()
+                .unwrap(),
+            code,
+        )
+    };
+    let mut wire: Value = serde_json::from_str(include_str!(
+        "../../../examples/integration-01-dc-voltage/template.json"
+    ))
+    .unwrap();
+    wire.as_object_mut().unwrap().remove("output_views");
+    let steps = &wire["workflow"]["steps"];
+    let measure = steps[2].clone();
+    let supply = steps[0].clone();
+    let mut second = wire["tool_instances"][1].clone();
+    second["id"] = json!("other");
+    wire["tool_instances"].as_array_mut().unwrap().push(second);
+    wire["workflow"]["steps"] = json!([{"type":"wait","id":"pause","duration_ms":1}]);
+    assert_eq!(validate(&wire, 0)["referenced_tools"], json!([]));
+    wire["workflow"]["steps"] = json!([measure,supply,{"type":"tool-action","id":"next","target":"other","action":"measure","arguments":{}}]);
+    assert_eq!(
+        validate(&wire, 0)["referenced_tools"],
+        json!(["meters", "powers"])
+    );
+    wire["workflow"]["steps"][2]["target"] = json!("unknown");
+    assert_eq!(
+        validate(&wire, 1).get("referenced_tools"),
+        Some(&Value::Null)
+    );
+    let background: Value = serde_json::from_str(include_str!(
+        "../../../examples/meters-04-background-capture/template.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        validate(&background, 0)["referenced_tools"],
+        json!(["meters"])
+    );
 }

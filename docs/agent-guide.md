@@ -67,14 +67,41 @@ scopes = "tools/scopes-tool.exe"
 ```
 
 ```text
-orchestrator-tool --config tools.toml tools inspect serial
-orchestrator-tool --config tools.toml tools worker-check serial
-orchestrator-tool --config tools.toml tools worker-check scopes
+orchestrator-tool validate lab.json --mode simulation --json
+orchestrator-tool --config tools.toml tools list --json
+orchestrator-tool --config tools.toml doctor --json
+orchestrator-tool --config tools.toml tools inspect serial --json
+orchestrator-tool --config tools.toml tools worker-check serial --json
+```
+
+For these five commands, a stdout precheck, write or flush failure detected
+by the CLI returns 1. On Linux, Rust may reopen stdout as `/dev/null` if it
+was closed before startup. Like an explicit redirect to `/dev/null`, this
+can yield exit 0 without any JSON. Require exit 0, exactly one complete JSON
+object and all required status fields confirming success. Missing or partial
+output leaves the outcome unknown. Do not automatically repeat the operation,
+even if no bytes arrived. A Worker may already have run and stopped.
+
+For validation, require `valid=true` and an array of `referenced_tools`. Accept the new field in
+strict readers. Stop on null (failed), missing (older or unexpected output),
+malformed results or inconsistent status. An empty array means no external
+tools are referenced. The array includes both branches, loops and background
+targets once per tool kind, in first-reference order.
+
+Use the same explicit TOML for every diagnostic. Without it diagnostics use
+empty settings. Doctor is an overview. Match list entries by `tool` and repeat
+the Serial checks above for each referenced ID. Require 0 at each step,
+`executable_status="available"`, then `manifest_status="success"` with
+`compatible=true`, then `passed=true` in Simulation. Stop only affected
+Templates on a tool rejection. Read `error_stage` and `diagnostics` on
+failure. Exit 0 alone can still mean no probe or an incompatible Manifest.
+These checks select candidates without starting a workflow.
+
+```text
 orchestrator-tool --config tools.toml run lab.json --mode simulation --output-dir Results --json
 ```
 
-Inspect probes the manifest. Worker checks exercise one simulated
-transaction per tool. Only Run executes your Workflow. Preserve loopback
+Only Run executes your Workflow. Preserve loopback
 networking. Missing executable or incompatible manifest means fix the local
 installation first. Do not switch to Live. For Live the human operator must
 confirm the exact run interactively or separately authorize the documented
@@ -128,7 +155,7 @@ orchestrator-tool validate restored.json --mode simulation --json
 orchestrator-tool --config tools.toml run restored.json --mode simulation --output-dir RestoredResults --json
 ```
 
-Only validate, run and example validate in this procedure accept `--json`.
+Use `--json` with validate, run, example validate, doctor, tools list, tools inspect and tools worker-check. Only example validate supports it among Example commands.
 Check diagnostics and status at each step. Use fresh destinations. Compare
 the restored workflow and observations with the original, allowing for
 timestamps, new paths and simulator variation. Retain the extracted sibling

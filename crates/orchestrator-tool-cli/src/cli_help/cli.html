@@ -139,6 +139,16 @@ powers = &quot;C:/Example/Powers/powers-tool.exe&quot;
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 </code></pre>
 <p>These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. Scopes reads acquisition settings. Serial checks both bytes of OK in each direction using foreground loopback-v1. Both require a successful job and shutdown. Use <code>run</code> to test the full workflow. Do not interpret a passed Worker simulation as physical device verification.</p>
+<h3 id="check-the-tools-a-template-references">Check the tools a Template references</h3>
+<p>If lab.json references Serial, use the same tools.toml throughout and check each result before continuing.</p>
+<pre><code class="language-powershell">.\orchestrator-tool.exe validate lab.json --mode simulation --json
+.\orchestrator-tool.exe --config tools.toml tools list --json
+.\orchestrator-tool.exe --config tools.toml doctor --json
+.\orchestrator-tool.exe --config tools.toml tools inspect serial --json
+.\orchestrator-tool.exe --config tools.toml tools worker-check serial --json
+</code></pre>
+<p>Capture stdout, stderr and exit code separately. The CLI returns 1 if it detects a stdout precheck, write or flush failure. On Linux, if stdout was closed before startup, Rust may reopen it as <code>/dev/null</code>. As with an intentional redirect to <code>/dev/null</code>, you may get exit 0 without any JSON. Proceed only with exit 0, one complete JSON object and the required status fields confirming success. Missing or incomplete output leaves the outcome unknown. Do not retry automatically.</p>
+<p>Require successful validation and a <code>referenced_tools</code> array. <code>[]</code> means no references. Stop on null or a missing field. Check only referenced IDs. Doctor gives an overview and exit 0 alone cannot establish compatibility. Require 0 at every step and check <code>available</code>, <code>manifest_status="success"</code>, <code>compatible=true</code> and <code>passed=true</code>. Successful Simulation gives no Live safety assurance or authorization.</p>
 <h2 id="6-common-problems-and-limits">6. Common problems and limits</h2>
 <table>
 <thead>

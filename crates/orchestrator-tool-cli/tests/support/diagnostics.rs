@@ -259,5 +259,49 @@ pub(super) fn contract() {
             assert!(err.contains("loopback") && err.contains("7"), "{err}");
         }
     }
+    for (case, expected) in [
+        ("serial-ok", &[][..]),
+        ("scopes-stop500", &["500"]),
+        ("serial-wrong-short-stop", &["loopback", "200"]),
+        ("serial-wrong-exit", &["loopback", "7"]),
+        ("serial-late-code", &["conflicting"]),
+    ] {
+        let tool = case.split_once('-').unwrap().0;
+        let log = root.path().join(format!("{case}.log"));
+        let out = process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .env("ORCH_DIAGNOSTIC_CASE", case)
+            .env("ORCH_DIAGNOSTIC_LOG", &log)
+            .arg("--config")
+            .arg(&cfg)
+            .args(["tools", "worker-check", tool, "--json"])
+            .output()
+            .unwrap();
+        let passed = expected.is_empty();
+        assert_eq!(
+            out.status.code(),
+            Some(if passed { 0 } else { 1 }),
+            "{case}: {out:?}"
+        );
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["tool"], tool);
+        assert_eq!(report["mode"], "simulation");
+        assert_eq!(report["passed"], passed);
+        if passed {
+            assert_eq!(report.get("error_stage"), Some(&Value::Null));
+            assert_eq!(report["diagnostics"], json!([]));
+        } else {
+            assert_eq!(report["error_stage"], "worker-check");
+            let messages = report["diagnostics"].as_array().unwrap();
+            for part in expected {
+                assert!(
+                    messages.iter().any(|m| m.as_str().unwrap().contains(part)),
+                    "{report}"
+                );
+            }
+        }
+        let trace = fs::read_to_string(log).unwrap();
+        assert_eq!(trace.lines().count(), 3);
+        assert_eq!(trace.lines().last(), Some("stop"));
+    }
     println!("Scopes and Serial CLI diagnostic checks passed");
 }

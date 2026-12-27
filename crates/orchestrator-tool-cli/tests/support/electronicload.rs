@@ -606,6 +606,22 @@ pub(super) fn safety_contract() {
             }),
             "{stdout}"
         );
+        let report = process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
+            .arg("--config")
+            .arg(&config)
+            .args(["tools", "inspect", "electronicload", "--json"])
+            .output()
+            .unwrap();
+        assert_eq!(report.status.code(), Some(0));
+        let data: Value = serde_json::from_slice(&report.stdout).unwrap();
+        assert_eq!(data["manifest_status"], "success");
+        assert_eq!(data["manifest_schema_version"], 2);
+        assert_eq!(data["worker_protocol"], 3);
+        assert_eq!(data["compatible"], compatible);
+        assert_eq!(
+            data["diagnostics"].as_array().unwrap().is_empty(),
+            compatible
+        );
         let smoke = process::Command::new(env!("CARGO_BIN_EXE_orchestrator-tool"))
             .arg("--config")
             .arg(&config)
