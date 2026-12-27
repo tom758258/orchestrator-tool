@@ -374,6 +374,36 @@ pub fn start_background_stream(
     session.wait_for_deferred_stream_start(timeout)
 }
 
+pub fn run_worker_smoke(
+    executable: &Path,
+    startup: Duration,
+    operation: Duration,
+    shutdown: Duration,
+) -> Result<(), String> {
+    let manifest = super::probe_existing_worker_integration(executable, &ToolId::scopes())?;
+    if manifest
+        .command_kind("acquisition")
+        .is_some_and(|kind| kind != "async_job")
+    {
+        return Err("Scopes acquisition must be an async_job".into());
+    }
+    let spec = simulate_worker_launch_spec_for_model(executable, DEFAULT_SIMULATED_MODEL_ID)
+        .with_manifest(manifest);
+    super::check_simulated_session(&spec, startup, shutdown, |session| {
+        validate_session(session, ExecutionMode::Simulate, &spec, operation)?;
+        let result = run_command(session, "acquisition", &json!({"query":true}), operation)?;
+        if result["operation"] != "query"
+            || serde_json::from_value::<crate::scopes_setup::AcquisitionType>(
+                result["type"].clone(),
+            )
+            .is_err()
+        {
+            return Err(format!("Invalid Scopes acquisition query result: {result}"));
+        }
+        Ok(())
+    })
+}
+
 pub fn validate_session(
     session: &WorkerSession,
     mode: ExecutionMode,

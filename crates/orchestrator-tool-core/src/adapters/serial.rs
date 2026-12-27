@@ -5,7 +5,7 @@ use crate::{
     worker::WorkerLaunchSpec,
 };
 use serde_json::Value;
-use std::{ffi::OsString, path::Path};
+use std::{ffi::OsString, path::Path, time::Duration};
 
 pub fn background_worker_launch_spec(
     executable: &Path,
@@ -513,6 +513,16 @@ pub fn run_action(
     arguments: &Value,
     timeout: std::time::Duration,
 ) -> Result<Value, String> {
+    let terminal = submit_action(session, action, arguments, timeout)?;
+    workflow_result(action.as_str(), arguments, &terminal)
+}
+
+fn submit_action(
+    session: &crate::worker::WorkerSession,
+    action: &crate::workflow::ActionId,
+    arguments: &Value,
+    timeout: Duration,
+) -> Result<Value, String> {
     let worker_args = worker_arguments(action.as_str(), arguments)?;
     static NEXT_JOB: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let id = format!(
@@ -520,8 +530,73 @@ pub fn run_action(
         std::process::id(),
         NEXT_JOB.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
-    let terminal = session.run_async_job(action.as_str(), &worker_args, None, &id, timeout)?;
-    workflow_result(action.as_str(), arguments, &terminal)
+    session.run_async_job(action.as_str(), &worker_args, None, &id, timeout)
+}
+
+fn check_loopback_identity(value: &Value, setup: &SerialSetup, source: &str) -> Result<(), String> {
+    let settings = &value["serial_settings"];
+    if value["service"] != "serial-tool"
+        || value["mode"] != "simulate"
+        || value["transport"] != "serial"
+        || value["simulation_profile_id"] != "loopback-v1"
+        || settings["baud_rate"] != setup.baud
+        || settings["data_bits"] != setup.data_bits
+        || settings["parity"] != setup.parity
+        || settings["stop_bits"] != setup.stop_bits
+        || settings["flow_control"] != setup.flow_control
+        || settings["timeout_ms"] != setup.timeout_ms
+        || value.get("port").is_some_and(|port| !port.is_null())
+    {
+        return Err(format!("Unexpected Serial loopback identity in {source}"));
+    }
+    Ok(())
+}
+
+pub fn run_worker_smoke(
+    executable: &Path,
+    startup: Duration,
+    operation: Duration,
+    shutdown: Duration,
+) -> Result<(), String> {
+    let manifest =
+        super::probe_existing_worker_integration(executable, &crate::tool::ToolId::serial())?;
+    let setup = SerialSetup::default();
+    let spec = foreground_worker_launch_spec(executable, ExecutionMode::Simulate, None, &setup)?
+        .with_manifest(manifest);
+    super::check_simulated_session(&spec, startup, shutdown, |session| {
+        check_loopback_identity(&session.ready().original, &setup, "ready")?;
+        let status = crate::worker_http::WorkerClient::new(session.ready())
+            .status_with_timeout(operation)
+            .map_err(|e| e.to_string())?;
+        check_loopback_identity(&status, &setup, "status")?;
+        if status["worker_state"] != "running"
+            || status["status"] != "ready"
+            || !status["fatal_error"].is_null()
+            || !status["active_job"].is_null()
+        {
+            return Err("Serial loopback Worker is not ready for a query".into());
+        }
+        let args = serde_json::json!({"tx_format":"text","tx_value":"OK","receive_mode":"fixed","expected_bytes":2,"fail_on_read_timeout":true});
+        let action = crate::workflow::ActionId::new("query").expect("valid action");
+        let terminal = submit_action(session, &action, &args, operation)?;
+        // Inspect native evidence before Workflow adds its outcome and timeout fields.
+        let native = &terminal["result"];
+        let result = workflow_result("query", &args, &terminal)?;
+        if terminal.get("exit_code").is_some_and(|v| v != 0)
+            || native.get("timed_out").is_some_and(|v| v != false)
+            || native.get("outcome").is_some_and(|v| v != "completed")
+            || result["tx_bytes"] != 2
+            || result["rx_bytes"] != 2
+            || !["rx_hex", "tx_hex"].iter().all(|key| {
+                result[*key]
+                    .as_str()
+                    .is_some_and(|hex| hex.eq_ignore_ascii_case("4f4b"))
+            })
+        {
+            return Err(format!("Invalid Serial loopback result: {native}"));
+        }
+        Ok(())
+    })
 }
 
 fn decode_rx_text(hex: &str) -> Result<Value, String> {

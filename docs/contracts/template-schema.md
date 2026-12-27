@@ -4,11 +4,63 @@ This document is the durable contract reference for the current Template JSON
 and the workflow semantics that are already implemented. It does not define a
 future schema, migration framework, or compatibility layer.
 
+## Writing a Template
+
+Save this complete example as `check.json`. It needs no external program.
+
+```json
+{
+  "name": "Check",
+  "tool_instances": [],
+  "workflow": {
+    "interaction": {"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},
+    "steps": [{"type":"output","id":"answer","page":"Results","name":"Answer","value":{"source":"literal","value":42}}]
+  }
+}
+```
+
+Run `orchestrator-tool validate check.json --json`. Two separate negative examples:
+add `"schema_version":1` to the root, or replace the only step with
+`{"type":"tool-action","id":"read","target":"missing","action":"measure","arguments":{}}`.
+The first fails decoding, the second fails reference validation.
+
+| JSON location | Input and round trip | Core check |
+|---|---|---|
+| `name` | required string | TemplateWire |
+| `tool_instances` | required array, may be empty | TemplateWire, instance uniqueness |
+| instance `id`, `tool`, `setup` | required identifier, built-in ID and matching object | ToolInstanceWire, ToolSetup and tool validators |
+| instance `display_name` | optional string or null, trimmed, blank/unset omitted | Template constructor |
+| instance `simulation_model_id` | optional string or null, resolved and emitted for instruments, omitted for Serial | simulation_model |
+| `workflow` | required object | WorkflowWire |
+| `workflow.interaction` | required object including enabled, max_active_command_status and buffer with all three fields shown above, even when disabled | InteractionSettings, BufferSettings |
+| `workflow.steps` | required ordered array, may be empty | StepWire and Workflow scope validation |
+| `backgrounds` | optional array, defaults to empty, omitted when empty | BackgroundConfig and Template ownership checks |
+| `output_views` | optional object or null, omitted when absent | OutputViews and chart references |
+
+Required fields above and arrays reject null. Instance, Step, Variable and
+Background IDs use `[a-z0-9]+(-[a-z0-9]+)*`. Use stable unique Step IDs across
+all branches. Target the instance ID, never its display name. One instance
+cannot serve both foreground and background. Keep EXEs and Live bindings
+in local TOML, mode and authorization in run options, results in the run folder.
+A Serial Send File path is an execution dependency. Use an Example to move it.
+
+1. `validate --json` reads the format and checks ownership, references, scopes,
+   Setup consistency and selected Action rules. A raw arguments object does
+   not imply every key or resolved value is accepted by the adapter.
+2. `validate --mode simulation --json` also checks known Wavegen channel
+   conflicts and Serial Send File dependencies without starting Workers.
+3. `run --mode simulation --json` needs installed tools for the referenced
+   instances. Preparation, native capabilities, dynamic bindings, result
+   pointers, data quality and shutdown can still fail.
+
+See [tool fields](#tool-fields), [step shapes](#workflow-steps) and the
+[authoring procedure](../agent-guide.md).
+
 ## Format and ownership
 
 The root JSON object has a template name, a tool_instances array, and a
 workflow object containing ordered steps. The format has no version field
-before the Orchestrator Tool v1.0.0 release. It may also contain
+in the current format. It may also contain
 optional output_views when the Desktop author explicitly chooses to save Chart
 definitions with the Template:
 
@@ -124,11 +176,11 @@ least two. Axis ranges and positive-size/bin constraints reuse the existing
 Desktop Chart Settings rules.
 
 A Background Chart omits `page` and adds the following source to the same
-Chart settings object:
+Chart settings object (merge the following fragment):
 
 ```json
-"source": { "kind": "background", "background_id": "background-1",
-            "field": "value", "x_axis": "elapsed" }
+{"source": { "kind": "background", "background_id": "background-1",
+            "field": "value", "x_axis": "elapsed" }}
 ```
 
 Its `outputs` must be `["value"]`, `scatter_x_output` must be null, and
@@ -539,8 +591,8 @@ to `software`. Foreground Measure permits only this mode, presented as **Single*
 and returns one reading. Every other mode requires Background use; direct JSON
 Templates containing a foreground Measure in another mode are rejected.
 
-Background supports all six modes described above. Custom modes require
-`sample_count` from 1 through 1,000,000, may specify `buffer_drain_size`, and may
+Background supports all six modes described above. Custom modes accept
+`sample_count` (default 1) from 1 through 1,000,000, may specify `buffer_drain_size`, and may
 explicitly accept the external tool's buffer-overflow risk. Count is configured
 in `backgrounds`, not derived from foreground Measure occurrences. The external
 tool remains authoritative for model capabilities, reading-memory capacity and
@@ -556,23 +608,159 @@ optional single-run output initialization and numeric array binding for List Swe
 Wavegen arguments stay flat until resolution. Authorization is never stored in the Template; the instance simulation model
 is saved separately from action arguments. Scopes supports the selected Foreground actions documented in its integration reference.
 
+## Tool fields
+
+Use a fixed Setup. Unless specified, omitted optional settings request no
+change. For a foreground Action use an object in `arguments` and supply
+dynamic values by parameter name under `bindings`. Use one source per key.
+Prefer fixed selectors. A binding must resolve to the same JSON type a
+fixed argument would use. Setup and the restrictions under Workflow steps
+are checked on load. Resolved inputs, Worker responses, model support and
+physical limits require execution. Results below are JSON Pointers relative
+to a successful Step, before an Output selects a column. Read the empty
+pointer for the complete native result when a field is conditional.
+
+| Tool | Simulation model IDs (first is default) | Example ID |
+|---|---|---|
+| `meters` | keysight-34461a, keysight-34460a | meters-01-dc-voltage |
+| `powers` | keysight-e36312a, keysight-edu36311a, keysight-e3646a, gw-instek-psm-2010 | powers-04-protection-check |
+| `scopes` | keysight-dsox4024a, keysight-dsox2004a, keysight-dsox3024a, keysight-dsox4034a, tektronix-tbs2074, tektronix-tds2024b, tektronix-tbs1052b | scopes-03-measure-validity |
+| `serial` | omit model, foreground loopback-v1, background periodic-rx-v1 | serial-04-query-parse |
+| `wavegen` | keysight-33512b, keysight-33510b, keysight-33521b | wavegen-08-list |
+| `electronicload` | itech-it8812c | electronicload-01-cc-measure |
+
+### Meters
+
+Minimal DC Voltage `setup`:
+
+```json
+{"measurement":"voltage-dc","range_mode":"auto","nplc":1,"auto_zero":"on"}
+```
+
+| Setup keys | Values |
+|---|---|
+| `measurement` required | `voltage-dc` (V) or `current-dc` (A) |
+| `range_mode` required | `auto` or `manual`. Only manual needs numeric `manual_range` in V or A |
+| `nplc`, `auto_zero` required | number of power line cycles, and `on`, `off` or `once` |
+| `dcv_input_impedance` | DCV only, `default`, `ten-megohm` or `auto` |
+| `current_terminal` | DCI only, integer 3 or 10 (A) |
+| `vm_comp_slope` | `pos` or `neg` |
+| `trigger_mode` | `software` default, `immediate`, `external`, `software-custom`, `immediate-custom`, `external-custom` |
+| External modes | optional `hw_trigger_slope` pos/neg and `hw_trigger_delay_s` nonnegative seconds |
+| Custom modes | `sample_count` integer 1–1000000 (default 1), optional `buffer_drain_size` integer 1–10000, `allow_buffer_overflow_risk` boolean (false) |
+
+Unused manual range, impedance and terminal may serialize as null. The only
+foreground Action is `measure` with `arguments:{}`, no bindings, software
+trigger. Read numeric `/value` and string `/unit`. For repeated background
+samples see [limits and triggers](#background-ownership-and-actions) and
+`meters-04-background-capture`. Use Interaction for command-triggered reads.
+
+### Powers
+
+See [Setup](#tool-instances-and-setup) for optional protection (OVP volts,
+OCP delay seconds). Foreground only. Use a positive integer `channel` on
+every Action. Only `protection-status` also accepts the string `"all"`.
+Use fixed channels for portability. The adapter checks the resolved object
+at execution, so a channel error may survive static validation.
+
+| Action | Remaining arguments | Result |
+|---|---|---|
+| `set-output` | one or both numeric `voltage` V, `current` A, numeric bindings below | native envelope, use measure for actual readings |
+| `output-on`, `output-off` | none | native envelope, no measurement |
+| `measure` | none, fixed channel (1–4294967295), no bindings, checked at load | numbers `/data/measurements/voltage` V and `/data/measurements/current` A |
+| `protection-status` | none | booleans `/protection_tripped`, `/over_voltage_tripped`, `/over_current_tripped` |
+
+### Scopes
+
+[Setup, eleven Actions and readback](scopes-integration.md) covers fixed
+selectors and numeric binding restrictions. Use `measure` with
+`{"channel":1,"item":"vpp"}` for CH1 peak-to-peak. Check boolean `/valid`
+before numeric `/value`. Read `/unit` from the measurement. Background
+cycles use `scopes_measurements` instead of foreground Actions, as in
+`scopes-06-background-cycles`.
+
+### Serial
+
+Required even for TCP: `transport` (`serial` or `tcp`) and `baud` (positive
+integer bits/s). UART defaults are `data_bits` 8 (5–8), `parity` none
+(none/odd/even), `stop_bits` 1 (1/2), `flow_control` none
+(none/software/hardware), `timeout_ms` 1000 (unsigned integer).
+See [transport](#serial-uart--tcp-client-transport-template) for TCP.
+Only TX value supports binding. The adapter constructs Worker hex arguments.
+
+| Foreground Action | Template arguments | Successful data |
+|---|---|---|
+| `send` | `tx_format` text or hex-byte, `tx_value` string or number respectively | `/tx_hex` string, `/tx_bytes` count |
+| `send-file` | `path` string | `/bytes_written` count |
+| `receive` | read options, defaults to single | `/rx_hex` string and `/rx_bytes` count on completed read |
+| `query` | send fields and read options, defaults to delimiter | TX and RX as above on completion |
+
+See [read modes and timeout fields](#serial-foreground-tool-actions-template)
+and [background RX and TX](#serial-background-rx-and-tx-template).
+To request exactly two bytes set `receive_mode` to `fixed` and
+`expected_bytes` to 2. For a mandatory reply set `fail_on_read_timeout`
+to true. Compare decoded bytes when casing may vary.
+
+### Wavegen and Electronic Load
+
+Both are foreground only. [Wavegen](wavegen-integration.md) lists the flat
+waveform, output, synchronization and trigger fields and readback paths.
+[Electronic Load](electronicload-integration.md) lists protection, fixed
+modes, input control and measurement paths. Both check argument structure
+at load and capabilities during preparation or execution.
+
 ## Workflow steps
 
-The Template supports these step kinds:
+Every entry below goes in `workflow.steps` or a child step array. Include
+`type` and `id` on every object. Fields are required except where marked
+optional. A comparison means three sibling fields `left`, `operator`,
+`right` using the [operand rules](#inputvalue-and-expression). Use the empty
+pointer `""` for a whole step result and `/key/0` for the first element of
+a nested array. Escape ~ and / in keys as ~0 and ~1 respectively. A missing
+path is a resolution error. Branch on validity or timeout before using
+conditional fields. A present JSON null is a value.
 
-- Assert: a comparison expression and failure message.
-- Set Variable: assign an InputValue to a variable.
-- String Process: process Unicode text and return a value.
-- Byte Process: process bytes represented by Hex Strings and return a value.
-- Array Process: return the length or one item of an existing JSON Array.
-- Output: publish an InputValue under a unique name on a named Output Page.
-- Wait: wait for a duration in milliseconds.
-- Tool Action: invoke an action on a target Tool Instance with JSON arguments
-  and optional InputValue bindings.
-- For: bind a loop variable over an exact numeric range and execute a body.
-- While: evaluate a comparison and execute a body repeatedly.
-- If: evaluate a comparison once and execute either then_steps or else_steps.
-- Show Message: write one message to a Messages Panel tab while the workflow runs.
+| type | Other keys | Successful result / scope |
+|---|---|---|
+| `assert` | comparison, `message` string | true or step fails |
+| `wait` | `duration_ms` unsigned integer | null |
+| `if` | comparison, `then_steps` and `else_steps` arrays | only selected branch runs, initialize shared variables outside |
+| `for` | `variable`, `range` with decimal strings start/stop/step, `steps` | loop variable local, aggregate null |
+| `while` | comparison, `max_iterations` positive integer or explicit null, `steps` | aggregate null, see [unlimited restrictions](#while-semantics) |
+| `set-variable` | `variable`, `value` InputValue | assigned value |
+| `string-process` | `operation` string, `arguments` operand map | `/value`, see [operations](#string-process-and-byte-process) |
+| `byte-process` | `operation` object with kind, `arguments` operand map | `/value`, zero-based byte offsets |
+| `array-process` | `operation` string, `arguments` operand map | `/value`, see [arrays](#array-process) |
+| `tool-action` | `target`, `action`, `arguments`, optional `bindings` map of parameter to InputValue (empty omitted) | [tool-specific result](#tool-fields) |
+| `background` | `background_id`, `action`, optional `capture` bool (false) | null, [Worker and Capture lifecycle](#background-ownership-and-actions) |
+| `bg-interaction` | `background_id`, `operation` object with kind, `timeout_ms` optional/null subject to operation | command, sample or buffer result, see FG/BG Interaction |
+| `output` | `page`, `name`, `value` InputValue, optional `time_format` | resolved value, [row commit](#output-pages-and-resultrow-semantics) |
+| `show-message` | `target`, `fields` array | rendered string, [message fields](#show-message-semantics) |
+
+Replace the example's entire `workflow.steps` array with this one. The
+inner assignment updates an outer variable. The Output reads it after
+the branch. Referencing `sum` there would cross scope. For the two
+Background types see the complete `meters-05-latest-next` example in the
+export. For Tool Action see `serial-04-query-parse`.
+
+```json
+[
+  {"type":"set-variable","id":"seed","variable":"x","value":{"source":"literal","value":0}},
+  {"type":"string-process","id":"size","operation":"length","arguments":{"input":{"source":"literal","value":"OK"}}},
+  {"type":"byte-process","id":"bytes","operation":{"kind":"byte-length"},"arguments":{"input":{"source":"literal","value":"4F4B"}}},
+  {"type":"assert","id":"same","left":{"source":"step-output","step_id":"size","pointer":"/value"},"operator":"equal","right":{"source":"step-output","step_id":"bytes","pointer":"/value"},"message":"Unexpected length"},
+  {"type":"set-variable","id":"list","variable":"items","value":{"source":"literal","value":[2,3]}},
+  {"type":"array-process","id":"first","operation":"get-item","arguments":{"input":{"source":"variable","variable":"items"},"index":{"source":"literal","value":0}}},
+  {"type":"for","id":"repeat","variable":"i","range":{"start":"1","stop":"2","step":"1"},"steps":[
+    {"type":"if","id":"positive","left":{"source":"variable","variable":"i"},"operator":"greater-than","right":{"source":"literal","value":0},"then_steps":[
+      {"type":"set-variable","id":"sum","variable":"x","value":{"source":"expression","operator":"add","left":{"source":"variable","variable":"x"},"right":{"source":"step-output","step_id":"first","pointer":"/value"}}}
+    ],"else_steps":[]}
+  ]},
+  {"type":"while","id":"check","left":{"source":"variable","variable":"x"},"operator":"less-than","right":{"source":"literal","value":4},"max_iterations":1,"steps":[{"type":"wait","id":"pause","duration_ms":1}]},
+  {"type":"output","id":"total","page":"Results","name":"Total","value":{"source":"variable","variable":"x"}},
+  {"type":"show-message","id":"report","target":"message-1","fields":[{"kind":"output","step_id":"total","pointer":""}]}
+]
+```
 
 Powers `set-output` sets one or both power supply setpoints without enabling
 output. Its required `channel` is a positive integer. Optional `voltage` and
@@ -743,6 +931,11 @@ Last Run:
   with the rest of the Last Run.
 
 ## InputValue and Expression
+
+For a direct InputValue use `{"source":"literal","value":2}`,
+`{"source":"variable","variable":"x"}`, `{"source":"elapsed-time"}`
+or `{"source":"timestamp"}`. The two remaining shapes are shown below.
+For a unary expression use `{"source":"expression","operator":"floor","left":{"source":"literal","value":1.5}}`.
 
 An InputValue can use these sources:
 

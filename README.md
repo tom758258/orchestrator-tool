@@ -20,7 +20,7 @@ test-record or run-history database.
 - Use supported Meters, Scopes and Serial Background Streaming, capture, interaction and optional Data Buffer features within their tool-specific limits.
 - Inspect committed results, statistics, charts and Output Pages; export available data as CSV or XLSX, stream supported capture data to CSV, and export committed partial results from failed or incomplete runs.
 - Optionally save chart definitions with the Template; keep runtime results, external EXE paths and Live Resources separate from portable Templates.
-- Configure external tools, inspect status, manifests and Worker compatibility, and run bounded Meters, Powers, Wavegen and Electronic Load Worker Simulation diagnostics from CLI.
+- Configure external tools, inspect status, manifests and Worker compatibility, and run bounded Meters, Powers, Scopes, Serial, Wavegen and Electronic Load Worker Simulation diagnostics from CLI.
 - Use English or Traditional Chinese Desktop UI, System/Light/Dark appearance, and bilingual offline Help in both Desktop and CLI.
 - Use teaching documents and Templates through the Desktop Example Library, with CLI Example engineering commands.
 

@@ -44,9 +44,10 @@ Windows 發行版包含兩個 EXE：
 | --- | --- |
 | --help / --version | 查閱語法及版本 |
 | doctor | 環境及外部執行檔狀態 |
+| docs export | 匯出離線開發文件及官方範例 |
 | tools list | 列出工具及設定路徑 |
 | tools inspect | 檢查工具識別資訊與相容性 |
-| tools worker-check | 支援工具的模擬診斷（Meters、Powers、Wavegen、Electronic Load） |
+| tools worker-check | 支援工具的模擬診斷（Meters、Powers、Scopes、Serial、Wavegen、Electronic Load） |
 | validate | 驗證已儲存的範本，不啟動外部程式 |
 | run | 以 Simulation 或 Live 執行已儲存的範本並匯出結果 |
 
@@ -134,9 +135,11 @@ powers = "C:/Example/Powers/powers-tool.exe"
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 ```
 
-上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。目前 `worker-check` **不支援** Scopes 或 Serial。Simulation 通過不可視為已完成實體設備驗證。
+上述指令會啟動所設定的外部工具 EXE，執行有時間界線的 Worker Simulation 診斷，因此必須先安裝並設定對應工具。Scopes 只查詢擷取設定，Serial 用前景 loopback-v1 比對 OK 的收發位元組。兩者都須確認工作成功與正常關閉。完整流程另用 `run` 驗證。Simulation 通過不可視為已完成實體設備驗證。
 
 ## 6. 常見問題與限制
 
@@ -146,7 +149,7 @@ powers = "C:/Example/Powers/powers-tool.exe"
 | `missing` 或 `not-file` | 修正 EXE 路徑，確認指向一般檔案 |
 | Manifest `not-probed` | EXE 不可用，先處理其狀態再檢查 Manifest |
 | Manifest 或 Worker 檢查失敗 | 確認外部工具可執行，且 Manifest／Worker 行為符合支援的 Contract |
-| `worker check is not supported` | 僅接受 `meters`、`powers`、`wavegen` 與 `electronicload` |
+| `worker check is not supported` | 僅接受 `meters`、`powers`、`scopes`、`serial`、`wavegen` 與 `electronicload` |
 | 設定或 Tool ID 錯誤 | 檢查 TOML 語法、已註冊 ID 與指令拼字 |
 
 完整語法與結束狀態請參閱 CLI README 及 `--help`。
@@ -170,3 +173,41 @@ orchestrator-tool example export-html .\demo.example .\demo.html
 Normal 驗證會警告已刪除的教學引用；`--strict` 拒絕這些引用。必要素材缺失、非法結構及不安全封裝在兩種模式都會失敗。Example 指令中僅 `example validate` 支援 `--json`。合法封裝不代表 Simulation 或 Live 通過。Pack 預設需要新目的檔，僅明確加上 `--overwrite` 才覆蓋；unpack 與 extract-template 須使用新目的位置。匯出 Template 的資源會放在新 JSON 旁獨立的永久資料夾，不依賴暫存工作區。
 
 HTML 匯出可將原始資料夾或封裝轉成單一離線閱讀文件，包含可見內容、內嵌繪圖與圖片。文件會列出附件在封裝內的相對路徑，不會內嵌執行檔案。請將 HTML 存在來源資料夾外，並選擇與來源封裝不同的路徑。`--overwrite` 僅用於取代既有 HTML 檔案；若目的地是範例封裝或其他非 HTML 檔案（包括 XML、SVG 與只有註解的檔案），匯出會拒絕並保留原檔。
+
+## 8. 開發與自動化
+
+### 取得同版文件
+
+在隨附 CLI 所在目錄開啟 PowerShell。選擇可寫入的父目錄和全新的目錄名稱。不需要瀏覽器、網路或儀器。Linux 請將執行檔改為 `./orchestrator-tool`。
+
+```powershell
+.\orchestrator-tool.exe docs export --help
+.\orchestrator-tool.exe docs export .\kit
+```
+
+開啟 `kit/README.md` 和 `kit/docs/agent-guide.md`。若匯出失敗，保留現有資料，查看錯誤後換新路徑重試。即使是空目錄也不會覆寫。
+
+- `kit/docs/contracts/template-schema.md` 的 Tool fields 和 Workflow steps 列出 meters、powers、scopes、serial、wavegen、electronicload 的設定、動作、結果與步驟格式。
+- 在 `kit/examples/README.md` 找出範本及可封裝的單一語版。教材規則見 `kit/docs/contracts/example-package.md`，兩份 Example Schema 在同目錄的 `schemas/`。
+- `kit/docs/cli/README.zh-TW.md` 說明結束碼和 JSON 摘要。離線說明也可用 `orchestrator-tool user-guide --lang zh-TW` 開啟。
+
+### 驗證範本與教材
+
+先複製 Serial 回送範本，再檢查繁中教材並封裝。需要修改教材時，請另複製整個語版目錄。
+
+```powershell
+Copy-Item .\kit\examples\templates\serial-01-text-loopback\template.json .\lab.json
+.\orchestrator-tool.exe validate .\lab.json --json
+.\orchestrator-tool.exe validate .\lab.json --mode simulation --json
+$lesson = ".\kit\examples\packages\serial-01-text-loopback\zh-TW"
+.\orchestrator-tool.exe example validate $lesson --strict --json
+.\orchestrator-tool.exe example pack $lesson .\lab.example --strict
+.\orchestrator-tool.exe example validate .\lab.example --strict --json
+```
+
+每步確認結束碼為 0，驗證摘要的 `valid` 為 true。備妥 Serial 工具和本機 TOML 後，再用 Simulation 檢查實際回送和匯出檔。不要自行授權 Live。
+
+```powershell
+.\orchestrator-tool.exe --config .\tools.toml tools worker-check serial
+.\orchestrator-tool.exe --config .\tools.toml run .\lab.json --mode simulation --output-dir Results --json
+```

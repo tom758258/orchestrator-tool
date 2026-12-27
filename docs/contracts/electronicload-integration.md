@@ -116,3 +116,21 @@ against the same configuration snapshot used to drain the queue. One
 `error --all --json` request reads at most 20 entries including any final
 zero. Parse the completion flags and retain available partial evidence on
 read or close failure. The standalone simulator owns an independent queue.
+
+## Authoring field notes
+
+Use fixed Setup values. In `protection`, `software_current_enabled` is
+boolean. Other options are nonnegative numbers: `software_current_limit`
+(A), `software_current_delay` (s), `software_power_limit` and
+`hardware_power_limit` (W), `software_power_delay` (s). Supply at least
+one setting. `average` must be positive and `von.voltage` nonnegative
+(V). Omit a group to leave it unchanged.
+
+For `set-load` use the exact uppercase mode above. Range is a fixed
+`auto`, `low` or `high` on every mode except CW, where it is absent.
+Use numbers in A, V, ohms and W for current, voltage, resistance and power,
+V for vdrop and paired slew rates in A/µs. Use `bindings` only for these
+numeric parameters. Other Actions take `arguments:{}` and no bindings.
+Core checks keys and modes on load, then model support, resolved limits and
+native evidence at execution. State fields are strings. Read measurement
+numbers from `measure` separately from configuration readbacks.

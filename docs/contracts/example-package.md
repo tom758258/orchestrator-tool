@@ -112,3 +112,17 @@ skips within a source.
 resources. Desktop's Rust build runs strict validation and packages each
 edition before embedding it in the executable. The v1 format is unchanged.
 The user may save a separate copy of a built-in Example.
+
+## Offline validation order
+
+Read the manifest and document schemas as JSON Schema Draft 2020-12.
+Each file resolves its own local definitions. Both describe JSON shape.
+For instance changing an otherwise valid manifest's `version` to a string
+breaks its type. Changing a valid document's step-reference identity to
+an unknown string can preserve its shape but fails Core reference checks.
+Use Core for supported versions, timestamp order, identifiers, cross-file
+Tool sets, Template semantics, package limits and actual files. A missing
+execution resource is fatal even in Normal mode. See the
+[identity rules](example-document.md#persistent-reference-identity) for
+the narrower warning policy on deleted teaching targets. Validate each
+language as its own root, then repeat Strict validation on the archive.

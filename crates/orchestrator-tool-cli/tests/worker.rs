@@ -48,6 +48,8 @@ const FIXTURE_UTC: &str = "2026-10-23T10:00:00Z";
 
 #[path = "support/background.rs"]
 mod background_tests;
+#[path = "support/diagnostics.rs"]
+mod diagnostic_tests;
 #[path = "support/electronicload.rs"]
 mod electronicload_tests;
 #[path = "support/interaction.rs"]
@@ -121,6 +123,9 @@ fn main() {
     // File checks and Command's native PATH lookup must see the same environment.
     env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
     let arguments: Vec<_> = env::args_os().skip(1).collect();
+    if diagnostic_tests::fixture(&arguments) {
+        return;
+    }
     if electronicload_tests::run_fixture_if_selected(&arguments) {
         return;
     }
@@ -386,6 +391,7 @@ fn main() {
         return;
     }
 
+    diagnostic_tests::contract();
     wavegen_tests::contract();
     electronicload_tests::discovery_contract();
     electronicload_tests::safety_contract();

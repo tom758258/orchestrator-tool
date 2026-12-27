@@ -18,7 +18,7 @@ Orchestrator 負責協調外部程式，不負責儀器驅動程式或設備專�
 - 在各工具支援範圍內，使用 Meters、Scopes、Serial 的 Background Streaming、 Capture、Interaction 及選用的 Data Buffer。
 - 檢視已提交的結果、統計資料、圖表與 Output Page；將可用資料匯出為 CSV 或 XLSX， 將支援的擷取資料串流寫入 CSV，並匯出失敗或未完成 Run 的已提交部分結果。
 - 選擇是否將圖表定義與 Template 一起儲存；執行結果、外部 EXE 路徑及 Live Resource 不會保存於可攜式 Template。
-- 設定外部工具，檢查狀態、Manifest 與 Worker 相容性；透過 CLI 執行有時間界線的 Meters、Powers、Wavegen、電子負載 Worker Simulation 診斷。
+- 設定外部工具，檢查狀態、Manifest 與 Worker 相容性；透過 CLI 執行有時間界線的 Meters、Powers、Scopes、Serial、Wavegen、電子負載 Worker Simulation 診斷。
 - Desktop 支援英文與繁體中文介面、System／Light／Dark 外觀； Desktop 與 CLI 均提供雙語離線 Help。
 - 透過 Desktop Example Library 使用教學文件與 Template，CLI 提供 Example 工程指令。
 

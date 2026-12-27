@@ -91,10 +91,13 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool doctor` | 彙整外部工具 EXE 的設定與可用性 |
 | `orchestrator-tool tools list` | 列出註冊的 Tool ID、EXE 路徑、來源與狀態 |
 | `orchestrator-tool tools inspect <TOOL_ID>` | 檢查單一工具；EXE 可用時探測 Manifest |
+| `orchestrator-tool docs export <NEW_DIR>` | 匯出離線文件、Schema 及官方範例至新目錄 |
 | `orchestrator-tool tools worker-check meters` | 執行有界的 Meters Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check powers` | 執行有界的 Powers Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check electronicload` | 執行有界的 Electronic Load Worker Simulation 診斷 |
 | `orchestrator-tool tools worker-check wavegen` | 執行有界的 Wavegen Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check scopes` | 執行有界的 Scopes 擷取設定查詢 Worker Simulation 診斷 |
+| `orchestrator-tool tools worker-check serial` | 執行有界的 Serial 前景 OK 回送 Worker Simulation 診斷 |
 
 ## 已儲存範本指令
 
@@ -129,7 +132,7 @@ run <TEMPLATE> --mode simulation|live [--config PATH] [--output-dir DIR]
 - **Registry：** 內建 Tool Registry 包含 `meters`、`powers`、`scopes`、`serial`、`wavegen`、`electronicload`，但列入 Registry 不表示每個工具都支援所有診斷或 Workflow Action。
 - **語言：** 語言選項 `--lang` 僅供 `user-guide` 使用，預設 `en`，可指定 `zh-TW`。
 - **設定檔：** 全域 `--config` 由診斷命令、`validate` 和 `run` 讀取，不是所有子命令都會使用。
-- **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`wavegen` 與 `electronicload`。
+- **Worker 診斷：** 目前 `worker-check` 只接受 `meters`、`powers`、`scopes`、`serial`、`wavegen` 與 `electronicload`。
 
 ## 設定檔
 
@@ -172,8 +175,8 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 | --- | --- | --- |
 | `meters` | 是 | 是 |
 | `powers` | 是 | 是 |
-| `scopes` | 是 | — |
-| `serial` | 是 | — |
+| `scopes` | 是 | 是 |
+| `serial` | 是 | 是 |
 | `wavegen` | 是 | 是 |
 | `electronicload` | 是 | 是 |
 
@@ -193,11 +196,13 @@ electronicload = "C:/Example/ElectronicLoad/electronicload-tool.exe"
 | 10 秒操作 | Adapter 專屬操作時限；診斷可能包含多個操作。 |
 | 5 秒關閉 | 取得操作結果後，有界 Worker 關閉嘗試。 |
 
-這些是四個 Adapter 的診斷常數，不是使用者可設定的 Flag 或單一總耗時上限；Manifest Probe 等準備／清理也需時間。各檢查執行 Adapter 選定的 Simulation 操作、驗證結果並在操作失敗時嘗試關閉；非一般 Action 覆蓋或 Live 驗收。
+這些是六個 Adapter 的診斷常數，不是使用者可設定的 Flag 或單一總耗時上限；Manifest Probe 等準備／清理也需時間。各檢查執行 Adapter 選定的 Simulation 操作、驗證結果並在操作失敗時嘗試關閉；非一般 Action 覆蓋或 Live 驗收。
 
 - Meters 使用 Run-bound Single Measurement 設定。
 - Powers 檢查 Simulation Worker Status 與關聯 Read-status Job，再關閉。
 - Wavegen 以 Per-command Context 檢查 Identify／Status。
+- Scopes 核對模擬模式與型號後，只查詢擷取設定。
+- Serial 使用 UART 115200、loopback-v1 前景 Query，比對收發都是兩個位元組 4F 4B。讀取逾時即失敗。
 - Electronic Load 檢查模擬設備操作與清理。
 - HTTP ACK 不單獨證明 Job 完成，成功 Process Exit 不證明 Live 輸出安全。不要僅因終止證據缺失就再次送出請求。
 
@@ -294,7 +299,7 @@ cargo run --locked -p orchestrator-tool-cli -- example --help
 | 執行檔缺失／非檔案／未設定 | 使用 tools list 並修正所選設定的 [tools]。 |
 | EXE 存在但無法啟動／探測錯誤 | 檢查檔案、權限、Manifest 身分／Schema 與 stderr。 |
 | Manifest 不相容 | 檢查 Worker v3-only 與 Adapter 所需命令，不僅產品版本。 |
-| 不支援 Worker Check | 使用四個支援的診斷 ID；Scopes／Serial 已登錄但此項不支援。 |
+| 不支援 Worker Check | 請從 `tools list` 選用內建工具 ID。 |
 | Worker Timeout | 分開查看啟動／操作／關閉診斷，重試前確認 Tool 狀態。 |
 | Example／Strict 驗證失敗 | 檢查診斷、資源路徑、參照與 Normal／Strict 差異。 |
 | 目的地存在／HTML 覆蓋被拒 | 使用新目的地或已記載允許的覆蓋；不得以 HTML 取代任意非 HTML。 |

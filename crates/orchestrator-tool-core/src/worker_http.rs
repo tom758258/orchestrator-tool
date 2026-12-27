@@ -50,10 +50,7 @@ impl WorkerClient {
             .post(&self.stop_url)
             .send_empty()
             .map_err(WorkerHttpError::Request)?;
-        let (code, value) = required_json_response_with_status(response)?;
-        common_v3::stop_accepted(&value, code, self.ready.run_id())
-            .map_err(WorkerHttpError::Contract)?;
-        Ok(Some(value))
+        self.stop_response(response)
     }
 
     pub(crate) fn stop_with_timeout(
@@ -73,8 +70,23 @@ impl WorkerClient {
             request.send_empty()
         }
         .map_err(WorkerHttpError::Request)?;
-        let (code, value) = required_json_response_with_status(response)?;
-        common_v3::stop_accepted(&value, code, self.ready.run_id())
+        self.stop_response(response)
+    }
+
+    fn stop_response(
+        &self,
+        response: ureq::http::Response<ureq::Body>,
+    ) -> Result<Option<Value>, WorkerHttpError> {
+        // We already received headers. A body read error (even a connection
+        // reset) cannot mean the endpoint disappeared before Stop reached it.
+        let status = response.status().as_u16();
+        let value = required_json_response(response).map_err(|error| match error {
+            WorkerHttpError::Request(source) => WorkerHttpError::Contract(format!(
+                "failed to read HTTP {status} Stop response body: {source}"
+            )),
+            other => other,
+        })?;
+        common_v3::stop_accepted(&value, status, self.ready.run_id())
             .map_err(WorkerHttpError::Contract)?;
         Ok(Some(value))
     }
@@ -245,6 +257,18 @@ pub enum WorkerHttpError {
     Non2xx(u16),
     InvalidJson(serde_json::Error),
     Contract(String),
+}
+
+impl WorkerHttpError {
+    // A clean natural exit can race a connection to the Stop endpoint.
+    // Missing or malformed HTTP headers are not proof of that race.
+    pub(crate) fn stop_endpoint_unavailable(&self) -> bool {
+        match self {
+            Self::Request(ureq::Error::ConnectionFailed) => true,
+            Self::Request(ureq::Error::Io(e)) => e.kind() == std::io::ErrorKind::ConnectionRefused,
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for WorkerHttpError {

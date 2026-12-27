@@ -44,9 +44,10 @@ If the executable is on `PATH`, use `orchestrator-tool` without `.\`. In a devel
 | --- | --- |
 | --help / --version | Command syntax and version |
 | doctor | Environment and external EXE status |
+| docs export | Export offline authoring documents and official Examples |
 | tools list | Tool list and configured paths |
 | tools inspect | Tool identity and compatibility checks |
-| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Wavegen, Electronic Load) |
+| tools worker-check | Supported Worker simulation diagnostics (Meters, Powers, Scopes, Serial, Wavegen, Electronic Load) |
 | validate | Check a saved Template without starting tools |
 | run | Run a saved Template in Simulation or Live and export results |
 
@@ -134,9 +135,11 @@ If the configured EXE exists, inspection runs a manifest probe and reports its W
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check powers
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check electronicload
 .\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check wavegen
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check scopes
+.\orchestrator-tool.exe --config .\orchestrator.toml tools worker-check serial
 ```
 
-These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. `worker-check` currently does **not** support Scopes or Serial. Do not interpret a passed Worker simulation as physical device verification.
+These checks launch the configured external executable in a bounded Worker simulation diagnostic. They require that the relevant tool is installed and configured. Scopes reads acquisition settings. Serial checks both bytes of OK in each direction using foreground loopback-v1. Both require a successful job and shutdown. Use `run` to test the full workflow. Do not interpret a passed Worker simulation as physical device verification.
 
 ## 6. Common problems and limits
 
@@ -146,7 +149,7 @@ These checks launch the configured external executable in a bounded Worker simul
 | `missing` or `not-file` | Correct the configured EXE path or point it to a regular file |
 | Manifest `not-probed` | The EXE was not available; fix its status before inspecting the manifest |
 | Manifest probe or Worker check fails | Confirm the external tool is executable and that its manifest/Worker behavior matches the supported contract |
-| `worker check is not supported` | Only `meters`, `powers`, `wavegen` and `electronicload` are accepted |
+| `worker check is not supported` | Only `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload` are accepted |
 | Invalid configuration or Tool ID | Check TOML syntax, registered IDs and the command spelling |
 
 See the CLI README and `--help` for complete syntax and exit behavior.
@@ -170,3 +173,41 @@ Edit the source JSON according to the Example contracts. Add `--template <PATH>`
 Normal validation warns about deleted teaching references; `--strict` rejects them. Missing required assets, invalid structures and unsafe packages fail both modes. Among Example commands, only `example validate` supports `--json`. A valid package does not prove Simulation or Live execution. Pack requires a new destination unless `--overwrite` is explicit; unpack and extract-template require new destinations. Extracted Template resources are placed beside the new JSON in a unique permanent directory, not in a temporary workspace.
 
 HTML export writes one offline reading document from a source directory or package. It includes visible content and embedded drawings and images. It lists attachment paths relative to the package without embedding execution files. Choose a destination outside the source directory and separate from the input package. Use `--overwrite` only to replace an existing HTML file; an Example package or other non-HTML file (including XML, SVG and comment-only files) is rejected and left intact.
+
+## 8. Development & Automation
+
+### Get matching documents
+
+Open PowerShell beside the bundled CLI. Choose a new directory in an existing writable folder. No browser, network or instruments are required. On Linux use `./orchestrator-tool`.
+
+```powershell
+.\orchestrator-tool.exe docs export --help
+.\orchestrator-tool.exe docs export .\kit
+```
+
+Open `kit/README.md` and `kit/docs/agent-guide.md`. If export fails, keep existing data, check the error and retry with a new path. Even empty directories are protected.
+
+- In `kit/docs/contracts/template-schema.md`, Tool fields and Workflow steps cover settings, actions, results and step shapes for meters, powers, scopes, serial, wavegen and electronicload.
+- Find Templates and packable language editions in `kit/examples/README.md`. See `kit/docs/contracts/example-package.md` for lesson rules and the adjacent `schemas/` for both Example schemas.
+- See `kit/docs/cli/README.md` for exit codes and JSON summaries. Open the offline guide with `orchestrator-tool user-guide --lang en`.
+
+### Check a Template and a lesson
+
+Copy the Serial loopback Template, then validate and pack one language edition. Copy the entire language directory before editing a lesson.
+
+```powershell
+Copy-Item .\kit\examples\templates\serial-01-text-loopback\template.json .\lab.json
+.\orchestrator-tool.exe validate .\lab.json --json
+.\orchestrator-tool.exe validate .\lab.json --mode simulation --json
+$lesson = ".\kit\examples\packages\serial-01-text-loopback\en"
+.\orchestrator-tool.exe example validate $lesson --strict --json
+.\orchestrator-tool.exe example pack $lesson .\lab.example --strict
+.\orchestrator-tool.exe example validate .\lab.example --strict --json
+```
+
+Check for exit code 0 at every step and `valid` true on validation. Once the Serial tool and local TOML are ready, use Simulation to inspect the actual reply and exported files. Never self-authorize Live.
+
+```powershell
+.\orchestrator-tool.exe --config .\tools.toml tools worker-check serial
+.\orchestrator-tool.exe --config .\tools.toml run .\lab.json --mode simulation --output-dir Results --json
+```

@@ -91,10 +91,13 @@ orchestrator-tool user-guide --lang zh-TW
 | `orchestrator-tool doctor` | Summarize configured external-tool executable availability |
 | `orchestrator-tool tools list` | List registered tool IDs and executable path, source and status |
 | `orchestrator-tool tools inspect <TOOL_ID>` | Inspect one tool; probe its manifest if the executable is available |
+| `orchestrator-tool docs export <NEW_DIR>` | Export offline documentation, schemas and official Examples to a new directory |
 | `orchestrator-tool tools worker-check meters` | Run the bounded Meters Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check powers` | Run the bounded Powers Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check electronicload` | Run the bounded Electronic Load Worker simulation diagnostic |
 | `orchestrator-tool tools worker-check wavegen` | Run the bounded Wavegen Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check scopes` | Run the bounded Scopes acquisition query Worker simulation diagnostic |
+| `orchestrator-tool tools worker-check serial` | Run the bounded Serial foreground OK loopback Worker simulation diagnostic |
 
 ## Saved Template commands
 
@@ -129,7 +132,7 @@ After parsing, `--json` writes one UTF-8 object on stdout. Keep stderr separate.
 - **Registry:** The built-in registry includes `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`; registry membership does not imply that every diagnostic or workflow action is supported for every tool.
 - **Language:** The language option `--lang` belongs to `user-guide` (default `en`, alternative `zh-TW`).
 - **Configuration:** Global `--config` is read by diagnostics, `validate` and `run`, not consumed by every subcommand.
-- **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `wavegen` and `electronicload`.
+- **Worker diagnostics:** `worker-check` currently accepts only `meters`, `powers`, `scopes`, `serial`, `wavegen` and `electronicload`.
 
 ## Configuration
 
@@ -172,8 +175,8 @@ From the distribution directory, the first two commands use empty defaults. The 
 | --- | --- | --- |
 | `meters` | Yes | Yes |
 | `powers` | Yes | Yes |
-| `scopes` | Yes | — |
-| `serial` | Yes | — |
+| `scopes` | Yes | Yes |
+| `serial` | Yes | Yes |
 | `wavegen` | Yes | Yes |
 | `electronicload` | Yes | Yes |
 
@@ -193,11 +196,13 @@ From the distribution directory (first configure an available Meters EXE):
 | 10 s operation | Adapter-specific operation timeout; a diagnostic may perform multiple operations. |
 | 5 s shutdown | Bounded Worker shutdown attempt after operation result. |
 
-These are diagnostic constants passed to the four adapters, not user-configurable flags or a single elapsed-time limit. Manifest probes and other setup/cleanup can add time. Each check runs the adapter's selected Simulation operation, validates results and attempts shutdown on operation failure; it is not a general action coverage or Live acceptance test.
+These are diagnostic constants passed to the six adapters, not user-configurable flags or a single elapsed-time limit. Manifest probes and other setup/cleanup can add time. Each check runs the adapter's selected Simulation operation, validates results and attempts shutdown on operation failure; it is not a general action coverage or Live acceptance test.
 
 - Meters uses run-bound single measurement configuration.
 - Powers checks Simulation Worker status and correlated read-status Job, then shutdown.
 - Wavegen checks identify/status with per-command context.
+- Scopes verifies the simulated model and mode, then queries acquisition settings.
+- Serial runs a foreground UART 115200 loopback-v1 Query and checks both TX and RX for the two bytes 4F 4B. A read timeout fails the check.
 - Electronic Load checks simulated device operation and cleanup.
 - An HTTP ACK does not alone prove a completed Job, and a successful process exit does not establish safe Live output. Do not issue a second request simply because terminal evidence is missing.
 
@@ -297,7 +302,7 @@ Apply [Testing Guidelines](../testing-guidelines.md). Ordinary CLI tests include
 | Executable missing/not-file/not-configured | Use tools list and correct [tools] in the chosen config. |
 | Executable exists but cannot launch / probe error | Check file validity, permissions, manifest identity/schema and stderr. |
 | Manifest incompatible | Check Worker v3-only and required tool adapter commands, not just product version. |
-| Unsupported Worker check | Use the four supported diagnostic IDs; Scopes/Serial remain registered but unsupported here. |
+| Unsupported Worker check | Select a built-in ID from `tools list`. |
 | Worker timeout | Inspect startup/operation/shutdown diagnostic separately; verify tool state before retry. |
 | Example invalid/Strict failure | Review diagnostics, resource paths, references and Normal/Strict difference. |
 | Destination exists / HTML overwrite rejected | Use a new destination or documented overwrite only; never replace arbitrary non-HTML with HTML. |

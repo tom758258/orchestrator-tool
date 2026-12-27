@@ -1,4 +1,5 @@
 mod cli_help;
+mod docs_cli;
 mod example_cli;
 mod run_cli;
 
@@ -12,7 +13,7 @@ use std::{
 use clap::{Parser, Subcommand};
 use orchestrator_tool::{
     PRODUCT_NAME, VERSION,
-    adapters::{electronicload, meters, powers, wavegen},
+    adapters::{electronicload, meters, powers, scopes, serial, wavegen},
     config::{Config, ConfigError},
     diagnostics,
     discovery::{
@@ -45,6 +46,9 @@ enum CliCommand {
     UserGuide(cli_help::UserGuideArgs),
     /// Creates, validates and packages Example source directories.
     Example(example_cli::ExampleArgs),
+    /// Export offline authoring guides, schemas and official Examples.
+    #[command(subcommand)]
+    Docs(docs_cli::Docs),
     /// Checks the orchestrator environment.
     Doctor,
     /// Manages external tools.
@@ -65,7 +69,7 @@ enum ToolsCommand {
     },
     /// Runs a Worker diagnostic for one external tool.
     WorkerCheck {
-        /// Tool ID to check.
+        /// Simulation tool ID: meters, powers, scopes, serial, wavegen or electronicload.
         tool_id: String,
     },
 }
@@ -99,6 +103,7 @@ fn dispatch(cli: Cli) -> io::Result<ExitCode> {
         CliCommand::Run(args) => args.execute(config.as_deref()),
         CliCommand::UserGuide(args) => args.run(),
         CliCommand::Example(args) => args.run(),
+        CliCommand::Docs(command) => command.run(),
         CliCommand::Doctor => doctor(config.as_deref()),
         CliCommand::Tools {
             command: ToolsCommand::List,
@@ -121,6 +126,8 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
     let tool_id = match raw_tool_id {
         "meters" => ToolId::meters(),
         "powers" => ToolId::powers(),
+        "scopes" => ToolId::scopes(),
+        "serial" => ToolId::serial(),
         "wavegen" => ToolId::wavegen(),
         "electronicload" => ToolId::electronicload(),
         _ => {
@@ -162,41 +169,47 @@ fn tools_worker_check(config_path: Option<&Path>, raw_tool_id: &str) -> io::Resu
         return Ok(ExitCode::FAILURE);
     }
 
+    let path = inspection.resolved().path().expect("available executable");
     let smoke_error = match raw_tool_id {
         "meters" => meters::run_worker_smoke(
-            inspection
-                .resolved()
-                .path()
-                .expect("available executable has a path"),
+            path,
             WORKER_STARTUP_TIMEOUT,
             WORKER_ACTION_TIMEOUT,
             WORKER_SHUTDOWN_TIMEOUT,
         )
         .err()
-        .map(|error| error.to_string()),
+        .map(|e| e.to_string()),
         "powers" => powers::run_worker_smoke(
-            inspection
-                .resolved()
-                .path()
-                .expect("available executable has a path"),
+            path,
             WORKER_STARTUP_TIMEOUT,
             WORKER_ACTION_TIMEOUT,
             WORKER_SHUTDOWN_TIMEOUT,
         )
         .err()
-        .map(|error| error.to_string()),
+        .map(|e| e.to_string()),
+        "scopes" => scopes::run_worker_smoke(
+            path,
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
+        )
+        .err(),
+        "serial" => serial::run_worker_smoke(
+            path,
+            WORKER_STARTUP_TIMEOUT,
+            WORKER_ACTION_TIMEOUT,
+            WORKER_SHUTDOWN_TIMEOUT,
+        )
+        .err(),
         "wavegen" => wavegen::run_worker_smoke(
-            inspection.resolved().path().expect("available executable"),
+            path,
             WORKER_STARTUP_TIMEOUT,
             WORKER_ACTION_TIMEOUT,
             WORKER_SHUTDOWN_TIMEOUT,
         )
         .err(),
         "electronicload" => electronicload::run_worker_smoke(
-            inspection
-                .resolved()
-                .path()
-                .expect("available executable has a path"),
+            path,
             WORKER_STARTUP_TIMEOUT,
             WORKER_ACTION_TIMEOUT,
             WORKER_SHUTDOWN_TIMEOUT,
@@ -628,7 +641,14 @@ mod tests {
 
     #[test]
     fn tools_worker_check_commands_parse() {
-        for expected in ["powers", "meters", "electronicload", "wavegen"] {
+        for expected in [
+            "powers",
+            "meters",
+            "electronicload",
+            "wavegen",
+            "scopes",
+            "serial",
+        ] {
             let cli = Cli::try_parse_from(["orchestrator-tool", "tools", "worker-check", expected])
                 .unwrap();
 

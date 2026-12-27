@@ -18,7 +18,7 @@ and Desktop build script all depend directly on Core.
   frontend frameworks, TypeScript, and WebView APIs.
 - **CLI** is the `orchestrator-tool` binary in `orchestrator-tool-cli`. It is an
   engineering and diagnostic interface for command discovery, tool listing, configuration
-  inspection, manifest inspection, and bounded Meters, Powers, Wavegen and Electronic Load Worker checks (all six built-in Tool Types are listed). It
+  inspection, manifest inspection, and bounded Meters, Powers, Scopes, Serial, Wavegen and Electronic Load Worker checks (all six built-in Tool Types are listed). It
   validates and runs saved Templates through Core. Both frontends use the same
   Live target checks, per-run authorization, execution and streaming writers.
   Desktop owns editing. CLI owns terminal confirmation, signals and exit codes.
