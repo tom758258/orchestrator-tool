@@ -176,11 +176,11 @@ least two. Axis ranges and positive-size/bin constraints reuse the existing
 Desktop Chart Settings rules.
 
 A Background Chart omits `page` and adds the following source to the same
-Chart settings object:
+Chart settings object (merge the following fragment):
 
 ```json
-"source": { "kind": "background", "background_id": "background-1",
-            "field": "value", "x_axis": "elapsed" }
+{"source": { "kind": "background", "background_id": "background-1",
+            "field": "value", "x_axis": "elapsed" }}
 ```
 
 Its `outputs` must be `["value"]`, `scatter_x_output` must be null, and
