@@ -56,7 +56,7 @@ pub fn fixture(scenario: &str) {
     let mut stopped = false;
     let limit = if matches!(scenario, "loop" | "skip-result") {
         3
-    } else if scenario == "slot-busy" {
+    } else if scenario == "slot-busy" || scenario.starts_with("meters-command-") {
         2
     } else {
         1
@@ -162,12 +162,14 @@ pub fn fixture(scenario: &str) {
                 );
             } else {
                 captured += 1;
-                if scenario == "mismatch" {
+                if matches!(scenario, "mismatch" | "meters-command-mismatch") {
                     metadata["orchestrator_command_id"] = json!("999999");
                 }
-                emit(
-                    json!({"event":"sample","captured":captured,"value":captured as f64,"unit":"V","status":"ok","trigger_metadata":metadata}),
-                );
+                let mut sample = json!({"event":"sample","captured":captured,"value":captured as f64,"unit":"V","status":"ok","trigger_metadata":metadata});
+                if scenario == "meters-command-mismatch" {
+                    sample["unit"] = json!("V".repeat(1024));
+                }
+                emit(sample);
             }
         }
         assert!(
@@ -189,6 +191,14 @@ pub fn fixture(scenario: &str) {
         // of the previously reported measurement failure.
         emit(
             json!({"event":"status","worker_state":"failed","fatal_error":{"category":"execution","code":"shutdown_failed","message":"shutdown fixture fault","details":{}},"stream":{"lifecycle":"run_bound","state":"active"}}),
+        );
+    }
+    if scenario == "meters-command-extra" {
+        // The trigger already completed. Only the unsolicited row exceeds the file limit.
+        assert!(stopped);
+        captured += 1;
+        emit(
+            json!({"event":"sample","captured":captured,"value":2.0,"unit":"V".repeat(1024),"status":"ok"}),
         );
     }
     status("ended");

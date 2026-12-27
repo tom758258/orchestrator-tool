@@ -426,7 +426,9 @@ pub(super) fn fixture_manifest_json(scenario: &str) -> serde_json::Value {
             "compatibility_policy":"v3-only","schema_versions":[3]},
         "execution":{"model":model,"context_binding":binding},
         "features":features,
-        "commands":if name == "serial" {
+        "commands":if scenario.starts_with("meters-command-") {
+            json!({"software_trigger":{"kind":"control"}})
+        } else if name == "serial" {
             json!({
                 "send":{"kind":"async_job"},
                 "send-file":{"kind":"async_job"},
@@ -811,23 +813,49 @@ pub(super) fn cli_failure_reports() {
 
     meters["workflow"]["steps"] = json!([meters["workflow"]["steps"][0]]);
     fs::write(dir.join("input.json"), meters.to_string()).unwrap();
-    let report = call("meters-duplicate-drain", "run", None, true);
-    let mut errors = stages(&report);
-    errors.sort();
-    assert_eq!(errors, ["execution", "stream"], "{report}");
-    assert_eq!(report["workflow_status"], "failed");
-    let data = &report["backgrounds"][0];
-    assert_eq!(data["rows"], 2);
-    assert_eq!(data["quality"], "incomplete");
-    for message in ["sequence gap or duplicate", "Background CSV"] {
-        assert_eq!(
-            data["error"].as_str().unwrap().matches(message).count(),
-            1,
-            "{report}"
-        );
-    }
-    assert_eq!(report["files"][0]["rows"], 1);
-    assert_eq!(report["files"][0]["complete"], false);
+    let check_sample_failure = |scenario, reason, rows: usize| {
+        let report = call(scenario, "run", None, true);
+        let mut errors = stages(&report);
+        errors.sort();
+        assert_eq!(errors, ["execution", "stream"], "{report}");
+        assert_eq!(report["workflow_status"], "failed");
+        let data = &report["backgrounds"][0];
+        assert_eq!(data["rows"], rows);
+        assert_eq!(data["quality"], "incomplete");
+        for (stage, message) in [("execution", reason), ("stream", "Background CSV")] {
+            let issue = report["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["stage"] == stage)
+                .unwrap();
+            assert!(
+                issue["message"].as_str().unwrap().contains(message),
+                "{report}"
+            );
+            assert_eq!(
+                data["error"].as_str().unwrap().matches(message).count(),
+                1,
+                "{report}"
+            );
+        }
+        assert_eq!(report["files"][0]["rows"], rows - 1);
+        assert_eq!(report["files"][0]["complete"], false);
+    };
+    check_sample_failure("meters-duplicate-drain", "sequence gap or duplicate", 2);
+
+    meters["tool_instances"][0]["setup"] = json!(MetersSetup {
+        trigger_mode: MetersTriggerMode::Software,
+        ..Default::default()
+    });
+    meters["backgrounds"][0]["command_trigger"] = json!(true);
+    meters["workflow"]["steps"] = json!([meters["workflow"]["steps"][0],
+        {"type":"bg-interaction","id":"send","background_id":meters["backgrounds"][0]["id"],
+         "operation":{"kind":"command","command":"software-trigger","wait_for_completion":true}}
+    ]);
+    fs::write(dir.join("input.json"), meters.to_string()).unwrap();
+    check_sample_failure("meters-command-extra", "Uncorrelated Meters sample", 2);
+    check_sample_failure("meters-command-mismatch", "Command ID mismatch", 1);
 
     input["workflow"]["steps"][2] = json!({"type":"assert","id":"fail",
         "left":{"source":"literal","value":false},"operator":"equal",

@@ -136,6 +136,9 @@ fn main() {
                         "protection_features":{"ovp_voltage":true,"ocp":true,"ocp_delay":true,"ocp_delay_triggers":[]}}
                 })
             ),
+            "start-trigger-record" if scenario.starts_with("meters-command-") => {
+                interaction_tests::fixture(&scenario);
+            }
             "start-trigger-record" if scenario == "meters-duplicate-drain" => {
                 background_fixture(&scenario);
             }

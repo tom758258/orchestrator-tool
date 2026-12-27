@@ -1929,23 +1929,8 @@ impl Dispatcher {
         }
         let native = event.clone();
         let is_data = native["event"] == "sample" || native["event"] == "rx";
-        let mut result = self.record_event(event);
+        let result = self.record_event(event);
         if is_data {
-            if self.config.command_trigger && result.is_ok() {
-                result = match self.pending_command {
-                    None => Err("Uncorrelated Meters sample without a pending BG Command".into()),
-                    Some(id) => {
-                        let expected_id = id.to_string();
-                        if native["trigger_metadata"]["orchestrator_command_id"].as_str()
-                            == Some(expected_id.as_str())
-                        {
-                            Ok(())
-                        } else {
-                            Err("Meters result Command ID mismatch; result was not assigned".into())
-                        }
-                    }
-                };
-            }
             // Interaction observers may read the error immediately.
             if let Err(error) = &result {
                 self.record_event_error(error);
@@ -2115,6 +2100,21 @@ impl Dispatcher {
         }
     }
 
+    fn validate_sample_command(&self, sample: &Value) -> Result<(), String> {
+        if !self.config.command_trigger {
+            return Ok(());
+        }
+        let id = self
+            .pending_command
+            .ok_or("Uncorrelated Meters sample without a pending BG Command")?;
+        if sample["trigger_metadata"]["orchestrator_command_id"].as_str()
+            != Some(id.to_string().as_str())
+        {
+            return Err("Meters result Command ID mismatch; result was not assigned".into());
+        }
+        Ok(())
+    }
+
     fn record_event(&mut self, mut event: Value) -> Result<(), String> {
         match event["event"].as_str().unwrap_or("") {
             "status" => {
@@ -2217,8 +2217,8 @@ impl Dispatcher {
                         dataset.samples.push(event.clone());
                     }
                 }
-                // Try to export every retained numeric sample. Check its
-                // sequence independently, even if the same row failed to write.
+                // A retained sample can fail sequence, command correlation and
+                // CSV output independently. Only a fully valid result can complete a command.
                 let mut write = Ok(());
                 if let Some(writer) = &mut self.writer {
                     write = writer.write_row(&sample_row(
@@ -2249,15 +2249,18 @@ impl Dispatcher {
                 } else {
                     Ok(())
                 };
-                if let Err(reason) = &validation {
-                    self.record_event_error(reason);
+                let correlation = self.validate_sample_command(&event);
+                for check in [&validation, &correlation] {
+                    if let Err(reason) = check {
+                        self.record_event_error(reason);
+                    }
                 }
                 let write = write.map_err(|error| {
                     let message = self.csv_error(error);
                     self.remember_error(&message);
                     message
                 });
-                validation.and(write)?;
+                validation.and(correlation).and(write)?;
             }
             "summary" => self.summary = Some(event),
             "error" => {
