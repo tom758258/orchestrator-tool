@@ -1933,53 +1933,73 @@ impl Dispatcher {
         }
     }
 
-    fn event(&mut self, event: Value) -> Result<bool, String> {
-        if self.serial && !self.serial_job_event(&event)? {
-            return Ok(false);
-        }
-        let native = event.clone();
-        let is_data = native["event"] == "sample" || native["event"] == "rx";
-        let result = self.record_event(event);
-        if is_data {
-            // Interaction observers may read the error immediately.
-            if let Err(error) = &result {
-                self.record_event_error(error);
+    fn event(&mut self, native: Value) -> Result<bool, String> {
+        // Capture adds derived columns. Interaction must see the original Worker event.
+        let captured = match native["event"].as_str() {
+            Some("sample") => self.record_sample(native.clone()),
+            Some("rx") if self.serial => self.serial_rx(native.clone()),
+            Some("rx") => Err("Serial RX event from a non-Serial worker".into()),
+            _ => return self.control_event(native),
+        };
+        let (validation, correlation, write) = match captured {
+            Ok(row) => {
+                let write = self.write_capture_row(&row);
+                let validation = self.validate_sample_sequence(&row);
+                let correlation = self.validate_sample_command(&row);
+                (validation, correlation, write)
             }
-            let quality = result.clone().and_then(|()| {
-                if self.scopes
-                    && native["values"]
-                        .as_object()
-                        .is_some_and(|v| v.values().any(|v| v["valid"] != true))
-                {
-                    Err("Latest Scopes event contains invalid measurements".into())
-                } else {
-                    Ok(native.clone())
-                }
-            });
-            let overflow = self
-                .interaction
-                .data(&self.config.id, self.generation, quality);
-            // Buffer loss is independent of CSV output and other Workers.
-            if overflow && self.report_buffer_overflow {
-                self.report_buffer_overflow = false;
-                self.failure.record_additional(format!(
-                    "{}: Data Buffer overflow (data lost)",
-                    self.config.id
-                ));
-            }
-            if self.config.command_trigger && result.is_ok() {
-                let id = self.pending_command.unwrap(); // Correlation was validated before publication.
-                self.interaction.result(id, self.generation, Ok(native));
-                self.interaction.observe(
-                    id,
-                    self.generation,
-                    crate::interaction::CommandState::Completed,
-                    None,
-                );
-                self.pending_command = None;
+            Err(error) => (Err(error), Ok(()), Ok(())),
+        };
+
+        // Record every independent failure before waking interaction observers.
+        for check in [&validation, &correlation] {
+            if let Err(reason) = check {
+                self.record_event_error(reason);
             }
         }
-        result.map(|()| true)
+        let write = write.map_err(|error| self.row_write_error(error));
+        let valid = validation.and(correlation);
+        self.publish_data(&native, &valid);
+
+        // A failed write still fails the run and cannot complete a pending command.
+        valid?;
+        write?;
+        if self.config.command_trigger {
+            let id = self.pending_command.unwrap(); // Validated before publication.
+            self.interaction.result(id, self.generation, Ok(native));
+            self.interaction.observe(
+                id,
+                self.generation,
+                crate::interaction::CommandState::Completed,
+                None,
+            );
+            self.pending_command = None;
+        }
+        Ok(true)
+    }
+
+    fn publish_data(&mut self, native: &Value, valid: &Result<(), String>) {
+        let quality = valid.clone().and_then(|()| {
+            if self.scopes
+                && native["values"]
+                    .as_object()
+                    .is_some_and(|v| v.values().any(|v| v["valid"] != true))
+            {
+                Err("Latest Scopes event contains invalid measurements".into())
+            } else {
+                Ok(native.clone())
+            }
+        });
+        let overflow = self
+            .interaction
+            .data(&self.config.id, self.generation, quality);
+        if overflow && self.report_buffer_overflow {
+            self.report_buffer_overflow = false;
+            self.failure.record_additional(format!(
+                "{}: Data Buffer overflow (data lost)",
+                self.config.id
+            ));
+        }
     }
 
     fn serial_job_event(&mut self, event: &Value) -> Result<bool, String> {
@@ -2125,7 +2145,10 @@ impl Dispatcher {
         Ok(())
     }
 
-    fn record_event(&mut self, mut event: Value) -> Result<(), String> {
+    fn control_event(&mut self, event: Value) -> Result<bool, String> {
+        if self.serial && !self.serial_job_event(&event)? {
+            return Ok(false);
+        }
         match event["event"].as_str().unwrap_or("") {
             "status" => {
                 self.stream_state = event["stream"]["state"].as_str().map(str::to_owned);
@@ -2151,132 +2174,114 @@ impl Dispatcher {
                     return Err(format!("Worker failed: {event}"));
                 }
             }
-            "rx" if self.serial => return self.serial_rx(event),
-            "rx" => return Err("Serial RX event from a non-Serial worker".into()),
-            "sample" => {
-                if self.serial {
-                    return Err("Serial worker emitted numeric sample".into());
-                }
-                if self.stream_state.as_deref() != Some("active") {
-                    return Err("Sample outside active stream".into());
-                }
-                if self.scopes {
-                    crate::adapters::scopes::validate_background_sample(
-                        &event,
-                        &self.config.scopes_measurements,
-                    )?;
-                    event["captured"] = event["index"].clone();
-                    event["elapsed_s"] = event["elapsed_seconds"].clone();
-                } else {
-                    crate::adapters::meters::validate_background_sample(&event)?;
-                }
-                let sequence_error = event["captured"].as_u64() != Some((self.total + 1) as u64);
-                let timestamp =
-                    chrono::DateTime::parse_from_rfc3339(event["timestamp_utc"].as_str().unwrap())
-                        .map_err(|e| e.to_string())?
-                        .timestamp_millis();
-                if !self.scopes {
-                    let first = *self.first_sample_ms.get_or_insert(timestamp);
-                    event["elapsed_s"] = json!((timestamp - first) as f64 / 1000.0);
-                }
-                self.total += 1;
-                {
-                    let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-                    if self.config.live_monitor {
-                        let monitor = &mut data
-                            .workers
-                            .iter_mut()
-                            .find(|w| w.id == self.config.id)
-                            .unwrap()
-                            .monitor;
-                        if monitor.len() == MONITOR_POINTS {
-                            monitor.pop_front();
-                        }
-                        monitor.push_back(event.clone());
-                    }
-                    if let Some(index) = self.current {
-                        let dataset = &mut data.datasets[index];
-                        let m = &mut dataset.metadata;
-                        m.row_count += 1;
-                        if self.scopes {
-                            for field in &m.fields {
-                                let result = &event["values"][field];
-                                let stats = m.field_stats.entry(field.clone()).or_default();
-                                if result["valid"] == true {
-                                    let value =
-                                        result["value"].as_f64().expect("validated Scopes Sample");
-                                    stats.valid += 1;
-                                    stats.min = Some(stats.min.map_or(value, |v| v.min(value)));
-                                    stats.max = Some(stats.max.map_or(value, |v| v.max(value)));
-                                    stats.avg = Some(stats.avg.map_or(value, |avg| {
-                                        avg + (value - avg) / stats.valid as f64
-                                    }));
-                                } else {
-                                    stats.invalid += 1;
-                                }
-                            }
-                        } else {
-                            let value = event["value"].as_f64().unwrap();
-                            m.min = Some(m.min.map_or(value, |v| v.min(value)));
-                            m.max = Some(m.max.map_or(value, |v| v.max(value)));
-                            m.avg = Some(
-                                m.avg
-                                    .map_or(value, |avg| avg + (value - avg) / m.row_count as f64),
-                            );
-                        }
-                        dataset.samples.push(event.clone());
-                    }
-                }
-                // A retained sample can fail sequence, command correlation and
-                // CSV output independently. Only a fully valid result can complete a command.
-                let mut write = Ok(());
-                if let Some(writer) = &mut self.writer {
-                    write = writer.write_row(&sample_row(
-                        &event,
-                        &self
-                            .config
-                            .scopes_measurements
-                            .iter()
-                            .map(|m| m.id.clone())
-                            .collect::<Vec<_>>(),
-                        self.csv
-                            .as_ref()
-                            .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
-                    ));
-                }
-                let validation = if sequence_error {
-                    Err(
-                        "Background sample sequence gap or duplicate; received values retained"
-                            .into(),
-                    )
-                } else if self
-                    .expected_readings
-                    .is_some_and(|count| self.total > count)
-                {
-                    Err("Background produced more samples than configured".into())
-                } else if let Some(timer) = &mut self.timer {
-                    timer.sample(Instant::now())
-                } else {
-                    Ok(())
-                };
-                let correlation = self.validate_sample_command(&event);
-                for check in [&validation, &correlation] {
-                    if let Err(reason) = check {
-                        self.record_event_error(reason);
-                    }
-                }
-                let write = write.map_err(|error| self.row_write_error(error));
-                validation.and(correlation).and(write)?;
-            }
             "summary" => self.summary = Some(event),
             "error" => {
                 return Err(format!("Worker fatal error: {event}"));
             }
             _ => {}
         }
+        Ok(true)
+    }
+
+    fn record_sample(&mut self, mut event: Value) -> Result<Value, String> {
+        if self.serial {
+            return Err("Serial worker emitted numeric sample".into());
+        }
+        if self.stream_state.as_deref() != Some("active") {
+            return Err("Sample outside active stream".into());
+        }
+        if self.scopes {
+            crate::adapters::scopes::validate_background_sample(
+                &event,
+                &self.config.scopes_measurements,
+            )?;
+            event["captured"] = event["index"].clone();
+            event["elapsed_s"] = event["elapsed_seconds"].clone();
+        } else {
+            crate::adapters::meters::validate_background_sample(&event)?;
+        }
+        let timestamp =
+            chrono::DateTime::parse_from_rfc3339(event["timestamp_utc"].as_str().unwrap())
+                .map_err(|e| e.to_string())?
+                .timestamp_millis();
+        if !self.scopes {
+            let first = *self.first_sample_ms.get_or_insert(timestamp);
+            event["elapsed_s"] = json!((timestamp - first) as f64 / 1000.0);
+        }
+        self.total += 1;
+        {
+            let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            if self.config.live_monitor {
+                let monitor = &mut data
+                    .workers
+                    .iter_mut()
+                    .find(|w| w.id == self.config.id)
+                    .unwrap()
+                    .monitor;
+                if monitor.len() == MONITOR_POINTS {
+                    monitor.pop_front();
+                }
+                monitor.push_back(event.clone());
+            }
+            if let Some(index) = self.current {
+                let dataset = &mut data.datasets[index];
+                let m = &mut dataset.metadata;
+                m.row_count += 1;
+                if self.scopes {
+                    for field in &m.fields {
+                        let result = &event["values"][field];
+                        let stats = m.field_stats.entry(field.clone()).or_default();
+                        if result["valid"] == true {
+                            let value = result["value"].as_f64().expect("validated Scopes Sample");
+                            stats.valid += 1;
+                            stats.min = Some(stats.min.map_or(value, |v| v.min(value)));
+                            stats.max = Some(stats.max.map_or(value, |v| v.max(value)));
+                            stats.avg = Some(
+                                stats
+                                    .avg
+                                    .map_or(value, |avg| avg + (value - avg) / stats.valid as f64),
+                            );
+                        } else {
+                            stats.invalid += 1;
+                        }
+                    }
+                } else {
+                    let value = event["value"].as_f64().unwrap();
+                    m.min = Some(m.min.map_or(value, |v| v.min(value)));
+                    m.max = Some(m.max.map_or(value, |v| v.max(value)));
+                    m.avg = Some(
+                        m.avg
+                            .map_or(value, |avg| avg + (value - avg) / m.row_count as f64),
+                    );
+                }
+                dataset.samples.push(event.clone());
+            }
+        }
+        Ok(event)
+    }
+
+    fn validate_sample_sequence(&mut self, event: &Value) -> Result<(), String> {
+        if self.serial {
+            return Ok(());
+        }
+        if event["captured"].as_u64() != Some(self.total as u64) {
+            return Err(
+                "Background sample sequence gap or duplicate; received values retained".into(),
+            );
+        }
+        if self
+            .expected_readings
+            .is_some_and(|count| self.total > count)
+        {
+            return Err("Background produced more samples than configured".into());
+        }
+        if let Some(timer) = &mut self.timer {
+            timer.sample(Instant::now())?;
+        }
         Ok(())
     }
-    fn serial_rx(&mut self, mut event: Value) -> Result<(), String> {
+
+    fn serial_rx(&mut self, mut event: Value) -> Result<Value, String> {
         if self.stream_state.as_deref() != Some("active") {
             return Err("Serial RX outside active stream".into());
         }
@@ -2332,19 +2337,36 @@ impl Dispatcher {
                 dataset.samples.push(event.clone());
             }
         }
-        if let Some(writer) = &mut self.writer {
+        Ok(event)
+    }
+
+    fn write_capture_row(&mut self, event: &Value) -> Result<(), String> {
+        let Some(writer) = &mut self.writer else {
+            return Ok(());
+        };
+        let row = if self.serial {
             let format = self
                 .csv
                 .as_ref()
                 .map_or(crate::serial_text::SerialDataFormat::Hex, |options| {
                     options.serial_format
                 });
-            let row = serial_sample_row(&event, format, &mut self.serial_decoder)?;
-            writer
-                .write_row(&row)
-                .map_err(|e| self.row_write_error(e))?;
-        }
-        Ok(())
+            serial_sample_row(event, format, &mut self.serial_decoder)?
+        } else {
+            sample_row(
+                event,
+                &self
+                    .config
+                    .scopes_measurements
+                    .iter()
+                    .map(|m| m.id.clone())
+                    .collect::<Vec<_>>(),
+                self.csv
+                    .as_ref()
+                    .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
+            )
+        };
+        writer.write_row(&row).map_err(|error| error.to_string())
     }
 
     fn stop(
@@ -3162,6 +3184,8 @@ mod tests {
 
     #[test]
     fn csv_write_and_final_flush_failures_keep_samples_and_fail_the_workflow() {
+        use crate::interaction::{BufferMode, BufferReadMode, InteractionCore};
+
         for flush_failure in [false, true] {
             let folder = std::env::temp_dir().join(format!(
                 "orchestrator-bg-csv-fault-{}-{flush_failure}",
@@ -3187,12 +3211,15 @@ mod tests {
                 error: None,
                 monitor: VecDeque::new(),
             });
+            let interaction = InteractionCore::with_buffer(4096, Some(BufferMode::Fifo)).unwrap();
+            let source = config.id.clone();
+            let generation = interaction.worker_on(&source).unwrap();
             let mut dispatcher = Dispatcher {
                 event_errors: Vec::new(),
                 report_buffer_overflow: false,
                 stopping: false,
-                interaction: crate::interaction::InteractionCore::new(4096).unwrap(),
-                generation: 1,
+                interaction: interaction.clone(),
+                generation,
                 pending_command: None,
                 command_source_active: false,
                 safety_key: None,
@@ -3244,7 +3271,8 @@ mod tests {
             );
             let sample = |captured| {
                 json!({"event":"sample", "captured":captured, "value":captured as f64, "unit":"V",
-                "status":"ok", "timestamp_utc":"2026-10-27T00:00:00Z"})
+                "status":"ok", "timestamp_utc":"2026-10-27T00:00:00Z",
+                "trigger_metadata":{"note":"數據"}})
             };
             dispatcher.event(sample(1)).unwrap();
             let partial = fs::read_to_string(&path).unwrap();
@@ -3258,6 +3286,8 @@ mod tests {
                 "workflow":{"interaction":{"enabled":false,"max_active_command_status":4096,"buffer":{"enabled":false,"mode":"fifo","overflow_policy":"fail-run"}},"steps":[{"type":"for","id":"loop","variable":"i","range":{"start":"0","stop":"2","step":"1"},
                     "steps":[{"type":"output","id":"out","name":"value","page":"Results","value":{"source":"literal","value":1}}]},
                     {"type":"wait","id":"after-loop","duration_ms":0}]}}).to_string()).unwrap();
+            let next = interaction.next(&source).unwrap();
+            let mut latest_on_failure = None;
             let mut committed = Vec::new();
             let mut completed = Vec::new();
             let mut graceful_stop_called = false;
@@ -3290,8 +3320,9 @@ mod tests {
                         } else {
                             let error = dispatcher.event(sample(2)).unwrap_err();
                             assert!(error.contains("injected CSV write failure"));
+                            latest_on_failure = Some(interaction.latest(&source));
                             dispatcher.fail(&error);
-                            // The normal dispatcher retains valid tail data during shutdown.
+                            // Shutdown can deliver more data before the foreground reads Next.
                             dispatcher.event(sample(3)).unwrap();
                             dispatcher.finish("failed", "incomplete");
                         }
@@ -3311,6 +3342,23 @@ mod tests {
             assert_eq!(completed.iter().filter(|id| *id == "out").count(), 1);
             assert!(!completed.iter().any(|id| id == "after-loop"));
             assert!(!graceful_stop_called);
+            if !flush_failure {
+                assert_eq!(latest_on_failure, Some(Ok(sample(2))));
+                assert_eq!(next.poll().unwrap(), Some(sample(2)));
+                assert_eq!(interaction.latest(&source).unwrap(), sample(3));
+                let batch = interaction
+                    .buffer_data(&source, BufferReadMode::Peek, None)
+                    .unwrap();
+                let expected = [sample(1), sample(2), sample(3)];
+                let bytes: usize = expected
+                    .iter()
+                    .map(|event| serde_json::to_vec(event).unwrap().len())
+                    .sum();
+                assert_eq!(batch["data"], json!(expected));
+                assert_eq!(batch["status"]["buffered_bytes"], bytes);
+                assert_eq!(batch["status"]["dropped_count"], 0);
+                assert_eq!(failure.details().len(), 1);
+            }
             let data = store.lock().unwrap();
             let metadata = &data.metadata()[0];
             assert_eq!(metadata.status, "failed");
