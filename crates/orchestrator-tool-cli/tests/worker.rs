@@ -136,6 +136,9 @@ fn main() {
                         "protection_features":{"ovp_voltage":true,"ocp":true,"ocp_delay":true,"ocp_delay_triggers":[]}}
                 })
             ),
+            "start-trigger-record" if scenario == "meters-duplicate-drain" => {
+                background_fixture(&scenario);
+            }
             "start-trigger-record" if scenario == "meters-exit" => {
                 background_fixture("rolling");
                 process::exit(9);

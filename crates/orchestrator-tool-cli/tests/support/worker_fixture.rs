@@ -809,6 +809,26 @@ pub(super) fn cli_failure_reports() {
     let exit = call("meters-exit", "run", None, false);
     assert_eq!(stages(&exit), ["shutdown"], "{exit}");
 
+    meters["workflow"]["steps"] = json!([meters["workflow"]["steps"][0]]);
+    fs::write(dir.join("input.json"), meters.to_string()).unwrap();
+    let report = call("meters-duplicate-drain", "run", None, true);
+    let mut errors = stages(&report);
+    errors.sort();
+    assert_eq!(errors, ["execution", "stream"], "{report}");
+    assert_eq!(report["workflow_status"], "failed");
+    let data = &report["backgrounds"][0];
+    assert_eq!(data["rows"], 2);
+    assert_eq!(data["quality"], "incomplete");
+    for message in ["sequence gap or duplicate", "Background CSV"] {
+        assert_eq!(
+            data["error"].as_str().unwrap().matches(message).count(),
+            1,
+            "{report}"
+        );
+    }
+    assert_eq!(report["files"][0]["rows"], 1);
+    assert_eq!(report["files"][0]["complete"], false);
+
     input["workflow"]["steps"][2] = json!({"type":"assert","id":"fail",
         "left":{"source":"literal","value":false},"operator":"equal",
         "right":{"source":"literal","value":true},"message":"injection"});

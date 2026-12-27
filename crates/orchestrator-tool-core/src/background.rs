@@ -1139,6 +1139,7 @@ impl BackgroundManager {
             let (ready_tx, ready_rx) = mpsc::sync_channel(1);
             let generation = self.interaction.worker_on(id)?;
             let mut dispatcher = Dispatcher {
+                event_errors: Vec::new(),
                 buffer_fail_run: self.buffer_fail_run,
                 stopping: false,
                 interaction: self.interaction.clone(),
@@ -1438,6 +1439,7 @@ fn append_error(target: &mut Option<String>, error: &str) {
 }
 
 struct Dispatcher {
+    event_errors: Vec<String>,
     stopping: bool,
     interaction: crate::interaction::InteractionCore,
     generation: u64,
@@ -1689,7 +1691,7 @@ impl Dispatcher {
             .unwrap();
         worker.stream_state = self.stream_state.clone();
         if let Some(error) = error {
-            append_error(&mut worker.error, &error);
+            worker.error = Some(error);
         } else if worker.error.is_some() {
             return;
         }
@@ -1708,13 +1710,30 @@ impl Dispatcher {
             .record(RunStage::Shutdown, format!("{}: {message}", self.config.id));
     }
 
+    // A sample can fail both validation and export, and the same failure
+    // can recur during shutdown. Keep distinct causes until this Worker ends.
+    fn remember_error(&mut self, error: &str) -> bool {
+        if self.event_errors.iter().any(|prior| prior == error) {
+            return false;
+        }
+        self.event_errors.push(error.to_owned());
+        true
+    }
+
+    fn record_event_error(&mut self, error: &str) {
+        if self.remember_error(error) {
+            self.failure
+                .record_additional(format!("{}: {error}", self.config.id));
+        }
+    }
+
     fn fail(&mut self, error: &str) {
-        self.failure
-            .record_additional(format!("{}: {error}", self.config.id));
+        self.record_event_error(error);
         self.finish_recorded_failure(error);
     }
 
     fn finish_recorded_failure(&mut self, error: &str) {
+        self.remember_error(error);
         if let Some(id) = self.pending_command.take() {
             self.interaction.observe(
                 id,
@@ -1723,6 +1742,14 @@ impl Dispatcher {
                 Some(error.into()),
             );
         }
+        if let Some(writer) = &mut self.writer
+            && let Err(error) = writer.finish()
+        {
+            let message = format!("{}: Background CSV final flush: {error}", self.config.id);
+            self.failure.record(RunStage::Stream, message.clone());
+            self.remember_error(&message);
+        }
+        let message = self.event_errors.join("; ");
         // Keep accepting valid tail samples until bounded shutdown completes.
         if let Some(index) = self.current {
             let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
@@ -1732,26 +1759,10 @@ impl Dispatcher {
             }
             metadata.status = "failed".into();
             metadata.quality = "incomplete".into();
-            append_error(&mut metadata.error, error);
-        }
-        let flush_error = self
-            .writer
-            .as_mut()
-            .and_then(|writer| writer.finish().err())
-            .map(|e| format!("{}: Background CSV final flush: {e}", self.config.id));
-        if let Some(flush_error) = &flush_error {
-            self.failure.record(RunStage::Stream, flush_error.clone());
-            if let Some(index) = self.current {
-                let mut data = self.store.lock().unwrap_or_else(|e| e.into_inner());
-                let metadata = &mut data.datasets[index].metadata;
-                append_error(&mut metadata.error, flush_error);
-            }
+            metadata.error = Some(message.clone());
         }
         self.writer = None;
-        self.state(
-            "failed",
-            Some(flush_error.map_or_else(|| error.into(), |flush| format!("{error}; {flush}"))),
-        );
+        self.state("failed", Some(message));
     }
     fn csv_error(&self, error: impl std::fmt::Display) -> String {
         let message = format!("Background CSV: {error}");
@@ -1913,10 +1924,6 @@ impl Dispatcher {
     }
 
     fn event(&mut self, event: Value) -> Result<bool, String> {
-        self.event_inner(event, false)
-    }
-
-    fn event_inner(&mut self, event: Value, draining: bool) -> Result<bool, String> {
         if self.serial && !self.serial_job_event(&event)? {
             return Ok(false);
         }
@@ -1939,11 +1946,9 @@ impl Dispatcher {
                     }
                 };
             }
-            // Active interaction observers may read the error immediately.
-            // During shutdown, stop_inner records errors as it drains events.
-            if !draining && let Err(error) = &result {
-                self.failure
-                    .record_additional(format!("{}: {error}", self.config.id));
+            // Interaction observers may read the error immediately.
+            if let Err(error) = &result {
+                self.record_event_error(error);
             }
             let quality = result.clone().and_then(|()| {
                 if self.scopes
@@ -2212,37 +2217,47 @@ impl Dispatcher {
                         dataset.samples.push(event.clone());
                     }
                 }
+                // Try to export every retained numeric sample. Check its
+                // sequence independently, even if the same row failed to write.
+                let mut write = Ok(());
                 if let Some(writer) = &mut self.writer {
-                    writer
-                        .write_row(&sample_row(
-                            &event,
-                            &self
-                                .config
-                                .scopes_measurements
-                                .iter()
-                                .map(|m| m.id.clone())
-                                .collect::<Vec<_>>(),
-                            self.csv
-                                .as_ref()
-                                .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
-                        ))
-                        .map_err(|e| self.csv_error(e))?;
+                    write = writer.write_row(&sample_row(
+                        &event,
+                        &self
+                            .config
+                            .scopes_measurements
+                            .iter()
+                            .map(|m| m.id.clone())
+                            .collect::<Vec<_>>(),
+                        self.csv
+                            .as_ref()
+                            .map_or(ScopesExportMode::ValuesOnly, |o| o.scopes_format),
+                    ));
                 }
-                if sequence_error {
-                    return Err(
+                let validation = if sequence_error {
+                    Err(
                         "Background sample sequence gap or duplicate; received values retained"
                             .into(),
-                    );
-                }
-                if self
+                    )
+                } else if self
                     .expected_readings
                     .is_some_and(|count| self.total > count)
                 {
-                    return Err("Background produced more samples than configured".into());
+                    Err("Background produced more samples than configured".into())
+                } else if let Some(timer) = &mut self.timer {
+                    timer.sample(Instant::now())
+                } else {
+                    Ok(())
+                };
+                if let Err(reason) = &validation {
+                    self.record_event_error(reason);
                 }
-                if let Some(timer) = &mut self.timer {
-                    timer.sample(Instant::now())?;
-                }
+                let write = write.map_err(|error| {
+                    let message = self.csv_error(error);
+                    self.remember_error(&message);
+                    message
+                });
+                validation.and(write)?;
             }
             "summary" => self.summary = Some(event),
             "error" => {
@@ -2329,14 +2344,12 @@ impl Dispatcher {
         stopped: bool,
     ) -> Result<bool, String> {
         let mut shutdown_confirmed = false;
-        let mut event_errors = Vec::new();
         let result = self.stop_inner(
             session,
             shutdown,
             stopping,
             stopped,
             &mut shutdown_confirmed,
-            &mut event_errors,
         );
         if let Some(key) = &self.safety_key {
             let mut keys = quarantined_runtimes()
@@ -2351,14 +2364,7 @@ impl Dispatcher {
         if let Err(primary) = &result {
             self.interaction
                 .worker_off(&self.config.id, self.generation, false);
-            // Keep the writer open through the drain so a bad RX cannot hide
-            // a subsequent write failure. Report all causes on the dataset,
-            // but return the first one to the waiting step.
-            if event_errors.len() > 1 {
-                self.finish_recorded_failure(&event_errors.join("; "));
-            } else {
-                self.finish_recorded_failure(primary);
-            }
+            self.finish_recorded_failure(primary);
         }
         result
     }
@@ -2370,25 +2376,19 @@ impl Dispatcher {
         stopping: bool,
         stopped: bool,
         shutdown_confirmed: &mut bool,
-        event_errors: &mut Vec<String>,
     ) -> Result<bool, String> {
         self.stopping = stopping;
         if let Some(timer) = &mut self.timer {
             timer.stopping = true;
         }
         let worker_run_id = session.ready().run_id().to_owned();
+        let mut event_error = None;
         let result = session.shutdown_background_with_events(shutdown, |event| {
-            if let Err(error) = self.event_inner(event, true)
-                && !event_errors.contains(&error)
-            {
-                // RunFailure keeps the first cause and the original stage of
-                // any CSV error already recorded by the writer.
-                self.failure
-                    .record_additional(format!("{}: {error}", self.config.id));
-                event_errors.push(error);
+            if let Err(error) = self.event(event) {
+                self.record_event_error(&error);
+                event_error.get_or_insert(error);
             }
         });
-        let event_error = event_errors.first().cloned();
         let (status, stop_accepted) = match result {
             Ok(evidence) => evidence,
             Err(error) => {
@@ -2792,6 +2792,7 @@ mod tests {
         let jobs = Arc::new(Mutex::new(tracker));
         let failure = RunFailure::default();
         let mut dispatcher = Dispatcher {
+            event_errors: Vec::new(),
             buffer_fail_run: false,
             stopping: false,
             interaction,
@@ -2847,14 +2848,14 @@ mod tests {
         assert_eq!(failure.details(), [original]);
         assert_eq!(store.lock().unwrap().workers[0].state, "failed");
         assert_eq!(store.lock().unwrap().datasets[0].metadata.status, "failed");
-        assert!(!dispatcher.event_inner(valid.clone(), true).unwrap());
-        assert!(!dispatcher.event_inner(terminal.clone(), true).unwrap());
+        assert!(!dispatcher.event(valid.clone()).unwrap());
+        assert!(!dispatcher.event(terminal.clone()).unwrap());
         assert_eq!(failure.details(), [original]);
         let mut new_conflict = valid;
         new_conflict["last_job"] = terminal;
         new_conflict["last_job"]["worker_job_id"] = json!("different");
         assert!(
-            dispatcher.event_inner(new_conflict, true).is_err(),
+            dispatcher.event(new_conflict).is_err(),
             "a new conflicting snapshot must not be treated as sticky"
         );
         let tracked = jobs.lock().unwrap();
@@ -3176,6 +3177,7 @@ mod tests {
                 monitor: VecDeque::new(),
             });
             let mut dispatcher = Dispatcher {
+                event_errors: Vec::new(),
                 buffer_fail_run: false,
                 stopping: false,
                 interaction: crate::interaction::InteractionCore::new(4096).unwrap(),
