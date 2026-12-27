@@ -1140,7 +1140,7 @@ impl BackgroundManager {
             let generation = self.interaction.worker_on(id)?;
             let mut dispatcher = Dispatcher {
                 event_errors: Vec::new(),
-                buffer_fail_run: self.buffer_fail_run,
+                report_buffer_overflow: self.buffer_fail_run,
                 stopping: false,
                 interaction: self.interaction.clone(),
                 generation,
@@ -1444,7 +1444,7 @@ struct Dispatcher {
     interaction: crate::interaction::InteractionCore,
     generation: u64,
     pending_command: Option<u64>,
-    buffer_fail_run: bool,
+    report_buffer_overflow: bool,
     command_source_active: bool,
     safety_key: Option<String>,
     runtime_key: String,
@@ -1722,6 +1722,9 @@ impl Dispatcher {
 
     fn record_event_error(&mut self, error: &str) {
         if self.remember_error(error) {
+            // A fatal event takes precedence over loss in this Worker's buffer,
+            // including events drained later during shutdown.
+            self.report_buffer_overflow = false;
             self.failure
                 .record_additional(format!("{}: {error}", self.config.id));
         }
@@ -1768,6 +1771,13 @@ impl Dispatcher {
         let message = format!("Background CSV: {error}");
         self.failure
             .record(RunStage::Stream, format!("{}: {message}", self.config.id));
+        message
+    }
+
+    fn row_write_error(&mut self, error: impl std::fmt::Display) -> String {
+        // Retain the Capture error without treating it as an invalid event.
+        let message = self.csv_error(error);
+        self.remember_error(&message);
         message
     }
 
@@ -1949,10 +1959,10 @@ impl Dispatcher {
             let overflow = self
                 .interaction
                 .data(&self.config.id, self.generation, quality);
-            // An existing event-processing error must reach the normal failure path
-            // instead of being replaced by the overflow from that same event.
-            if overflow && self.buffer_fail_run && result.is_ok() {
-                self.failure.fail(format!(
+            // Buffer loss is independent of CSV output and other Workers.
+            if overflow && self.report_buffer_overflow {
+                self.report_buffer_overflow = false;
+                self.failure.record_additional(format!(
                     "{}: Data Buffer overflow (data lost)",
                     self.config.id
                 ));
@@ -2255,11 +2265,7 @@ impl Dispatcher {
                         self.record_event_error(reason);
                     }
                 }
-                let write = write.map_err(|error| {
-                    let message = self.csv_error(error);
-                    self.remember_error(&message);
-                    message
-                });
+                let write = write.map_err(|error| self.row_write_error(error));
                 validation.and(correlation).and(write)?;
             }
             "summary" => self.summary = Some(event),
@@ -2334,7 +2340,9 @@ impl Dispatcher {
                     options.serial_format
                 });
             let row = serial_sample_row(&event, format, &mut self.serial_decoder)?;
-            writer.write_row(&row).map_err(|e| self.csv_error(e))?;
+            writer
+                .write_row(&row)
+                .map_err(|e| self.row_write_error(e))?;
         }
         Ok(())
     }
@@ -2796,7 +2804,7 @@ mod tests {
         let failure = RunFailure::default();
         let mut dispatcher = Dispatcher {
             event_errors: Vec::new(),
-            buffer_fail_run: false,
+            report_buffer_overflow: false,
             stopping: false,
             interaction,
             generation,
@@ -3181,7 +3189,7 @@ mod tests {
             });
             let mut dispatcher = Dispatcher {
                 event_errors: Vec::new(),
-                buffer_fail_run: false,
+                report_buffer_overflow: false,
                 stopping: false,
                 interaction: crate::interaction::InteractionCore::new(4096).unwrap(),
                 generation: 1,

@@ -773,6 +773,38 @@ pub(super) fn cli_failure_reports() {
             }
         }
     }
+    // The Worker sends 1,025 valid RX events on automatic stop. Hit the file
+    // limit either on the foreground commit or while writing the RX rows.
+    let mut buffered = input.clone();
+    for (capture, value) in [(false, "Z".repeat(2048)), (true, "ok".to_owned())] {
+        buffered["workflow"]["steps"] = json!([input["workflow"]["steps"][0],
+            {"type":"output","id":"out","page":"Page","name":"n",
+                "value":{"source":"literal","value":value}}
+        ]);
+        buffered["workflow"]["steps"][0]["capture"] = json!(capture);
+        for policy in ["fail-run", "continue"] {
+            buffered["workflow"]["interaction"]["buffer"]["overflow_policy"] = json!(policy);
+            fs::write(dir.join("input.json"), buffered.to_string()).unwrap();
+            let report = call("serial-buffer-overflow-tail-valid", "run", None, true);
+            assert_eq!(report["pages"][0]["committed_rows"], 1);
+            if capture {
+                assert_eq!(report["backgrounds"][0]["rows"], 1025);
+                assert_eq!(report["backgrounds"][0]["quality"], "incomplete");
+            } else {
+                assert_eq!(report["files"][0]["rows"], 0);
+                assert_eq!(report["files"][0]["complete"], false);
+            }
+            if policy == "fail-run" {
+                assert_eq!(stages(&report), ["stream", "execution"], "{report}");
+                assert_eq!(report["workflow_status"], "failed");
+                let message = report["errors"][1]["message"].as_str().unwrap();
+                assert!(message.contains("serial-rx") && message.contains("Data Buffer overflow"));
+            } else {
+                assert_eq!(stages(&report), ["stream"], "{report}");
+                assert_eq!(report["workflow_status"], "succeeded");
+            }
+        }
+    }
     // Fail the background writer during automatic Load OFF, before Serial stop.
     let mut load = input.clone();
     load["tool_instances"]

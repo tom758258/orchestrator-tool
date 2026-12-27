@@ -32,13 +32,9 @@ pub(super) fn serial_background_fixture(scenario: &str) {
     let mut count: usize = 0;
     let burst = scenario.starts_with("serial-buffer-overflow");
     let tail = scenario.contains("-tail-");
-    let invalid_at = if tail {
-        Some(1023)
-    } else if scenario.contains("-invalid-") {
-        Some(1024)
-    } else {
-        None
-    };
+    let invalid_at = scenario
+        .contains("-invalid-")
+        .then_some(if tail { 1023 } else { 1024 });
     let emit_burst = || {
         for i in 0..1025 {
             let hex = if invalid_at == Some(i) {
