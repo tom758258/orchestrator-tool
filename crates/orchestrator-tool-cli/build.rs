@@ -120,4 +120,19 @@ Keep the extracted resources beside the standalone Template. Transfer the .examp
     files.push(']');
     fs::write(out.join("offline_files.rs"), files).unwrap();
     fs::write(out.join("examples.md"), index).unwrap();
+
+    #[cfg(windows)]
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        const ICON: &str = "../../apps/desktop/src-tauri/icons/orchestrator-icon.ico";
+        println!("cargo:rerun-if-changed={ICON}");
+
+        // winresource derives both file and product versions from Cargo.
+        winresource::WindowsResource::new()
+            .set_icon(ICON)
+            .set("ProductName", "Orchestrator Tool")
+            .set("FileDescription", "Orchestrator Tool CLI")
+            .set("OriginalFilename", "orchestrator-tool.exe")
+            .compile()
+            .expect("failed to embed Orchestrator Tool CLI resources");
+    }
 }
