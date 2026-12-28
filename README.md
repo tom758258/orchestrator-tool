@@ -156,7 +156,7 @@ Routine development uses the existing Linux/Windows Rust and Desktop CI. Tests r
 
 **Building:** after the tests pass, `build-all.ps1 -SkipNpmCi` builds the two release EXEs once into `dist/windows-x64/`, and acceptance stages them with license notices into the release ZIP.
 
-**After packaging,** acceptance verifies the ZIP contents and smoke-tests the extracted CLI and Example contract. The workflow verifies the report and SHA-256 hashes of both the release ZIP and `checksums.txt` before uploading the same candidate files.
+**After packaging,** acceptance verifies the ZIP contents, checks the extracted CLI’s embedded icon and Windows file/product versions, and smoke-tests the CLI and Example contract. The workflow verifies the report and SHA-256 hashes of both the release ZIP and `checksums.txt` before uploading the same candidate files.
 
 | Output | Location or contents |
 | --- | --- |

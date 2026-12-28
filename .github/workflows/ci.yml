@@ -78,7 +78,6 @@ jobs:
               - 'apps/desktop/vite.config.ts'
               - 'apps/desktop/tsconfig.json'
               - 'Cargo.toml'
-              - 'Cargo.lock'
               - 'examples/**'
               - 'docs/contracts/**'
               - '.github/workflows/ci.yml'
