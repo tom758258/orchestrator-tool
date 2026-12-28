@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.1.0
+
+### CLI Workflow Execution
+
+- Validate saved Templates and run them in Simulation or explicitly authorized Live mode through the shared Core.
+- Preview Live targets and approve execution interactively or with a confirmation code. CLI and Desktop coordinate access under the same user account.
+- Stop workflows cooperatively with Ctrl+C and export results to separate run directories as CSV, XLSX, or streaming CSV, with optional Serial background RX BIN files.
+- Inspect JSON run summaries for Workflow status, cleanup and export errors, and partial files.
+
+### Diagnostics and Automation
+
+- Worker Simulation diagnostics now cover all six supported Tools, including Scopes and Serial.
+- Request JSON output from `doctor`, `tools list`, `tools inspect`, and `tools worker-check`.
+- View referenced Tool IDs in validation JSON and report detected JSON output failures as command failures.
+
+### Offline Authoring and Help
+
+- Export offline guides, contracts, schemas, 43 shared Templates, and 86 editable Example editions in English and Traditional Chinese with `docs export`.
+- Updated bilingual CLI and Desktop Help.
+
+### Windows Distribution
+
+- The Windows CLI uses the Desktop icon and includes Cargo-derived file and product version resources.
+
 ## 1.0.0
 
 First stable release of Orchestrator Tool.
